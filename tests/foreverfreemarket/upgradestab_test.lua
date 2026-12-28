@@ -713,6 +713,52 @@ H.test("upgrades tab: Cancel stops the scoring, the rows scored stay, Refresh sc
     H.same({ FM.UpgradesStopped(), FM.TabWaits(tab), FM.UpgradesFooterNote():find("stopped") }, { false, nil, nil }, "nothing waits")
 end)
 
+-- FRV-1208: every draw reads what you set (FM.FollowTabInputs), with "Filters changed" ticked
+H.test("upgrades tab: after a Cancel gear, a level and a filter set before it wait, one set after it scores again", function()
+    for _, case in ipairs({ "gear", "level", "typed level", "before", "after", "typed after", "scales" }) do
+        local FM, env, pawn = Load({ [MM] = true })
+        local tab, s = FM.TableUI.TAB_BY_ID.upgrades, FM.GetSettings()
+        s.tablePicksLock, s.tableAutoInputs = false, true
+        FM.TableShown = function() return true end
+        FM.TableShows = FM.TableShown
+        env.FireEvent("ADDON_LOADED", "Pawn")
+        local function Draw()
+            FM.FollowTabInputs(tab)
+            FM.TableRowsOf("upgrades")
+        end
+        if case == "typed level" then FM.UpgradesSetLevelRange(39, 60) end
+        Draw()
+        H.eq(FM.UpgradesBusy(), true, case .. ": scoring")
+        if case == "before" then
+            FM.UpgradesSetLevelRange(39, 60)
+            Draw()
+        end
+        H.eq(FM.TableBusyOf("upgrades").Cancel(), true, case .. ": stopped")
+        local calls = pawn.calls
+        if case == "gear" then env.FireEvent("PLAYER_EQUIPMENT_CHANGED", 1) end
+        if case == "level" or case == "typed level" then
+            env.FireEvent("PLAYER_LEVEL_UP", 45)
+            Draw()
+            env.level = 45
+        end
+        if case == "after" then s.upgradeSets = false end
+        if case == "typed after" then FM.UpgradesSetLevelRange(39, 60) end
+        if case == "scales" then env.PawnResetTooltips() end
+        for _ = 1, 5 do
+            Draw()
+            env.clock = env.clock + 5
+            env.Run()
+        end
+        local again = case == "after" or case == "typed after" or case == "scales"
+        H.same({ pawn.calls > calls, FM.UpgradesStopped() }, { again, not again }, case)
+        FM.TableRefresh("upgrades")
+        Draw()
+        env.Run()
+        Draw()
+        H.same({ FM.UpgradesStopped(), FM.TabWaits(tab) }, { false, nil }, case .. ": Refresh scores everything")
+    end
+end)
+
 H.test("upgrades tab: the row tooltip's lines and hints, the worn item with Shift", function()
     local FM, env = Load({ [MM] = true })
     local rows = Rows(FM, env)

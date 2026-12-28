@@ -1059,6 +1059,12 @@ function Slice()
     Schedule(math_max(0, at - now))
 end
 
+-- What you set on Upgrades and the Gear views counts from now on: a Cancel, and the end of its hold (the inputs read then are
+-- others, FM.UpgradesStoppedInputs), are no change of yours
+local function HoldGear()
+    if FM.HoldInputs then FM.HoldInputs(function(id) return id == "upgrades" or id == "favsGear" or id == "ignoredGear" end) end
+end
+
 -- Loads and scores the rows inside filter = { minLevel, maxLevel, quality = { [n] = true }, keys = { [key] = true } }
 -- (the item's required level and rarity; keys: items scored whatever their level and rarity, FRV-207), in the frame's
 -- shared time. A row whose item's kept level and rarity are outside is not even loaded (FRV-571); Slots is no part of it:
@@ -1071,7 +1077,10 @@ function FM.EnsureUpgrades(filter)
     if not scale then return false, why end
     if not Sync() then return false, "nosnapshot" end
     if U.halted and U.halted.t == U.t then return false end
-    U.halted = nil
+    if U.halted then
+        U.halted = nil
+        HoldGear()
+    end
     if not U.applied or U.moved then U.applied, U.moved = { filter = filter }, nil end
     filter = U.applied.filter
     if run then
@@ -1122,12 +1131,23 @@ function FM.CancelUpgrades()
     if not run then return false end
     FM.TimingDone(run.timing, "z")
     run, U.halted = nil, { t = U.t }
+    HoldGear()
     Bump()
     RefreshShownTable()
     return true
 end
 function FM.UpgradesStopped()
     return U.halted ~= nil and run == nil
+end
+-- What you set since (FM.UpgradesInputs): the filter and Pawn's scales. Your level and gear are data, which wait for Refresh:
+-- the level range counts as typed in, also when a level-up ended it, the one that follows your level as none
+function FM.UpgradesStoppedInputs(filter)
+    local halted, typed, level = U.halted, FM.UpgradesTypedRange(), FM.PlayerLevel and FM.PlayerLevel() or 0
+    if typed or not halted.range or halted.level == level then
+        halted.range, halted.level = typed and typed.min .. "-" .. typed.max or "yours", level
+    end
+    filter.minLevel, filter.maxLevel = halted.range, nil
+    return { filter, U.scalesMoved or 0 }
 end
 
 -- What started the scoring that runs, or the last one (a word of FM.TIMING_WHY), for the loader (FRV-950)
@@ -1230,7 +1250,7 @@ end
 -- The session's results go: the rows are loaded and scored again when the tab asks
 local function Clear()
     U.t, U.ah, U.own, U.ownReadings, U.list, U.byId, U.worn, U.wornValue = nil, nil, nil, nil, nil, {}, nil, {}
-    U.twoHander, U.applied, U.moved, U.stale, U.staleData, U.halted = nil, nil, nil, nil, nil, nil
+    U.twoHander, U.applied, U.moved, U.stale, U.staleData, U.halted, U.scalesMoved = nil, nil, nil, nil, nil, nil, nil
     if FM.UpgradeSetsReset then FM.UpgradeSetsReset() end -- what you wear and the sets' bonuses read again (FRV-289)
     run = nil -- given up with its open waits
     progress.done, progress.total = 0, 0
@@ -1247,10 +1267,12 @@ FM.ResetUpgrades = function() Reset() end
 -- from now on; everything is scored again only when what you wear, your level or Pawn's scales changed
 -- (why: a word of FM.TIMING_WHY, Refresh without one)
 function FM.RefreshUpgrades(why)
+    local halted = U.halted
     if U.stale then Clear() end
     U.why = why or "refresh"
     Sync(true)
     U.applied, U.halted = nil, nil
+    if halted then HoldGear() end
     nodata = {} -- items given up without their data are asked for again
     Bump()
 end
@@ -1272,7 +1294,7 @@ end
 -- (FRV-950); Pawn's scales are a setting, which never does (FRV-673)
 local function Moved(why, data)
     if not U.list or data and FM.AutoTrigger(data) and not U.halted then return ResetSoon(U.list and data) end
-    U.staleData = U.staleData or data
+    U.staleData, U.scalesMoved = U.staleData or data, (U.scalesMoved or 0) + (data and 0 or 1)
     if U.stale == why then return end
     U.stale = why
     RefreshShownTable()

@@ -1139,7 +1139,7 @@ end
 
 -- What decides which gear it scores (FM.TabInputs, FRV-765): that filter and a change of Pawn's scales
 function FM.UpgradesInputs(tab)
-    return { TabFilter(tab), FM.UpgradesStaleWhy() or false }
+    return FM.UpgradesStopped() and FM.UpgradesStoppedInputs(TabFilter(tab)) or { TabFilter(tab), FM.UpgradesStaleWhy() or false }
 end
 
 -- The line above the header once the rows' snapshot is an hour old (nil before)
