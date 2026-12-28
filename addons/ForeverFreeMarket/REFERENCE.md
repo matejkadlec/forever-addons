@@ -5114,8 +5114,12 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     as on Craft). A vendor resell pick and a Stock pick share Sell and Market with the Vendor flips; Flip's rows use
     the same Sell and Market (an AH flip's Buyers stay in its Why), flip picks keep their own lines. Not yet verified
     in game
-* The click hints at the bottom of a row tooltip (1.28, FRV-81; the tooltip shows on hover, only 1.47 put it behind
-  Shift, FRV-155, FRV-186), one per line in light blue, the click in its short form since 1.199 (FRV-764: "LMB: search at the AH",
+* The bottom of a row tooltip is one line in light blue, "Hold Shift to show details" (1.250, FRV-948), on every tab, Buying,
+  Selling and Cancelling too. While Shift is held the click hints stand in its place, at once and without moving the pointer,
+  also with "Show full tooltip while holding Shift" off (Settings > Tooltips; with "Click hints" off the line is gone, and
+  Shift shows the hints only with that checkbox on). A sticky window has neither
+* The click hints of a row tooltip (1.28, FRV-81; until 1.249 shown without Shift, on Buying, Selling and Cancelling only with
+  it since 1.224, FRV-938), one per line in light blue, the click in its short form since 1.199 (FRV-764: "LMB: search at the AH",
   "Shift+LMB: link to chat", "RMB for more options"; below as they read until 1.198): "Click: search at the
   AH" (1.33, FRV-47; "Click: create shopping list" from 1.28 to 1.32), "Shift+click: link to chat" (where the row has something to snipe, until 1.181 only at the AH, "Shift+click: snipe ... (adds to what it already snipes)", naming the units it sends, on a craft "snipe its materials" (1.248, FRV-1233); on a pick, since 1.167 also away from the AH and "Shift+click: hide it" on a completed one, how many AH purchases it sends, "Shift+click: add plan to sniper (3 AH purchases)", "(2 AH purchases still to buy)" for a pick that bought some since the plan (1.151, FRV-547; until 1.150 with every purchase's units), for one the sniper has in part what the click adds, "add plan to sniper (adds 5 Rune Thread)" (1.158, FRV-608), for one it has in full "already sniped for this plan, adds nothing", for one that bought all "nothing left to buy at the AH for this pick, adds nothing" (FRV-185), for a row whose AH purchases are all sold per auction a grey "Shift+click: cannot snipe, sold per auction" (1.51, FRV-192), and
   "Shift+right-click: snipe it with Bought now from 0", 1.43, FRV-128), "Ctrl+click: open in Leatherworking" (1.44,
@@ -5124,8 +5128,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   "Alt+Click: freeze this plan" on a pick (1.182, FRV-709), "Ctrl+Alt+Click: make this tooltip sticky"
   ("Ctrl+Alt+Shift+Click: make the full tooltip sticky" while Shift is held, 1.152,
   FRV-553, `FM.RowStickyHint` in core/Guide.lua), "Middle click: price history" (1.182), "Right-click for more options" (the first line "Click: buy it on the Buy tab" since 1.181, FRV-503; until 1.28 one line "Click: search at the AH
-  (Auctionator)   Shift-click: link" and "Right-click: " with the menu's entries), and "Shift held: full tooltip" while
-  the tooltip is shortened by a switch of Settings > Tooltips and the Shift checkbox is on (1.152, FRV-553). Farm: "Click: TomTom arrow to the
+  (Auctionator)   Shift-click: link" and "Right-click: " with the menu's entries). Farm: "Click: TomTom arrow to the
   area" (of several spots "to the nearest of its spots"), "Shift+click: link the best drop to chat", the sticky line; the column headers say "Shift+click" too. Since 1.182 each
   names the click of Settings > General > Keybinds.
 * Sticky row tooltips (1.28, FRV-80, ui/StickyTooltip.lua): Ctrl+Alt+click (Alt+click until 1.181) a row on any tab and its tooltip becomes a
@@ -5153,14 +5156,16 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   red ones and those that say why the dearer way was taken: too few listed, "crafted: too few on the AH for a batch",
   no units left to craft it, recipe not learned, a cooldown, no price), "Extended Result" (`rowTipResultMore`, off:
   Result per craft shows Cost, After the 5% AH cut, Profit and PPD (1.231, FRV-1144), with the estimates' note; on adds
-  PPG, Craft time, Max <main material>, Min. price and Break-even today), "Click hints" (`rowTipHints`, on) and, not under the
+  PPG, Craft time, Max <main material>, Min. price and Break-even today), "Click hints" (`rowTipHints`, on: the line "Hold Shift to show
+  details" and, while Shift is held, the clicks; off: neither, FRV-948) and, not under the
   master, "Show full tooltip while holding Shift" (`rowTipShiftFull`, on, account-wide; 1.152, FRV-553): while Shift is
   held over a row its tooltip is the full one (`FM.RowTipView(tab, true)`: every section, both Extended parts and the
-  hints), also with "Enable row tooltips" off or every section of the tab off; a `MODIFIER_STATE_CHANGED` handler of
+  hints, also with "Click hints" off), also with "Enable row tooltips" off or every section of the tab off; with the checkbox off
+  Shift swaps only the line for the click hints (FRV-948); a `MODIFIER_STATE_CHANGED` handler of
   ui/table/Tooltips.lua draws the hovered row's tooltip again once on a press or release of Shift (not while a box of
   the table has the keyboard, `FM.TableTipWanted`; on Upgrades always, for the worn item beside it). The checkbox is
-  clickable only while a switch leaves something out of some tab's tooltip (`FM.RowTipShortened()`: a section off, the
-  hints off, Extended Materials off on a tab with materials, Extended Result off on a tab with Result per craft). Then one group
+  clickable only while a switch leaves something out of some tab's tooltip (`FM.RowTipShortened()`: "Enable row
+  tooltips", a section, Extended Materials, Extended Result or Click hints off). Then one group
   per group of the tab strip, in its color: per tab its name and a checkbox per section of its tooltip in the
   tooltip's order, 40 in all, each with a tooltip of what it holds (`rowTipSections`, account-wide like the other
   tooltip settings, saved as `[tab][section] = true/false` only where it differs from the default; Defaults clears

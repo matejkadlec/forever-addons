@@ -112,7 +112,7 @@ It adds nothing to your saved data but the name of your Auction House.
 | Overview | **Profit** | A graph of your Auction House result: sales after the cut, less what the sold items cost you | With your sales and purchases at the Auction House |
 | Overview | **Items** | Every item with its prices, in the tooltip also which mobs drop it and how often ("1 in 25 kills") when Forever Drop Tables Data is installed; its dropdown shows your Watchlist, Favorites or Ignored items instead | After the first scan |
 
-A row is a button. Its tooltip adds what the columns do not show; at the bottom it lists what the clicks do (LMB, RMB and MMB are the left, right and middle mouse button, as everywhere in the AddOn):
+A row is a button. Its tooltip adds what the columns do not show; hold **Shift** and it lists at the bottom what the clicks do (LMB, RMB and MMB are the left, right and middle mouse button, as everywhere in the AddOn):
 
 - **LMB** (click): search what the row buys at the Auction House
 - **Shift+LMB:** snipe what it buys, at the Auction House or not (see The sniper); a craft asks how many items to make first; a pick on Picks: its plan goes to the sniper. Any other row with nothing to snipe, and every row while you are typing in the chat: link the item in the chat
@@ -120,7 +120,7 @@ A row is a button. Its tooltip adds what the columns do not show; at the bottom 
 - **Alt+LMB** on a pick: freeze its plan, or unfreeze it
 - **Ctrl+Alt+LMB:** keep the tooltip open as a window of its own; its **All** checkbox shows the full tooltip there, and **Ctrl+Alt+Shift+LMB** opens it full
 - **MMB** (middle click): its price history
-- **Shift held:** the full tooltip, every section, also those you switched off in Settings > Tooltips (its checkbox "Show full tooltip while holding Shift")
+- **Shift held:** what each click does, and the full tooltip: every section, also those you switched off in Settings > Tooltips (its checkbox "Show full tooltip while holding Shift"; off, Shift lists the clicks alone)
 - **RMB** (right-click): watch its price, add it to Favorites or a list of your own, ignore it, snipe its materials, add it to Picks, show what it buys on the Buying tab, track its vendor, its price history, link it to the chat and more
 
 On any item in the game (bags, bank, the character window, a chat link, the Auction House, the profession window):

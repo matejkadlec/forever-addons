@@ -276,7 +276,7 @@ H.test("gear view: the item's data arrives while a row's tooltip shows: all its 
         button.row = byId["15638:"]
         FM.TableUI.ShowRowTooltip(button)
         local lines = table.concat(w.tip.lines, "\n", 2)
-        for _, text in ipairs({ "Pawn: SetHyperlink", "Upgrade:  30% over", "RMB for more options" }) do
+        for _, text in ipairs({ "Pawn: SetHyperlink", "Upgrade:  30% over", "Hold Shift to show details" }) do
             H.eq(ItemTip.Count(w, text), 1, tabId .. ": " .. text)
         end
         env.GameTooltip:RefreshData()

@@ -1,5 +1,10 @@
 # Changelog: Forever Free Market
 
+## 1.250.0
+
+- **Row tooltips:** the long list of blue lines about what each click does is gone from the bottom of every row's tooltip, on the marketplace's tabs and on Buying, Selling and Cancelling. One line stands there now: "Hold Shift to show details". While you hold Shift over the row, the list is back in its place, and the tooltip shows every section as before
+- **Settings > Tooltips:** Shift lists the clicks also with "Show full tooltip while holding Shift" off, only the unticked sections stay away then. With "Click hints" off the new line is gone too
+
 ## 1.249.4
 
 - **Picks:** a plan never asks one character for two different crafting stations any more, also not for picks you accepted, froze, added or set. Crafting stations share a cooldown of 1 hour, so such a pick now waits at the top of "Also good, but out of scope". It stays yours: its number, its progress, the materials you bought for it and the gold it still needs are kept, and another pick can use its place in the plan

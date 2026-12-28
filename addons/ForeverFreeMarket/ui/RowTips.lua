@@ -228,31 +228,25 @@ end
 
 -- The one place every row tooltip builder reads its switches from: { tab, on = { [sectionId] = bool }, any (a section
 -- is on; a tab without sections: always), materialNotes (Extended Materials tooltip), resultMore (Extended Result
--- tooltip), hints (Click hints), short (the switches leave something of this tab's tooltip out, whatever full says) }.
+-- tooltip), hints (Click hints: the click list, one line about Shift in its place until Shift is held, FRV-948) }.
 -- full (FRV-553): the full tooltip, every section, both extended parts and the hints on: Shift held on a row, a sticky
 -- window's "All", the click row.stickyFull, and a sticky window that would be empty. Nothing else reads the switches
 function FM.RowTipView(tabId, full)
     local settings = FM.GetSettings()
-    local view = { tab = tabId, on = {}, any = false, full = full and true or false, short = false }
+    local view = { tab = tabId, on = {}, any = false, full = full and true or false }
     local entry = TIP_TAB[tabId]
     if entry and entry.sections then
         for _, s in ipairs(entry.sections) do
-            local chosen = FM.RowTipSectionOn(tabId, s.id)
-            local on = view.full or chosen
+            local on = view.full or FM.RowTipSectionOn(tabId, s.id)
             view.on[s.id] = on
             view.any = view.any or on
-            view.short = view.short or not chosen
         end
     else
         view.any = true -- Upgrades, Buy and the tabs without a registry entry: the master alone
     end
-    local notes, more, hints = settings.rowTipMaterialNotes ~= false, settings.rowTipResultMore == true, settings.rowTipHints ~= false
-    -- the extended parts shorten only a tab whose tooltip has their section
-    local has = TIP_SECTION[tabId] or {}
-    view.short = view.short or not hints or (not notes and has.materials ~= nil) or (not more and has.result ~= nil)
-    view.materialNotes = view.full or notes
-    view.resultMore = view.full or more
-    view.hints = view.full or hints
+    view.materialNotes = view.full or settings.rowTipMaterialNotes ~= false
+    view.resultMore = view.full or settings.rowTipResultMore == true
+    view.hints = view.full or settings.rowTipHints ~= false
     return view
 end
 
@@ -261,9 +255,14 @@ function FM.RowTipShiftOn()
     return FM.GetSettings().rowTipShiftFull ~= false
 end
 
+-- Shift held: a row's click hints stand in place of the line about Shift, whatever the checkbox says (FRV-948)
+function FM.RowTipShiftDown()
+    return IsShiftKeyDown ~= nil and IsShiftKeyDown() and true or false -- guide: row.shiftFull
+end
+
 -- The full tooltip of the row under the pointer now: the checkbox on and Shift held
 function FM.RowTipShiftHeld()
-    return FM.RowTipShiftOn() and IsShiftKeyDown ~= nil and IsShiftKeyDown() and true or false -- guide: row.shiftFull
+    return FM.RowTipShiftOn() and FM.RowTipShiftDown()
 end
 
 -- Whether Settings > Tooltips shortens a row tooltip anywhere (FRV-553: the Shift checkbox is clickable only then):
