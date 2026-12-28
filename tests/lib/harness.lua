@@ -71,9 +71,11 @@ end
 -- against your AH mail (trade/PurchaseMail.lua, FRV-914) follows the log, out of whose file it came; the append-only logs
 -- (core/Logs.lua, FRV-926) follow the store and the gold log (scan/GoldLog.lua, FRV-913) the ledger, out of whose files they came;
 -- when what you hold is read (scan/WorthTimes.lua, FRV-1217) follows the reading (scan/Worth.lua), and what your AH logs say
--- since a moment (trade/Intake.lua, FRV-1217) the Profit tab's numbers, out of whose files they came
+-- since a moment (trade/Intake.lua, FRV-1217) the Profit tab's numbers, out of whose files they came; how gear ranks for its
+-- price (trade/CostBenefit.lua, FRV-1208) follows the scoring (trade/Upgrades.lua), out of whose file it came
 local FOLLOWS = { ["addons/ForeverFreeMarket"] = { ["core/Core.lua"] = "core/Defaults.lua",
     ["core/Defaults.lua"] = "core/TabFilters.lua",
+    ["trade/Upgrades.lua"] = "trade/CostBenefit.lua",
     ["core/TabFilters.lua"] = "core/CharSettings.lua",
     ["core/CharSettings.lua"] = "core/SavedData.lua",
     ["core/SavedData.lua"] = "core/Enable.lua",

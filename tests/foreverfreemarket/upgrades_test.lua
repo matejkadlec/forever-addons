@@ -131,10 +131,12 @@ local function Load(pawn, db, build)
     }
     env.C_PlayerInfo = { CanUseItem = function(id) return not (ITEMS[id] and ITEMS[id].usable == false) end }
     if pawn then StubPawn(env, pawn) end
-    -- the AddOn's own frame for its events, then the file under test
-    local chunk = assert(loadfile("addons/ForeverFreeMarket/trade/Upgrades.lua"))
-    setfenv(chunk, env)
-    chunk("ForeverFreeMarket", FM)
+    -- the AddOn's own frame for its events, then the files under test
+    for _, file in ipairs({ "Upgrades", "CostBenefit" }) do
+        local chunk = assert(loadfile("addons/ForeverFreeMarket/trade/" .. file .. ".lua"))
+        setfenv(chunk, env)
+        chunk("ForeverFreeMarket", FM)
+    end
     return FM, env
 end
 
