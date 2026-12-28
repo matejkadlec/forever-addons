@@ -2,7 +2,7 @@
 
 > **Scope:** the ForeverEnhancedMailbox AddOn. The root [`AGENTS.md`](../../AGENTS.md) and [`addons/AGENTS.md`](../AGENTS.md) apply here and are not repeated.
 >
-> **Maintenance:** update this guide when a file, a step or stop of a collection, a safety rule, the saved settings, the selection, the row colors, the recipient list, the gold subject, a slash command or the hooks into Blizzard's mail frame change; it has no player's `README.md` of its own yet (FRV-1243), the root [`README.md`](../../README.md) holds only a short overview.
+> **Maintenance:** update this guide when a file, a step or stop of a collection, a safety rule, the saved settings, the selection, the row colors, the recipient list, the gold subject, a slash command or the hooks into Blizzard's mail frame change; the user-facing description lives in this folder's [`README.md`](README.md), the player's guide that ships with the AddOn. Every version has its section in [`CHANGELOG.md`](CHANGELOG.md).
 
 More ways to collect mail from the default inbox (FRV-178, after the analysis FRV-166; label `forever-enhanced-mailbox`, shortname FEM, `/fem`). Mail AddOns such as Postal and Parcel gave the ideas; no code of theirs is in this folder. The API facts it rests on are in [`docs/forever-api-notes.md`](../../docs/forever-api-notes.md#mail).
 
@@ -30,6 +30,7 @@ More ways to collect mail from the default inbox (FRV-178, after the analysis FR
 | `Recipients.lua` | The recipient list's part that needs the game: what is saved in `ForeverEnhancedMailboxDB`, the player's characters, the mails sent, the levels and classes seen, the arrow on Send Mail and its menu (`ns.ShowRecipients`, `ns.HookRecipients`) |
 | `GoldSubject.lua` | The subject of a mail that sends only gold (FRV-672): the rule without game calls (`ns.NextSubject`, tested in `tests/foreverenhancedmailbox/goldsubject_test.lua`) and its hooks into Send Mail (`ns.HookGoldSubject`) |
 | `SettingsPanel.lua` | `Esc -> Options -> AddOns -> Jim's Forever AddOns -> Enhanced Mailbox`: the shared header (FRV-583) and the tabs General, Inbox and Send Mail with titled cards, built like ForeverPvPGearing's page at login (`ns.BuildSettingsPanel`). It shows and changes the set picked in "Settings for". Every setting explains itself in its tooltip (no paragraphs); one that depends on another (`needs`) is indented under it and greyed, with the reason in the tooltip, while that one is off |
+| `README.md` | The player's guide, in the release zip: first steps, commands, settings, limits |
 | `CHANGELOG.md` | What changed in each version, for players: a section with every version bump ([`addons/AGENTS.md`](../AGENTS.md#naming-and-toc-rules)) |
 | `LICENSE` | A copy of the root `LICENSE`, for the released zip |
 

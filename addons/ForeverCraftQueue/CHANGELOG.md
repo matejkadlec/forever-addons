@@ -1,5 +1,9 @@
 # Changelog: Forever Craft Queue
 
+## 1.10.1
+
+- Internal: the AddOn's folder has a guide for players now (`README.md`), nothing changes in the game
+
 ## 1.10.0
 
 - Changed: "Open the queue panel with the profession window and when you add a recipe" is two settings now, one for the profession window and one for adding a recipe. If you use the AddOn already, both start with what you had set

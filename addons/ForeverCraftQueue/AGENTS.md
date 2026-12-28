@@ -2,7 +2,7 @@
 
 > **Scope:** the ForeverCraftQueue AddOn. The root [`AGENTS.md`](../../AGENTS.md) and [`addons/AGENTS.md`](../AGENTS.md) apply here and are not repeated.
 >
-> **Maintenance:** update this guide when a file, a step of Process queue, the saved data, a slash command or the hooks into Blizzard's profession window change; it has no player's `README.md` of its own yet (FRV-1243), the root [`README.md`](../../README.md) holds only a short overview.
+> **Maintenance:** update this guide when a file, a step of Process queue, the saved data, a slash command or the hooks into Blizzard's profession window change; the user-facing description lives in this folder's [`README.md`](README.md), the player's guide that ships with the AddOn. Every version has its section in [`CHANGELOG.md`](CHANGELOG.md).
 
 A crafting queue across all professions (FRV-131, label `forever-craft-queue`, shortname FCQ, `/fcq`). The idea comes from Advanced Trade Skill Window (ATSW, 3.3.5), which has no license: **take ideas only, never its code**. Nothing of ATSW is copied, ported or translated into this folder; every line is written for Forever's API.
 
@@ -31,6 +31,7 @@ A crafting queue across all professions (FRV-131, label `forever-craft-queue`, s
 | `Panel.lua` | The queue panel (scroll list, each row with its count, up / down and remove, the bag space line, Process queue / Stop / Continue, the status line, Clear queue with its in-panel confirmation), docking to the right of `ProfessionsFrame` or standing free |
 | `SettingsPanel.lua` | `Esc -> Options -> AddOns -> Jim's Forever AddOns -> Craft Queue`: the shared header, two cards of checkboxes, "Open the queue panel" (`ns.ShowPanelAbove`: above the Options window until the panel closes) and "Reset position"; built at login |
 | `Bindings.xml` | "Forever Craft Queue: process queue" and "show or hide the queue panel" |
+| `README.md` | The player's guide, in the release zip: first steps, commands, settings, limits |
 | `CHANGELOG.md` | What changed in each version, for players: a section with every version bump ([`addons/AGENTS.md`](../AGENTS.md#naming-and-toc-rules)) |
 | `LICENSE` | A copy of the root `LICENSE`, so the notice travels with the AddOn's CurseForge download ([`addons/AGENTS.md`](../AGENTS.md#naming-and-toc-rules)) |
 
