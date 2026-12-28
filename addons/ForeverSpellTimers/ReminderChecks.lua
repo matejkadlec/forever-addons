@@ -3,8 +3,9 @@ local _, ns = ...
 -- The reminders that go by more than the player's buffs, without game calls (tests/foreverspelltimers/ runs it outside the
 -- client): what the shots and the signs of melee of the last seconds say about a fight (FRV-864), the tracking, the pet and
 -- the ammo (FRV-865), what is on the weapons (FRV-983) and in the bags (FRV-976), the Warlock's demon (FRV-981) and his
--- Soulstone (FRV-982), the Shaman's totems (FRV-992) and a tank's shield (FRV-987). ReminderReads.lua asks the client for
--- all of it but the totems, which are TotemReads.lua's; what it hides or does not answer is nil here and shows nothing.
+-- Soulstone (FRV-982), the Shaman's totems (FRV-992), a tank's shield (FRV-987) and who else tanks (FRV-1240).
+-- ReminderReads.lua asks the client for all of it but the totems, which are TotemReads.lua's; what it hides or does not
+-- answer is nil here and shows nothing.
 
 local ipairs = ipairs
 local math_huge = math.huge
@@ -391,6 +392,27 @@ function ns.REMINDER_CHECKS.totems(_, entry, facts)
         return nil, showsAt
     end
     return "missing"
+end
+
+--------------------------------------------------------------------------------
+-- Who else tanks
+--------------------------------------------------------------------------------
+
+-- Where a group has a tank although nobody gave the roles out, and the classes that can be it
+local TANK_INSTANCES = { party = true, raid = true }
+local TANK_CLASSES = { WARRIOR = true, DRUID = true, PALADIN = true }
+
+-- True if somebody else in the player's group tanks: one with the game's Tank role, in a dungeon or raid also a class that
+-- can without any role. group: { player, others }, a member each { role ("TANK", "HEALER", "DAMAGER", "NONE" or nil: not
+-- known), class, isOnline }
+function ns.HasOtherTank(group, instanceType)
+    for _, member in ipairs(group.others) do
+        if member.isOnline and (member.role == "TANK"
+            or member.role == "NONE" and TANK_INSTANCES[instanceType] and TANK_CLASSES[member.class]) then
+            return true
+        end
+    end
+    return false
 end
 
 --------------------------------------------------------------------------------

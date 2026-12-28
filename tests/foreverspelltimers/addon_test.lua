@@ -91,8 +91,31 @@ local function Load(class, saved, prepare)
         env.GetNetStats = function() return 0, 0, 20, 30 end
         env.GetFramerate = function() return 60 end
         env.buffs, env.known = {}, { [RIGHTEOUSNESS] = true, [COMMAND] = true, [FURY] = true }
+        env.CancelSpellByName = function() end
         if prepare then prepare(env) end
-        env.UnitClass = function() return class:sub(1, 1) .. class:sub(2):lower(), class end
+        -- env.group: the others in the party or raid, { role, class, isOffline, guid } each, a role or a class can be SECRET;
+        -- env.role: the player's own. In a raid (env.isRaid) the player is raid1
+        local function Member(unit)
+            local kind, index = tostring(unit):match("^(%a+)(%d+)$")
+            local member = kind == (env.isRaid and "raid" or "party") and (env.group or {})[index - (env.isRaid and 1 or 0)]
+            return member or nil
+        end
+        env.IsInRaid = function() return env.isRaid == true end
+        env.GetNumGroupMembers = function() return env.group and #env.group + 1 or 0 end
+        env.UnitGroupRolesAssigned = function(unit)
+            env.roleReads = (env.roleReads or 0) + 1
+            local member = Member(unit)
+            return member and member[1] or not member and env.role or "NONE"
+        end
+        env.UnitIsConnected = function(unit)
+            local member = Member(unit)
+            return not (member and member[3])
+        end
+        env.UnitClass = function(unit)
+            local member = Member(unit)
+            if member then return member[2], member[2] end
+            return class:sub(1, 1) .. class:sub(2):lower(), class
+        end
         env.LOCALIZED_CLASS_NAMES_MALE = { HUNTER = "Hunter", PALADIN = "Paladin", PRIEST = "Priest",
             MAGE = "Mage", WARLOCK = "Warlock", WARRIOR = "Warrior", ROGUE = "Rogue", SHAMAN = "Shaman",
             DRUID = "Druid", MONK = "Monk" }
@@ -100,6 +123,7 @@ local function Load(class, saved, prepare)
         env.StaticPopup_ShowCustomGenericConfirmation = function(data) env.popup = data end
         env.issecrettable = function(value) return value.hidden == true end
         env.C_Spell = {
+            CancelSpellByID = not env.hasNoCancel and function() end or nil,
             GetSpellName = function(id) return NAMES[id] end,
             GetSpellTexture = function(id) return NAMES[id] and "icon" .. id end,
             -- env.range: what the client answers about the target and the range of Wing Clip; env.rangeReads counts it
@@ -202,6 +226,8 @@ local function Load(class, saved, prepare)
         -- env.pet.guid: its GUID or SECRET
         env.UnitGUID = function(unit)
             if unit == "pet" then return env.pet and env.pet.guid end
+            local member = Member(unit)
+            if member then return member[4] or "Player-" .. member[2] end
             return "Player-1"
         end
         -- env.instance: the type of the instance the player is in; env.dead, env.taxi: true, or SECRET for a hidden answer
@@ -2837,7 +2863,7 @@ local function DebugReminders(env)
 end
 
 H.test("Righteous Fury: by the talents; a respec and the other talent group count without a /reload (FRV-862)", function()
-    local _, env = LoadFury({ 5, 31, 15 })
+    local ns, env = LoadFury({ 5, 31, 15 })
     H.same(Lines(env), {}, "out of a fight")
     Fight(env, true)
     H.same(Lines(env), { NO_FURY }, "Protection without it")
@@ -2850,6 +2876,7 @@ H.test("Righteous Fury: by the talents; a respec and the other talent group coun
     Fight(env, false)
     SetBuffs(env, { 1, FURY_BUFF, env.clock + 900, 1800 })
 
+    ns.SetOption("reminders.options.paladinRighteousFuryOffWhen", "always")
     env.talents[1] = { 5, 15, 31 }
     env.FireEvent("TRAIT_CONFIG_UPDATED", 1001)
     env.FlushTimers()
@@ -2912,14 +2939,15 @@ H.test("Righteous Fury: a tie, no points and a failed read are no spec, Always a
         Cast(env, FURY_BUFF)
         H.same(Lines(env), {}, what .. ": nor with it")
         ns.SetOption("reminders.options.paladinRighteousFury", "never")
+        ns.SetOption("reminders.options.paladinRighteousFuryOffWhen", "always")
         H.same(Lines(env), { FURY_OFF }, what .. ": Never")
     end
 end)
 
-H.test("Righteous Fury: Only in a group, a Paladin who has not learned it (FRV-862)", function()
+H.test("Righteous Fury: In any group, Always, a Paladin who has not learned it (FRV-862)", function()
     local ns, env = LoadFury({ 31, 5, 15 })
     SetBuffs(env, { 1, FURY_BUFF, env.clock + 1800, 1800 })
-    ns.SetOption("reminders.options.paladinRighteousFuryInGroup", true)
+    ns.SetOption("reminders.options.paladinRighteousFuryOffWhen", "group")
     Fight(env, true)
     H.same(Lines(env), {}, "alone")
     Group(env, 1, true)
@@ -2927,12 +2955,202 @@ H.test("Righteous Fury: Only in a group, a Paladin who has not learned it (FRV-8
     Group(env, 1, false)
     Group(env, 2, true)
     H.same(Lines(env), {}, "a battleground's team is none")
-    ns.SetOption("reminders.options.paladinRighteousFuryInGroup", false)
-    H.same(Lines(env), { FURY_OFF }, "off: also alone")
+    ns.SetOption("reminders.options.paladinRighteousFuryOffWhen", "always")
+    H.same(Lines(env), { FURY_OFF }, "Always: also alone")
     env.known[FURY_BUFF] = nil
     env.FireEvent("SPELLS_CHANGED")
     H.same(Lines(env), {}, "under level 10")
 end)
+
+do -- a block: the file is at Lua's limit of locals
+-- The others in the player's party or raid now, { role, class, isOffline, guid } each; without any the player is alone
+local function SetParty(env, ...)
+    env.group = select("#", ...) > 0 and { ... } or nil
+    env.isGrouped = env.group ~= nil
+    env.FireEvent("GROUP_ROSTER_UPDATE")
+end
+
+H.test("Righteous Fury: only while somebody else tanks: joins, changes the role, goes offline, leaves (FRV-1240)", function()
+    for what, talents in pairs({ Retribution = { 5, 15, 31 }, Holy = { 31, 5, 15 } }) do
+        local ns, env = LoadFury(talents)
+        SetBuffs(env, { 1, FURY_BUFF, env.clock + 1800, 1800 })
+        Fight(env, true)
+        local function Is(expected, text) H.same(Lines(env), expected, what .. ": " .. text) end
+        Is({}, "alone")
+        SetParty(env, { "DAMAGER", "MAGE" })
+        Is({}, "with a Mage")
+        SetParty(env, { "DAMAGER", "MAGE" }, { "TANK", "WARRIOR" })
+        Is({ FURY_OFF }, "a tank joins")
+        env.group[2][3] = true
+        env.FireEvent("UNIT_CONNECTION", "party2", false)
+        Is({}, "goes offline")
+        env.group[2][3] = nil
+        env.FireEvent("UNIT_CONNECTION", "party2", true)
+        Is({ FURY_OFF }, "is back")
+        env.group[2][1] = "DAMAGER"
+        env.FireEvent("PLAYER_ROLES_ASSIGNED")
+        Is({}, "deals damage now")
+        env.group[2][1] = "TANK"
+        env.FireEvent("ROLE_CHANGED_INFORM", "Somebody", "Leader", "DAMAGER", "TANK")
+        Is({ FURY_OFF }, "tanks again")
+        env.role = "TANK"
+        env.FireEvent("PLAYER_ROLES_ASSIGNED")
+        Is({}, "the player tanks too")
+        env.role = nil
+        env.isRaid = true
+        env.FireEvent("GROUP_ROSTER_UPDATE")
+        Is({ FURY_OFF }, "the party is a raid")
+        env.isRaid = nil
+        SetParty(env, { "DAMAGER", "MAGE" })
+        Is({}, "the tank leaves")
+        ns.SetOption("reminders.options.paladinRighteousFury", "never")
+        Is({}, "Never")
+        SetParty(env, { "TANK", "DRUID" })
+        Is({ FURY_OFF }, "Never, with a tank")
+        SetParty(env)
+        Is({}, "the group is over")
+    end
+end)
+
+H.test("Righteous Fury: a dungeon group without roles goes by the classes (FRV-1240)", function()
+    local _, env = LoadFury({ 5, 15, 31 })
+    SetBuffs(env, { 1, FURY_BUFF, env.clock + 1800, 1800 })
+    Fight(env, true)
+    SetParty(env, { nil, "WARRIOR" }, { nil, "PRIEST" })
+    H.same(Lines(env), {}, "outside")
+    env.instance = "party"
+    env.FireEvent("PLAYER_ENTERING_WORLD")
+    H.same(Lines(env), { FURY_OFF }, "in the dungeon")
+    SetParty(env, { nil, "MAGE" }, { nil, "PRIEST" })
+    H.same(Lines(env), {}, "only a Mage and a Priest")
+end)
+
+H.test("Righteous Fury: a hidden role stays as it was read last, for that member only; read only when needed (FRV-1240)", function()
+    local ns, env = LoadFury({ 5, 15, 31 })
+    SetBuffs(env, { 1, FURY_BUFF, env.clock + 1800, 1800 })
+    Fight(env, true)
+    SetParty(env, { "TANK", "WARRIOR" }, { "DAMAGER", "MAGE" })
+    H.same(Lines(env), { FURY_OFF }, "a tank")
+    env.group[1][1], env.group[2][1] = SECRET, SECRET
+    env.FireEvent("GROUP_ROSTER_UPDATE")
+    H.same(Lines(env), { FURY_OFF }, "both roles hidden: the last answers go on")
+    H.eq(DebugReminders(env):find("so somebody else tanks", 1, true) ~= nil, true, "/fst debug reminders")
+    env.group[1][2], env.group[1][4] = SECRET, "Player-WARRIOR"
+    env.FireEvent("GROUP_ROSTER_UPDATE")
+    H.same(Lines(env), { FURY_OFF }, "the class too")
+    SetParty(env, { SECRET, "MAGE" })
+    H.same(Lines(env), {}, "the tank leaves, and the Mage takes over the unit, not the role")
+    SetParty(env, { SECRET, "WARRIOR", nil, "Player-New" })
+    H.same(Lines(env), {}, "a new member with a hidden role is no tank")
+    env.group[1][1] = "TANK"
+    env.FireEvent("ADDON_RESTRICTION_STATE_CHANGED", 0, 0)
+    H.same(Lines(env), { FURY_OFF }, "the client tells again")
+    env.group[1][1], env.group[1][4] = SECRET, SECRET
+    env.FireEvent("GROUP_ROSTER_UPDATE")
+    H.same(Lines(env), { FURY_OFF }, "with a hidden GUID it is still the same unit")
+
+    local reads = env.roleReads
+    env.clock = env.clock + 1
+    ns.UpdateReminders()
+    env.FireEvent("UNIT_AURA", "player", SECRET)
+    env.FlushTimers()
+    H.eq(env.roleReads, reads, "no update of the lines reads the roles")
+    ns.SetOption("reminders.show.paladinRighteousFury", false)
+    env.FlushTimers()
+    reads = env.roleReads
+    env.FireEvent("GROUP_ROSTER_UPDATE")
+    env.FlushTimers()
+    H.eq(env.roleReads, reads, "nor does anything with the reminder off")
+end)
+
+-- A Retribution Paladin with Righteous Fury and a Blessing up in a fight, who is always told to turn Righteous Fury off;
+-- env.callbacks: what listens to Blizzard's callbacks
+local function LoadCancel(prepare)
+    local ns, env = LoadReminders(nil, function(env)
+        env.known[FURY_BUFF], env.talents, env.callbacks = true, { { 5, 15, 31 } }, {}
+        env.EventRegistry = { RegisterCallback = function(_, name, callback) env.callbacks[name] = callback end }
+        if prepare then prepare(env) end
+    end)
+    ns.SetOption("reminders.show.paladinAura", false)
+    ns.SetOption("reminders.options.paladinRighteousFuryOffWhen", "always")
+    SetBuffs(env, { 1, FURY_BUFF, env.clock + 1800, 1800 }, { 2, MIGHT, env.clock + 1800, 1800 })
+    Fight(env, true)
+    H.same(Lines(env), { FURY_OFF }, "it is on in the fight")
+    return ns, env
+end
+
+-- A click on one of Blizzard's buff buttons, right before the client turns the buff off
+local function ClickBuff(env, id, mouseButton, auraType)
+    env.callbacks["BuffButton.OnClick"](nil, { auraType = auraType or "Buff", buttonInfo = { auraInstanceID = id, index = 1 } },
+        mouseButton or "RightButton")
+end
+
+H.test("Righteous Fury turned off in a fight: a right-click, /cancelaura by name or ID; a cast brings the line back (FRV-1240)",
+    function()
+        for what, Cancel in pairs({
+            ["a right-click"] = function(env) ClickBuff(env, 1) end,
+            ["/cancelaura with the name"] = function(env) env.CancelSpellByName("righteous FURY") end,
+            ["/cancelaura with the ID"] = function(env) env.C_Spell.CancelSpellByID(FURY_BUFF) end
+        }) do
+            local _, env = LoadCancel()
+            Cancel(env)
+            H.same(LinesNow(env), {}, what .. ": at once")
+            table.remove(env.buffs, 1)
+            env.FireEvent("UNIT_AURA", "player", SECRET)
+            H.same(Lines(env), {}, what .. ": after the client's event")
+            env.clock = env.clock + 60
+            env.FireEvent("UNIT_AURA", "player", SECRET)
+            H.same(Lines(env), {}, what .. ": for the rest of the fight")
+            Cast(env, FURY_BUFF)
+            H.same(Lines(env), { FURY_OFF }, what .. ": cast again")
+        end
+    end)
+
+H.test("another buff clicked off in a fight: nothing is missed, the line is right again after it (FRV-1240)", function()
+    local _, env = LoadCancel()
+    ClickBuff(env, 2, "LeftButton")
+    ClickBuff(env, 2, "RightButton", "Debuff")
+    env.CancelSpellByName("Arcane Intellect")
+    env.CancelSpellByName(SECRET)
+    env.C_Spell.CancelSpellByID(SECRET)
+    H.same(Lines(env), { FURY_OFF }, "a left click, a debuff, a buff nobody follows, hidden ones")
+    ClickBuff(env, 2)
+    H.same(Lines(env), {}, "a hidden buff: it may have been Righteous Fury, and no line says that the Blessing is missing")
+    H.eq(DebugReminders(env):find("unknown since you right-clicked a buff", 1, true) ~= nil, true, "/fst debug reminders")
+    table.remove(env.buffs, 2)
+    Fight(env, false)
+    env.FireEvent("UNIT_AURA", "player", SECRET)
+    env.FlushTimers()
+    Fight(env, true)
+    H.same(Lines(env), { NO_BLESSING, FURY_OFF }, "what the client showed after the fight")
+end)
+
+H.test("Righteous Fury turned off out of a fight, a client without one of the calls (FRV-1240)", function()
+    local ns, env = LoadCancel()
+    Fight(env, false)
+    ns.SetOption("reminders.conditions.always", true)
+    H.same(Lines(env), { FURY_OFF }, "the reminders show always")
+    ClickBuff(env, 2)
+    H.same(LinesNow(env), { NO_BLESSING, FURY_OFF }, "a buff the client shows is known")
+    ClickBuff(env, 1)
+    H.same(LinesNow(env), { NO_BLESSING }, "and so is this one")
+    env.buffs = {}
+    env.FireEvent("UNIT_AURA", "player", SECRET)
+    H.same(Lines(env), { NO_BLESSING }, "off")
+    SetBuffs(env, { 1, FURY_BUFF, env.clock + 1800, 1800 })
+    H.same(Lines(env), { NO_BLESSING, FURY_OFF }, "on again")
+    env.buffs = {}
+    env.FireEvent("UNIT_AURA", "player", SECRET)
+    H.same(Lines(env), { NO_BLESSING }, "turned off some other way: with the next frame")
+
+    ns, env = LoadCancel(function(env) env.CancelSpellByName, env.EventRegistry, env.hasNoCancel = nil, nil, true end)
+    H.eq(env.C_Spell.CancelSpellByID, nil, "a client without them")
+    Fight(env, false)
+    SetBuffs(env)
+    Fight(env, true)
+    H.same(Lines(env), { NO_BLESSING }, "goes by its buff list")
+end)
+end
 
 H.test("Blessing I want: the line names the one that is missing, also beside another one (FRV-862)", function()
     local ns, env = LoadReminders()
@@ -2959,9 +3177,11 @@ end)
 H.test("the options on the class's tab: what greys them and why, Reset to default leaves them (FRV-862, FRV-863)", function()
     local ns, env = LoadReminders()
     local BLESSING, FURY_ROW, GROUP_ROW, DELAY = "ReminderOptionpaladinBlessing", "ReminderOptionpaladinRighteousFury",
-        "ReminderOptionpaladinRighteousFuryInGroup", "ReminderOptionhunterCombatDelayInput"
-    H.same({ Control(env, BLESSING).choice, Control(env, FURY_ROW).choice, Control(env, GROUP_ROW).checked,
-        Control(env, DELAY).shownText }, { "Any", "By talents", false, "3" }, "the defaults")
+        "ReminderOptionpaladinRighteousFuryOffWhen", "ReminderOptionhunterCombatDelayInput"
+    H.same({ Control(env, BLESSING).choice, Control(env, FURY_ROW).choice, Control(env, GROUP_ROW).choice,
+        Control(env, DELAY).shownText }, { "Any", "By talents", "When somebody else tanks", "3" }, "the defaults")
+    H.same({ Tip(env, GROUP_ROW)[1], Tip(env, GROUP_ROW)[3] }, { "Tell me to turn it off",
+        "Default: When somebody else tanks" }, "the choice of when")
     H.eq(Tip(env, BLESSING)[1], "Blessing I want", "its name")
     H.eq(Tip(env, FURY_ROW)[3], "Default: By talents", "its default")
     H.same({ Tip(env, DELAY)[1], Tip(env, DELAY)[3] }, { "Warn after seconds in combat", "Default: 3 s" }, "the Hunter's delay")

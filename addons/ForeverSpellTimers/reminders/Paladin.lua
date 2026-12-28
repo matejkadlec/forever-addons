@@ -92,11 +92,12 @@ local REMINDERS = {
         name = "Righteous Fury",
         note = "For a Protection Paladin a line while Righteous Fury is off, and one before it runs out: Improved "
             .. "Righteous Fury and Iron Creed work only while it is on. For a Holy or Retribution Paladin a line while it "
-            .. "is on, because it draws enemies to you.",
+            .. "is on and somebody else in the party or raid tanks, because it draws enemies to you.",
         check = "expected",
         -- it lands only on the Paladin who casts it
         spells = { { ids = { 25780 }, duration = RIGHTEOUS_FURY_SECONDS } },
-        expected = { option = "paladinRighteousFury", spec = 267, groupOption = "paladinRighteousFuryInGroup" },
+        expected = { option = "paladinRighteousFury", spec = 267, offOption = "paladinRighteousFuryOffWhen" },
+        reads = { "group" },
         texts = {
             missing = "You don't have an active {buff}",
             expiring = "Refresh your {buff} before it expires",
@@ -111,9 +112,15 @@ local REMINDERS = {
                 choices = ns.EXPECT
             },
             {
-                key = "paladinRighteousFuryInGroup", kind = "boolean", name = "Only in a group", default = false,
-                note = "The line to turn Righteous Fury off shows only while you are in a party or raid. A battleground's "
-                    .. "team does not count.",
+                key = "paladinRighteousFuryOffWhen", kind = "choice", name = "Tell me to turn it off", default = "tank",
+                note = "When somebody else tanks: only while another member of your party or raid has the game's Tank role. "
+                    .. "In a dungeon or raid a Warrior, Druid or Paladin without a role counts too. In any group: in every "
+                    .. "party or raid. Always: also alone. While your own role is Tank there is no line, and a "
+                    .. "battleground's team does not count.",
+                choices = {
+                    { value = "tank", name = "When somebody else tanks" }, { value = "group", name = "In any group" },
+                    { value = "always", name = "Always" }
+                },
                 WhyUnused = function(options)
                     return options.paladinRighteousFury == "always"
                         and "Not used with \"Expect Righteous Fury\" on Always." or nil

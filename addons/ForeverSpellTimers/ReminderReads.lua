@@ -3,8 +3,8 @@ local _, ns = ...
 -- What the reminders read from the client besides the player's buffs, each only while a reminder that is on asks for it
 -- (its reads in reminders/): the shots and the signs of melee (FRV-864), the tracking, the pet and the ammo (FRV-865),
 -- what is on the weapons (FRV-983) and in the bags (FRV-976), which demon is out (FRV-981), the cooldown of the Soulstones
--- (FRV-982) and whether a shield is in the off hand (FRV-987). What it means is decided in ReminderChecks.lua. Every answer
--- is checked for a secret value before it is used; a hidden or missing one is nil there.
+-- (FRV-982), whether a shield is in the off hand (FRV-987) and the roles in the group (FRV-1240). What it means is decided
+-- in ReminderChecks.lua. Every answer is checked for a secret value before it is used; a hidden or missing one is nil there.
 
 local CreateFrame = CreateFrame
 local GetTime = GetTime
@@ -13,6 +13,7 @@ local math_abs = math.abs
 local next = next
 local pairs = pairs
 local pcall = pcall
+local select = select
 local string_format = string.format
 local table_concat = table.concat
 local time = time
@@ -53,7 +54,10 @@ local EVENTS = {
     -- the last one: an item's name is loaded
     items = { "BAG_UPDATE_DELAYED", "ITEM_DATA_LOAD_RESULT" },
     soulstone = { "BAG_UPDATE_COOLDOWN", "ITEM_DATA_LOAD_RESULT" },
-    shield = { "PLAYER_EQUIPMENT_CHANGED" }
+    shield = { "PLAYER_EQUIPMENT_CHANGED" },
+    -- a member comes, goes, gets another role, goes offline; the last one as above
+    group = { "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "ROLE_CHANGED_INFORM", "UNIT_CONNECTION",
+        "ADDON_RESTRICTION_STATE_CHANGED" }
 }
 -- [event] = the reads that listen to it
 local READS_OF = {}
@@ -88,6 +92,8 @@ local isLoadAsked = {}        -- [item ID] = true once the client was asked to l
 local soulstone = nil         -- the soulstone field of the reminder that goes by it
 local stone = {}              -- what is known of the one in use, as ns.GetSoulstoneEnd takes it
 local shield = nil            -- whether one is worn and since when that is known, as the check "shield" takes it
+local group = nil             -- the player and the others of the group, as ns.HasOtherTank takes it, nil until it was read
+local membersBefore = {}      -- [GUID or unit] = that member as it was read last
 local weaponEvent, weaponEventAt = nil, nil -- the last event about them, for /fst debug reminders
 
 -- A yes or no of the client, nil for a hidden one
@@ -448,6 +454,60 @@ local function ReadShield()
 end
 
 --------------------------------------------------------------------------------
+-- The roles in the group
+--------------------------------------------------------------------------------
+
+-- A text of the client, nil for a hidden one or none
+local function PlainText(value)
+    return not IsSecret(value) and type(value) == "string" and value or nil
+end
+
+-- The units of the others in the group; in a raid the player is one of them
+local function ListGroupUnits()
+    local isRaid, units = Plain(IsInRaid()), {}
+    for index = 1, (PlainNumber(GetNumGroupMembers()) or 0) - (isRaid and 0 or 1) do
+        units[index] = (isRaid and "raid" or "party") .. index
+    end
+    return units
+end
+
+-- One member as ns.HasOtherTank takes it; what the client hides now stays as it was read last. A unit is another member once
+-- somebody left, so the GUID says whose answers those were
+local function ReadMember(unit)
+    local before = membersBefore[unit]
+    local guid = PlainText(UnitGUID(unit)) or before and before.guid
+    if guid then
+        before = membersBefore[guid]
+    end
+    local _, class = UnitClass(unit)
+    return {
+        unit = unit, guid = guid,
+        role = PlainText(UnitGroupRolesAssigned(unit)) or before and before.role,
+        class = PlainText(class) or before and before.class,
+        isOnline = Plain(UnitIsConnected(unit)) ~= false
+    }
+end
+
+local function ReadGroup()
+    group = { player = ReadMember("player"), others = {} }
+    local members = { player = group.player }
+    for _, unit in ipairs(ListGroupUnits()) do
+        local member = ReadMember(unit)
+        members[unit] = member
+        if member.guid then
+            members[member.guid] = member
+        end
+        if not member.guid or member.guid ~= group.player.guid then
+            group.others[#group.others + 1] = member
+        end
+    end
+    if group.player.guid then
+        members[group.player.guid] = group.player
+    end
+    membersBefore = members
+end
+
+--------------------------------------------------------------------------------
 -- The items in the bags
 --------------------------------------------------------------------------------
 
@@ -571,7 +631,11 @@ local READS = {
         return true
     end,
     soulstone = ReadSoulstone,
-    shield = ReadShield
+    shield = ReadShield,
+    group = function()
+        ReadGroup()
+        return true
+    end
 }
 
 local function RunQueue()
@@ -665,6 +729,7 @@ function ns.WatchReads(entries)
     items, itemsAtStart = before.items and items or nil, before.items and itemsAtStart or nil
     stone = before.soulstone and stone or {}
     shield = before.shield and shield or nil
+    group, membersBefore = before.group and group or nil, before.group and membersBefore or {}
     if wanted.soulstone and not stone.usedUntil and type(ForeverSpellTimersCharacter) == "table" then
         stone.usedUntil = ns.RestoreSoulstoneEnd(ForeverSpellTimersCharacter.soulstoneUntil, soulstone.seconds, time(),
             GetTime())
@@ -704,6 +769,7 @@ function ns.AddReads(facts)
     end
     facts.signs, facts.tracking, facts.pet, facts.ammo, facts.weapons = signs, tracking, pet, ammo, weapons
     facts.items, facts.itemsAtStart, facts.soulstone, facts.shield = items, itemsAtStart, stone, shield
+    facts.group = group
     facts.isBattleground = wanted.tracking and Plain(AskBattleground()) or false
     facts.HasTalent = ns.HasTalent
     rangeClock:SetShown(wanted.signs and rangeSpell ~= nil and facts.inCombat and facts.hasEnemy or false)
@@ -837,6 +903,21 @@ local function DescribeSoulstone()
             or string_format("one is in use for %.0f s", ends - now))
 end
 
+-- What the client says about each member's role ("raid2: TANK, WARRIOR, online true"), and what follows from the last read
+local function DescribeGroup()
+    local parts = {}
+    local function Add(unit)
+        parts[#parts + 1] = string_format("%s: %s, %s, online %s", unit, Say(UnitGroupRolesAssigned(unit)),
+            Say((select(2, UnitClass(unit)))), Say(UnitIsConnected(unit)))
+    end
+    Add("player")
+    for _, unit in ipairs(ListGroupUnits()) do
+        Add(unit)
+    end
+    local hasTank = group and ns.HasOtherTank(group, ns.GetConditionState().instanceType)
+    return table_concat(parts, "; ") .. (hasTank and "; so somebody else tanks" or "; so nobody else tanks")
+end
+
 -- What the client answers now to each read a reminder asks for: { label, value } each
 function ns.DescribeReads()
     local list = {}
@@ -868,6 +949,9 @@ function ns.DescribeReads()
     end
     if wanted.shield then
         Add("Shield in your off hand:", Say(AskShield()))
+    end
+    if wanted.group then
+        Add("Roles in your group:", DescribeGroup())
     end
     if wanted.ammo then
         Add("Ammo:", string_format("your weapon uses it %s, picture of the slot %s, count %s", Say(UnitUsesAmmo("player")),

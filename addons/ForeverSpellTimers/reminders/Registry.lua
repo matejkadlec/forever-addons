@@ -31,7 +31,7 @@ local _, ns = ...
 --              that is not known
 --   reads      what it goes by besides buffs, as ReminderReads.lua names it: "signs" (the shots and what tells of melee),
 --              "tracking", "pet", "ammo", "weapon" (what is on the weapons), "items" (what is in the bags), "soulstone" (its
---              cooldown), "shield" (whether one is in the off hand)
+--              cooldown), "shield" (whether one is in the off hand), "group" (the roles in the party or raid)
 --   own        true: only a buff the player cast counts (nil: anybody's)
 --   replacedBy   { spell ID, ... }: spells that count for nothing here, but cast by the player on himself take the place of
 --              his own buff of this entry (nil: none)
@@ -44,10 +44,11 @@ local _, ns = ...
 --   namesBest  for the check "buff", true: its line for a missing buff is about the first of the spells that the character
 --              knows, the best one first (nil: about the one that was up last)
 --   endsWithPet   true: its buff goes with the pet, so it is off once the pet is gone or another one is out
---   expected   { option, spec, groupOption, isNot }, for the checks "expected", "form" and "shield": the key of the option
+--   expected   { option, spec, offOption, isNot }, for the checks "expected", "form" and "shield": the key of the option
 --              with ns.EXPECT, the skill line of the talent tree that wants the buff, form or shield (Spec.lua), for
---              "expected" only the key of the option "Only in a group" (nil: anywhere) and, for "form" only, isNot, true:
---              it counts for those who should not have it, never without a spec to tell
+--              "expected" only the key of the option that says when the line to turn it off shows ("tank": somebody else
+--              tanks, with reads = { "group" }, "group" or "always") and, for "form" only, isNot, true: it counts for those
+--              who should not have it, never without a spec to tell
 --   form       { right, delay, needsEnemy, noShield }, for the check "form", a line in a fight while no right stance or form is on;
 --              spells holds every form of the set, so a cast of any of them is followed. Without expected it counts for every
 --              character that knows a right form. Its line is "wrong" while another form of the set is on, "missing" while
