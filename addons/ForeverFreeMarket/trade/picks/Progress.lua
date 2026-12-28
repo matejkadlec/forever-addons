@@ -245,6 +245,14 @@ local function AtVendor(p, key, upTo)
     return planned, math_min(planned, bought)
 end
 
+-- The units of an item a pick buys at a vendor again, as those it had are not there any more (FRV-739, FM.PickLost)
+local function AgainAt(p, key)
+    for _, e in ipairs(FM.PickLost(p)) do
+        if e.key == key and e.vendor then return e.n end
+    end
+    return 0
+end
+
 -- Of the units a pick still buys of an item at a vendor (left), those it need not: units in your bags, bank and mail no pick
 -- has a claim on, whatever the vendor log says, and those its crafts took of such units (links.spare, trade/PickLinks.lua).
 -- First each pick what its own crafts do not need, then the picks in the order they take what is bought (the first accepted
@@ -299,24 +307,26 @@ end
 -- What a pick of the plan shown has in common with the others of an item it buys at a vendor: { left = the units it still
 -- buys, with = { { p, n = units }, ... } the other picks that still buy it there, all = the units with theirs, went = what was
 -- bought since its plan and went to others, while it still buys some, got = what was bought since the plan of one of those in
--- with and went to it }; nil for nothing in common. Its own character's picks alone
+-- with and went to it }; nil for nothing in common. Its own character's picks alone. What a pick buys again (FRV-739) counts as
+-- still to buy
 function FM.VendorShared(pick, key)
     if type(pick) ~= "table" or type(pick.planAt) ~= "number" or pick.extra or FM.PickDone(pick) then return nil end
     local planned, bought = AtVendor(pick, key)
-    if planned <= 0 then return nil end
+    local again = AgainAt(pick, key)
+    if planned + again <= 0 then return nil end
     local inPlan, hidden = {}, FM.HiddenPicks and FM.HiddenPicks() or EMPTY
     for _, p in ipairs(FM.trade and type(FM.trade.picks) == "table" and FM.trade.picks or EMPTY) do
         inPlan[p] = not p.extra and not p.hiddenNow and not hidden[p.key]
     end
     if not inPlan[pick] then return nil end
-    local s = { left = planned - bought, with = {}, went = {}, got = 0 }
-    s.left = s.left - SpareFor(pick, key, s.left)
+    local s = { with = {}, went = {}, got = 0 }
+    s.left = planned - bought - SpareFor(pick, key, planned - bought) + again
     s.all = s.left
     for _, p in ipairs(FM.SharingPicks(FM.trade.picks)) do
         if p.key ~= pick.key and p.char == pick.char and (p.frozen or p.spent or inPlan[p]) then
             local its, has = AtVendor(p, key)
             local left = inPlan[p] and not FM.PickDone(p) and its - has or 0
-            left = left - SpareFor(p, key, left)
+            left = left - SpareFor(p, key, left) + (inPlan[p] and AgainAt(p, key) or 0)
             if left > 0 then
                 s.with[#s.with + 1], s.all = { p = p, n = left }, s.all + left
                 if bought > 0 then s.got = math_max(s.got, bought - select(2, AtVendor(pick, key, tonumber(p.planAt) or tonumber(p.goalFrom)))) end

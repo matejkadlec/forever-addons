@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.246.2
+## 1.246.3
 
 - **Picks:** the red note on an accepted or frozen pick ("only 28 of 40 listed at its price") counts what the pick still has to buy now, the same number Buying shows. It goes at once when all is bought, takes your purchases off the listings too, and follows a newer search of the item. Until now it kept the numbers of the last plan, so it could say that too few are listed of a material you had already bought
 - **Picks:** when several picks need the same material from a vendor, each says how many to buy for all of them: "buy 9 Salt (18 with pick #3)". When what you bought went to another pick first, both picks say so in their tooltips, and the step reads "buy 9 more Salt (9 went to pick #3)"

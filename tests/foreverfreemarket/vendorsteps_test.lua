@@ -371,6 +371,19 @@ local function Known()
     return w, FM, env, w.Threads(w.Pick("201")), w.Threads(w.Pick("202"))
 end
 
+H.test("vendor steps: threads one of two picks has to buy again count in the total of both (FRV-1212, FRV-739)", function()
+    local w, FM, _, a, b = Known()
+    w.Vendor(THREAD, b)
+    H.same({ w.Done("202") }, { "bought the materials", true }, "the first one has its own")
+    w.bags[THREAD] = 0 -- sold
+    FM.LinksStale()
+    H.same({ (w.Step("202")), w.Shared("202") }, { "buy " .. b .. " more item:4291 at vendor", "(" .. a + b .. " with pick #1)" }, "again, and the other's")
+    H.same(SharedNotes(FM, w.Pick("202")), { "buy " .. a + b .. " in all with pick #1 (item:201)" }, "its tooltip")
+    H.same({ (w.Step("201")), w.Shared("201") }, { "buy " .. a .. " more item:4291 at vendor", "(" .. b .. " went to pick #2, " .. a + b .. " with pick #2)" }, "the other")
+    H.same(SharedNotes(FM, w.Pick("201")), { b .. " item:4291 went to pick #2 (item:202), buy " .. a .. " more",
+        "buy " .. a + b .. " in all with pick #2 (item:202)" }, "the other's tooltip")
+end)
+
 H.test("vendor steps: threads in your bags that no pick has count, whatever the log says, each for one pick (FRV-1212)", function()
     local w, FM, _, a, b = Known()
     H.same(w.Steps(), { "buy " .. b .. " item:4291 at vendor", "buy " .. a .. " item:4291 at vendor" }, "none there")

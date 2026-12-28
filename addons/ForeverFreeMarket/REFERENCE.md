@@ -3563,6 +3563,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     Hat)". Once some went to another pick: "buy 9 more Salt (9 went to pick #3) at ...", in the tooltip "9 Salt went to
     pick #3 (Comfortable Leather Hat), buy 9 more", and on pick #3 "9 Salt went to this pick, buy 9 for pick #6 (Barbaric
     Bracers)". A pick that left the plan is named by its item. Picks of another character are not counted together.
+    Units a pick has to buy again (One unit, one pick below) count in the total.
     Units there (bags, bank, mail) that no pick has a claim on are used before a pick buys at the vendor, whatever the
     vendor log says, each for one pick: "9 of yours, buy 9 more". None while your bags, bank or mail are not read, with
     "Exclude stock for crafting", or for an item a pick buys at the AH, crafts or lists too (One unit, one pick below)
