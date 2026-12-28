@@ -2,7 +2,7 @@
 
 > **Scope:** the ForeverCraftQueue AddOn. The root [`AGENTS.md`](../../AGENTS.md) and [`addons/AGENTS.md`](../AGENTS.md) apply here and are not repeated.
 >
-> **Maintenance:** update this guide when a file, a step of Process queue, the saved data, a slash command or the hooks into Blizzard's profession window change; the user-facing description lives in the root [`README.md`](../../README.md).
+> **Maintenance:** update this guide when a file, a step of Process queue, the saved data, a slash command or the hooks into Blizzard's profession window change; it has no player's `README.md` of its own yet (FRV-1243), the root [`README.md`](../../README.md) holds only a short overview.
 
 A crafting queue across all professions (FRV-131, label `forever-craft-queue`, shortname FCQ, `/fcq`). The idea comes from Advanced Trade Skill Window (ATSW, 3.3.5), which has no license: **take ideas only, never its code**. Nothing of ATSW is copied, ported or translated into this folder; every line is written for Forever's API.
 

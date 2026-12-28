@@ -28,4 +28,4 @@ This index names the maintained source for each topic. Jira project `FRV` is the
 | Forever API behavior | [`forever-api-notes.md`](forever-api-notes.md) | Verified Forever-specific findings: secret values, restrictions, missing APIs, taint |
 | Documentation rules | [`AGENTS.md`](AGENTS.md) | Ownership and writing rules for `docs/` |
 
-The root [`README.md`](../README.md) is the public introduction for visitors: getting and installing the AddOns, what each does, feedback through the issue forms, the licenses; [`../CONTRIBUTING.md`](../CONTRIBUTING.md) is the contributors' part.
+The root [`README.md`](../README.md) is the short overview for visitors: what each AddOn is and where to get it, installation, feedback through the issue forms, the licenses; [`../CONTRIBUTING.md`](../CONTRIBUTING.md) is the contributors' part.
