@@ -116,6 +116,19 @@ H.test("pick steps: the camp features' cooldown in the step it stops, a material
     H.eq(#w.FM.TipPickReasons({ fmView = { on = { steps = false } } }, w.Pick()), 3, "What to do switched off: it stays")
 end)
 
+H.test("pick steps: a station none is to be had of has no step, also with the cooldown running", function()
+    for _, minutes in ipairs({ false, 36.4 }) do
+        for _, how in ipairs({ "none", "short" }) do -- (short: one is there, the skill to place it is missing)
+            local bags = W.Bags()
+            bags[SALT], bags[RACK] = 9, how == "short" and 1 or nil
+            local w = W.World({ bags = bags, amount = 10 })
+            w.FM.CampCooldownLeft = function() return minutes and minutes * 60 or nil end
+            w.Pick().stations = { { key = RACK, name = "Tanning Rack", how = how, short = how == "short" or nil } }
+            H.same(Steps(w), { "> Craft 3 Cured Heavy Hide", "  Craft 10 Barbaric Bracers", "  List 10 at 1g 50s for 8h" }, how .. ", cooldown " .. tostring(minutes))
+        end
+    end
+end)
+
 H.test("pick steps: a crafted material that takes another crafted one comes after it", function()
     -- the bracers take a Hide Belt, which takes 3 Cured Heavy Hide, each of 1 Heavy Hide and 3 Salt
     local w = W.World({ bags = W.Bags(), amount = 10 })

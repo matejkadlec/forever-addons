@@ -797,7 +797,7 @@ function FM.PickStationList(pick)
             local stands = how == "placed"
             if text then text = text:gsub("and use it$", "and place it"):gsub("^use your ", "place your ") end
             list[#list + 1] = { s = s, name = s.name, how = how, text = text, stands = stands, own = stands or how == "held" or how == "bought",
-                places = how ~= "ride" and not stands }
+                places = text ~= nil and how ~= "ride" and not stands }
         end
     end
     return list
