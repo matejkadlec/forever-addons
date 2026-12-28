@@ -16,11 +16,10 @@
 
 addons/ForeverFreeMarket/core/Store.lua lines 1503
 addons/ForeverFreeMarket/scan/Ledger.lua lines 1505
-addons/ForeverFreeMarket/scan/Worth.lua lines 1865
+addons/ForeverFreeMarket/scan/Worth.lua lines 1823
 addons/ForeverFreeMarket/trade/calc/Pass.lua function FM.StartTrade 479
 addons/ForeverFreeMarket/trade/Farm.lua lines 1949
 addons/ForeverFreeMarket/trade/Farm.lua function FM.ComputeFarm 980
-addons/ForeverFreeMarket/trade/Performance.lua lines 1252
 addons/ForeverFreeMarket/trade/PickLinks.lua lines 1351
 addons/ForeverFreeMarket/trade/PickLinks.lua function FM.PickLinks 687
 addons/ForeverFreeMarket/trade/Upgrades.lua lines 1357

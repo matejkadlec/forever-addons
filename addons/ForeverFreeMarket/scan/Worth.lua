@@ -1818,3 +1818,6 @@ function FM.PrintHeld()
         end
     end
 end
+
+-- For scan/WorthTimes.lua, which says when
+FM.WorthParts = { SaveBank = SaveBank, SaveMailbox = SaveMailbox, NoteArrived = NoteArrived }

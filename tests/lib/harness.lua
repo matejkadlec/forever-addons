@@ -69,7 +69,9 @@ end
 -- units you posted (trade/Units.lua, FRV-1010) follows your pools, and the item tooltip's cost section reads it; the
 -- cancels without an outcome (scan/OpenCancels.lua, FRV-1039) follow that list, which reads and tells them; the purchase log
 -- against your AH mail (trade/PurchaseMail.lua, FRV-914) follows the log, out of whose file it came; the append-only logs
--- (core/Logs.lua, FRV-926) follow the store and the gold log (scan/GoldLog.lua, FRV-913) the ledger, out of whose files they came
+-- (core/Logs.lua, FRV-926) follow the store and the gold log (scan/GoldLog.lua, FRV-913) the ledger, out of whose files they came;
+-- when what you hold is read (scan/WorthTimes.lua, FRV-1217) follows the reading (scan/Worth.lua), and what your AH logs say
+-- since a moment (trade/Intake.lua, FRV-1217) the Profit tab's numbers, out of whose files they came
 local FOLLOWS = { ["addons/ForeverFreeMarket"] = { ["core/Core.lua"] = "core/Defaults.lua",
     ["core/Defaults.lua"] = "core/TabFilters.lua",
     ["core/TabFilters.lua"] = "core/CharSettings.lua",
@@ -94,7 +96,9 @@ local FOLLOWS = { ["addons/ForeverFreeMarket"] = { ["core/Core.lua"] = "core/Def
     ["scan/GoldLog.lua"] = "scan/PostTimes.lua",
     ["scan/PostTimes.lua"] = "scan/OwnedList.lua",
     ["scan/OwnedList.lua"] = "scan/OpenCancels.lua",
+    ["scan/Worth.lua"] = "scan/WorthTimes.lua",
     ["trade/Cost.lua"] = "trade/PurchaseMail.lua",
+    ["trade/Performance.lua"] = "trade/Intake.lua",
     ["trade/Pool.lua"] = "trade/Units.lua",
     ["ui/table/Frame.lua"] = "ui/RowTips.lua", ["trade/picks/Remake.lua"] = "trade/PickLinks.lua",
     ["trade/PickLinks.lua"] = "trade/PickState.lua",

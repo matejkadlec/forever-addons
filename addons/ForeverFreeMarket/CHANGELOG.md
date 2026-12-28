@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.248.4
+## 1.248.5
 
 - **Speed:** changing a filter, buying, reading your mail or crafting no longer makes the marketplace compute every tab again. After the first look of a session only the plan is made new, in less than half the time. Until now the AddOn asked the game for the same few thousand items each time, because the game forgets them within seconds
 - **Craft, Learn:** a deposit or a required level that was missing on some rows can now appear, because the game's answer is kept

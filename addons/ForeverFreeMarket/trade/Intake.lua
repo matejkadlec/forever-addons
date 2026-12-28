@@ -1,5 +1,21 @@
 local _, FM = ...
 
+-- What your AH logs say since a moment (FRV-1217; until 1.248.3 in trade/Performance.lua): the purchases, the AH mails, the
+-- posts and what vendors took and gave, of one character or of all of them together. The Profit tab (trade/Performance.lua)
+-- and the books of what your units cost (trade/Basis.lua) are worked out from the same lists.
+
+local type = type
+local ipairs = ipairs
+local pairs = pairs
+local tonumber = tonumber
+local math_min = math.min
+local math_abs = math.abs
+local table_insert = table.insert
+
+local Dec = FM.Dec
+
+local MAIL_MATCH = 12 * 3600 -- a won auction's mail matches a logged purchase this close to it
+
 -- Your purchases since from (R.buys "t,key,qty,total,char"), of char or without one of all your characters:
 -- key -> { { t, qty, total, who, ref }, ... } and all of them. A line without a character (before 1.15.5) is its
 -- writer's (FM.BuyOwner, core/Store.lua, FRV-230: until 1.63 it counted for every character, so a character made

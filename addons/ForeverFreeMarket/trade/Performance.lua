@@ -56,7 +56,6 @@ FM.PERF_MODE_ORDER = { "day", "week", "month" }
 
 local OVERPAY = 1.10 -- up to 10% over the usual price is normal noise, not a loss
 local EXPIRE_MATCH = 50 * 3600 -- an expired auction's mail matches a post of the item this long before it at most
-local MAIL_MATCH = 12 * 3600 -- a won auction's mail matches a logged purchase this close to it
 local POST_HOURS = { [1] = 2, [2] = 8, [3] = 24 }
 
 ---------------------------------------------------------------- periods (local time)
@@ -334,7 +333,7 @@ end
 -- window is held). now = the moment of the rule
 function FM.OwnUse(r, now, held)
     if not FM.UnitFates then return nil end
-    local intake = Intake(r, nil, FM.CoveredFrom and FM.CoveredFrom(r, nil, now) or 0)
+    local intake = FM.PerfIntake(r, nil, FM.CoveredFrom and FM.CoveredFrom(r, nil, now) or 0)
     local book = FM.UnitFates(r, intake)
     local nameKeys = intake.nameKeys
     local stations = Stations(r, nameKeys)
@@ -559,7 +558,7 @@ local function Build(r, char, mode, now, own)
         golds[who] = GoldPoints(r, who, list)
     end
     local series = { mode = mode, all = all, periods = {}, heldSince = earliest, golds = golds, ignoreOwn = own and true or nil }
-    local intake = Intake(r, char, cover)
+    local intake = FM.PerfIntake(r, char, cover)
     local nameKeys, buys, posts, invoices = intake.nameKeys, intake.buys, intake.posts, intake.invoices
     -- any AH purchase, post or AH mail logged of the character (or of any): without one the tab says what it will show
     -- in the graph's place (FRV-425)

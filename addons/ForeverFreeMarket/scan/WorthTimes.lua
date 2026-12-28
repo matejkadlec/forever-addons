@@ -1,5 +1,14 @@
 local _, FM = ...
 
+-- When what you hold is read (FRV-1217; until 1.248.3 at the end of scan/Worth.lua): your bank and mailbox are saved and a
+-- reading is taken (FM.RecordWorth) as their windows close, after a login, every 15 minutes and at the logout.
+
+local next = next
+local ipairs = ipairs
+local pcall = pcall
+
+local SaveBank, SaveMailbox, NoteArrived = FM.WorthParts.SaveBank, FM.WorthParts.SaveMailbox, FM.WorthParts.NoteArrived
+
 local function Later(force)
     C_Timer.After(1, function() FM.RecordWorth(force) end)
 end
