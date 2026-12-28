@@ -1322,21 +1322,48 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     hold, else the AH's lowest, its materials or its Blueprint's charge, the cheapest), decides. A station none of whose
     picks is one once the others have what they need gives way to the next best, in a plan made anew
   * **What is left out** gives its place and its gold to picks that need no station or the same one, and nothing is bought
-    for it: no station, no Blueprint, no material. It is listed under "Also good, but out of scope" with the reason: "Not
-    in the plan: needs a Sewing Machine, the plan uses a Tanning Rack (1 hour shared cooldown)." Units of it you hold can
-    still be a Stock pick. Where nothing else is left, the summary says "(the crafts left need a station you cannot place
-    now)"
-  * **While the cooldown runs** no pick that needs a station not placed yet is in the plan: "needs a Sewing Machine: your
-    camp features are on cooldown for 37 min" (another character's by its name; the minutes as of the plan). Picks for a
-    station of yours that still stands stay in. The cooldown is the client's answer for a camp feature you hold in your bags
+    for it: no station, no Blueprint, no material. It is listed under "Also good, but out of scope" with when it can be
+    made ("Later: needs a Sewing Machine, ...", What it says below). Units of it you hold can still be a Stock pick. Where
+    nothing else is left, the summary says "(the crafts left need a station you cannot place now)"
+  * **While the cooldown runs** no pick that needs a station not placed yet is in the plan (until 1.248 this held for the
+    plan's own picks alone). The tooltips of Craft and Learn say "needs a Sewing Machine: your camp features are on cooldown
+    for 37 min" (another character's by its name; the minutes as of the plan). Picks for a station of yours that still
+    stands stay in. The cooldown is the client's answer for a camp feature you hold in your bags
     or bank (`C_Container.GetItemCooldown`), else an hour from the last one that character placed with the AddOn loaded
     (`stationPlaced` in Data format; for another character that is all there is). The client says "none" also right after a
     login, so that counts only 45 minutes after the last placing, the shortest cooldown (a Camping perk takes up to a
     quarter off)
-  * **Your own picks** are never left out: one you accepted, froze, added or set a number for stays, and its station decides
-    for the rest of the plan (the first one's by its place). Two of yours that need different stations both stay, with the
-    note below. A number of yours that brings another station into the plan shown lets Refresh wait: the next plan goes by
-    it. Taken back, the pick leaves with the reason above
+  * **Your own picks** (accepted, frozen, added or with your number; 1.249, FRV-1215; until 1.248 they always stayed, so two of
+    yours could need two stations at once) decide for the rest of the plan, and also keep to one station a character: those
+    that need another one **wait**, still yours, on top of "Also good, but out of scope". Which one stays, in this order:
+    * While the character's cooldown runs and what it placed last is known: that one. Everything of yours that needs another
+      station waits until the cooldown is over, also when the picks of the placed one are all done
+    * In a new plan: the station placed for one of your picks since it was planned, else the one you crafted at already, else
+      the one whose picks of yours together bring the most (Expected of what is left to craft, less what the station costs).
+      The station of the plan shown gives way only to one that brings 10% more, so the choice does not change from plan to plan
+    * In a plan that is held (an edit, a light pass): the one its open picks need, whoever chose them; when none is open any
+      more, that of the best group that waits. When a pick of yours waits only for picks of the plan's own, Refresh says so: the
+      next plan goes by yours
+  * **A pick that waits** (`pick.waits`) keeps its number, its progress, its frozen plan and what was bought for it. No other
+    pick gets its units, and no pick of the plan counts on what it still makes (Linked picks). The gold it still needs stays held
+    back, and what you sent to the sniper for it is still bought. It
+    takes no place of the number of picks and its Expected is not in the summary. Crafts of it at a station somebody else
+    placed count as its progress. Accepted or frozen out of scope it does not join the plan, the chat says from when it does:
+    "Barbaric Bracers waits for its Tanning Rack: place it at the earliest 1 hour after the Sewing Machine."
+    * **Back in the plan** it is by itself, with everything it kept and before the plan's own new picks, once the cooldown is
+      over and no pick of the first station is open. No new plan is needed for it
+    * A number you set on a pick out of scope, not accepted, leaves it there as before (Amount below)
+  * **What it says** (`FM.CampLater`), in orange before its steps and as the first line of its tooltip, followed there by "Or use
+    a Tanning Rack someone else placed.":
+    * The first station is not placed yet: "Later: needs a Tanning Rack, at the earliest 1 hour after you place the Sewing
+      Machine (picks #4 and #5)."
+    * It is placed: "Later: needs a Tanning Rack, from 23:31 (in 57 min). You placed the Sewing Machine at 22:31." The time is
+      the client's, so a Camping perk that shortens the hour counts; "from about 23:31" when the client does not tell it and
+      it is counted from the placing. The minutes run on their own (`FM.CampTimer`)
+    * The hour is over, picks of the first one are open: "Later: finish picks #4 and #5 first, or place the Tanning Rack now."
+    * A pick of the plan's own that is out for its station says the same (`pick.campLater`), in place of "Not in the plan: needs
+      a Tanning Rack, the plan uses a Sewing Machine (1 hour shared cooldown)."
+  * One pick whose own recipe and whose material need two different stations cannot be split: yours stays, with the note below
   * A plan that is held (FRV-768) ends in a new one when a pick of its own needs a station that no longer stands while the
     cooldown runs, also for a material it still has to craft (FRV-1003)
   * **Materials crafted at a station** (1.226.21, FRV-1003; `FM.CampMats` in trade/picks/Camp.lua) count the same: a material is
@@ -1366,9 +1393,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       the Tanning Rack: the Tanning Rack stands 15 minutes. Craft the rest at another one an hour later."
   * That the cooldown is each character's own is what the saved data shows
     ([forever-api-notes](../../docs/forever-api-notes.md)). Not yet verified in game
-* **One camp feature at a time** (1.144, FRV-523; `FM.CampNotes`, `FM.AddCampNotes` in trade/sources/CraftStations.lua): since 1.226.4
-  only your own picks (accepted, frozen, added or with your number) can need different stations of one character. The
-  picks of each further, different station then get an orange note "Camp features share a 1 hour cooldown: place a Sewing
+* **One camp feature at a time** (1.144, FRV-523; `FM.CampNotes`, `FM.AddCampNotes` in trade/sources/CraftStations.lua): since 1.249
+  only one pick of yours whose recipe and whose material need two different stations can still bring both into a plan
+  (FRV-1215). It then gets an orange note "Camp features share a 1 hour cooldown: place a Sewing
   Machine an hour after a Tanning Rack, or use one someone placed." (after the station before it in the plan's order).
   While the cooldown runs, the first station's picks say "Your camp features are on cooldown for 37 min: use a placed
   Tanning Rack, or wait." (the minutes as of the plan; "Bankalt's camp features ..." for another character's). A note only:
@@ -3014,8 +3041,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       it came from. A flip an AH search shows gone is cut to the units it has and those still listed for it, and ends
       when nothing is left of either (1.167, FRV-625, see A search shows a flip gone; until then it stayed, with
       "Unfreeze its plan to plan without it"); a confirmation does not change its confidence or Expected.
-      * **On a pick out of scope** (1.167, FRV-627; greyed out until then) it pulls the pick into the plan, as its last:
-        when the gold does not pay for all, the plan's last own picks make room for it (1.241, FRV-1146, Amount above;
+      * **On a pick out of scope** (1.167, FRV-627; greyed out until then) it pulls the pick into the plan, as its last
+        (since 1.249 one that needs another crafting station than the plan waits for it instead, FRV-1215, One crafting
+        station a plan above): when the gold does not pay for all, the plan's last own picks make room for it (1.241, FRV-1146, Amount above;
         until 1.239 all stayed until the next plan). Where your frozen picks
         and those with your number alone need more than the budget it joins all the same, the plan waits with "the picks
         need more than the budget", and the plan's section ends with
@@ -3057,7 +3085,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         there (in your bags, bank or mail), then those still to make; a recipe with a cooldown gives the one craft it can
         make, none while its cooldown runs, and the rest is bought. A completed pick's unit counts while you hold it,
         also after the pick has left the plan (not while another pick crafts the item for itself: it may be that one's);
-        posted or sold, it is bought at the AH as before. A hidden pick and one out of scope give nothing more. A pick
+        posted or sold, it is bought at the AH as before. A hidden pick and one out of scope give nothing more. One of yours
+        that waits for its crafting station (FRV-1215) gives the units it has made; those still to make only to a pick that
+        waits for the same station, any other pick buys them. A pick
         that waits for a better price (Craft and wait; Stock, wait) keeps its units when that price less the AH cut is
         more than the other pick would pay for them. With "Exclude stock for crafting" only what a pick of the plan makes
         is taken, not what you held.
@@ -3513,7 +3543,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       `FM.RemakePick`, `FM.PlaceFrozen`): a lower amount frees gold for nobody, a higher one is judged with the gold,
       materials and stations all the others leave (more than that is your choice, the status icon says so), a hidden,
       completed, removed or ignored one leaves and the rest is numbered again, a frozen one from out of scope joins at
-      the plan's end, "Add item to Picks..." puts its row first; when the plan then needs more than its budget, its last own
+      the plan's end (or waits for its crafting station, FRV-1215), "Add item to Picks..." puts its row first; when the plan then needs more than its budget, its last own
       picks make room (1.241, FRV-1146, Amount above). What you did while a pass ran
       is done at its end. The pick (also an accepted one's new target and the "Add item to Picks..." dialog) is judged
       with the settings its plan was made with (`trade.pickInputs`, `FM.WithPlanInputs`), never with a change that
@@ -5202,6 +5232,7 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
   (`FM.PlanPass` with `ctx.light`), so there is no second copy of the sourcing rules: each pick of the plan is handed to it
   as a pick with a number you set would be (`FM.PlanPin`: `pick.amount` = its number, its kind, its rank), for this one
   time. `r.setPicks` and `r.frozenPicks` are not written, no plan is logged.
+  * A plan all of whose picks wait for a crafting station cannot be held (1.249, FRV-1215).
   * It runs no step of the rows and judges only the plan's picks, those out of scope and, last, the rows outside the plan
     with units that came or left (rule 4, 1.211): some 5 to 50 candidates instead of 230 to 1,200. Sliced like every work
     (`FM.FRAME_BUDGET`).

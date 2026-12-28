@@ -417,6 +417,7 @@ local function Render(v)
     f.summary:SetPoint("LEFT", f, "TOPLEFT", 18, tab.picks and v.summaryY or v.lineY)
     if tab.picks then
         if FM.LinksFollow then FM.LinksFollow() end -- a unit one pick makes for another came or went (FRV-722)
+        if FM.CampFollow then FM.CampFollow() end -- one of yours can have its crafting station now, or not any more (FRV-1215)
         -- a line too long for the window: the budget in its short form
         FM.FitText(f.summary, PickSummary(), v.w - 36, function() return PickSummary(true) end)
     elseif tab.levelUp then

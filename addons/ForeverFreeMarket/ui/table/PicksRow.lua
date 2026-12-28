@@ -414,6 +414,9 @@ local function StepsText(p)
     end
     -- one of whose units some would stay under its price (FRV-1124, FM.FlipsJudged): it buys none
     if p.noFlip and not completed then return frozen .. ORANGE .. FM.FlipNoneText(p) .. "|r" end
+    -- one that needs another crafting station than the plan: from when it can be made (FRV-1215)
+    local later = (p.waits or p.campLater) and FM.CampLater(p)
+    if later then frozen = frozen .. ORANGE .. later .. "|r " end
     local steps = p.steps or {}
     local parts = {}
     local makeText, made, buyText, bought
@@ -422,7 +425,7 @@ local function StepsText(p)
     -- (one that buys again what is gone has a buy step its plan did not, FRV-739)
     if FM.PickBuyStep then buyText, bought = FM.PickBuyStep(p) end
     local function Add(step, done)
-        if #parts == 0 and not p.char and (not p.frozen or onlyWith) then step = string.upper(step:sub(1, 1)) .. step:sub(2) end
+        if #parts == 0 and not p.char and (not p.frozen or onlyWith or later) then step = string.upper(step:sub(1, 1)) .. step:sub(2) end
         parts[#parts + 1] = done and (GREY .. step .. "|r") or step
     end
     local use = FM.PickLinkStep and FM.PickLinkStep(p)

@@ -165,9 +165,11 @@ do
         Later()
     end
 
-    -- The causes that came since a pass started: at its end they get their own
+    -- The causes that came since a pass started: at its end they get their own. The picks that wait for a crafting station
+    -- look again: its hour can have ended while the pass ran (FM.CampLook, FRV-1215)
     function FM.DataAfterPass()
         if FM.PassDue() or LateOnly() then Later() end
+        if FM.CampFollow then FM.CampFollow() end
     end
 
     -- The changes a pass that starts now reads (out.moved), and the last real one of them (out.movedReal). plan: it makes a

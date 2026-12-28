@@ -282,7 +282,7 @@ local function PickTooltip(pick)
     -- the units it keeps for your other picks (FRV-722): its Expected counts them at what those save
     local keep = FM.PickKeepNote and FM.PickKeepNote(pick)
     if keep then Note(keep) end
-    local reasons = pick.reasons or {}
+    local reasons = FM.CampReasons(pick) -- (those of its crafting station as of now, FRV-1215)
     local skip = false
     for i, r in ipairs(reasons) do
         if r[1] == "h" or r[1] == "s" then skip = r[1] == "h" and r[3] == "conf" and ConfQuiet(pick, reasons, i) end
