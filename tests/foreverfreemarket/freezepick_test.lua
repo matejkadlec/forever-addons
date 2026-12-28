@@ -5,7 +5,8 @@
 --     the plan
 --   * a pick out of scope can be frozen too: it joins the plan; when the budget is short the weakest pick that is not
 --     frozen leaves, then the next, until it fits; when the frozen picks alone are over the budget it still joins and a
---     red line at the end of the plan says "You don't have enough gold for this plan!"
+--     line at the end of the plan says so: orange while your gold is enough ("Over the budget's scope: ..."), red once it
+--     is not ("You don't have enough gold for this plan!", FRV-1245; its cases: picksrow_test.lua)
 --   * independent of "Keep edits"; it stays across new plans and a reload (saved per character)
 --   * a frozen plan still counts against the budget: the gold it still needs (its Invest less what was bought for it
 --     since its plan), the AH units it still buys and your units it uses are its own, the other picks are chosen for
@@ -266,7 +267,7 @@ H.test("freeze: a pick out of scope that does not fit takes the place of the wea
     H.eq(out.pickNeed <= 70 * G, true, "within the budget")
 end)
 
-H.test("freeze: frozen picks alone over the budget: it still joins, a red line at the plan's end says so (FRV-627)", function()
+H.test("freeze: frozen picks alone over the budget: it still joins, a line at the plan's end says so (FRV-627, FRV-1245)", function()
     local FM, env = Setup()
     local out = Outside(FM, env, 40 * G)
     FM.FreezePick("201")
@@ -280,20 +281,50 @@ H.test("freeze: frozen picks alone over the budget: it still joins, a red line a
         H.eq(p.frozen or p.extra, true, "only the frozen ones in the plan: " .. Shape(out))
     end
     H.same({ frozen, need > 40 * G }, { 3, true }, "all three frozen, together over the 40g: " .. Shape(out))
-    H.eq(FM.PlanOverGold(out), true, "not enough gold")
+    H.same({ out.pickNeed, out.pickGold, FM.PlanOverGold(out) }, { need, 100 * G, false }, "the 100g are enough")
     -- the table: the line after the plan's picks, before "Also good, but out of scope"
     FM.TableSelectTab("picks")
-    local kinds = {}
-    for _, row in ipairs(FM.TableUI.BuildRows(FM.TableUI.TAB_BY_ID.picks)) do
-        kinds[#kinds + 1] = row.section or (row.stepsOf and "steps") or row.key
+    local function Kinds()
+        local kinds, last = {}, nil
+        for _, row in ipairs(FM.TableUI.BuildRows(FM.TableUI.TAB_BY_ID.picks)) do
+            kinds[#kinds + 1] = row.section or (row.stepsOf and "steps") or row.key
+            last = row
+        end
+        return table.concat(kinds, " "), last.sectionText
     end
-    H.eq(table.concat(kinds, " "), "plan 201 steps 202 steps 203 steps short", "after the last pick's steps")
+    H.same({ Kinds() }, { "plan 201 steps 202 steps 203 steps scope",
+        string.format("Over the budget's scope: Using %d%% of your gold (40g planned)", need / G) }, "after the last pick's steps")
+    -- your gold is less than they need
+    out.pickGold = need - G
+    H.same({ FM.PlanOverGold(out), (Kinds()) }, { true, "plan 201 steps 202 steps 203 steps short" }, "not enough gold")
     H.eq(FM.TableUI.SECTION_TEXT.short, "You don't have enough gold for this plan!", "its text")
     -- the heading never calls such a plan fitting (FRV-739): the numbers of the summary's "over budget"
     local function Heading() return FM.TableUI.BuildRows(FM.TableUI.TAB_BY_ID.picks)[1].sectionText end
     H.same({ FM.PlanOverBudget(out), Heading() }, { true, "Plan, over your budget" }, "the heading")
     out.pickBudget = out.pickNeed
     H.same({ FM.PlanOverBudget(out), FM.PlanOverGold(out), Heading() }, { false, false, nil }, "within it: fitting")
+end)
+
+H.test("freeze: buying the materials of a plan over its budget never turns its line red (FRV-1245)", function()
+    local FM, env = Setup()
+    Outside(FM, env, 40 * G)
+    for _, key in ipairs({ "201", "202", "203" }) do FM.FreezePick(key) end
+    env.FlushTimers()
+    local need = FM.trade.pickNeed
+    env.GetMoney = function() return need + G end -- just enough
+    env.clock = env.clock + 60
+    local out = NewPlan(FM, env, Rows())
+    H.same({ out.pickNeed, out.pickGold, (FM.PlanEndLine(out)) }, { need, need + G, "scope" }, "over the budget, the gold is enough")
+    -- two units at 10g are bought for the first one: the purse holds less than the plan shown needs
+    local boughtAt = env.clock + 60
+    FM.BoughtSince = function(key, since) return (key == "900" and since <= boughtAt) and 2 or 0 end
+    env.GetMoney = function() return need + G - 20 * G end
+    H.eq(env.GetMoney() < out.pickNeed, true, "(the purse alone is not enough)")
+    H.eq((FM.PlanEndLine(out)), "scope", "the plan shown")
+    -- and a new plan: what it needs and the gold are both 20g less
+    env.clock = boughtAt + 60
+    out = NewPlan(FM, env, Rows())
+    H.same({ out.pickNeed, out.pickGold, FM.PlanOverGold(out) }, { need - 20 * G, need + G - 20 * G, false }, "the next plan")
 end)
 
 H.test("freeze: its gold is what it still needs, the purchases since its plan count for it first", function()
