@@ -1,5 +1,9 @@
 # Changelog: Forever Free Market
 
+## 1.254.1
+
+- Internal: the code of the daily and monthly price history lines has a file of its own
+
 ## 1.254.0
 
 - **Profession window:** "To Craft" shows for every recipe as soon as you open the window, enchants and recipes you just learned included, without opening the marketplace first. "no price yet" is gone: a material without a price is named ("no price for Strange Dust")

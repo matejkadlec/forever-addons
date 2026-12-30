@@ -68,8 +68,8 @@ end
 -- post; the list of your auctions (scan/OwnedList.lua, FRV-1040) follows that and writes the ledger's log; what became of the
 -- units you posted (trade/Units.lua, FRV-1010) follows your pools, and the item tooltip's cost section reads it; the
 -- cancels without an outcome (scan/OpenCancels.lua, FRV-1039) follow that list, which reads and tells them; the purchase log
--- against your AH mail (trade/PurchaseMail.lua, FRV-914) follows the log, out of whose file it came; the append-only logs
--- (core/Logs.lua, FRV-926) follow the store and the gold log (scan/GoldLog.lua, FRV-913) the ledger, out of whose files they came;
+-- against your AH mail (trade/PurchaseMail.lua, FRV-914) follows the log, out of whose file it came; the rollups (core/Rollups.lua, FRV-1020) and
+-- the append-only logs (core/Logs.lua, FRV-926) follow the store and the gold log (scan/GoldLog.lua, FRV-913) the ledger, out of whose files they came;
 -- when what you hold is read (scan/WorthTimes.lua, FRV-1217) follows the reading (scan/Worth.lua), and what your AH logs say
 -- since a moment (trade/Intake.lua, FRV-1217) the Profit tab's numbers, out of whose files they came; how gear ranks for its
 -- price (trade/CostBenefit.lua, FRV-1208) follows the scoring (trade/Upgrades.lua), out of whose file it came
@@ -89,7 +89,8 @@ local FOLLOWS = { ["addons/ForeverFreeMarket"] = { ["core/Core.lua"] = "core/Def
     ["core/Timing.lua"] = "core/FitText.lua",
     ["core/FitText.lua"] = "core/House.lua",
     ["core/House.lua"] = "core/ItemAnswers.lua",
-    ["core/Store.lua"] = "core/Logs.lua",
+    ["core/Store.lua"] = "core/Rollups.lua",
+    ["core/Rollups.lua"] = "core/Logs.lua",
     ["core/Logs.lua"] = "scan/VariantKeys.lua",
     ["scan/VariantKeys.lua"] = "scan/SearchForms.lua",
     ["scan/SearchForms.lua"] = "scan/SearchSent.lua",
