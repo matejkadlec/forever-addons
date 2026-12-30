@@ -491,7 +491,7 @@ H.test("flip more: a purchase of the answer's own second waits a second, then it
     local FM, env = w.FM, w.env
     FM.AcceptPick(KEY)
     -- the unit is bought and the answer that shows the two others comes in the same second (at its start: the rows are
-    -- read 0.6 s after the answer)
+    -- read up to 0.6 s after the answer)
     local mark = FM.PickMark(KEY)
     w.Run(math.floor(env.clock) + 5.01 - env.clock)
     local second = FM.Now()

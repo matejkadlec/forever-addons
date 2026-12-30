@@ -100,6 +100,7 @@ end
 H.test("search queue: a Sell request goes at once, one search at a time, 0.65 s apart", function()
     local FM, env, w = Load()
     w.o.frame, w.o.throttleWait = 0.05, { 0.32, 0.32 } -- (the next message may go well before the rows are read)
+    env.C_AuctionHouse.HasFullCommoditySearchResults = nil -- (they are read 0.6 s after the answer: it may not be complete)
     w.nextLate.search = 1.1
     FM.SearchRequest("2318", "c")
     H.same(w.Sent(), { { "search", 2318, false } }, "a commodity: SendSearchQuery, at once")
@@ -199,7 +200,7 @@ H.test("search queue: while the sniper snipes, the request waits for its turn in
     H.same(w.Sent(), { { "search", 2318, false } }, "sent")
     H.eq(FM.SearchBusy("sniper"), true, "the sniper holds back while it is on its way")
     w.After(1, 0.55)
-    H.eq(FM.SearchRequestState("2318"), "reading", "(answered)")
+    H.eq(FM.SearchRequestState("2318"), nil, "(answered and read)")
     H.eq(FM.SearchBusy("sniper"), true, "and for 0.65 s after it went out")
     w.After(1, 0.75)
     H.eq(FM.SearchBusy("sniper"), false, "then the sniper searches again")
@@ -635,6 +636,7 @@ H.test("search queue: R.searchLog keeps a line per search of the requests, the l
         local ms = tonumber(f[9])
         if late[i] then H.eq(ms >= late[i] and ms <= late[i] + 101, true, "line " .. i .. ": answered after " .. f[9] .. " ms") end
         H.eq(f[10]:match("^search:1 (s?)"), late[i] and "s" or "", "line " .. i .. ": its search was sent, or the client did nothing")
+        H.same({ f[11], f[12] }, late[i] and { "1", i == 2 and "0" or "1" } or { "", "" }, "line " .. i .. ": one results event, whole but for the swords")
         lines[i] = table.concat(f, ",", 1, 8)
     end
     H.same(lines, { "10,2318,sell,c,ah,plain,rows,12", "10,2488,undercut,i,gear,item,rows,50+",
@@ -822,7 +824,7 @@ H.test("search queue: a late answer is credited to the search it answers, one af
     H.eq(FM.SearchRequestState("19043"), "sent", "(before the answer)")
     w.After(1, 7)
     local log = FM.R().searchLog
-    H.eq(log[1], "10,19043,sell,i,,key,no answer,,,search:1 s0", "what else went on at the AH")
+    H.eq(log[1], "10,19043,sell,i,,key,no answer,,,search:1 s0,,", "what else went on at the AH")
     H.eq(w.Keys()[2], "sell 19043 0", "(another form)")
     H.same({ FM.Split(log[2], ",")[6], FM.Split(log[2], ",")[7] }, { "key", "rows" }, "the answer is the first search's")
     w.Quiet()
@@ -901,4 +903,185 @@ H.test("search queue: a slow answer, after the 3 s of its search, still gives th
     w.UntilSent(2, 10)
     local at = w.SentAt()
     H.eq(at[2] - at[1] >= 8, true, "as long as the slow one took: " .. at[2] - at[1])
+end)
+
+---------------------------------------------------------------- when an answer is read (scan/Search.lua, FRV-1223)
+
+-- Load, with what the capture does counted: w.saved (search records written), w.drawn (the tabs told of the item's list), and
+-- the results events as they came: w.events, their times. w.Answer(key): our search of the item and its first results event
+local function Reads(again)
+    local FM, env, w = Load()
+    w.o.frame, w.o.again = 0.05, again or {}
+    w.saved, w.drawn, w.events = 0, 0, {}
+    local Append = FM.AppendSearch
+    FM.AppendSearch = function(...)
+        w.saved = w.saved + 1
+        return Append(...)
+    end
+    FM.BuySearched = function() w.drawn = w.drawn + 1 end
+    FM.On("COMMODITY_SEARCH_RESULTS_UPDATED", function(id)
+        w.events[#w.events + 1] = env.clock
+        w.inEvent = FM.live[tostring(id)] ~= nil
+    end)
+    function w.Answer(key)
+        local n = #w.events
+        FM.SearchRequest(key, "c", "buy", true)
+        H.eq(w.Until(function() return #w.events > n end, 5), true, "(the first results event)")
+    end
+    function w.Line() -- the last line of the log: its end, rows, events and whether it was whole at the first
+        local f = FM.Split(FM.R().searchLog[#FM.R().searchLog], ",")
+        return { f[7], f[8], f[11], f[12] }
+    end
+    return FM, env, w
+end
+
+-- The prices and units of the item's list
+local function Prices(FM, key)
+    local out = {}
+    for i, level in ipairs(FM.live[key] and FM.live[key].ladder or {}) do out[i] = level[1] .. "x" .. level[2] end
+    return table.concat(out, " ")
+end
+
+H.test("reading an answer: a complete one in the next frame, its rows those of 0.6 s later (FRV-1223)", function()
+    local FM, env, w = Reads()
+    w.List(2318, { { 90, 40 }, { 95, 10 }, { 120, 5 } })
+    w.Answer("2318")
+    H.eq(w.inEvent, false, "not in the event itself: the queue hears of it after the reader")
+    w.Run(0.05)
+    H.eq(Prices(FM, "2318"), "90x40 95x10 120x5", "the next frame: the whole list")
+    H.eq(FM.SearchRequestState("2318", "buy"), nil, "and the request has ended")
+    H.same({ w.saved, w.drawn, w.Line() }, { 1, 1, { "rows", "3", "1", "1" } }, "saved and drawn once")
+    -- a client that does not say whether a list is complete: 0.6 s, the same rows
+    local other, _, v = Reads()
+    v.List(2318, { { 90, 40 }, { 95, 10 }, { 120, 5 } })
+    v.env.C_AuctionHouse.HasFullCommoditySearchResults = nil
+    v.Answer("2318")
+    v.Run(0.5)
+    H.eq(v.drawn, 0, "0.5 s after its event: not read")
+    v.Run(0.15)
+    H.eq(v.drawn, 1, "after 0.6 s it is")
+    H.same(other.livePartial["2318"].ladder, FM.live["2318"].ladder, "the same rows")
+    H.same(v.Line(), { "rows", "3+", "1", "" }, "the log: not told")
+    H.eq(#w.events, 1, "(one event)")
+end)
+
+H.test("reading an answer: one in two batches, the first is not read as the list (FRV-1223)", function()
+    local FM, env, w = Reads()
+    w.List(2318, { { 90, 40 }, { 95, 10 } })
+    w.o.batch.commodity, w.o.throttleWait, w.o.again = 1, { 0.05, 0.05 }, { 0.5 }
+    w.Answer("2318")
+    w.Run(0.3)
+    H.same({ FM.live["2318"], FM.livePartial["2318"], w.saved, w.drawn }, { nil, nil, 0, 0 }, "the first batch: nothing read")
+    w.nextLate.search = 0.1
+    env.C_AuctionHouse.RequestMoreCommoditySearchResults(2318) -- (somebody asks for the rest)
+    w.o.batch.commodity = nil
+    H.eq(w.Until(function() return env.C_AuctionHouse.HasFullCommoditySearchResults(2318) end, 0.15), true, "(it comes in time)")
+    H.eq(w.Until(function() return #w.events == 2 end, 0.2), true, "(the next results event)")
+    w.Run(0.05)
+    H.eq(Prices(FM, "2318"), "90x40 95x10", "complete: read in the next frame")
+    H.same({ FM.livePartial["2318"], w.saved, w.drawn, w.Line() }, { nil, 1, 1, { "rows", "2", "2", "0" } }, "once, as a whole list")
+    w.Run(1)
+    H.same({ w.saved, w.drawn }, { 1, 1 }, "and not again when the first batch's time is up")
+    -- the rest never comes: the first batch, as one, after its 0.6 s
+    w.o.batch.commodity, w.o.again = 1, {}
+    w.Quiet()
+    w.List(2589, { { 50, 4 }, { 60, 4 } })
+    w.Answer("2589")
+    w.Run(0.5)
+    H.eq(FM.livePartial["2589"], nil, "after 0.5 s: nothing")
+    w.Run(0.15)
+    H.same({ FM.live["2589"], FM.livePartial["2589"] ~= nil, w.Line() }, { nil, true, { "rows", "1+", "1", "0" } }, "after 0.6 s: known as a part")
+end)
+
+H.test("reading an answer: three results events of one search with the same rows are saved and drawn once (FRV-1223)", function()
+    local FM, _, w = Reads({ 0.3, 0.9 })
+    w.Answer("2318")
+    w.Run(0.05)
+    local entry = FM.live["2318"]
+    H.same({ entry ~= nil, w.saved, w.drawn }, { true, 1, 1 }, "the first: read")
+    w.Run(2)
+    H.same({ #w.events, w.saved, w.drawn, FM.live["2318"] == entry }, { 3, 1, 1, true }, "the two later ones change nothing")
+    H.same(w.Line(), { "rows", "1", "3", "1" }, "the log counts them")
+    -- another search with the same rows is news: its list is a younger one
+    w.Answer("2318")
+    w.Run(0.05)
+    H.same({ w.drawn, FM.live["2318"].sent > entry.sent }, { 2, true }, "the next search's answer counts, the same rows or not")
+end)
+
+H.test("reading an answer: a later results event with other rows is saved and drawn (FRV-1223)", function()
+    for _, case in ipairs({ { "a price", { { 80, 40 } }, "80x40" }, { "units", { { 90, 30 } }, "90x30" } }) do
+        local FM, _, w = Reads({ 0.3, 0.9 })
+        w.o.againNew = true
+        w.Answer("2318")
+        w.Run(0.1)
+        H.eq(Prices(FM, "2318"), "90x40", "(the first)")
+        w.List(2318, case[2])
+        w.Run(0.3)
+        H.same({ Prices(FM, "2318"), w.saved, w.drawn }, { case[3], 2, 2 }, case[1] .. " changed: the second event's list")
+        w.Run(2)
+        H.same({ #w.events, w.saved, w.drawn }, { 3, 2, 2 }, case[1] .. ": the third, the same again")
+    end
+    -- yours or not, at the same price and units
+    local FM, _, w = Reads({ 0.3 })
+    w.o.againNew = true
+    w.Answer("2318")
+    w.Run(0.1)
+    w.List(2318, {})
+    w.MyAuction(2318, 90, 40)
+    w.Run(0.4)
+    H.same({ Prices(FM, "2318"), w.drawn }, { "", 2 }, "now they are yours: none of others")
+end)
+
+H.test("reading an answer: a later event of the search before never passes for the new search's answer (FRV-1223)", function()
+    local FM, env, w = Reads({ 0.9 })
+    w.Answer("2318")
+    w.Run(0.05)
+    local entry, first = FM.live["2318"], w.events[1]
+    w.List(2318, { { 300, 1 } })
+    w.Run(0.65)
+    w.o.again, w.nextLate.search = {}, 0.6
+    FM.SearchRequest("2318", "c", "buy", true)
+    H.eq(w.Until(function() return #w.events == 2 end, 0.5), true, "(the first search's later event, the second one on its way)")
+    H.eq(w.events[2] - first < 1, true, "(it is that one)")
+    w.Run(0.1)
+    H.eq(FM.live["2318"] == entry, true, "the old list is not read as the new one")
+    H.eq(w.Until(function() return #w.events == 3 end, 0.45), true, "(the second search's answer)")
+    w.Run(0.05)
+    H.eq(Prices(FM, "2318"), "300x1", "it is read in the next frame")
+    H.eq(env.clock - w.events[3] < 0.11, true, "(at once)")
+end)
+
+H.test("reading an answer: an empty one waits its 0.6 s, a list that comes meanwhile is read (FRV-1223)", function()
+    local FM, _, w = Reads()
+    w.List(2318, {})
+    w.Answer("2318")
+    w.Run(0.5)
+    H.eq(FM.live["2318"], nil, "nothing listed is not believed at once")
+    w.Run(0.15)
+    H.same({ FM.live["2318"].ladder, w.Line() }, { {}, { "empty", "0", "1", "1" } }, "after 0.6 s it is")
+    w.Quiet()
+    w.o.again, w.o.againNew = { 0.3 }, true
+    w.List(2589, {})
+    w.Answer("2589")
+    w.List(2589, { { 70, 3 } })
+    w.Run(0.4)
+    H.eq(Prices(FM, "2589"), "70x3", "the rows of the next event")
+end)
+
+H.test("reading an answer: an item sold per auction, its bids and yours in the comparison (FRV-1223)", function()
+    local FM, _, w = Load({ [8846] = Single() })
+    w.o.frame, w.o.again, w.o.againNew = 0.05, { 0.3, 0.9 }, true
+    w.List(8846, { { 500, 1 }, { 510, 1 } })
+    local drawn, events = 0, 0
+    FM.BuySearched = function() drawn = drawn + 1 end
+    FM.On("ITEM_SEARCH_RESULTS_UPDATED", function() events = events + 1 end)
+    FM.SearchRequest("8846", "i", "buy", true)
+    H.eq(w.Until(function() return events == 1 end, 5), true, "(answered)")
+    w.Run(0.05)
+    H.same({ Prices(FM, "8846"), drawn }, { "500x1 510x1", 1 }, "read in the next frame")
+    w.Run(0.35)
+    H.same({ events, drawn }, { 2, 1 }, "the same rows again: nothing")
+    w.OtherPosts(8846, 490, 1, "Someone")
+    w.Run(1)
+    H.same({ events, Prices(FM, "8846"), drawn }, { 3, "490x1 500x1 510x1", 2 }, "a cheaper auction: read")
 end)

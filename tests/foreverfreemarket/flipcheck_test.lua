@@ -278,6 +278,7 @@ end)
 
 H.test("flip check: at the AH the flip picks are searched one by one, never while something else uses the AH", function()
     local FM, w, env = Setup()
+    FM.FlipCheckFollow = nil -- (this test takes the loop's steps itself)
     w.List(105, LADDER)
     w.List(106, { { 500, 2 } })
     local skip = 0
@@ -481,6 +482,7 @@ end)
 
 H.test("flip check: the answers to its own searches are logged once per 10 minutes, their live listings every time", function()
     local FM, w = Setup()
+    FM.FlipCheckFollow = nil -- (this test takes the loop's steps itself)
     local pick = { key = "105", kind = "flip", seenAt = FM.Now() - SNAPSHOT_AGE, mainTop = 6000, listUnits = 5, held = 0 }
     FM.trade = { picks = { pick } }
     FM.ahOpen = true
@@ -531,4 +533,66 @@ H.test("flip check: a frozen flip shows gone and confirmed, its numbers stay as 
     Search(w, LADDER)
     H.same({ pick.gone, pick.liveState, pick.conf, pick.expected, pick.unconfirmed }, { nil, "confirmed", conf, expected, true },
         "confirmed, its numbers as frozen")
+end)
+
+H.test("flip check: its loop runs only while the open marketplace shows flip picks at the AH (FRV-1223)", function()
+    local FM, w, env = Setup()
+    w.List(105, LADDER)
+    local live, tickers, New = 0, 0, env.C_Timer.NewTicker
+    env.C_Timer.NewTicker = function(seconds, fn)
+        if seconds ~= 1 then return New(seconds, fn) end
+        live, tickers = live + 1, tickers + 1
+        local ticker = New(seconds, fn)
+        return { Cancel = function()
+            live = live - 1
+            ticker:Cancel()
+        end }
+    end
+    local ticks, Tick, shown = 0, FM.FlipCheckTick, false
+    FM.FlipCheckTick = function(...)
+        ticks = ticks + 1
+        return Tick(...)
+    end
+    FM.TableShown = function() return shown end
+    local flip = { key = "105", kind = "flip", seenAt = FM.Now() - SNAPSHOT_AGE, mainTop = 6000, listUnits = 5, held = 0 }
+    local craft = { key = "100", kind = "craft" }
+    FM.trade = { picks = { craft, flip } }
+    local function Loops(what, n)
+        FM.FlipCheckFollow() -- (as every draw of the table and its opening do)
+        H.eq(live, n, what)
+    end
+    Loops("the AH closed", 0)
+    FM.ahOpen = true
+    w.Fire("AUCTION_HOUSE_SHOW")
+    Loops("the marketplace closed", 0)
+    shown = true
+    FM.trade.picks = { craft }
+    Loops("a plan without a flip", 0)
+    FM.openHouse = { }
+    FM.trade.picks = { craft, flip }
+    Loops("a neutral Auction House", 0)
+    FM.openHouse = nil
+    Loops("a flip pick shows", 1)
+    Loops("the next draw: still one", 1)
+    w.Run(3.05)
+    H.eq(#w.Calls("SendSearchQuery"), 1, "it is checked")
+    H.eq(ticks >= 2, true, "once a second: " .. ticks)
+    -- the window closes with a check waiting: the request goes and the loop ends
+    FM.SearchRequest("106", "c", "flips")
+    shown, ticks = false, 0
+    w.Run(1.1)
+    H.same({ live, ticks, FM.SearchRequestWaiting("flips") }, { 0, 0, false }, "ended")
+    shown = true
+    Loops("open again", 1)
+    FM.trade.picks = { craft }
+    w.Run(1.1)
+    H.eq(live, 0, "a plan without flips ends it too")
+    FM.trade.picks = { flip }
+    Loops("a new plan with one starts it", 1)
+    FM.ahOpen = false
+    w.Fire("AUCTION_HOUSE_CLOSED")
+    H.eq(live, 0, "the AH closed")
+    FM.ahOpen = true
+    w.Fire("AUCTION_HOUSE_SHOW")
+    H.eq(live, 1, "the AH opens with the marketplace open")
 end)

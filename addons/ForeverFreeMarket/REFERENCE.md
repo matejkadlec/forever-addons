@@ -5673,8 +5673,17 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
   ("12 of 15 checked live"); a failed item is tried again when you ask (1.188, FRV-729).
   Until 1.182.1 a check without an answer counted as checked, and gear whose stack size the client had not told was
   searched as a stackable good, which finds no gear: such a row never turned live
+* **When an answer is read** (1.257, FRV-1223; `scan/Search.lua`): a complete answer with listings in the frame after its
+  event, and the selected row of Buying, like Selling's price, is drawn in the frame after that. Until 1.256 every answer
+  waited 0.6 s and Buying's draw 0.25 s more, which made 0.85 of the 1.1 s from a click to the listings. The 0.6 s stay for
+  an answer the client does not call complete (its first batch is then known as a part of the list, as before), for one
+  without a listing ("none listed" is a price too, so a list still on its way must not be taken for it), and while the AH has
+  not yet responded to the item's newest search: the event may be a later one of the search before. An event that finds the
+  list complete meanwhile ends the wait. The AH sends up to three results events for one search
+  ([forever-api-notes](../../docs/forever-api-notes.md)): each is read, but the same listings (price, units, auctions, bids,
+  which are yours) are saved and drawn once. A draw for the answers of other rows still waits 0.25 s, since Check all's come one by one
 * **How old a list is** (1.242, FRV-1040; `scan/SearchSent.lua`): "Checked N ago", on Buying, Selling and Cancelling alike,
-  counts from the moment its search was sent, not from its answer or from the read 0.6 s after that. A list asked for before
+  counts from the moment its search was sent, not from its answer or its read. A list asked for before
   you bought, posted or cancelled units of the item does not know of it, however
   late it is read: Buying's Cheapest and Listed are grey, the panel's lines pale, and the panel says "Listings from before your
   purchase" ("from before your post", "from before an auction of yours ended") in place of "Checked", until the list asked for after it comes. The units you
@@ -8670,7 +8679,7 @@ Picks skip).
 * `searchLog` (1.182.2, FRV-726, optional, per realm and faction; `scan/SearchQueue.lua`): the last 100 searches the Buy
   tab, the Sell tab, Undercut scan, (since 1.186) the live check of flips and (since 1.201) the Upgrades buy window asked for, (since 1.206.1) the first check of a watched item by its variants per AH visit, and since 1.199 (FRV-762) the one a click sends to
   Blizzard's own window (`FM.SearchAH`, `ui/AHButton.lua`), oldest first, a line each when its answer was read or its time was up;
-  not the sniper's, read by nothing in the AddOn: `minute,key,asker,kind,told,call,end,rows,ms` (`minute` base36 as
+  not the sniper's, read by nothing in the AddOn: `minute,key,asker,kind,told,call,end,rows,ms,traffic,events,whole` (`minute` base36 as
   above; `asker` `buy`, `sell`, `undercut`, `flips`, `upgrade`, `watch` or `click`; `kind` `c` a stackable good, `i` sold per auction, `?` not known;
   `told` what told the kind: `ah`, `stack`, `gear`, `saved`, `key`, empty when nothing did; `call` `plain` =
   a stackable good's `SendSearchQuery`, `item` = `SendSellSearchQuery`, `key` (1.191) = the `SendSearchQuery` of the item's
@@ -8681,7 +8690,9 @@ Picks skip).
   somebody else's search, under an item level ours did not ask for; `rows` the listings read, with `+` while the AH has more; `ms`
   from the call to the answer), and since 1.196.5 a tenth field, what went on at the AH since the search went out: the
   requests of anybody by kind (`search:2` = somebody else searched too), then the throttle events with their ms, as in
-  the sniper's timing log. A `click`'s `kind` is `b` (a browse search), its `call` `name` (one item, by its name) or `keys`
+  the sniper's timing log. Since 1.257 (FRV-1223) two more: `events`, how many results events the search brought (one that
+  comes after its line was written is added to it), and `whole`, `1` when the client called the answer complete at the first of them, `0`
+  when not, empty when it did not say; both are empty without an answer, and in the line of a browse search. A `click`'s `kind` is `b` (a browse search), its `call` `name` (one item, by its name) or `keys`
   (several, or one without a known name, by item ID; `key` is the first one), its `end` also `dropped` (the AH's throttle
   refused it); two lines with one key in a row are the search and its one repeat
 

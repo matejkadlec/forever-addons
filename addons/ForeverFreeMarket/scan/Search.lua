@@ -27,9 +27,9 @@ local tostring = tostring
 local pairs = pairs
 local ipairs = ipairs
 
-local DEBOUNCE = 0.6
+local DEBOUNCE = 0.6 -- an answer the client does not hold complete is read this long after its event
 local MAX_DIFF_GAP = 24 * 3600
-local pending = {}
+local pending = {} -- [an answer's name] = its read that is due: { soon = in the next frame }
 local visit = 0 -- counts the AH openings and closings: an answer is read in the visit it came in
 local KeySig = FM.SearchKeySig -- (scan/SearchSent.lua)
 FM.live = FM.live or {}
@@ -759,6 +759,11 @@ local function HookSearches()
 end
 FM.SearchHook = HookSearches -- for the tests
 
+-- Whether this list is one the same search brought before (FM.SearchRepeats): nothing to save, tell or draw
+local function Repeats(item, itemKey, rows)
+    return FM.SearchRepeats(itemKey, rows) and not (FM.SearchAwaits and FM.SearchAwaits(item))
+end
+
 local function CaptureCommodity(itemID)
     -- while sniping, a sniped item is searched every few seconds: log it once per 10 minutes only (its live listings
     -- are kept every time)
@@ -772,6 +777,7 @@ local function CaptureCommodity(itemID)
     local sent = FM.SearchSentAt({ itemID = itemID })
     if FM.IsSecret(full) then full = false end
     if n <= 0 then
+        FM.SearchRepeats({ itemID = itemID }, nil)
         -- none listed at all (review round 4): a full answer is an empty ladder for the live check of a flip pick (an
         -- item sold per auction: EmptyItemAnswer above)
         local stored = full and not (FM.SearchEmpty and FM.SearchEmpty(itemID, "c") == "hold")
@@ -796,6 +802,7 @@ local function CaptureCommodity(itemID)
             }
         end
     end
+    if Repeats(itemID, { itemID = itemID }, full and #rows == n and rows or nil) then return end
     if #rows > 0 then
         Live(tostring(itemID), rows, full, nil, nil, nil, sent)
         if FM.SearchRead then FM.SearchRead(itemID, #rows, full, true) end
@@ -833,9 +840,14 @@ local function CaptureItem(itemKey)
     if not (ah and ah.GetNumItemSearchResults and ah.GetItemSearchResultInfo) then return end
     local n = ah.GetNumItemSearchResults(itemKey)
     if type(n) ~= "number" or FM.IsSecret(n) then return end
-    if n <= 0 then return EmptyItemAnswer(itemKey) end -- nothing listed (FRV-391)
+    if n <= 0 then -- nothing listed (FRV-391)
+        FM.SearchRepeats(itemKey, nil)
+        return EmptyItemAnswer(itemKey)
+    end
     local full = ah.HasFullItemSearchResults and ah.HasFullItemSearchResults(itemKey) or false
+    if FM.IsSecret(full) then full = false end
     local byKey, bids = {}, {} -- [key] = the rows with a buyout, those without one
+    local all = {} -- both, as the client lists them
     local names = {}
     local unread = false -- a row whose buyout the client did not tell
     for i = 1, n do
@@ -848,6 +860,7 @@ local function CaptureItem(itemKey)
             if key then
                 bids[key] = bids[key] or {}
                 table.insert(bids[key], BidRow(r))
+                all[#all + 1] = bids[key][#bids[key]]
             end
         end
         if type(r) == "table" and type(r.buyoutAmount) == "number" and r.buyoutAmount > 0
@@ -891,9 +904,11 @@ local function CaptureItem(itemKey)
                     link = (type(link) == "string" and not FM.IsSecret(link)) and link or nil, -- the Buy tab's listing (FRV-97)
                     -- (which of a mixed row's auctions the ID names is not told: it may be yours)
                     auctionID = not mixed and type(r.auctionID) == "number" and not FM.IsSecret(r.auctionID) and r.auctionID or nil }
+                all[#all + 1] = rows[#rows]
             end
         end
     end
+    if Repeats(whole and itemKey.itemID or itemKey, itemKey, full and not unread and #all == n and all or nil) then return end
     -- only auctions without a buyout (FRV-625): nothing to buy, the same news as none listed
     if next(byKey) == nil and not unread then return EmptyItemAnswer(itemKey, true, bids[FM.KeyFromItemKey(itemKey)]) end
     if not whole then
@@ -924,33 +939,66 @@ local function CaptureItem(itemKey)
     if rows and FM.SearchRead then FM.SearchRead(itemKey.itemID, #rows, full, true) end
 end
 
-local function Debounced(id, fn, arg)
-    if pending[id] then return end
-    pending[id] = true
-    local house, mine = FM.openHouse, visit
-    C_Timer.After(DEBOUNCE, function()
-        if visit ~= mine then return end -- the AH closed since: the client's list is no answer any more (FRV-1040)
+-- Whether the client holds the complete answer to a search ("Commodity" of an item ID, "Item" of an item key), nil when it
+-- does not say
+local function Whole(kind, item)
+    local ok, full = pcall(C_AuctionHouse["HasFull" .. kind .. "SearchResults"], item)
+    if not ok or FM.IsSecret(full) then return nil end
+    return full == true
+end
+
+-- Whether an answer can be read now: complete, and with listings. Without any it waits: "nothing listed" is a price too, and
+-- a list still to come must not be taken for it
+local function Readable(kind, item)
+    if not Whole(kind, item) then return false end
+    local ok, n = pcall(C_AuctionHouse["GetNum" .. kind .. "SearchResults"], item)
+    return ok and Number(n) and n > 0
+end
+
+-- fn runs for the answer of this name after a while, in place of a read of it that is due
+local function ReadIn(delay, id, fn)
+    local due, house, mine = { soon = delay == 0 }, FM.openHouse, visit
+    pending[id] = due
+    C_Timer.After(delay, function()
+        if visit ~= mine or pending[id] ~= due then return end -- the AH closed since: the client's list is no answer any more (FRV-1040)
         pending[id] = nil
         if FM.openHouse ~= house then return end -- the answer of a neutral house that closed since, or the one before it
-        local ok, err = pcall(fn, arg)
+        local ok, err = pcall(fn)
         if not ok and geterrorhandler then geterrorhandler()(err) end
     end)
 end
 
+-- A results event of a search (id: its answer's name, itemKey: the item's key or { itemID = id }). A complete answer is read in
+-- the next frame, when every handler of the event has run (the search queue's and the sniper's come after this one's, FRV-1223);
+-- another one DEBOUNCE seconds after its first event, or as soon as an event finds it complete. A complete list can also be the
+-- one from before: while the item's newest search has no response of the AH yet, it waits as an incomplete one does
+local function Came(id, kind, item, itemKey, Capture)
+    local function Read() Capture(item) end
+    if Number(itemKey.itemID) then FM.SearchAnswerCame(itemKey, Whole(kind, item)) end
+    local due = pending[id]
+    if not Readable(kind, item) then
+        if not due then ReadIn(DEBOUNCE, id, Read) end
+    elseif not (due and due.soon) then
+        ReadIn(0, id, function()
+            local sent = FM.SearchSentAt(itemKey)
+            local old = sent and FM.AHAnsweredSince and not FM.AHAnsweredSince(sent)
+            if old or not Readable(kind, item) then return ReadIn(DEBOUNCE, id, Read) end
+            Read()
+        end)
+    end
+end
+
 local function NewVisit() visit, pending = visit + 1, {} end
-FM.On("AUCTION_HOUSE_SHOW", NewVisit)
 FM.On("AUCTION_HOUSE_CLOSED", NewVisit)
 
 FM.On("COMMODITY_SEARCH_RESULTS_UPDATED", function(itemID)
-    if Number(itemID) then FM.SearchAnswerCame({ itemID = itemID }) end
-    if type(itemID) == "number" then Debounced("c" .. itemID, CaptureCommodity, itemID) end
+    if type(itemID) == "number" then Came("c" .. itemID, "Commodity", itemID, { itemID = itemID }, CaptureCommodity) end
 end)
 
 FM.On("ITEM_SEARCH_RESULTS_UPDATED", function(itemKey)
     if type(itemKey) == "table" and itemKey.itemID then
-        if Number(itemKey.itemID) then FM.SearchAnswerCame(itemKey) end
-        Debounced("i" .. (FM.KeyFromItemKey(itemKey) or itemKey.itemID) .. ":" .. tostring(itemKey.itemLevel or 0)
-            .. ":" .. tostring(itemKey.itemSuffix or 0), CaptureItem, itemKey)
+        Came("i" .. (FM.KeyFromItemKey(itemKey) or itemKey.itemID) .. ":" .. tostring(itemKey.itemLevel or 0)
+            .. ":" .. tostring(itemKey.itemSuffix or 0), "Item", itemKey, itemKey, CaptureItem)
     end
 end)
 
@@ -1052,6 +1100,7 @@ function FM.ItemSpentSince(since)
 end
 
 FM.On("AUCTION_HOUSE_SHOW", function()
+    NewVisit()
     HookBids()
     HookSearches() -- FRV-391: sell searches, browse queries
 end)

@@ -7,7 +7,8 @@ local _, FM = ...
 -- (scan/SearchQueue.lua, "flips"; FRV-728, until 1.185 its own sends), which sends it, waits for its answer and goes on
 -- without it, so it never holds back a row you look at. No new one is asked while the sniper searches, a deep scan wants
 -- the AH or reads it, a pass plans, the AH waits for an answer (FM.AHBusyReason), in combat, or while Blizzard shows a Buy
--- or Sell page, its buy dialog or its Auctions tab (a search of another item would replace that page's list). Results
+-- or Sell page, its buy dialog or its Auctions tab (a search of another item would replace that page's list).
+-- The loop runs only while there is something for it: flip picks in the plan the open marketplace shows (FRV-1223). Results
 -- come back through the capture of scan/Search.lua like any search's
 
 local type = type
@@ -97,6 +98,15 @@ function FM.FlipCheckTick()
     return key
 end
 
+-- Whether the marketplace shows a plan with flip picks at the AH (a neutral one lists others: none are checked there)
+local function FlipsShow()
+    if not FM.ahOpen or FM.openHouse or not (FM.TableShown and FM.TableShown()) then return false end
+    for _, pick in ipairs(FM.trade and FM.trade.picks or {}) do
+        if pick.kind == "flip" then return true end
+    end
+    return false
+end
+
 local function StopCheck()
     if check.ticker then
         check.ticker:Cancel()
@@ -105,15 +115,26 @@ local function StopCheck()
     check.key = nil
 end
 
+local function Tick()
+    if FlipsShow() then return FM.FlipCheckTick() end
+    FM.SearchRequestDrop("flips")
+    StopCheck()
+end
+
+-- The table was drawn (ui/table/Render.lua: the window opened, or another plan): the loop starts when flip picks show, its
+-- own next step ends it when they do no more
+function FM.FlipCheckFollow()
+    if check.ticker or not FlipsShow() or not (C_Timer and C_Timer.NewTicker) then return end
+    check.ticker = C_Timer.NewTicker(CHECK_TICK, function()
+        local ok, err = pcall(Tick)
+        if not ok and geterrorhandler then geterrorhandler()(err) end
+    end)
+end
+
 FM.On("AUCTION_HOUSE_SHOW", function()
     StopCheck()
     check.asked = {} -- a new visit searches every flip pick again
-    if C_Timer and C_Timer.NewTicker then
-        check.ticker = C_Timer.NewTicker(CHECK_TICK, function()
-            local ok, err = pcall(FM.FlipCheckTick)
-            if not ok and geterrorhandler then geterrorhandler()(err) end
-        end)
-    end
+    FM.FlipCheckFollow()
 end)
 
 FM.On("AUCTION_HOUSE_CLOSED", StopCheck)

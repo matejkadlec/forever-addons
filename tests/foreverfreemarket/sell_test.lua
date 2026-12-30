@@ -40,6 +40,7 @@
 
 local H = require("harness")
 local AH = require("test_ah")
+local Sc = require("ah_scene")
 local F = require("fixtures")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/AHTraffic.lua",
@@ -1492,4 +1493,34 @@ H.test("sell tab: the starting bid goes with an item's post and its confirm, fro
     FM.SellSelect(tostring(SWORD))
     FM.SellPostState()
     H.eq(FM.sellState.form.bid, nil, "another row: empty")
+end)
+
+---------------------------------------------------------------- from an answer to the screen (FRV-1223), the whole AddOn
+
+H.test("Selling: the selected row's price is on screen two frames after its answer's event at most, once (FRV-1223)", function()
+    local FRAME = 0.05
+    local w = AH.New({ seed = 8, frame = FRAME, settings = { undercutOnOpen = false }, again = { 0.3, 0.9 } })
+    local FM = w.FM
+    w.Give(9001, 40)
+    w.OtherPosts(9001, 300, 50, "Seller1")
+    w.Open("sell")
+    w.Run(3)
+    local came, events, drawn = nil, 0, {}
+    FM.On("COMMODITY_SEARCH_RESULTS_UPDATED", function() came, events = came or w.Now(), events + 1 end)
+    local Draw, page = FM.RefreshTable, FM.AHPageView("sell")
+    FM.RefreshTable = function(v)
+        if v == page and came then drawn[#drawn + 1] = w.Now() end
+        return Draw(v)
+    end
+    FM.SellSelect("9001")
+    H.eq(w.Until(function() return #drawn > 0 end, 5), true, "(answered and drawn)")
+    local frames = math.floor((drawn[1] - came) / FRAME + 0.5)
+    H.eq(frames <= 2, true, frames .. " frames")
+    local row
+    for _, r in ipairs(page.rowsCache) do row = r.key == "9001" and r or row end
+    H.eq(row.listAt, 299, "priced 1c under the cheapest")
+    H.eq(Sc.Sell(w).text, "Post", "the button")
+    local entry = FM.live["9001"]
+    w.Run(2)
+    H.same({ events, FM.live["9001"] == entry }, { 3, true }, "the same answer's two later events change nothing")
 end)

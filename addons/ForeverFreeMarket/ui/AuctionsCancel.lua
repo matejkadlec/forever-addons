@@ -80,7 +80,7 @@ local CLICK_QUIET = 1.5 -- seconds after a click here in which no background sea
 local TICK = 0.2        -- Undercut scan's steps, the cancels' wait and the throttle's watch
 local OPEN_WAIT = 30    -- seconds the visit's opening may come no further (a deep scan's time apart, ours or Auctionator's) before it counts as over
 local OTHER_SCAN = 180  -- seconds of a visit in which Auctionator's scan holds OPEN_WAIT back (one takes about 100)
-local ANSWER_WAIT = 1.5 -- seconds the scan's end waits for answers to be stored (scan/Search.lua keeps one 0.6 s later)
+local ANSWER_WAIT = 1.5 -- seconds the scan's end waits for answers to be stored (scan/Search.lua: up to 0.6 s later)
 local REDRAW = 1        -- the buttons' states while the bar shows (the count's views grow old, a bid's second click runs out)
 local TOTAL_GAP = 16    -- px between the search box and the text of what your auctions bring
 local ICON = 16         -- the ban icon's size
@@ -380,7 +380,7 @@ local function Step()
     local state = c.i > 0 and FM.SearchRequestState and FM.SearchRequestState(c.keys[c.i].key, "undercut", c.keys[c.i].bonus)
     if state and state ~= "reading" then return false end
     if c.i >= #c.keys then
-        -- the queue's wait ends at the answer's event, scan/Search.lua stores the answer 0.6 s later (its debounce): the
+        -- the queue's wait ends at the answer's event, scan/Search.lua stores the answer up to 0.6 s later: the
         -- result waits for every item asked to be stored, at most ANSWER_WAIT seconds (review round 1 of PR 132)
         c.doneAt = c.doneAt or GetTime()
         if GetTime() - c.doneAt < ANSWER_WAIT then

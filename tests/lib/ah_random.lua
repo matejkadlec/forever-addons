@@ -27,8 +27,8 @@ local Sc = require("ah_scene")
 local Random = {}
 
 local PROFILES = {
-    -- the AH as measured on a good hour: no fault at all
-    measured = {},
+    -- the AH as measured on a good hour: no fault at all, a search's results event three times (FRV-1222)
+    measured = { again = { 0.3, 0.9 } },
     -- answers that come late, and searches behind the server
     slow = { late = { search = 0.06, bid = 0.10, quote = 0.06, confirm = 0.06, post = 0.08, cancel = 0.10, owned = 0.06 }, lateFor = { 4, 25 }, lag = 2 },
     -- answers that never come
@@ -43,7 +43,8 @@ local PROFILES = {
     ghosts = { ghost = 0.5, lag = 3 },
     -- a bad evening: a little of everything
     evening = { late = { search = 0.03, bid = 0.05, quote = 0.03, confirm = 0.03, post = 0.04, cancel = 0.05, owned = 0.03 }, lateFor = { 4, 20 },
-        lost = { search = 0.02, bid = 0.02, post = 0.02, cancel = 0.02 }, dropChance = 0.05, foreignError = 0.01, ghost = 0.2, lag = 1.5 },
+        lost = { search = 0.02, bid = 0.02, post = 0.02, cancel = 0.02 }, dropChance = 0.05, foreignError = 0.01, ghost = 0.2, lag = 1.5,
+        again = { 0.3, 0.9 }, againNew = true },
 }
 
 Random.PROFILES = PROFILES

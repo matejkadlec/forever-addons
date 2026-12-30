@@ -91,7 +91,7 @@ local function Scan(w, unit, wait)
     return snap
 end
 
--- Somebody's search of the cloth, answered: others list `qty` at `unit`. The AddOn reads the answer 0.6 s later
+-- Somebody's search of the cloth, answered: others list `qty` at `unit`. The AddOn reads the answer in the next frame
 local function Search(w, unit, qty)
     w.List(CLOTH, { { unit, qty } })
     H.eq(w.Search(CLOTH), true, "a search's answer")
@@ -252,9 +252,13 @@ H.test("house: a save goes to the house it was read at, also after that one clos
     w.List(CLOTH, { { 950, 3 } })
     w.Settle()
     env.C_AuctionHouse.SendSearchQuery(env.C_AuctionHouse.MakeItemKey(CLOTH))
-    H.eq(w.Until(function() return w.fired.COMMODITY_SEARCH_RESULTS_UPDATED == 1 end, 10), true,
-        "it came, and is read 0.6 s later")
-    Close(w)
+    local closed = false
+    FM.On("COMMODITY_SEARCH_RESULTS_UPDATED", function() -- (its rows would be read in the next frame)
+        if closed then return end
+        closed = true
+        Close(w)
+    end)
+    H.eq(w.Until(function() return closed end, 10), true, "it came, and the house closed in that frame")
     w.Run(2)
     H.eq(FM.live[tostring(CLOTH)], nil, "dropped")
     H.eq(r.items[tostring(CLOTH)].a, nil, "and not saved")

@@ -1,8 +1,10 @@
 # Changelog: Forever Free Market
 
-## 1.256.2
+## 1.257.0
 
-- Internal: the check of the plan's flips at the Auction House has a file of its own
+- **Buying, Selling:** a click on a row shows its listings and price almost at once. Forever Free Market used to wait nearly a second after the Auction House had answered
+- **Cancelling:** the Undercut scan is a little faster too
+- Internal: two clocks no longer run while nothing needs them, and the check of the plan's flips has a file of its own
 
 ## 1.256.1
 

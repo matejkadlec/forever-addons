@@ -35,7 +35,7 @@ local function Load(options)
     for k, v in pairs(options or {}) do o[k] = v end
     local w = Sn.World(FILES, o)
     local FM, env = w.FM, w.env
-    -- the capture's part (scan/Search.lua): it reads an answer's rows 0.6 s after the event
+    -- the capture's part (scan/Search.lua): it reads an answer's rows after the event
     FM.On("COMMODITY_SEARCH_RESULTS_UPDATED", function(itemID)
         env.C_Timer.After(0.6, function() FM.SearchRead(itemID, 0, true, true) end)
     end)

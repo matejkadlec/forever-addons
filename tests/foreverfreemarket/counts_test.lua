@@ -56,7 +56,7 @@ local CEILINGS = {
     stepStarts = { "purchases started per wheel step of the sniper", 1, "stays" },
     stepConfirms = { "purchases confirmed per wheel step of the sniper", 1, "stays" },
     -- away from it
-    clocks = { "OnUpdate scripts running with the Auction House never opened", 3, "FRV-1221 and FRV-1223 to 0" },
+    clocks = { "OnUpdate scripts running with the Auction House never opened", 2, "FRV-1221 to 0" },
     cooldownReads = { "cooldown reads in a fight of 20 global cooldowns", 20, "FRV-1227 to 0" },
     tooltipPrices = { "price lookups per refresh of an unchanged item tooltip", 1, "FRV-1226 to 0" },
     channelWork = { "passes, data changes and redraws after 50 channel messages", 0, "stays" },
@@ -509,6 +509,16 @@ H.test("counts: the scripts of every frame, and a fight, with the Auction House 
         local n = -1
         for _ in pairs(running) do n = n + 1 end
         Count("clocks", n)
+        -- nor more of them once it was open and closed again
+        w.Open("buy")
+        w.Run(3)
+        w.Close()
+        w.Run(3)
+        running = {}
+        w.Run(1)
+        local after = -1
+        for _ in pairs(running) do after = after + 1 end
+        H.eq(after, n, "as many after a visit")
         -- a fight: the client says that the bags' cooldowns changed with every global cooldown
         local reads = Calls(w.FM, "UseCooldownRead")
         w.combat = true

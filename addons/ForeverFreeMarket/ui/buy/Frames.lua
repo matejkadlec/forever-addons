@@ -896,12 +896,16 @@ end
 
 ---------------------------------------------------------------- events
 
--- Draws the tab again soon (answers come one by one: at most four times a second)
-local function Redraw()
-    if U.redrawDue or not Shown() then return end
-    U.redrawDue = true
-    C_Timer.After(0.25, function()
-        U.redrawDue = false
+-- Draws the tab again soon (answers come one by one: at most four times a second), or for the selected row (now), which
+-- somebody waits for, in the next frame, in place of a draw that is due later (FRV-1223)
+local function Redraw(now)
+    local was = U.redrawDue
+    if was and (was.now or not now) or not Shown() then return end
+    local due = { now = now }
+    U.redrawDue = due
+    C_Timer.After(now and 0 or 0.25, function()
+        if U.redrawDue ~= due then return end
+        U.redrawDue = nil
         if Shown() then Refresh() end
     end)
 end
@@ -917,12 +921,12 @@ function FM.BuySearched(key, variant, sent)
         U.said.text, U.said.again = U.said.of .. (again.bid and BID_TEXT or AUCTION_TEXT).over(), nil
         PauseClicks()
     end
-    if U.keys[key] or key == U.selKey then Redraw() end
+    if U.keys[key] or key == U.selKey then Redraw(key == U.selKey) end
 end
 
 -- A check of the item ended (scan/SearchQueue.lua): the bar names one that failed
 function FM.BuyCheckEnded(key)
-    if U.keys[key] or key == U.selKey then Redraw() end
+    if U.keys[key] or key == U.selKey then Redraw(key == U.selKey) end
 end
 
 -- The browse query's answer (trade/Buy.lua): All items follows
@@ -936,14 +940,23 @@ function FM.BuyAllRead()
 end
 
 -- Another visit starts without a selected row: its price would be the last visit's, and nothing is searched by itself when
--- the AH opens (FRV-729)
+-- the AH opens (FRV-729). The clock below runs only while the AH is open (FRV-1223), also while the tab is hidden there:
+-- Drive gives its requests up then
+local clock = CreateFrame("Frame")
+clock:Hide()
 local function NewVisit()
     Select(nil)
     U.shown, U.sent, U.again, U.all, U.allSent, U.resume, U.said, U.recheckAt = false, nil, {}, nil, nil, nil, nil, nil
     U.lost, U.listAt = nil, nil
 end
-FM.On("AUCTION_HOUSE_SHOW", NewVisit)
-FM.On("AUCTION_HOUSE_CLOSED", NewVisit)
+FM.On("AUCTION_HOUSE_SHOW", function()
+    NewVisit()
+    clock:Show()
+end)
+FM.On("AUCTION_HOUSE_CLOSED", function()
+    NewVisit()
+    clock:Hide()
+end)
 
 for _, event in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_MONEY", "AUCTION_HOUSE_THROTTLED_SYSTEM_READY" }) do
     FM.On(event, function() UpdateBar() end)
@@ -951,7 +964,6 @@ end
 
 -- Every half second: what you asked for goes into the queue (Drive); every second the bar's and the panel's ages
 local elapsed, second = 0, 0
-local clock = CreateFrame("Frame")
 clock:SetScript("OnUpdate", function(_, dt)
     elapsed = elapsed + dt
     if elapsed < 0.5 then return end

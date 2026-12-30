@@ -48,7 +48,7 @@ local function Load(variants)
 end
 
 -- Others list these rows of Heavy Quiver { auction ID, units, price of one, more = w.OtherPosts' }, an item search is
--- answered with them, complete, and read (0.6 s after its event)
+-- answered with them, complete, and read
 local function Answer(w, rows)
     local list = {}
     for i, row in ipairs(rows) do

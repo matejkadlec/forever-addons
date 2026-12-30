@@ -247,6 +247,20 @@ function FM.AHLastEvent()
     return e and e.code or nil
 end
 
+-- Whether the AH may have answered a message that went out at this time (GetTime): it left the client and a response came
+-- after that. False while it still waits; true where the throttle told nothing of it (FRV-1223, scan/Search.lua)
+function FM.AHAnsweredSince(at)
+    local told, left = false, false
+    for _, e in ipairs(events) do
+        if e.at >= at then
+            told = told or e.code == "s" or e.code == "q"
+            left = left or e.code == "s"
+            if left and e.code == "r" then return true end
+        end
+    end
+    return not told
+end
+
 -- Whether a throttle event of this letter came since a mark
 function FM.AHEventSince(mark, code)
     for _, e in ipairs(events) do

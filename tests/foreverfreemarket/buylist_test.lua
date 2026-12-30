@@ -221,6 +221,7 @@ H.test("a click the client did not take: the item is searched again without a cl
     local w = World()
     w.Show(Sword())
     w.ah.nextMute.bid = true
+    w.ah.nextLate.search = 0.4
     local n = w.Count(SWORD)
     w.Press()
     w.Wait(0.2)

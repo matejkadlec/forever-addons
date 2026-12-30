@@ -100,6 +100,10 @@ T.DEFAULTS = {
     quoteDearer = 0,                  -- a commodity's quote is this much dearer per unit than its list (measured, FRV-1035: 14
                                       -- of 208 quotes were dearer); one time: w.nextDearer
     saleFiresCanceled = true,         -- AUCTION_CANCELED fires for a sale and an expiry of yours too (measured, FRV-826)
+    again = {},                       -- a search's results event comes again these seconds after its answer, with no request between
+                                      -- (measured, FRV-1222: one to three events, the later ones 0.22 to 0.36 s and 0.84 to 0.98 s
+                                      -- after the first, in 4 of 5 searches)
+    againNew = false,                 -- true: a later event brings the list as the server has it by then (not known; else the one the client holds)
     sellSearchOfGear = false,         -- SendSellSearchQuery of a bare gear ID is answered (measured: 1 of 190 since mid-December)
     multisell = "messages",           -- a post of several single auctions: "messages" (the client sends one after another, each
                                       -- through its queue) or "server" (one message, the server makes them one by one). Assumed,
@@ -991,12 +995,12 @@ local function World(env, options, strict)
             return
         end
         local id, item = itemKey.itemID, ITEMS[itemKey.itemID]
-        Message("search", call, function(handled)
+        -- The client gets the list as the server has it at that time; the event that tells of it
+        local function Bring(handled)
             local list = ListAt(id, handled - o.lag, true)
             if item.stack > 1 then
                 C.commodity[id] = Batch("commodity", CommodityRows(list))
-                Fire("COMMODITY_SEARCH_RESULTS_UPDATED", id)
-                return
+                return "COMMODITY_SEARCH_RESULTS_UPDATED", id
             end
             -- an item sold per auction is found by its own key: gear by the key of its item level, a variant by its suffix too,
             -- anything else by the bare one; the Sell page's search of a bare ID finds everything of it (gear: by option)
@@ -1010,7 +1014,20 @@ local function World(env, options, strict)
                 if viaSell or (a.variant or 0) == (itemKey.itemSuffix or 0) then match[#match + 1] = a end
             end
             C.item[KeyName(answerKey)] = Batch("item", ItemRows(match, handled - o.lag))
-            Fire("ITEM_SEARCH_RESULTS_UPDATED", answerKey, nil)
+            return "ITEM_SEARCH_RESULTS_UPDATED", answerKey
+        end
+        Message("search", call, function(handled)
+            local event, key = Bring(handled)
+            if not event then return end
+            Fire(event, key, nil)
+            local visit = w.visits
+            for _, seconds in ipairs(o.again) do
+                At(env.clock + seconds, function()
+                    if not w.open or w.visits ~= visit then return end
+                    if o.againNew then Bring(env.clock) end
+                    Fire(event, key, nil)
+                end, "again:" .. call)
+            end
         end, nil, function() C.searched, C.searchedKey = id, not viaSell and KeyName(itemKey) or nil end)
     end
     api.SendSearchQuery = function(itemKey, sorts, separate) Search("SendSearchQuery", itemKey, false, sorts, separate) end
@@ -1535,7 +1552,7 @@ function T.New(options)
     -- The AH opens (again): Blizzard's window, then the client's event
     function w.Open(page)
         if not env.AuctionHouseFrame then AHW.Frame(env) else env.AuctionHouseFrame:Show() end
-        w.open = true
+        w.open, w.visits = true, (w.visits or 0) + 1
         C.owned = { rows = {}, full = false }
         Fire("AUCTION_HOUSE_SHOW")
         w.Run(0.3)
