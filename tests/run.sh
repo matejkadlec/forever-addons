@@ -3,7 +3,7 @@
 # test, the tests of its Market Data pack and of its several auction houses, and the parity tests of fm_analyze.py's reader of your listings, of its flip rule and of its
 # share that sells with its batches report (python3) on the shared fixtures in tests/fixtures/, the
 # tests of its reader of the monthly rollups and of merged records, of its waits report, of its holds,
-# levels, weeks and rises reports, of its reader of the plan log and of its reader of Auctionator's saved price
+# levels, weeks, rises and confidence reports, of its reader of the plan log and of its reader of Auctionator's saved price
 # history, the tests of the pattern data generator
 # (build_patterns.py), the requirements generator (build_requirements.py), the recipe cooldowns generator
 # (build_cooldowns.py), the disenchanting data generator (build_disenchant.py), the Mining recipes generator (build_mining.py) and the PvP reward and enchant data
@@ -71,6 +71,9 @@ python3 -B tests/tools/test_weeks.py || status=1
 
 echo "== Risen prices report tests"
 python3 -B tests/tools/test_rises.py || status=1
+
+echo "== Confidence report tests"
+python3 -B tests/tools/test_confidence.py || status=1
 
 echo "== Plan log reader tests"
 python3 -B tests/tools/test_plans.py || status=1

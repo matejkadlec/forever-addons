@@ -1,0 +1,29 @@
+# The chance that a unit of a listing sells within 2, 8 and 24 hours (FRV-1020): FM.ConfidenceOf in
+# addons/ForeverFreeMarket/trade/Confidence.lua and its port confidence_of in addons/ForeverFreeMarket/tools/fm_analyze.py
+# (FRV-1026) must give the same for every case: tests/foreverfreemarket/confidence_test.lua and tests/tools/test_confidence.py
+# read this file. The port reads the constants from the Lua file: a new fit changes the numbers here, the calculation in both.
+#   case <name> commodity=<1 or 0> units=<of the listing> listed=<yours of the item already listed> perDay=<its buyers a day>
+#        price=<copper a unit>, an item's bought= answers= <a day over 7 days> usual=<usual price> unsold=<yours of 3 days>
+#        cost=<a unit's> under= at= <units of others>, a commodity's median=<of the week>; none: not known
+#        h2= h8= h24= <the chance>
+case item_two_of_three_days_unsold commodity=0 units=3 listed=1 perDay=4.7 price=498997 bought=4.3 answers=13 usual=554608 unsold=2 cost=393310 under=none at=none h2=0.0338513 h8=0.0499073 h24=0.0677742
+case item_none_unsold commodity=0 units=3 listed=0 perDay=4.7 price=434970 bought=4.3 answers=13 usual=554608 unsold=0 cost=393310 under=none at=none h2=0.1738681 h8=0.2593862 h24=0.3264773
+case item_view_none_under commodity=0 units=1 listed=0 perDay=4.7 price=498997 bought=4.3 answers=13 usual=554608 unsold=0 cost=393310 under=0 at=0 h2=0.1374511 h8=0.2069323 h24=0.2653164
+case item_view_four_under_three_at commodity=0 units=3 listed=1 perDay=4.7 price=498997 bought=4.3 answers=13 usual=554608 unsold=2 cost=393310 under=4 at=3 h2=0.0286017 h8=0.0418687 h24=0.0570306
+case item_no_view_only_the_units_at_the_price commodity=0 units=3 listed=1 perDay=4.7 price=498997 bought=4.3 answers=13 usual=554608 unsold=2 cost=393310 under=none at=7 h2=0.0338513 h8=0.0499073 h24=0.0677742
+case item_busy commodity=0 units=8 listed=0 perDay=96.5 price=12046 bought=66.2 answers=11.8 usual=12144 unsold=0 cost=9818 under=0 at=0 h2=0.8343516 h8=0.9097746 h24=0.9331358
+case item_over_usual commodity=0 units=8 listed=0 perDay=96.5 price=15000 bought=66.2 answers=11.8 usual=12144 unsold=0 cost=9818 under=0 at=0 h2=0.6819621 h8=0.8033238 h24=0.8496935
+case item_far_over_usual_counts_at_most_overMax commodity=0 units=8 listed=0 perDay=96.5 price=100000 bought=66.2 answers=11.8 usual=12144 unsold=0 cost=none under=0 at=0 h2=0.0420629 h8=0.0625305 h24=0.0845146
+case item_no_usual_price commodity=0 units=3 listed=1 perDay=4.7 price=498997 bought=4.3 answers=13 usual=none unsold=2 cost=393310 under=none at=none h2=0.0338513 h8=0.0499073 h24=0.0677742
+case item_loss commodity=0 units=3 listed=1 perDay=4.7 price=498997 bought=4.3 answers=13 usual=554608 unsold=2 cost=500000 under=none at=none h2=0.1764356 h8=0.2630152 h24=0.3306259
+case item_cost_not_known commodity=0 units=3 listed=1 perDay=4.7 price=498997 bought=4.3 answers=13 usual=554608 unsold=2 cost=none under=none at=none h2=0.1884121 h8=0.2798198 h24=0.3497006
+case item_answers_not_known commodity=0 units=3 listed=1 perDay=4.7 price=498997 bought=none answers=none usual=554608 unsold=2 cost=393310 under=none at=none h2=0.0747864 h8=0.1128668 h24=0.1497216
+case item_nothing_but_buyers commodity=0 units=1 listed=0 perDay=5 price=100 bought=none answers=none usual=none unsold=none cost=none under=none at=none h2=0.6391845 h8=0.7694321 h24=0.8220220
+case item_buyers_not_known commodity=0 units=3 listed=1 perDay=none price=498997 bought=4.3 answers=13 usual=554608 unsold=2 cost=393310 under=none at=none h2=0.3277181 h8=0.4600000 h24=0.5410716
+case item_no_buyers commodity=0 units=3 listed=1 perDay=0 price=498997 bought=4.3 answers=13 usual=554608 unsold=2 cost=393310 under=none at=none h2=0.3277181 h8=0.4600000 h24=0.5410716
+case item_at_the_least commodity=0 units=5000 listed=1 perDay=4.7 price=5000000 bought=4.3 answers=13 usual=554608 unsold=2 cost=393310 under=none at=none h2=0.0100000 h8=0.0100000 h24=0.0100000
+case item_at_the_most commodity=0 units=1 listed=0 perDay=5000 price=100 bought=5000 answers=0 usual=1000 unsold=0 cost=95 under=0 at=0 h2=0.9900000 h8=0.9900000 h24=0.9900000
+case commodity_ten_percent_dear commodity=1 units=40 listed=0 perDay=300 price=1100 median=1000 h2=0.2815434 h8=0.3966245 h24=0.4763802
+case commodity_large_lot_under_the_median commodity=1 units=200 listed=20 perDay=90 price=950 median=1000 h2=0.1049971 h8=0.1451486 h24=0.1902834
+case commodity_no_median commodity=1 units=40 listed=0 perDay=300 price=1100 median=none h2=0.3191979 h8=0.4456531 h24=0.5266623
+case commodity_buyers_not_known commodity=1 units=40 listed=0 perDay=none price=1100 median=1000 h2=0.6496517 h8=0.7900000 h24=0.8388810

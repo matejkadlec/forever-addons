@@ -71,6 +71,28 @@ H.test("confidence: a commodity's chance goes by its load and its price over the
         "what counts for an item only changes nothing")
 end)
 
+-- The shared cases of tests/fixtures/confidence_cases.txt: FM.ConfidenceOf gives each case's chances, as confidence_of in
+-- tools/fm_analyze.py must (FRV-1026, tests/tools/test_confidence.py)
+H.test("confidence: the cases shared with the port of tools/fm_analyze.py", function()
+    local FM = Load()
+    local count = 0
+    for line in io.lines("tests/fixtures/confidence_cases.txt") do
+        local text = line:gsub("#.*$", "")
+        local name = text:match("^%s*case%s+(%S+)")
+        if name then
+            local i = {}
+            for k, v in text:gmatch("(%w+)=(%S+)") do i[k] = tonumber(v) end -- (none: not known)
+            i.commodity = i.commodity == 1
+            for _, hours in ipairs({ 2, 8, 24 }) do
+                local got, said = FM.ConfidenceOf(i, hours), i["h" .. hours]
+                H.eq(math.abs(got - said) < 5e-7, true, string.format("%s, %dh: %.7f, the file says %.7f", name, hours, got, said))
+            end
+            count = count + 1
+        end
+    end
+    H.eq(count >= 15, true, "the cases are read")
+end)
+
 H.test("confidence: buyers not known give one chance and no other part", function()
     local FM = Load()
     for _, perDay in ipairs({ "none", 0 }) do

@@ -1,5 +1,9 @@
 # Changelog: Forever Free Market
 
+## 1.259.2
+
+- Internal: the analysis script outside the game can measure how often listings sold against what "Conf." said
+
 ## 1.259.1
 
 - **Picks:** "Conf." is now the real chance that a pick sells at the price it tells you to list at, in the hours of its listing. It takes the place of "Sells" and of the old "Conf.", which only said how far the numbers could be trusted. Under 50% the tooltip says what lowers it the most
