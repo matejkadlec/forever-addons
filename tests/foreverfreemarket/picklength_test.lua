@@ -46,7 +46,8 @@ local function Setup(deposits, settings, gold)
     FM.InitializeSavedData()
     H.ListsAtRow(FM) -- (the length of a listing at a price and share given, not the price rule: FRV-1022)
     local s = FM.GetSettings()
-    s.tablePicksDynamic, s.tablePicksFormula = false, "ppg"
+    -- (5%: what these margins of 15s on 80s are expected to bring once 40% do not sell is under the default 10%, FRV-957)
+    s.tablePicksDynamic, s.tablePicksFormula, s.tableProfitPct = false, "ppg", 5
     env.clock = FM.EPOCH + NOW_MINUTES * 60
     env.GetMoney = function() return gold or 1000000 end
     FM.Owned = function() return 0, 0, 0 end

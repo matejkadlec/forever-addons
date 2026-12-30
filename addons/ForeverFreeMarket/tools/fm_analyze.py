@@ -7120,7 +7120,9 @@ def cmd_rises(m, args):
 # holds it against the listings of the saved data again: what it said at each post, made of what the records, your other
 # listings and the views told then, against the share of the units that sold within the listing's hours. Its constants are
 # read from trade/Confidence.lua, the calculation (confidence_of) is a port that tests/tools/test_confidence.py compares with
-# the Lua function on many inputs. The Market Data's days (FRV-817), which are not in the saved file, are left out
+# the Lua function on many inputs. The Market Data's days (FRV-817), which are not in the saved file, are left out. The mark of
+# an item answered within minutes (FRV-1023) is told by the log of answered listings: a sign of one that has its line already
+# and "Forget" are not in it
 
 CONF_STEP = 0.10            # the tables' steps of the Confidence
 CONF_OFF = 5                # points a number has to be off ...
@@ -7163,13 +7165,16 @@ CONF_TERMS = {
 
 def confidence_constants(addon):
     """the constants of trade/Confidence.lua: {'i': ITEM, 'c': COMMODITY (each {'start': 1.438, ..., 'h2': (a, b), 'h24':
-    (a, b)}), 'LEAST', 'MOST', 'VIEW_AGE' (seconds), 'UNSOLD_DAYS' (minutes), 'STOOD', 'SAME_PRICE', 'FLOW_DAYS'}; None when
-    the file or one of them cannot be read"""
-    try:
-        with open(os.path.join(addon, 'trade', 'Confidence.lua'), encoding='utf-8') as fh:
-            text = re.sub(r'--[^\n]*', '', fh.read())
-    except OSError:
-        return None
+    (a, b)}), 'LEAST', 'MOST', 'VIEW_AGE' (seconds), 'UNSOLD_DAYS' (minutes), 'STOOD', 'SAME_PRICE', 'NEAR', 'FLOW_DAYS'} and
+    'MARK_FULL' and 'MARK_GONE' (hours) of scan/AnsweredLog.lua; None when a file or one of them cannot be read"""
+    texts = []
+    for folder, name in (('trade', 'Confidence.lua'), ('scan', 'AnsweredLog.lua')):
+        try:
+            with open(os.path.join(addon, folder, name), encoding='utf-8') as fh:
+                texts.append(re.sub(r'--[^\n]*', '', fh.read()))
+        except OSError:
+            return None
+    text, log = texts
     out = {}
     for kind, name, needs in (('i', 'ITEM', ('start', 'load', 'race', 'over', 'overMax', 'unsold', 'gain', 'loss', 'noCost',
                                              'view', 'ahead', 'unknown')),
@@ -7187,8 +7192,8 @@ def confidence_constants(addon):
     if not ends:
         return None
     out['LEAST'], out['MOST'] = float(ends.group(1)), float(ends.group(2))
-    for name in ('VIEW_AGE', 'UNSOLD_DAYS', 'STOOD', 'SAME_PRICE', 'FLOW_DAYS'):
-        got = re.search(r'^local %s = ([\d.]+(?: \* [\d.]+)*)[ \t]*$' % name, text, re.M)
+    for name in ('VIEW_AGE', 'UNSOLD_DAYS', 'STOOD', 'SAME_PRICE', 'NEAR', 'FLOW_DAYS', 'MARK_FULL', 'MARK_GONE'):
+        got = re.search(r'^local %s = ([\d.]+(?: \* [\d.]+)*)[ \t]*$' % name, log if name.startswith('MARK') else text, re.M)
         if not got:
             return None
         out[name] = math.prod(float(x) for x in got.group(1).split(' * '))
@@ -7237,10 +7242,10 @@ class ConfidenceData:
     minutes, from)}}: the daily lines that hold both (FRV-1020) and tell what no record does; from = the first record after
     the scans the line holds, None for a day without records. looks = {key: the complete searches, oldest first}. spans =
     {key: [(from, to, of a daily line)]}: the times a copy or a daily line tells the item's market of, with or without
-    auctions"""
+    auctions. signs = {key: the minutes its price was answered within minutes (R.answered, FRV-1020)}"""
 
     def __init__(self, m, older=()):
-        self.copies, self.posts, self.spans = 0, {}, {}
+        self.copies, self.posts, self.spans, self.signs = 0, {}, {}, {}
         for line in as_list(m.r.get('posts')):
             f = str(line).split(',')
             if len(f) > 6 and b36(f[0]) is not None:
@@ -7253,6 +7258,8 @@ class ConfidenceData:
         for c in saved_copies(m, older):
             self.copies += 1
             until = self._until(c)
+            for key, at in answered_signs(as_list(c.r.get('answered'))).items():
+                self.signs.setdefault(key, set()).update(at)
             for key in mats:
                 for rec in c.records(key):
                     if rec['t']:
@@ -7322,6 +7329,13 @@ class ConfidenceData:
             if since < start <= until and not (line and until > t):
                 start = since
         return start
+
+    def mark(self, key, minute, C):
+        """the weight of the item's mark (FM.AnsweredMark, FRV-1023) at a post: 1 up to a day after the last sign before it, then
+        evenly less, 0 without one"""
+        before = [at for at in self.signs.get(key, ()) if at < minute]
+        hours = (minute - max(before)) // 60 if before else math.inf
+        return min(1, (C['MARK_GONE'] - hours) / (C['MARK_GONE'] - C['MARK_FULL'])) if hours < C['MARK_GONE'] else 0
 
     def flow(self, key, since, until, capped=False):
         """(buyers, answers, minutes covered) of the item between two moments, as FlowOf of trade/Confidence.lua counts them;
@@ -7442,6 +7456,18 @@ def confidence_inputs(row, m, data, book, C, batches):
                 for L in own + [row] if L['t'] <= seen < L['finish']]
         i['under'] = max(0, sum(level[1] for level in view[1] if level[0] < price) - sum(q for u, q in mine if u < price))
         i['at'] = max(0, sum(level[1] for level in view[1] if level[0] == price) - sum(q for u, q in mine if u == price))
+        weight = data.mark(key, row['t'], C)
+        if weight:
+            # others near their cheapest price count as under yours (Ahead of trade/Confidence.lua, FRV-1023)
+            others = {}
+            for level in view[1]:
+                others[level[0]] = others.get(level[0], 0) + level[1]
+            for u, q in mine:
+                others[u] = others.get(u, 0) - q
+            near = C['NEAR'] * min((u for u, q in others.items() if q > 0), default=0)
+            i['under'] += weight * sum(q for u, q in others.items() if q > 0 and price <= u <= near)
+            if price <= near:
+                i['at'] *= 1 - weight
     return i
 
 
@@ -7653,14 +7679,20 @@ def confidence_orders(picks):
     return out
 
 
-def confidence_answered(rows, log):
-    """(signs, items, [(group, listings)]) of the log of answered listings (R.answered, FRV-1020): your measured listings of
-    items since its first line, by the time since the item's last sign before them; None while the log is empty"""
+def answered_signs(log):
+    """{key: the minutes of its signs} of the log of answered listings (R.answered, scan/AnsweredLog.lua)"""
     signs = {}
     for line in log:
         f = str(line).split(',')
         if len(f) > 6 and b36(f[0]) is not None:
             signs.setdefault(f[1], []).append(b36(f[0]))
+    return signs
+
+
+def confidence_answered(rows, log):
+    """(signs, items, [(group, listings)]) of the log of answered listings (R.answered, FRV-1020): your measured listings of
+    items since its first line, by the time since the item's last sign before them; None while the log is empty"""
+    signs = answered_signs(log)
     if not signs:
         return None
     start = min(min(at) for at in signs.values())

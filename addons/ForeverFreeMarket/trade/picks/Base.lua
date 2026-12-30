@@ -89,7 +89,10 @@ local _, FM = ...
 --   * the minimum profit (1.42, FRV-126): the Profit of the Picks row, P % of what one unit costs you (default 10)
 --     and / or an amount of the whole pick, all its units together (1.172, FRV-635; per unit until then; default 1g,
 --     unchecked), both checked the lower by default (a setting); 10c and 3% of the cost were built in before. The amount
---     is checked once the pick has its size (its batch, its gold, the materials left): FM.PickEarns
+--     is checked once the pick has its size (its batch, its gold, the materials left): FM.PickEarns. The % of a craft of an
+--     item (no commodity) holds for what a unit of its listing is expected to bring too (FRV-957, FewerCrafts in Craft.lua):
+--     the batch is cut to the most units at which it does, and is no pick when not one craft holds. Not where the amount
+--     alone is enough and reached, for a number you set, a frozen pick or one you crafted of already
 --   * units of the pick's item you hold that cost gold count at what they cost (1.42, FRV-134, FM.PaidBasis: your pool
 --     of the item, the item tooltip's basis), the rest (looted ones cost nothing, FRV-395) at what one more costs now
 --   * recipes to learn need a known price and a known skill requirement; the price is part of the plan. One you
@@ -341,7 +344,8 @@ end
 -- unitCost = what that unit costs you, units = all the pick's units (what it lists, and what its plan made already and
 -- is no longer here), total = what they earn together (nil: unit x units). The % is checked on a unit, which is the same
 -- as on the whole pick; the amount on the total. units nil: the size is not known yet (a candidate before it is sized),
--- so the amount can only rule out one that earns nothing. Returns whether it does, and whether the % and the amount hold
+-- so the amount can only rule out one that earns nothing. What a unit of a craft's batch is expected to bring is held against the
+-- % once its listing is known (FewerCrafts in Craft.lua, FRV-957). Returns whether it does, and whether the % and the amount hold
 function FM.PickEarns(rule, unit, unitCost, units, total)
     local byPct = not rule.pct or unit >= rule.pct / 100 * math_max(0, unitCost or 0)
     local byAmount = true

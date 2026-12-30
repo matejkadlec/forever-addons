@@ -8,6 +8,8 @@
 --   * Expected = units x (Confidence x (0.95 x price - cost) - (1 - Confidence) x deposit)
 --   * a Confidence under 15% or an Expected not above 0 is no pick, and says why
 --   * the order counts Expected x Confidence, in each of the three Picks formulas
+--   * an item answered within minutes (FRV-1023, scan/AnsweredLog.lua) says so in the section at any Confidence; dropped, the next
+--     plan judges it again
 --   * the plan log writes the planned price and its Confidence into each line
 --   * a pick frozen by a build before keeps what it showed
 -- The tests of how a plan is made (gold, places, batches, steps) list at the price of their rows instead: H.ListsAtRow.
@@ -16,8 +18,8 @@ local H = require("harness")
 local F = require("fixtures")
 local M = require("passmarket")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/Places.lua", "trade/Week.lua", "trade/calc/",
-    "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/" }
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "scan/AnsweredLog.lua", "trade/Places.lua",
+    "trade/Week.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/" }
 local B = F.Base36
 local NOW_MINUTES = 400000
 local FORMULAS = { "ppg", "optimized", "pph" }
@@ -272,6 +274,43 @@ H.test("order: Might of the Timbermaw is no pick at a copper under others, and a
     H.eq(might ~= nil, true, "the Might a pick at the rule's price, not " .. Plain(out.pickWhy[MIGHT]))
     H.same({ might.listAt < 450000, might.conf < 0.4, might.score < picks[LIKE].score / 3 }, { true, true, true },
         "under 45g, at " .. might.conf .. ", far behind: " .. might.score .. ", " .. picks[LIKE].score)
+end)
+
+---------------------------------------------------------------- an item answered within minutes (FRV-1023)
+
+H.test("answered within minutes: no pick while the units near the cheapest price outnumber the buyers, one again once dropped", function()
+    -- 12 buyers a day, 4 in 8 hours; five of others at 1g 50s, the next at 3g
+    local w = World({ { key = "401", cost = 5000, sell = 14999, sold = 3 }, { key = "402", cost = 5000, sell = 14999, sold = 3 } })
+    local FM = w.FM
+    local read = FM.ConfidenceMarket
+    function FM.ConfidenceMarket(key, now)
+        local m = read(key, now)
+        m.ladder = { { 15000, 5 }, { 30000, 4 } }
+        m.known = m.ladder
+        return m
+    end
+    local first = w.Plan()
+    H.eq(first["401"] ~= nil and first["402"] ~= nil, true, "no mark: both are picks")
+    local function Said(pick)
+        for _, l in ipairs(pick.reasons) do
+            if Plain(l[2]):find("Others answer your price within minutes, seen", 1, true) == 1 then return true end
+        end
+        return false
+    end
+    H.eq(Said(first["401"]), false, "nothing said")
+    FM.R().answeredMarks = { ["401"] = B(NOW_MINUTES - 120) .. ",1" }
+    local marked, out = w.Plan()
+    H.eq(marked["401"], nil, "marked two hours ago: none")
+    H.eq(out.pickWhy["401"] ~= nil, true, "with a reason")
+    Near(marked["402"].conf, first["402"].conf, "the other one: its Confidence")
+    Near(marked["402"].expected, first["402"].expected, "its Expected")
+    -- 60 hours after the sign a quarter of the five counts
+    FM.R().answeredMarks["401"] = B(NOW_MINUTES - 60 * 60) .. ",1"
+    local later = w.Plan()["401"]
+    H.eq(later ~= nil and later.conf < first["401"].conf and Said(later), true, "a pick at a lower Confidence that says why")
+    FM.AnsweredForget("401")
+    local again = w.Plan()["401"]
+    H.same({ again.conf, again.expected, Said(again) }, { first["401"].conf, first["401"].expected, false }, "dropped: as before")
 end)
 
 ---------------------------------------------------------------- kept and logged

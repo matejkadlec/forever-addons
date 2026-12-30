@@ -6,6 +6,8 @@
 --     its hours, none under 15% ("fair": no price with a fair chance), none a longer length would show a lower Confidence at
 --   * one copper under a price is a candidate only for a price of others
 --   * a longer listing that brings less than a shorter one says so (late)
+--   * an item answered within minutes (FRV-1023): the units of others up to 2% above their cheapest price count as standing under
+--     your price, as many of them as its mark weighs; its reason is said before any other
 --   * buyers not known: nothing above the cheapest price of others; no price of the item known: no lines
 
 local H = require("harness")
@@ -226,4 +228,70 @@ H.test("confidence reason: the part that lowers it the most, in words", function
     H.eq(With({ under = 0, at = 0 }), "none", "a profit of 5s lowers it by a point: no reason")
     H.eq((Reason(FM, { units = 1, price = 100 })), "its buyers are not known yet", "no buyers known")
     H.eq((Reason(FM, { commodity = true, units = 1, perDay = 900, price = 200, median = 100 })), "above the usual price (1s 0c)", "a commodity")
+end)
+
+---------------------------------------------------------------- an item answered within minutes (FRV-1023)
+
+-- Might of the Timbermaw on 23 December, 14:06
+local function Answered(mark)
+    return function(FM, more)
+        local m = Market(FM, { perDay = 3.3, bought = 3.3, answers = 10, usual = 554608,
+            ladder = { { 428997, 3 }, { 428998, 1 }, { 448998, 2 }, { 498998, 3 } }, mark = mark })
+        for k, v in pairs(more or {}) do m[k] = v end
+        return m
+    end
+end
+local function Mark(FM, hours, weight)
+    local t = FM.EPOCH + NOW * 60 - hours * 3600
+    return { t = t, hours = hours, signs = 1, weight = weight, till = t + 72 * 3600 }
+end
+local TIMBER = { [2] = 556, [8] = 2223, [24] = 6669 }
+
+H.test("answered within minutes: no price stands while more units near the cheapest one are there than buyers come", function()
+    local FM = Load()
+    FM.AnsweredText = function(mark) return "others answer your price within minutes, seen " .. mark.hours .. "h ago" end
+    local function Lines(mark, more)
+        return FM.ConfidencePrices(KEY, 1, { market = Answered(mark)(FM, more), cost = COST, floor = COST / 0.95, deposits = TIMBER })
+    end
+    local free, marked = Lines(nil), Lines(Mark(FM, 2, 1))
+    for i, hours in ipairs(FM.LISTING_LENGTHS) do
+        H.same({ free[hours].price, math.floor(free[hours].chance * 100 + 0.5) }, { 428996, ({ 36, 50, 58 })[i] }, "no mark: a copper under others, " .. hours .. "h")
+        H.same({ marked[hours].price, marked[hours].why }, { nil, "pays" }, "marked: none, " .. hours .. "h")
+        H.eq(FM.ConfidenceWhy(marked[hours]), "others answer your price within minutes, seen 2h ago", "why, " .. hours .. "h")
+    end
+    -- half of the four: two, as many as 3.3 buyers a day take in 24 hours, not in 8
+    local half = Lines(Mark(FM, 48, 0.5))
+    H.same({ half[8].price, half[24].price ~= nil }, { nil, true }, "at half its weight a day's buyers take them")
+    H.eq(half[24].chance < free[24].chance, true, "at a lower Confidence: " .. half[24].chance)
+    H.eq(FM.ConfidenceWhy(half[24]), "others answer your price within minutes, seen 48h ago", "said while it counts")
+    -- enough buyers for them
+    local many = Lines(Mark(FM, 2, 1), { perDay = 40, bought = 40 })
+    H.eq(many[8].price ~= nil, true, "13 buyers in 8 hours take the four")
+end)
+
+H.test("answered within minutes: what the Confidence counts, and an item without a mark as before", function()
+    local FM = Load()
+    local opts = { cost = COST }
+    local function At(price, mark, more)
+        opts.market = Answered(mark)(FM, more)
+        local chance, _, i = FM.Confidence(KEY, price, 1, 8, opts)
+        return i, chance
+    end
+    local full = Mark(FM, 2, 1)
+    H.same({ At(428996).under, At(428996).at, At(428996).mark }, { 0, 0 }, "no mark: nobody is cheaper")
+    H.same({ At(428996, full).under, At(428996, full).at, At(428996, full).mark }, { 4, 0, full }, "marked: the four within 2%")
+    H.same({ At(428997, full).under, At(428997, full).at }, { 4, 0 }, "at their price: they count once")
+    H.same({ At(448998, full).under, At(448998, full).at, At(448998, full).mark }, { 4, 2, full }, "above them all four are cheaper anyway")
+    local half = Mark(FM, 48, 0.5)
+    H.same({ At(428997, half).under, At(428997, half).at }, { 2, 1.5 }, "half of them, the rest stays at the price")
+    local _, free = At(428996)
+    local _, marked = At(428996, full)
+    local _, later = At(428996, half)
+    H.eq(marked < later and later < free, true, "the Confidence: " .. marked .. " < " .. later .. " < " .. free)
+    H.eq(math.abs(marked - FM.Confidence(KEY, 428996, 1, 8, { market = Answered()(FM), cost = COST,
+        ladder = { { 428000, 4 }, { 448998, 2 }, { 498998, 3 } } })) < 1e-9, true, "that of four cheaper ones")
+    -- nobody listed, or a listing for later: nothing to count
+    H.same({ At(428996, full, { ladder = {} }).under, At(428996, full, { ladder = {} }).mark }, { 0 }, "none listed")
+    opts.ladder = false
+    H.same({ At(428996, full).under, At(428996, full).mark }, {}, "a listing that goes up later")
 end)

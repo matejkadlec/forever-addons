@@ -283,10 +283,15 @@ local function PickSummary(short)
 end
 FM.TablePickSummary = PickSummary -- for the tests
 
--- The minimum profit in a tooltip (FRV-126, FRV-635): "Minimum profit: at least 10% per item or 1g per pick, the lower one"
+-- The minimum profit in a tooltip (FRV-126, FRV-635): "Minimum profit: at least 10% per item or 1g per pick, the lower one",
+-- with a % what it is measured on (FRV-957)
 local function ProfitTooltip(rule)
     if not (rule and FM.PicksProfitText) then return end
     GameTooltip:AddDoubleLine("Minimum profit", FM.PicksProfitText(rule, nil, "line"), 1, 0.82, 0, 1, 1, 1)
+    if rule.pct and rule.pct > 0 then
+        GameTooltip:AddLine("The %: for a craft sold per auction what each unit is expected to bring, the unsold ones and their deposits counted.",
+            0.62, 0.62, 0.62, true)
+    end
 end
 
 -- The Invest pair's values snapped to the most (FRV-250): a % typed above 100 (999 with Allow picks budget over current

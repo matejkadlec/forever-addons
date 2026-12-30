@@ -320,7 +320,8 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
       stands under "Sell at least", or the lost deposits would eat the profit
     * a grey line that ends with ", not worth its deposit": the longer listing brings less than a shorter one
     * ", little data": its buyers are not known yet
-    * one grey line under the three, only while the 8h line is under 50% or has no price: what lowers its Confidence the most
+    * one grey line under the three, only while the 8h line is under 50% or has no price, or while the item is marked (Answered
+      within minutes, below; that line then says so before anything else): what lowers its Confidence the most
       (`FM.ConfidenceReason`): "few buyers: about 4 a day for your 3 units", "sellers answer faster than buyers come: 13
       answers and 4 buyers a day", "above the usual price (55g 46s)", "2 of your listings at this price did not sell in the
       last 3 days", "9 units of others are cheaper", "a profit of 8g 00s a unit seldom lasts: others go under it", "its buyers
@@ -2452,7 +2453,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   * **Add to Favorites** / Remove from Favorites (`settings.favorites`; "Favorize this item" / "Unfavorize this item"
     until 1.122, FRV-427), **Ignore this item** / Stop ignoring this item (hidden
     from the other tabs and the picks, `settings.excluded`; listed in Items' Ignored list, the only one that offers
-    Stop ignoring; `/ffm exclude|include|excluded`).
+    Stop ignoring; `/ffm exclude|include|excluded`). **Forget: answered within minutes** (1.260, FRV-1023), only while the
+    item is marked so (Answered within minutes, under The Confidence): drops the mark.
   * **Track <NPC>**, the NPC's name in light blue and no "(learn)" since 1.104, its tooltip "Teaches the recipe of
     <item>." or "Sells <item>." (TomTom arrow to the vendor the steps name, for an item a vendor you opened sells: the nearest one, 1.177,
     FRV-650, see Which vendor a step names; a Vendor flip's or a vendor pick's with limited stock, or without a place
@@ -2491,7 +2493,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       pick...** (a pick you added with Add item to Picks: its dialog with your number and max prices) and **Remove from
       Picks** (a pick whose amount you set, 1.57, FRV-188), both greyed out on a frozen pick ("Unfreeze the plan
       first"), **Track <NPC>** or **Recipe on AH** and **Snipe at 2s 50c** as above. **Watch item price...**.
-    * **Add to Favorites**, **Ignore this item**, **Show price history**, **Link item to chat**.
+    * **Add to Favorites**, **Ignore this item**, **Forget: answered within minutes** (as above), **Show price history**,
+      **Link item to chat**.
   The row tooltip's last hint says "Right-click for more options". Favorite items get a star everywhere, watched
   items an eye (1.81, FRV-145, Blizzard's atlas `socialqueuing-icon-eye`).
 * **Add item to Picks...** (1.104, FRV-381; `ui/AddPick.lua` the dialog, `trade/AddPick.lua` its numbers,
@@ -2784,8 +2787,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     (below) at the price it lists at, for its units and its length. For one that waits (Craft and wait, Stock, wait, a Dip) it is
     the chance that the price comes back times the Confidence of its listing at the target then (`pick.listConf`). The
     tooltip's **Confidence** section names it with what it stands for, "75% at 1g 10s 95c for 8h", a wait's "70%: 84% that the
-    price comes back, then 83% at 17s 52c for 8h", and while its listing is under 50% what lowers it the most, the item
-    tooltip's reason line ("Few buyers: about 4 a day for your 3 units")
+    price comes back, then 83% at 17s 52c for 8h", and while its listing is under 50%, or the item is marked as answered within
+    minutes, what lowers it the most, the item tooltip's reason line ("Few buyers: about 4 a day for your 3 units")
     * **Under 15% nothing is a pick** ("no fair chance to sell: 5% at 49g 89s 97c", rounded down); an amount you set still is one
     * It took the place of two numbers. **Sells**, the share of one 8h listing that sells (1.124 to 1.257, FRV-441, FRV-444:
       `FM.SellShare` with your last ten listings of the item), which the Flip tab, the Sell tab's length and Min. price and the
@@ -3320,13 +3323,23 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     both budgets, "The larger budget" = within one of them ("12g 40s (75% and 20g, the
     smaller)" in the summary). **Profit** is the minimum profit of a pick, after the AH cut
     (`FM.PicksProfit`, `FM.PickEarns` in trade/picks/Base.lua): P % of what one unit costs you, on each unit (`tableProfitPct`,
-    default 10, checked, 0 to 999), and / or an **amount of the whole pick**, all its units together
+    default 10, checked, 0 to 999; a craft's also on what a unit is expected to bring, below), and / or an **amount of the whole pick**, all its units together
     (`tableProfitAmount`, default 1g, unchecked, up to 999g 99s 99c; gold box 3 digits; 1.172, FRV-635: until 1.171 the
     amount was per unit and 10c by default, so 1g left out a pick of 20 units that earns 8g; a saved amount keeps its
     value). The pick's units are what it lists (what it makes or buys and what you hold of it, at what those cost you)
     and, for one with progress, what its plan made already; a recipe's price is not in it (its payback has its own
     check). Both checked, the settings' Profit logic (Picks tab, `tableProfitLogic`): "One is enough"
-    (default) = a pick meeting one of them passes, the lower minimum, "Both are needed" = the higher. It replaces the
+    (default) = a pick meeting one of them passes, the lower minimum, "Both are needed" = the higher.
+    **The % counts what does not sell** (1.260, FRV-957; a craft of an item sold per auction, `FewerCrafts` in
+    trade/picks/Craft.lua): once the batch and its listing are known, Expected / units = Confidence x (95% of the price - cost) -
+    (1 - Confidence) x deposit must reach P % of what a unit costs too. When it does not, the pick makes the most crafts at which
+    it does: for each size the listing is chosen again (price, length, Confidence: fewer units have a higher one) and in a risen
+    market a unit counts at the price for that many. The tooltip's Room on the AH says so, "24 of the 91 units: more are expected
+    to bring under your minimum profit per item (10% = 3s 36c a unit), the unsold ones and their deposits counted; these bring
+    3s 37c". Not even one craft: no pick, "earns under your minimum profit per item once the unsold units and their deposits
+    count: 7s 85c a unit expected, 10% = 10s"; units of it you hold are then judged alone. A commodity, a pick whose amount
+    you set, a frozen one and one you crafted of already keep their units, and so does a pick that reaches the amount where one
+    is enough. The Profit replaces the
     built-in 10c and 3% and the settings panel's table minimum for picks; it holds for every kind (crafts run by run for
     the %, Stock picks against what you paid, vendor resells, flips), and the reason names it: "under your minimum profit
     per item, 10% = 8c", "it earns 45c on its 10 units, under 1g per pick" (both checked: "... and under 10% = 8c per
@@ -4399,6 +4412,15 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   * over = ln(price / usual price) above the usual price, at most 1.5; gain = 95% of the price less the cost
   * unsold = your listings of it of the last 3 days at that price, up to 1% dearer, or cheaper that did not sell out: with a
     cancelled auction from the cancel on, else once they stood 30 minutes
+  * **Answered within minutes** (1.260, FRV-1023, `FM.AnsweredMark(key, now)` in scan/AnsweredLog.lua; Data format,
+    `answeredMarks`): an item sold per auction is marked when you cancel a listing of it within 30 minutes of its post, or when a
+    view that happens anyway shows, within that time and while yours stands, a unit of others at your price or cheaper that was
+    not there before. While it is marked, the units of others up to 2% above their cheapest price count as standing under your
+    price, here and in the price rule's "more units under it than buyers come": those sellers follow whatever you ask. All of
+    them for 24 hours after the last sign, then evenly less by the hour, none at 72 hours, where the mark is gone; each new
+    sign starts that time again, a sale does not end it. The reason reads "others answer your price within minutes, seen 2h ago
+    (counted until 12/26 14:00)". A row's right-click menu has **Forget: answered within minutes** on every tab while the mark
+    stands: it drops it until the next sign, and the next plan judges the item without it
   * a view = your last complete search of the item, also as it was saved before a reload, else the latest scan, at most 90
     minutes old; the Market Data's estimated prices are none
   * A commodity: -0.709 - 0.535 x ln(units / buyers of 8 hours) - 2.013 x (price / median - 1) above the median of the last 7
@@ -4413,7 +4435,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     the median of its last 7 days' average prices
   * Prices of others: the view of the Confidence, else the last ones seen, however old (the Market Data's estimates too); an
     old one gives prices to go under, not the Confidence's term for a view
-  * Left out: a price with more units of others under it than buyers come in the hours of the listing (at least 1), one whose
+  * Left out: a price with more units of others under it (of a marked item also those near their cheapest price, Answered
+    within minutes above) than buyers come in the hours of the listing (at least 1), one whose
     Confidence is lower than the one the shorter length shows, one under 15%, and one without a gain
   * No buyers known: every price has the same Confidence, so nothing above one copper under others (without any: the usual price)
 * **C/8h** and **C/24h** (1.16, until then one "Circ. 12h" column) come from the deep scan diffs (intervals up to
@@ -8588,6 +8611,11 @@ Picks skip).
   several posts at one price a sign is of the one that made the auction, told by its number (they rise with time);
   a cancel that turns out a sale or an expiry takes its line back; an item with "of the ..." variants has only the `c`. No
   seller is in it, and nothing is asked for it. A stray bucket's lines fold into the realm's, each at its time
+* `answeredMarks[key]` `t,n` (1.260, FRV-1023, optional, made by the first sign; scan/AnsweredLog.lua): an item whose price
+  others answered within minutes (Answered within minutes, under The Confidence): t = the minute of the last sign (since
+  `FM.EPOCH`), n = the signs so far, both in base 36. A sign is what writes or would write a line of `answered`; that of a
+  cancel that turns out a sale or an expiry is taken back. An entry goes 72 hours after its last sign, or by the row menu's Forget. No
+  seller is in it; it stays on this computer, in no feed and no export. A stray bucket's entry comes over where the realm has none
 * `hiddenPicks[key] = { t, till }` (1.167, FRV-627, optional, made by the first Hide plan from Picks): a pick you hid,
   when and until when (epoch seconds); dropped once its time is over; a click on the Picks footer's "n hidden" drops them
   all, the Ignored list's "Show this pick again" one (FRV-218). An entry of 1.51 to 1.166 (FRV-193: `{ t, top, levels }`, a
@@ -8844,8 +8872,9 @@ On FRV-832's own ladders with the rule of its day the section finds the same 1,0
 (FRV-781, FRV-886), so a run today finds a few more on the same days.
 
 `confidence` (1.259.5, FRV-1026) holds the Confidence (FRV-1020) against your closed listings: what it said at each post,
-worked out again from the records, your other listings and the views of that moment, and the share of the units that sold
-within the listing's hours. Its tables:
+worked out again from the records, your other listings, the views of that moment and, since 1.260 (FRV-1023), the mark of an
+item answered within minutes as the log of answered listings tells it, and the share of the units that sold within the
+listing's hours. Its tables:
 - said against sold in steps of 10%, for items and commodities and for 2h, 8h and 24h, with the mean gap of the steps
 - "Conf." of the plan lines behind your listings, and "Sells", which no plan line holds, by its rule on the same listings
 - the newest third of the listings apart, so a drift shows

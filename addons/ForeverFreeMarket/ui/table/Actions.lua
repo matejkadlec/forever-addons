@@ -267,8 +267,9 @@ local function AddShowOnBuy(add, title, keys, pick)
     end
 end
 
--- Favorites, the named lists (FRV-500, ui/BuyLists.lua; a row of one "of the ..." variant: that variant), Ignore: the
--- same entries in every row's menu
+-- Favorites, the named lists (FRV-500, ui/BuyLists.lua; a row of one "of the ..." variant: that variant), Ignore, and while an
+-- item is marked as answered within minutes (FRV-1023, scan/AnsweredLog.lua) the click that drops the mark: the same entries
+-- in every row's menu
 local function AddFavoriteIgnore(add, key, row, tab)
     local favorite = FM.IsFavorite(key)
     add(favorite and "Remove from Favorites" or "Add to Favorites", function()
@@ -289,6 +290,15 @@ local function AddFavoriteIgnore(add, key, row, tab)
         FM.PicksHeldSync() -- it leaves the plan shown, the next one counts without it (FRV-646, FRV-673)
         FM.RefreshTable()
     end)
+    local mark = FM.AnsweredMark and FM.AnsweredMark(key, FM.Now())
+    if mark then
+        local text = FM.AnsweredText(mark):gsub("^%l", string.upper)
+        Tip(add("Forget: answered within minutes", function()
+            FM.AnsweredForget(key)
+            FM.Print(Name(key) .. " counts as any other item again, from the next plan on. A new sign marks it again.")
+            FM.RefreshTable()
+        end), "Forget: answered within minutes", text .. ". Until then those at the cheapest prices count as cheaper than yours. This drops it.")
+    end
 end
 
 -- Right-click menu of a pick (FRV-627), the maintainer's order, two dividers:
@@ -301,7 +311,8 @@ end
 --     shows its progress, "8/15", FRV-652), then what only some picks have: Edit pick... (one you added,
 --     FRV-381), Remove from Picks (one whose amount you set, FRV-188), Track <NPC>, Snipe at <price> (FRV-149); Watch
 --     item price...
---   * Add to Favorites, Add to list, Ignore this item, Show price history, Link item to chat
+--   * Add to Favorites, Add to list, Ignore this item, Forget: answered within minutes (only while the item is marked,
+--     FRV-1023), Show price history, Link item to chat
 local function ShowPickMenu(button, row, tab)
     local pick = row.stepsOf or row
     local key = pick.key
@@ -428,7 +439,7 @@ end
 --     ignore, FRV-381) and "Snipe materials..." ("Snipe this item..." on a Flip row, FRV-382): their dialogs
 --     (ui/AddPick.lua). Then "Snipe at <price>" for an item with a Drops to watch (FRV-149) and the price watch (FRV-145)
 --   * Add to Favorites or Remove from Favorites, Add to list (FRV-500; on a row of a named list on Buy also Remove from
---     list), Ignore or Stop ignoring
+--     list), Ignore or Stop ignoring, Forget: answered within minutes (only while the item is marked, FRV-1023)
 --   * Track <NPC> (AddTrack), Show price history (FRV-76's price graph, FRV-52's history) and Link item to chat (FRV-627)
 -- A set bundle has its own menu (ShowBundleMenu)
 local function ShowRowMenu(button, row)

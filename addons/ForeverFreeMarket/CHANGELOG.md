@@ -1,5 +1,12 @@
 # Changelog: Forever Free Market
 
+## 1.260.0
+
+- **Picks:** the Profit % now counts what does not sell. A craft sold per auction is planned at only as many units as are each expected to bring your minimum profit once the unsold ones and their deposits are counted, so a thin profit is no longer planned at a large batch. When not even one unit brings it, it is no pick, and the item's tooltip says so. Stackable items, a number you set and plans you froze or started keep their units
+- **Picks, item tooltips:** when others go under your price within 30 minutes of your post, or you cancel it within that time, the item is marked for 3 days. Its Confidence then counts everyone near the cheapest price as cheaper than you, and it gets no price while more of them stand there than buyers come. The tooltip says why: "others answer your price within minutes, seen 2h ago (counted until 12/26 14:00)". It is read from your own listings only and asks the Auction House for nothing
+- **Every tab:** right-click a marked item > "Forget: answered within minutes" drops the mark
+- Internal: the analysis script outside the game counts the mark as well
+
 ## 1.259.5
 
 - Internal: the analysis script outside the game can measure how often listings sold against what "Conf." said

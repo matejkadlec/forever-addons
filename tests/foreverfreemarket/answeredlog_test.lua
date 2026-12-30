@@ -7,6 +7,8 @@
 --   * AUCTION_CANCELED is a cancel until the AH's word makes it a sale or an expiry: then its line goes
 --   * once the listing is over and your auctions were read the line says how many units sold and how it ended
 --   * at most 500 lines of 30 days; no search or scan of its own; no seller in it
+--   * each sign marks the item (R.answeredMarks, FRV-1023) or starts its mark's time again: whole for 24 hours, then evenly less,
+--     gone at 72. A cancel that was none takes its sign back; "Forget" drops the mark until the next sign
 -- The whole AddOn at the test Auction House (tests/lib/test_ah.lua).
 
 local H = require("harness")
@@ -260,7 +262,7 @@ end)
 H.test("answered log: it asks the Auction House for nothing and names no seller", function()
     local function Visit(withLog)
         local w, FM, r = Open()
-        if not withLog then FM.AnsweredView, FM.AnsweredCancel, FM.AnsweredSettle = nil, nil, nil end
+        if not withLog then FM.AnsweredView, FM.AnsweredCancel, FM.AnsweredSettle, FM.AnsweredMark = nil, nil, nil, nil end
         w.List(SACK, { { 1000, 1, seller = "Sneakyseller" } })
         Search(w)
         Post(w, 990)
@@ -277,6 +279,7 @@ H.test("answered log: it asks the Auction House for nothing and names no seller"
         H.eq(line:match("^%w+,%d+,%w+,%w+,%w+,%w*,[oc]$") ~= nil, true, "its seven fields: " .. line)
         H.eq(line:find(FM.Hash("Sneakyseller"), 1, true), nil, "no seller")
     end
+    H.eq(r.answeredMarks[KEY]:match("^%w+,%w+$") ~= nil, true, "its mark is a time and a number: " .. r.answeredMarks[KEY])
     local without = Visit(false)
     for _, call in ipairs({ "SendSearchQuery", "SendSellSearchQuery", "SendBrowseQuery", "ReplicateItems", "QueryOwnedAuctions" }) do
         H.eq(#w.Calls(call), #without.Calls(call), call .. ": as often as without the log")
@@ -294,7 +297,8 @@ H.test("answered log: not of a commodity, of a neutral house or of an item with 
     H.same(Lines(FM, r), {}, "a view of variants")
     Cancel(w, Mine(w)[1])
     H.same(Lines(FM, r), { KEY .. " 990 1 0 - c" }, "your cancel tells, the others' units do not")
-    r.answered = nil
+    H.eq(FM.AnsweredMark(KEY, FM.Now()).signs, 1, "one sign, the cancel")
+    r.answered, r.answeredMarks = nil, nil
     local loc
     for slot, s in ipairs(w.bags) do
         if s.id == CLOTH then loc = w.env.ItemLocation:CreateFromBagAndSlot(0, slot) end
@@ -304,8 +308,147 @@ H.test("answered log: not of a commodity, of a neutral house or of an item with 
     w.inClick = nil
     w.Run(5)
     Cancel(w, Mine(w, CLOTH)[1])
-    H.eq(r.answered, nil, "a commodity's cancel")
+    H.same({ r.answered, r.answeredMarks }, {}, "a commodity's cancel")
     -- a neutral house: its own data hold the post
     FM.AnsweredCancel({ posts = r.posts, events = r.events }, "1", true)
-    H.eq(r.answered, nil, "another house's")
+    H.same({ r.answered, r.answeredMarks }, {}, "another house's")
+end)
+
+---------------------------------------------------------------- the mark (FRV-1023)
+
+-- How the item stands: "signs weight" of its mark, "none" without one
+local function MarkNow(FM)
+    local mark = FM.AnsweredMark(KEY, FM.Now())
+    return mark and string.format("%d x%.2f", mark.signs, mark.weight) or "none"
+end
+
+H.test("answered mark: a cancel within 30 minutes of the post sets it, a later one does not", function()
+    local w, FM, r = Open()
+    Post(w, 1000)
+    w.Run(31 * 60)
+    Cancel(w, Mine(w)[1])
+    H.same({ MarkNow(FM), r.answeredMarks }, { "none" }, "after 31 minutes: nothing is saved")
+    Post(w, 1000)
+    w.Run(29 * 60)
+    H.eq(MarkNow(FM), "none", "posted alone is no sign")
+    Cancel(w, Mine(w)[1])
+    H.eq(MarkNow(FM), "1 x1.00", "after 29 minutes")
+    H.eq(FM.AnsweredMark("2589", FM.Now()), nil, "another item has none")
+end)
+
+H.test("answered mark: a view that shows you overtaken within 30 minutes sets it, each one more renews it", function()
+    local w, FM = Open()
+    w.List(SACK, { { 1000, 1 } })
+    Search(w)
+    Post(w, 990)
+    Search(w)
+    H.eq(MarkNow(FM), "none", "nobody came")
+    w.OtherPosts(SACK, 995, 1)
+    Search(w)
+    H.eq(MarkNow(FM), "none", "a dearer one")
+    w.OtherPosts(SACK, 990, 1)
+    Search(w)
+    H.eq(MarkNow(FM), "1 x1.00", "one at your price")
+    local first = FM.AnsweredMark(KEY, FM.Now()).t
+    w.Run(10 * 60)
+    Search(w)
+    H.eq(MarkNow(FM), "1 x1.00", "the same units are no new sign")
+    w.OtherPosts(SACK, 980, 1)
+    Search(w)
+    H.eq(MarkNow(FM), "2 x1.00", "the listing has its line, the sign still counts")
+    H.eq(FM.AnsweredMark(KEY, FM.Now()).t >= first + 600, true, "from now on")
+    w.Run(25 * 60)
+    w.OtherPosts(SACK, 970, 1)
+    Search(w)
+    H.eq(MarkNow(FM), "2 x1.00", "35 minutes after the post")
+end)
+
+H.test("answered mark: whole for 24 hours after the last sign, half at 48, gone at 72; a new sign starts its time again", function()
+    local w, FM, r = Open()
+    Post(w, 1000)
+    Cancel(w, Mine(w)[1])
+    local t = FM.AnsweredMark(KEY, FM.Now()).t
+    local function At(hours)
+        local mark = FM.AnsweredMark(KEY, t + hours * 3600)
+        return mark and mark.weight or "none"
+    end
+    H.same({ At(0), At(23), At(24), At(36), At(48), At(60), At(71), At(72), At(100) }, { 1, 1, 1, 0.75, 0.5, 0.25, 1 / 48, "none", "none" }, "by the hours")
+    H.eq(FM.AnsweredMark(KEY, t + 7200).till, t + 72 * 3600, "its end")
+    w.Run(48 * 3600)
+    H.eq(MarkNow(FM), "1 x0.50", "two days on")
+    Post(w, 1000)
+    Cancel(w, Mine(w)[1])
+    H.eq(MarkNow(FM), "2 x1.00", "renewed")
+    w.Run(72 * 3600)
+    H.eq(MarkNow(FM), "none", "over")
+    H.eq(r.answeredMarks[KEY] ~= nil, true, "(still saved)")
+    FM.listingsVersion = (FM.listingsVersion or 0) + 1
+    FM.ListingsRecord(math.floor((FM.Now() - FM.EPOCH) / 60))
+    H.eq(r.answeredMarks[KEY], nil, "the next look at your listings takes it out")
+    Post(w, 1000)
+    Cancel(w, Mine(w)[1])
+    H.eq(MarkNow(FM), "1 x1.00", "counted from the start")
+end)
+
+H.test("answered mark: a sale does not end it; a cancel that was a sale after all takes its own sign back", function()
+    local w, FM = Open()
+    w.o.saleFiresCanceled = false
+    local function Word(id) w.Fire("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", w.env.Enum.AuctionHouseNotification.AuctionSold, "Huge Brown Sack", id) end
+    Post(w, 1000)
+    local function Newest() return Mine(w)[#Mine(w)] end -- (the server still lists what only the event ended)
+    local first = Newest()
+    w.Fire("AUCTION_CANCELED", first)
+    H.eq(MarkNow(FM), "1 x1.00", "a cancel so far")
+    w.Run(1)
+    Word(first)
+    H.eq(MarkNow(FM), "none", "it was a sale")
+    -- a real sign between a cancel and the word on it
+    Post(w, 1000)
+    Cancel(w, Newest())
+    local before = FM.AnsweredMark(KEY, FM.Now()).t
+    w.Run(3600)
+    Post(w, 1100)
+    local second = Newest()
+    w.Fire("AUCTION_CANCELED", second)
+    H.eq(MarkNow(FM), "2 x1.00", "two")
+    w.Run(1)
+    Word(second)
+    H.same({ MarkNow(FM), FM.AnsweredMark(KEY, FM.Now()).t }, { "1 x1.00", before }, "the first one's time again")
+    w.OtherBuys(second)
+    w.Run(3)
+    H.eq(MarkNow(FM), "1 x1.00", "sold: the mark stands")
+end)
+
+H.test("answered mark: Forget drops it until the next sign", function()
+    local w, FM, r = Open()
+    Post(w, 1000)
+    Post(w, 1000)
+    local ids, listings = Mine(w), FM.listingsVersion or 0
+    Cancel(w, ids[1])
+    FM.AnsweredForget(KEY)
+    H.same({ MarkNow(FM), r.answeredMarks[KEY] }, { "none" }, "gone")
+    H.eq((FM.listingsVersion or 0) > listings, true, "the next plan and the tooltips read it")
+    H.eq(#r.answered, 1, "the log keeps its line")
+    Cancel(w, ids[2])
+    H.eq(MarkNow(FM), "1 x1.00", "a new sign")
+    -- a late word on the cancel from before does not touch it
+    w.Fire("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", w.env.Enum.AuctionHouseNotification.AuctionSold, "Huge Brown Sack", ids[1])
+    H.eq(MarkNow(FM), "1 x1.00", "that one stays")
+end)
+
+H.test("answered mark: in words, by whole hours, and part of what a kept pick goes by", function()
+    local w, FM = Open()
+    w.env.date = os.date
+    Post(w, 1000)
+    Cancel(w, Mine(w)[1])
+    local now = FM.Now()
+    local function Text(hours) return FM.AnsweredText(FM.AnsweredMark(KEY, now + hours * 3600)) end
+    local t = FM.AnsweredMark(KEY, now).t
+    local till = FM.FormatDate(t + 72 * 3600, true) .. " " .. os.date("%H:%M", t + 72 * 3600)
+    H.eq(Text(0), "others answer your price within minutes, seen under 1h ago (counted until " .. till .. ")", "just now")
+    H.eq(Text(2), "others answer your price within minutes, seen 2h ago (counted until " .. till .. ")", "2 hours on")
+    H.eq(Text(50), "others answer your price within minutes, seen 2d ago (counted until " .. till .. ")", "2 days on")
+    local with = FM.ConfidenceMark(KEY, now)
+    FM.AnsweredForget(KEY)
+    H.eq(FM.ConfidenceMark(KEY, now) ~= with, true, "dropped: judged again")
 end)

@@ -100,7 +100,8 @@ end
 
 -- The prices to list the units you hold at (FRV-1021, FM.ConfidencePrices in trade/Confidence.lua), a line for each length:
 -- "8h: 1g 11s 95c (69% Conf.)", grey where the longer listing brings less than a shorter one, "8h: no price that pays" without
--- one; under them what lowers the 8h one's Confidence the most, when that is under 50% or has no price. info: FM.CostInfo's
+-- one; under them what lowers the 8h one's Confidence the most (FM.ConfidenceWhy: under 50%, without a price, or an item that
+-- others answer within minutes). info: FM.CostInfo's
 local NO_PRICE = { fair = "no price with a fair chance", pays = "no price that pays" }
 local function PriceLines(key, info, Add)
     local lines = FM.ConfidencePrices(key, math_max(1, info.held), { cost = info.costUnit, floor = info.floor })
@@ -114,8 +115,7 @@ local function PriceLines(key, info, Add)
         end
         Add("price", string_format("%s%dh: %s", INDENT, hours, text), nil, line.late and NONE or WHITE)
     end
-    local at8 = lines[8]
-    local why = (at8.why or at8.chance < FM.CONFIDENCE_PRICE.SURE) and FM.ConfidenceReason(at8)
+    local why = FM.ConfidenceWhy(lines[8])
     if why then Add("note", INDENT .. INDENT .. why) end
 end
 

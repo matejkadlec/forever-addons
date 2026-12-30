@@ -214,7 +214,7 @@ end
 
 local LOGIC_TIPS = {
     tableInvestLogic = "With both boxes of Invest checked in the Picks row. The smaller budget (default): the plan stays within the % of your gold and within the amount. The larger budget: within at least one of the two.",
-    tableProfitLogic = "With both boxes of Profit checked in the Picks row. One is enough (default): a pick passes when it earns the % per item or the amount per pick. Both are needed: it must earn both.",
+    tableProfitLogic = "With both boxes of Profit checked in the Picks row. One is enough (default): a pick passes when it earns the % per item or the amount per pick. Both are needed: it must earn both. The % of a craft sold per auction is what each unit is expected to bring, the unsold ones and their deposits counted.",
 }
 -- Which layer the Marketplace and the Sniper window show in (FRV-219, ui/Layers.lua): one dropdown each
 local PRIORITY_TIPS = {

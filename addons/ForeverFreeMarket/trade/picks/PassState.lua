@@ -411,10 +411,20 @@ local function Batch(row, d, m, dep, room, any, cost, at, flip)
     return b
 end
 
+-- That a craft lists fewer units than its batch, for the Profit's % (b.fewer, FRV-957): "24 of the 91 units: more are expected to
+-- bring under your minimum profit per item (10% = 3s 36c a unit), the unsold ones and their deposits counted"
+local function FewerText(fewer)
+    return string_format("%s of the %s units: more are expected to bring under your minimum profit per item (%d%% = %s a unit), "
+        .. "the unsold ones and their deposits counted", Count(fewer.units), Count(fewer.whole), fewer.pct, M(fewer.needs))
+end
+
 -- What set a batch's cap, in words: "one listing sells 55 (1.25 x the 44 you sold within 8h)", "a first batch is 3
--- (6% of the 50 buyers of 8h)", "the cap is 11 (25% of C/24h 43)"
+-- (6% of the 50 buyers of 8h)", "the cap is 11 (25% of C/24h 43)"; fewer crafts than that for the Profit's % (b.fewer,
+-- FRV-957): FewerText
 local function CapText(b, room)
-    if b.limit == "room" then
+    if b.fewer then
+        return FewerText(b.fewer)
+    elseif b.limit == "room" then
         return string_format("the cap is %s (%d%% of C/24h %s%s)", Units(b.cap), room.pct, Count(room.circ),
             room.own and " by your own sales" or "")
     elseif b.limit == "first" then
@@ -500,6 +510,7 @@ local function RoomLines(list, row, room, b, verb, n)
         list[#list + 1] = { "n", string_format("Margin %s of a new one under the 8h deposit %s: new ones only up to half, %s", M(b.m),
             M(b.dep8), Count(b.toHalf)), WHITE }
     end
+    if b.fewer then list[#list + 1] = { "n", string_format("%s; these bring %s", FewerText(b.fewer), M(b.fewer.brings)), WHITE } end
     local limit = ""
     if b.limit == "first" then
         limit = string_format(", a first batch at most %d%% of C/24h (%s)", room.firstPct, Units(room.firstCap))

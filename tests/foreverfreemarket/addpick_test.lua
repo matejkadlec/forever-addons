@@ -549,6 +549,29 @@ H.test("menu: a Craft row in groups: Add item to Picks (green) and Snipe materia
     H.eq(Has(TooltipOf(env, entry["Track Drac Roughcut"]), "Sells "), true, "a vendor: it sells the item")
 end)
 
+H.test("menu: Forget: answered within minutes on every tab, only while the item is marked (FRV-1023)", function()
+    local FM, env = MenuSetup()
+    local marked, forgot = nil, {}
+    FM.AnsweredMark = function(key) return key == marked and { hours = 2 } or nil end
+    FM.AnsweredText = function() return "others answer your price within minutes, seen 2h ago (counted until 12/26 14:00)" end
+    FM.AnsweredForget = function(key) forgot[#forgot + 1], marked = key, nil end
+    local FORGET = "Forget: answered within minutes"
+    for _, tab in ipairs({ "latest", "picks", "database" }) do
+        FM.TableSelectTab(tab)
+        local row = tab == "picks" and FM.trade.picks[1] or tab == "latest" and FM.trade.crafts[3] or { key = "999" }
+        local labels, entry = MenuOf(FM, env, row)
+        H.eq(entry[FORGET], nil, tab .. ": no mark, no entry")
+        marked = row.key
+        labels, entry = MenuOf(FM, env, row)
+        H.eq(Has(table.concat(labels, " | "), "Ignore this item | " .. FORGET .. " | "), true, tab .. ": after Ignore: " .. table.concat(labels, " | "))
+        H.eq(Has(TooltipOf(env, entry[FORGET]), "Others answer your price within minutes, seen 2h ago (counted until 12/26 14:00)."), true, "its tooltip")
+        entry[FORGET].fn()
+        H.eq(forgot[#forgot], row.key, "a click drops it")
+        H.eq(select(2, MenuOf(FM, env, row))[FORGET], nil, "gone from the menu")
+    end
+    H.eq(#forgot, 3, "once each")
+end)
+
 H.test("menu: an ignored item's Add item to Picks is greyed with why; a Vendor flip has nothing to snipe", function()
     local FM, env = MenuSetup()
     FM.TableSelectTab("latest")
