@@ -4067,8 +4067,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     A row is judged for one unit, a pick for its batch (`FM.CountAt(row, units)`). It never falls when the price now rises
   * **The list price** in a risen market (1.209, FRV-783, `FM.RisenListPrice`; in 1.207 and 1.208 the judged price too):
     half way from the history to the price now, at most 150% of the history, whoever buys at it. The Gloves of the
-    Greatfather with a week of 5g 22s 52c and 7g 29s 82c now: list at 6g 26s 17c. The tooltips' List at, the Sell tab,
-    Auctions' Repost at and a variant show it (a pick's steps too until 1.257); every profit of a craft row stays counted at the
+    Greatfather with a week of 5g 22s 52c and 7g 29s 82c now: list at 6g 26s 17c. The tooltips' List at of a craft row shows
+    it (a pick's steps too until 1.257; Selling, Cancelling's Repost at and a variant until 1.260); every profit of a craft row stays counted at the
     judged price, never over it
   * The tooltips name both where they differ (`FM.RisenText`): "6g 26s  (cheapest now 7g 29s, its week 5g 22s from 5 days);
     counted at 5g 22s: 1 buyer in 8 hours", else the one: "1g 25s  (cheapest now 1g 50s, its week 1g 00s, 30 buyers in 8
@@ -4390,7 +4390,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   (`row.depUnit`, `row.depHours`, `row.depWhy`; deposits from trade/Cost.lua). Until 1.215 it was the 8h deposit when 100+
   units circulate in 24h, else the 24h one. Before 1.13 only Picks counted deposits.
 * **Listing length** (1.216, FRV-828, measured in FRV-803 on the maintainer's posts; `FM.ListingLength` in trade/calc/SellShare.lua, one
-  rule for the Sell tab's Length (the picks' too from 1.220, FRV-830, to 1.257), Min. price and the Expected result's waiting units): 2 or 8 hours, the one that brings more per
+  rule for Min. price and the Expected result's waiting units (the picks' length too from 1.220, FRV-830, to 1.257, and
+  Selling's to 1.260: both go by the price rule now)): 2 or 8 hours, the one that brings more per
   unit, E(L) = q(L) x m - (1 - q(L)) x d(L), as much from both 8h:
   * q(8h) = the share of one 8h listing that sells (`FM.SellShare`); q(2h) = 0.8 x that for an item sold per auction, 0.75 x
     for a commodity (`FM.SELL_2H`): 82% of an 8h item post's sales come in its first 2 hours, a commodity's 79% per post and
@@ -4401,7 +4402,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     60%, 0.17 at 90%; a commodity (0.75 - 0.8125 q) / (0.25 q)
   * No price, no buyers known (and no listings of yours that tell the share) or no deposit: 8h
   * 24h never comes out: of what 24h posts sold, 83% sold within 8 hours, and each further sale costs about 2.2 times the
-    item's vendor price in lost deposits. It stays a choice by hand (the bar's Length, "Selling tab length")
+    item's vendor price in lost deposits
 * **The Confidence** (1.255, FRV-1020, `FM.Confidence` in trade/Confidence.lua; measured in FRV-1015 on every closed listing of
   the maintainer's data): the real chance that a unit listed at a price for 2, 8 or 24 hours sells, kept within 1% and 99%.
   The item tooltip shows it with Shift (FRV-1021) and Picks counts by it (FRV-1022), both since 1.259.
@@ -5986,34 +5987,40 @@ them).
   looted-only item's Profit is all of You get; for the part with a known cost when only some units have one; red = a
   loss; "-" when what they cost is not known). The deposit of all units is in the post bar and the row tooltip (a column
   until 1.217)
-  * List at = the marketplace's one rule (`FM.SellListAt`, `trade/calc/SellShare.lua`): `SellPrice` (1c under the cheapest
-    auction of others, never under the 1s floor of an item that does not stack; with none listed your own price, else
-    the last seen); over the average of the item's last 7 days half way back to it, at most 150% of it (the list price,
-    Price rules, The judged price; You get and Profit are at List at; in 1.207 and 1.208 by its buyers, until 1.206 the
-    usual price when over 125% of it); your own cheapest auction is never undercut: while no other is cheaper it is the
-    price ("own"), also where the way back to the average ends under it (1.210.5). Priced from the newest search of the
-    item when it is newer than the latest snapshot (`FM.live`, which keeps your own units and cheapest price too since
-    1.72), else from the latest snapshot.
-    **Which read of your auctions counts** (1.210.5, FRV-755, `FM.OwnCheapest`, for an item and an "of the ..." variant
+  * List at and Length = the price rule's (1.261, FRV-1024; `FM.SellListing`, `trade/calc/SellShare.lua`, over
+    `FM.ConfidencePrices`, The price rule): for the row's units, what they cost you and your units already listed, the price
+    of 2, 8 and 24 hours that brings the most for its Confidence, never under the item tooltip's "Sell at least".
+    **Length** is the longest of the three that is not expected to bring less than a shorter one, the lost deposit of the units
+    that do not sell counted (`FM.EarningLength`): 24h only where the longer listing earns its deposit; or the one length of
+    Settings > Marketplace > "Selling tab length" for every item (`tableSellLength`, 1.180, FRV-599: Automatic, the default,
+    or 2, 8 or 24 hours; only this tab reads it). **List at** is the price of that length, the one the row tooltip's line of
+    that length shows. Until 1.260 List at was 1c under the cheapest of others (half way back to the week's average in a
+    risen market) and Length the item's pick's or Listing length's 2h or 8h
+  * **No price** (1.261): where the rule names none for any length (or for the setting's), List at says why in grey, `no price
+    with a fair chance` (every price has less than 15% Confidence) or `no price that pays` (none brings more than the units
+    cost you, or than a vendor pays), You get and Profit stay empty and the length reads 8h. A post never goes on to such a
+    row by itself; a click on it selects it, and it is posted at a price you type or take from its listings
+  * **Your own auctions** (FRV-912): your cheapest auction is never undercut: while nobody is cheaper its price is the least
+    List at can be, and one of the prices the rule tries
+  * **What the market is read from:** the newest search of the item when it is newer than the latest snapshot (`FM.live`,
+    which keeps your own units and cheapest price too since 1.72), else the latest snapshot. While the first part of a long
+    answer is all there is, List at is at most that part's last price: what stands above it is not known
+  * **Which read of your auctions counts** (1.210.5, FRV-755, `FM.OwnCheapest`, for an item and an "of the ..." variant
     alike): beside your auctions in the search, those of a read of your auctions made after it, so one you posted since is
     not undercut either. The addon asks for that read 3 seconds after your last post; until it is in, a minute at most, what
     you posted on this tab counts at its price (`FM.OwnPosted`). A read from before the search counts only for a
     variant the search's first part did not show, from that part's last price up. An auction of yours with a bid price
-    alone counts for nothing.
-    Orange: the cheapest listing is under 80% of the usual price (the market is low today)
-  * Length = that of the item's pick on the Picks tab, one that lists now (1.220, FRV-830; `FM.PickHours`), else 2h or 8h by the
-    rule Listing length (1.216, FRV-828; until then 8h when 100+ units circulate in 24h, else 24h)
-    for the row's units at List at, with what they cost you and your units already listed (an "of the ..." variant's: your auctions of all
-    the item's variants, as its buyers are; `FM.OwnListings`); or the
-    one length of Settings > Marketplace > "Selling tab length" for every item (`tableSellLength`, `FM.SellLength`, 1.180,
-    FRV-599: Automatic, the default, or 2, 8 or 24 hours). Only the Sell tab reads it: Min. price, the plan and Expected
-    do not follow the setting
+    alone counts for nothing
+  * **Nothing known of the price** (no listing, no usual price): your own auction's price, else the last price seen, raised to
+    "Sell at least" when it is under it
+  * Orange: the cheapest listing is under 80% of the usual price (the market is low today)
   * Deposit: the AH's calculator at the AH (`CalculateCommodityDeposit` for a commodity, `CalculateItemDeposit` of one
     auction times the units for an item sold per auction, FRV-234), else the estimate of `trade/Cost.lua`
 * **Row tooltip:** the bank's units ("+40 in the bank"; the bags' are the Units column's, 1.152, FRV-551), the price levels of others now, the usual price, your cheapest auction,
   the units of others at or under your price, where the prices come from (a search n ago, or the latest snapshot),
-  List at and why, Length and why, the deposit for 2h, 8h and 24h, how long the units take to sell at the measured rate ("about 6h at 40
-  per 12h"), how many of your units sold ("Sold in the last 30 days: 9 of 12 (75%)", 1.234.5, FRV-1010, as in
+  List at and why, Length and why, the item tooltip's three lines (2h, 8h and 24h with their price and Confidence, and under 50%
+  what lowers it; 1.261, FRV-1024, until then how long the units take to sell at the measured rate), the deposit for 2h, 8h and
+  24h, how many of your units sold ("Sold in the last 30 days: 9 of 12 (75%)", 1.234.5, FRV-1010, as in
   the item tooltip) and Profit (You get is the column's since 1.152). Click: select it for the post bar; Shift+click: link to chat; Ctrl+Alt+click: sticky;
   right-click: the menu (Watch item price..., Add to Favorites, Ignore, Show price history; no Snipe)
 * **The listings panel** (1.193, FRV-734; the Buy tab's, `ui/Listings.lua`): the selected item's icon and name, Refresh
@@ -6133,16 +6140,14 @@ them).
   "of the ..." variants (`FM.HasVariants`; gear never checked for them, `FM.SuffixUnknown`, when its link or the latest
   snapshot's listings have bonus IDs: `FM.IsVariant`) shares one item ID and one list at the AH, so each variant is a row
   of its own with prices of its own. A variant is told by the bonus IDs of the link (`FM.LinkBonus`)
-  * **List at**, the best source first, never empty (`FM.VariantPrice`):
-    1. the variant's auctions in a search newer than the latest snapshot, else in that snapshot: 1c under the cheapest of
-       others, at least 1s, over the average of the variant's own prices of its last 7 days half way back to it (the list
-       price, Price rules, The judged price, of 3 days at least; until 1.206 its usual price when over 125% of it),
-       never under your own cheapest auction of it. A search's first batch without the variant proves nothing: the snapshot's
-       listings count on
-    2. none listed: your own auction's price
-    3. its usual price: the median of its daily prices of the last 7 days (`r.gearDays`, Data format)
-    4. an **estimate**, orange: the median of the other variants' cheapest auctions now, else of their usual prices, else
-       the item's usual or last price; never under what nets a vendor's price after the cut. On the maintainer's data of
+  * **List at** is the price rule's on what is known of the variant alone (`FM.VariantPrice`; the buyers, and the units of
+    yours that are listed, are the item's):
+    1. its auctions in a search newer than the latest snapshot, else in that snapshot, at least 1s, and never under your own
+       cheapest auction of it. A search's first batch without the variant proves nothing: the snapshot's listings count on
+    2. its usual price: the median of its daily prices of the last 7 days (`r.gearDays`, Data format)
+    3. nobody lists it and it has no usual price: your own auction's price, else an **estimate**, orange: the median of the
+       other variants' cheapest auctions now, else of their usual prices, else the item's usual or last price; never under
+       "Sell at least". On the maintainer's data of
        2026-12-18 (the 20,197 variants of 1,492 items listed) it was 0.98 of the variant's real cheapest listing in the
        middle, between 0.54 and 1.43 of it for half of them: a starting point, as the tooltip and the bar say, so posting
        at an untouched estimate takes a second click ("Post at 47s 0c?"), also when the variant was listed since the bar took that price
@@ -6239,8 +6244,8 @@ Blizzard's own Auctions tab is the reference (1.88.1, the maintainer's in-game t
 * **Tooltip:** time left and where it comes from, the state of an ended auction (when a sold row's money comes, or
   that it waits in your mailbox; that a sale the AH told of may be a part of a stack), "Running: 20 of the item" (your
   running units of it), when it was posted and for how long; Market: others' units at your price, before and after yours
-  (with those under it when there are both), and, for an undercut auction of an item without variants, **Repost at** (the Sell tab's List at on the same view; "hold" when it would sell under what the
-  units cost you) and **Sells in** (1.88, see Cancelling below), with the view's source and age; Money: what it brings
+  (with those under it when there are both), and, for an undercut auction of an item without variants, **Repost at** (Selling's List at on the same view, this auction left out; "no price that pays: hold" or "no price with a fair
+  chance: hold" where it has none) and **Sells in** (1.88, see Cancelling below), with the view's source and age; Money: what it brings
   and its cost; for a running auction **If you cancel**: the deposit, which the AH does not return, and what the
   AH charges to cancel it when someone has bid on it; for an ended one the deposit it lost. Price, Units, Undercut,
   Ahead, Lowest and Profit are the columns' and left the tooltip in 1.152 (FRV-551)

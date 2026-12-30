@@ -11,7 +11,7 @@
 --   * the action, the Deposit line and the Confidence line name the length
 --   * a flip pick (Underpriced, Buy-out, Dip) lists for 8h, and so do a Dip's units that wait
 --   * a plan that is held and "Keep edits" keep a pick's length; a new plan chooses again
---   * the plan log marks a 2h pick; the Sell tab starts an item with its pick's length
+--   * the plan log marks a 2h pick
 -- What the window looks like and that the post goes up for 2 hours is the in-game test's job.
 
 local H = require("harness")
@@ -508,33 +508,4 @@ H.test("pick length: the plan log marks a 2h pick, and a plan that only changed 
     H.same({ #r.plans, #f, f[5], f[13] }, { 2, 15, "10", "" }, "the same pick for 8h: an empty one")
     Plan(FM, env, { crafts = { row } })
     H.eq(#r.plans, 2, "the same plan again: not logged")
-end)
-
-H.test("pick length: the Sell tab starts an item with its pick's length", function()
-    local FM, env = Setup()
-    local picks, out = Plan(FM, env, { crafts = { Craft("301", 8000), Craft("302", 5000) } })
-    FM.trade = out
-    -- a margin of 85s: 8h by the rule; at a loss: 2h
-    local good = { n = 5, price = 10000, cost = 1000, usual = 10000 }
-    local bad = { n = 5, price = 10000, cost = 9900, usual = 10000 }
-    local duration, _, why = FM.SellLength("301", good)
-    H.same({ duration, FM.LengthWhy(duration, why) }, { 1, "as its pick on the Picks tab" }, "the 2h pick")
-    duration, _, why = FM.SellLength("302", bad)
-    H.same({ duration, FM.LengthWhy(duration, why) }, { 2, "as its pick on the Picks tab" }, "the 8h pick")
-    H.eq((FM.SellLength("303", bad)), 1, "an item with no pick: the rule")
-    -- one that lists later, is hidden or is completed gives nothing
-    for _, field in ipairs({ "wait", "hiddenNow", "done" }) do
-        picks["301"][field] = true
-        H.eq((FM.SellLength("301", good)), 2, field .. ": the rule")
-        picks["301"][field] = nil
-    end
-    picks["301"].flipKind = "dip"
-    H.eq((FM.SellLength("301", good)), 2, "a Dip waits: the rule")
-    picks["301"].flipKind = nil
-    H.eq((FM.SellLength("301", good)), 1, "its pick again")
-    FM.GetSettings().tableSellLength = "8"
-    H.same({ FM.SellLength("301", good) }, { 2, (select(2, FM.SellDuration("301", good))) }, "your setting wins, and says no why")
-    FM.trade = nil
-    FM.GetSettings().tableSellLength = "auto"
-    H.eq((FM.SellLength("301", good)), 2, "no table: the rule")
 end)

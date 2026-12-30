@@ -805,7 +805,8 @@ end
 --   recipe, craft  the item has a recipe (FM.RecipeOf); the materials of one craft at today's prices per unit made
 --   vendor   what a vendor asks for one unit (one that sells it without limit)
 --   last     { unit, qty, t } your newest purchase of the last 30 days (an item you do not have only)
-function FM.CostInfo(key)
+--   (up to floorKind: FM.HeldCost, for a caller that needs no more, as Selling)
+function FM.HeldCost(key)
     if not FM.ItemIDFromKey(key) then return nil end
     if FM.NeverSellable and FM.NeverSellable(key) then return nil end
     local info = { held = 0, away = 0, n = 0, owned = false, origins = {}, goldN = 0, gold = 0, basisN = 0 }
@@ -860,7 +861,13 @@ function FM.CostInfo(key)
         elseif unsoldFloor then
             info.floor, info.floorKind = unsoldFloor, info.disenchant and "disenchant" or "vendor"
         end
-    else
+    end
+    return info
+end
+function FM.CostInfo(key)
+    local info = FM.HeldCost(key)
+    if not info then return nil end
+    if not info.owned then
         local unit, qty, t = FM.LastBought(key)
         if unit then info.last = { unit = unit, qty = qty, t = t } end
     end

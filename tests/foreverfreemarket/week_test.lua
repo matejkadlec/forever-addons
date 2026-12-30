@@ -18,7 +18,7 @@
 --   * the craft rows of a pass and an older scan it estimates ask it for one unit, Picks for its batch (FRV-784,
 --     FM.CountAt: picks_test.lua)
 -- The price to list at (FRV-783, FM.RisenListPrice): a price now over the history: half way between the two, at most 1.5 x
---   history, whoever buys at it; the craft rows (row.listAt), the Sell tab and a variant (sell_test.lua) ask it
+--   history, whoever buys at it; the craft rows (row.listAt) ask it
 -- The usual price (FRV-781, FM.UsualPrice): the median of the days with a price, of an even number the lower one in the
 --   middle; its 4th value is how many days, 3 at least
 
@@ -394,7 +394,7 @@ H.test("judged price: it never falls when the price now rises", function()
 end)
 
 -- The maintainer's case (FRV-776), 20 December 2026: the cheapest 7g 29s 83c, 1 bought in 8 hours
-H.test("judged price: the Gloves of the Greatfather count at 5g 22s 52c, the Sell tab lists them at 6g 26s 17c", function()
+H.test("judged price: the Gloves of the Greatfather count at 5g 22s 52c, listed at 6g 26s 17c", function()
     local FM, r = Load()
     r.items["17721"] = Days({ 42547, 72800, 46998, 50300, 106449 })
     H.eq((FM.UsualPrice("17721", FM.Now())), 50300, "usual 5g 3s")
@@ -403,37 +403,10 @@ H.test("judged price: the Gloves of the Greatfather count at 5g 22s 52c, the Sel
     local history, days = FM.WeighDays(prices, 50300, today)
     H.same({ history, days }, { 52252, 5 }, "the two dear days count 6g 28s 75c, the last 3 days double")
     H.eq((FM.JudgedPrice(72982, history, 1)), 52252, "1 buyer: nothing of the rise")
-    local sell, src, usual, _, from, why = FM.SellListAt("17721", { ladder = { { 72983, 1 }, { 80000, 2 } }, qty = 3 })
-    H.same({ sell, src, usual, from }, { 62617, "blend", 50300, 5 }, "List at")
-    H.eq((why:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")),
-        "(cheapest now 7g 29s 82c, its week 5g 22s 52c from 5 days, 0 buyers in 8 hours)", "and why")
-    sell, src, _, _, _, why = FM.SellListAt("17721", { ladder = { { 72983, 1 } }, qty = 2, own = 1, ownMin = 40000 })
-    H.same({ sell, src, why }, { 40000, "own", nil }, "your own cheaper auction is not undercut")
-    -- another seller at exactly your price is not cheaper (FRV-912), one copper under it is
-    sell, src, _, _, _, why = FM.SellListAt("17721", { ladder = { { 72983, 1 } }, qty = 2, own = 1, ownMin = 72983 })
-    H.same({ sell, src, why }, { 72983, "own", nil }, "nor one at the others' price, though over its last days")
-    H.eq((FM.SellListAt("17721", { ladder = { { 72983, 1 } }, qty = 1 }, 72983)), 72983, "the same from a newer read of your auctions")
-    sell, src = FM.SellListAt("17721", { ladder = { { 72983, 1 } }, qty = 2, own = 1, ownMin = 72984 })
-    H.same({ sell, src }, { 62617, "blend" }, "another seller 1c cheaper: List at as without yours")
-    sell, src, _, _, _, why = FM.SellListAt("17721", { ladder = {}, qty = 1, own = 1, ownMin = 72983 })
-    H.same({ sell, src, why }, { 72983, "own", nil }, "only yours are listed: at your price")
-    sell, src = FM.SellListAt("17721", { ladder = { { 45000, 1 } }, qty = 1 })
-    H.same({ sell, src }, { 44999, "ah" }, "under its last days: 1c under the cheapest")
+    H.eq(FM.RisenListPrice(72982, history, 100), 62617, "a craft row's price to list at: half way back")
     -- too few days: no history
     H.same({ FM.WeighDays({ [today - 1] = 100, [today - 2] = 100 }, nil, today) }, { nil, 2 }, "2 days: none")
     H.eq((FM.WeighDays({ [today - 1] = 100, [today - 2] = 100, [today - 5] = 400 }, 100, today)), 105, "400 counts 125, half as much")
-end)
-
-H.test("judged price: an item nobody lists is judged at its last price, and the words do not call it listed", function()
-    local FM, r = Load()
-    r.items["1"] = Days({ 42547, 72800, 46998, 50300, 106449 })
-    local sell, src, _, _, _, why = FM.SellListAt("1", nil)
-    H.same({ sell, src, why }, { 42547, "last", nil }, "the last price, under its last days")
-    r.items["2"] = Days({ 72983, 42547, 72800, 46998, 50300 })
-    sell, src, _, _, _, why = FM.SellListAt("2", nil)
-    H.same({ sell, src }, { 63610, "blend" }, "over them")
-    H.eq((why:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")),
-        "(last seen at 7g 29s 83c, none listed now, its week 5g 42s 37c from 5 days, 0 buyers in 8 hours)", "and why")
 end)
 
 -- The belt's records of 5 days, 4 hours apart at 21s, with `rise` = { [scans ago] = { price, units bought } } for the newest

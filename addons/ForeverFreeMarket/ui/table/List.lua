@@ -312,7 +312,7 @@ function FM.TableRowOf(frame)
     return true, frame.row
 end
 
--- The text across a row (a section's heading, a pick's steps), x px from its left edge, y px under its top
+-- The text across a row (a section's heading, a pick's steps, a column's `over`), x px from its left edge, y px under its top
 local function ShowWide(button, x, y, text)
     local wide = button.wide
     if button.wideX ~= x or button.wideY ~= y then
@@ -362,6 +362,7 @@ FillRow = function(button, e)
     PutShown(button.tint, tint ~= nil)
     local amountRow, amountCell -- the pick whose amount can be set here, and its number's cell
     local statusKind, statusWhy -- the status icon of this row's pick (FRV-188): "warn", "loss" or nil; its own words
+    local over -- a column's text in place of its cell and those right of it (Selling's row without a price, FRV-1024)
     if not row then
         PutShown(button.icon, false)
         for _, cell in ipairs(button.cells) do PutShown(cell, false) end
@@ -376,7 +377,12 @@ FillRow = function(button, e)
         PutTexture(button.icon, Icon(row.iconKey or row.key) or "Interface\\Icons\\INV_Misc_QuestionMark")
         PutShown(button.icon, not tab.inlineIcon)
         for c, cell in ipairs(button.cells) do
-            local col = c <= shown and tab.columns[c] or nil
+            local col = c <= shown and not over and tab.columns[c] or nil
+            over = over or col and col.over and col.over(row) or nil
+            if over and col then
+                ShowWide(button, ColumnX(tab.columns, c, tab) - 14 + 4, ROW_H / 2, over)
+                col = nil
+            end
             PutShown(cell, col ~= nil)
             if col and col.status then
                 local ok, kind, _, _, why = pcall(FM.TablePickStatus, row)
@@ -397,7 +403,7 @@ FillRow = function(button, e)
             ShowWide(button, stepsX, ROW_H * 1.5, StepsText(row))
         end
     end
-    PutShown(button.wide, not row or e.steps == true)
+    PutShown(button.wide, not row or e.steps == true or over ~= nil)
     local typing = AmountShow(button.amount, amountRow)
     if amountCell and typing then PutShown(amountCell, false) end
     button.amountCell = amountCell

@@ -72,7 +72,7 @@ local function Load(free, answer)
     r.last = { t = env.clock - 120, fp = {} } -- a deep scan 2 minutes ago
     env.rates = {}
     FM.ahOpen = true
-    FM.SellDuration = function(key) return 3, env.rates[key] end -- trade/calc/ is not loaded
+    FM.SoldRate = function(key) return env.rates[key] end -- trade/calc/ is not loaded
     FM.TableTipHook = function() end -- ui/Filters.lua neither (the buttons' tooltips)
     FM.TableTip, FM.TableTipAgain = function(frame, show) frame.tipShow = show end, function() end
     -- these two stand for clicks: what they call at the AH is called from one

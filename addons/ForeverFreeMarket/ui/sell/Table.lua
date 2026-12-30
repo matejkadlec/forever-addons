@@ -9,7 +9,7 @@ local math_min = math.min
 local string_format = string.format
 
 local SP = FM.SellParts
-local GREY, RED, ORANGE, GREEN, LABEL, HEAD, HOURS = SP.GREY, SP.RED, SP.ORANGE, SP.GREEN, SP.LABEL, SP.HEAD, SP.HOURS
+local GREY, RED, ORANGE, GREEN, LABEL, HEAD, WHITE, HOURS = SP.GREY, SP.RED, SP.ORANGE, SP.GREEN, SP.LABEL, SP.HEAD, SP.WHITE, SP.HOURS
 local IsNumber, Money, Name, QualityName, Deposit = SP.IsNumber, SP.Money, SP.Name, SP.QualityName, SP.Deposit
 
 ---------------------------------------------------------------- columns
@@ -18,9 +18,13 @@ local function Hours(duration)
     return (HOURS[duration] or "?") .. "h"
 end
 
--- Why the row's Length is what it is
+-- Why the row's Length is what it is (FM.SellListing)
 local function LengthWhy(row)
-    return row.lengthWhy and FM.LengthWhy(row.duration, row.lengthWhy) or "Settings > Marketplace > Selling tab length"
+    local L = row.listing
+    if L.set then return "Settings > Marketplace > Selling tab length" end
+    if not L.lines then return "nothing is known of its price yet" end
+    if L.why then return "no length has a price" end
+    return row.duration == 3 and "the longer listing earns its deposit" or "a longer one is not worth its deposit"
 end
 
 -- The columns' width: the listings panel takes the rest of the window (FRV-734, ui/table/)
@@ -33,11 +37,13 @@ FM.SELL_COLUMNS = {
         sort = function(r) return r.name or Name(r.key) end },
     { title = "Units", tip = "Units: what you hold of it in your bags (the bank's in the row tooltip: they can't be posted from there).",
         width = 45, text = function(r) return FM.FormatCount(r.units) end, sort = function(r) return r.units end },
-    { title = "List at", tip = "List at: the price per unit to list at, the marketplace's rule in every tab: 1c under the cheapest auction of others (never under 1s for an item that does not stack), never under your own cheapest auction. In a risen market, with the cheapest auction over the item's average of the last 7 days: half way between the two, never over 150% of that average. An \"of the ...\" variant: the same on its own listings. Orange: the cheapest listing is under 80% of the usual price, the market is low today, or an estimate from the other variants (the row tooltip tells which). Selecting a row at the AH checks its price.",
+    { title = "List at", tip = "List at: the price per unit that brings the most for its Confidence, the chance that it sells in the row's Length (the row tooltip has both for 2, 8 and 24 hours). Never under the item's \"Sell at least\", and never under your own auction while nobody is cheaper. An \"of the ...\" variant: by its own listings. Orange: the cheapest listing is under 80% of the usual price, the market is low today, or an estimate from the other variants (the row tooltip tells which). A row that says it has no price has none with a fair chance (15%) or none that pays: after a post it is not selected as the next one, but you can post it at a price you type. Selecting a row at the AH checks its price.",
         width = 85, text = function(r)
             return Money(r.listAt, (r.low or r.estimate) and ORANGE or nil)
-        end, sort = function(r) return r.listAt end },
-    { title = "Length", tip = "Length: 2h or 8h, the one that leaves more: 2h when the margin is small against the deposit an unsold listing loses (the row tooltip says why); an item on the Picks tab starts with its pick's. Or the one length of Settings > Marketplace > Selling tab length. 24h only when you choose it. The bar below can change it for one post.", width = 50,
+        end, sort = function(r) return r.listAt end,
+        -- (in place of the row's numbers)
+        over = function(r) return r.why and GREY .. FM.NO_PRICE[r.why] .. "|r" end },
+    { title = "Length", tip = "Length: the longest of 2, 8 and 24 hours that is not expected to bring less than a shorter one: a longer auction costs a higher deposit, lost when it does not sell. Or the one length of Settings > Marketplace > Selling tab length. The bar below can change it for one post.", width = 50,
         text = function(r) return Hours(r.duration) end, sort = function(r) return HOURS[r.duration] end },
     { title = "You get", tip = "You get: all units at List at, after the AH's 5% cut.", width = 85, default = true,
         text = function(r) return Money(r.youGet) end, sort = function(r) return r.youGet end },
@@ -59,27 +65,12 @@ local function Header(tip, text)
     tip:AddLine(HEAD .. text .. "|r")
 end
 
--- (a "blend" has its own text, row.why: FM.RisenText)
-local SRC_TEXT = { ah = "1c under the cheapest auction of others",
-    own = "your own cheapest auction (never undercut)",
-    history = "its usual price (no listing of it seen now)", est = "an estimate from the other \"of the ...\" variants", last = "the last price seen (nothing listed now)" }
-
--- "about 6h at 40 per 12h", "more than a week", nil while not measured
-local function SellTime(units, rate)
-    if not (IsNumber(rate) and rate > 0) then return nil end
-    local hours = units / (rate / 12)
-    local when
-    if hours < 1 then
-        when = "under an hour"
-    elseif hours < 48 then
-        when = string_format("about %dh", math_floor(hours + 0.5))
-    elseif hours < 24 * 7 then
-        when = string_format("about %d days", math_floor(hours / 24 + 0.5))
-    else
-        when = "more than a week"
-    end
-    return when .. string_format(" at %s per 12h", FM.FormatCount(math_floor(rate + 0.5)))
-end
+-- Where List at comes from (FM.SellListing's src)
+local SRC_TEXT = { ah = "1c under the cheapest auction of others", level = "1c under a dearer auction of others", usual = "its usual price",
+    median = "the middle of its last days' prices",
+    own = "your own cheapest auction (never undercut)", rule = "brings the most for its chance to sell",
+    est = "an estimate from the other \"of the ...\" variants", last = "the last price seen (nothing listed now)",
+    floor = "its Sell at least (nobody else lists it now)" }
 
 -- Why a variant's price is an estimate: what is known of its listings, no more
 local function EstimateWhy(row)
@@ -135,17 +126,25 @@ function FM.SellTooltipLines(tip, row, above)
         or "Prices of the latest snapshot; selecting the row at the AH checks them.") .. "|r", 1, 1, 1, true)
     if FM.TipSection then FM.TipSection(tip, "listing") end
     Header(tip, "Listing")
-    Line(tip, "List at", Money(row.listAt, (row.low or row.estimate) and ORANGE or nil) .. (row.src and (GREY .. "  " .. (row.why or SRC_TEXT[row.src]) .. "|r") or ""))
+    if row.why then
+        Line(tip, "List at", ORANGE .. FM.NO_PRICE[row.why] .. "|r" .. GREY .. "  you can still post it at a price you type|r")
+    else
+        Line(tip, "List at", Money(row.listAt, (row.low or row.estimate) and ORANGE or nil) .. (row.src and (GREY .. "  " .. SRC_TEXT[row.src] .. "|r") or ""))
+    end
     if row.low then tip:AddLine(ORANGE .. "The cheapest listing is under 80% of the usual price: the market is low today.|r", 1, 1, 1, true) end
     if row.estimate then
         tip:AddLine(ORANGE .. EstimateWhy(row) .. ": the price is an estimate from the other variants, look at it before you post.|r", 1, 1, 1, true)
     end
     Line(tip, "Length", Hours(row.duration) .. GREY .. "  " .. LengthWhy(row) .. "|r")
+    -- the item tooltip's lines: the price for each length with its Confidence, and what lowers that of the row's Length
+    for _, line in ipairs(row.lines and FM.PriceLineTexts(row.lines) or {}) do
+        tip:AddLine((line.late and GREY or WHITE) .. "    " .. line.text .. "|r")
+    end
+    local reason = row.lines and FM.ConfidenceWhy(row.lines[HOURS[row.duration]])
+    if reason then tip:AddLine(GREY .. "        " .. reason .. "|r", 1, 1, 1, true) end
     for d = 1, 3 do
         Line(tip, "Deposit " .. Hours(d), Money(Deposit(row.key, row.units, d, row.kind, nil)))
     end
-    Line(tip, "Sells in", (SellTime(row.units, row.rate) or (GREY .. "not measured yet|r"))
-        .. (row.variants and row.rate and (GREY .. " (all variants)|r") or ""))
     -- how many of your units sold (FRV-1010): "Sold in the last 30 days: 9 of 12 (75%)"
     local soldLabel, soldValue
     if FM.SoldLine then soldLabel, soldValue = FM.SoldLine(row.key) end

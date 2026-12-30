@@ -1,18 +1,17 @@
 local _, FM = ...
 
--- What share of a listing sells and how long to list it, and the price and length the Sell tab starts with
+-- What share of a listing sells and how long to list a craft, and the price and length the Sell tab starts with
 local TC = FM.TradeCalc
 
 local type = type
 local ipairs = ipairs
+local math_ceil = math.ceil
 local math_floor = math.floor
 local math_max = math.max
 local math_min = math.min
 local string_format = string.format
 
-local AH_CUT, Minutes, SellPrice = TC.AH_CUT, TC.Minutes, TC.SellPrice
-local SoldLatest = TC.SoldLatest
-local JudgedBy = TC.JudgedBy
+local AH_CUT, Minutes, SoldLatest = TC.AH_CUT, TC.Minutes, TC.SoldLatest
 
 -- The share of one 8h listing that sells, for the Profit tab's Expected result, the length rule and what a batch records (for
 -- Picks' Expected until 1.257: the Confidence of its price since, trade/Confidence.lua, FRV-1022; FRV-441; the flat 75% of an item's and 40% of a
@@ -78,7 +77,8 @@ end
 -- more per unit: E(L) = q(L) x m - (1 - q(L)) x d(L). q(8h) = FM.SellShare; q(2h) = the part of it that sells in the
 -- first 2 hours; m = the price after the AH cut less the unit's cost; d(L) = the deposit of that length, lost when the
 -- unit does not sell (FM.Deposit). 24 hours never come out: of what 24h posts sold, 83% sold within 8 hours, and each
--- further sale costs about 2.2 times the item's vendor price in lost deposits. They stay a choice by hand
+-- further sale costs about 2.2 times the item's vendor price in lost deposits. For a craft row's Min. price and the Profit
+-- tab's Expected result; Selling's Length goes by the price rule since FRV-1024 (FM.EarningLength)
 FM.SELL_2H = {
     ITEM = 0.80,      -- FRV-803: 82% of an 8h item post's sales come within its first 2 hours
     COMMODITY = 0.75, -- FRV-803: 79% of a commodity's per post, 66% per unit
@@ -120,7 +120,6 @@ end
 -- Why a listing runs that long, for the tooltips (why = FM.ListingLength's): "the margin of 1s 20c is under 5.4 x the 8h
 -- deposit of 40c"
 function FM.LengthWhy(duration, why)
-    if why.pick then return "as its pick on the Picks tab" end -- (FM.SellLength, FRV-830)
     if why.missing == "price" then return "no price to list at is known" end
     if why.missing == "share" then return "its buyers are not known yet" end
     if why.missing then return "its deposit is not known yet" end
@@ -136,70 +135,84 @@ end
 
 ---------------------------------------------------------------- the Sell tab (FRV-50, ui/sell/)
 
--- The price to list at on the Sell tab, the table's one rule: SellPrice (1c under the cheapest auction of others,
--- never under the floor of an item that does not stack; with none listed your own price or the last seen); over the
--- item's last days half way back to them (FM.RisenListPrice, FRV-783), as a craft row's row.listAt. p = the price info of
--- a fresh search (FM.live) or of the latest snapshot (FM.FpView). Your own cheapest auction is never undercut: while no
--- other is cheaper, it is the price, also where the way back to the last days ends under it. own = your cheapest of a read
--- of your auctions newer than that search (FM.OwnCheapest, FRV-755), which p cannot have. Returns the price per unit (nil
--- without any), its source ("ah", "blend", "own", "last"), the usual price, the floor, the days the usual price comes from
--- and for "blend" why (FM.RisenText)
-function FM.SellListAt(key, p, own)
-    local sell, src = SellPrice(key, { Get = function() return p end })
-    local usual, days, history, bought = JudgedBy(key, FM.Now())
-    local floor = FM.MinListPrice(key, p)
-    local why
-    if sell and src ~= "own" then
-        local list = FM.RisenListPrice(sell, history, floor)
-        if list < sell then
-            why = FM.RisenText(sell, history, bought, days, src == "last")
-            sell, src = list, "blend"
-        end
-    end
-    local mine = p and type(p.ownMin) == "number" and p.ownMin or nil
-    if own and (not mine or own < mine) then mine = own end
-    if mine then
-        local others = p and p.ladder[1] and p.ladder[1][1] -- nil: nobody else lists it
-        -- another seller at exactly your price is not cheaper (FRV-912). Their price is compared, not List at, which at the
-        -- 1s floor is not under it
-        if not others or mine <= others or mine < sell then sell, src, why = mine, "own", nil end
-    end
-    return sell, src, usual, floor, days, why
+-- The units of an item sold per 12h (nil while not measured): the rate behind C/24h, which Cancelling reads here
+function FM.SoldRate(key)
+    return SoldLatest(key, Minutes(FM.Now()))
 end
 
--- The length of a listing of an item by the rule (FM.ListingLength; o without perDay: the item's buyers a day as of
--- now; nil o: no listing, 8h), the units of it sold per 12h (nil while not measured; the rate behind C/24h, which the
--- Auctions tab reads here) and why that length
-function FM.SellDuration(key, o)
-    local minutes = Minutes(FM.Now())
-    o = o or {}
-    if o.price and o.perDay == nil then o.perDay = FM.ItemDemand(key, minutes).buyers.perDay end
-    local duration, why = FM.ListingLength(key, o)
-    return duration, SoldLatest(key, minutes), why
-end
-
--- The hours the Picks tab lists an item for (FRV-830): those of the pick shown that lists it now, nil without one: a wait
--- and a Dip list later, a recipe to level for lists nothing, a hidden or completed pick is over
-function FM.PickHours(key)
-    for _, p in ipairs(type(FM.trade) == "table" and type(FM.trade.picks) == "table" and FM.trade.picks or {}) do
-        if p.key == key and p.listAt and p.kind ~= "level" and not (p.wait or p.flipKind == "dip" or p.hiddenNow or p.done)
-            and not (FM.PickDone and FM.PickDone(p)) then
-            return p.listHours
-        end
+-- The length whose listing brings the most for its deposit, of the price rule's lines (FM.ConfidencePrices): the longest that is
+-- not expected to bring less than a shorter one. Its duration index (1 = 2h, 2 = 8h, 3 = 24h), nil when none has a price
+function FM.EarningLength(lines)
+    for index = #FM.LISTING_LENGTHS, 1, -1 do
+        local line = lines[FM.LISTING_LENGTHS[index]]
+        if line.price and not line.late then return index end
     end
     return nil
 end
 
--- The length the Sell tab starts an item's post with (FRV-599): Settings > Marketplace > "Selling tab length", on Automatic
--- the one of its pick on the Picks tab (FRV-830: its Expected and the plan's deposits count on it), without a pick
--- the rule above for o, the row's listing (FRV-828). Only the Sell tab reads it: the plan, Min. price and Expected do not
--- follow the setting. The same three values; no why where the setting chose, { pick = its hours } where the pick did
+-- Where a price of the rule comes from: "own" (your cheapest auction's), "ah" (1c under the cheapest of others), "level" (1c
+-- under a dearer one), "usual" (the usual price), "median" (a commodity's median of its last days) or "rule" (a price between,
+-- "Sell at least" and up)
+local function SourceOf(price, ladder, own, m)
+    if price == own then return "own" end
+    local cheapest
+    for _, level in ipairs(ladder or {}) do
+        if not cheapest or level[1] < cheapest then cheapest = level[1] end
+    end
+    if cheapest and price == cheapest - 1 then return "ah" end
+    for _, level in ipairs(ladder or {}) do
+        if price == level[1] - 1 then return "level" end
+    end
+    local usual = m.commodity and m.median or m.usual
+    if usual and price == math_floor(usual + 0.5) then return m.commodity and "median" or "usual" end
+    return price == cheapest and "ah" or "rule" -- (at the 1s an auction must ask nobody goes under it)
+end
+
 local SELL_LENGTH = { ["2"] = 1, ["8"] = 2, ["24"] = 3 }
-function FM.SellLength(key, o)
-    local duration, rate, why = FM.SellDuration(key, o)
-    local set = SELL_LENGTH[FM.GetSettings().tableSellLength]
-    if set then return set, rate end
-    local hours = FM.PickHours(key)
-    if hours == 2 or hours == 8 then return hours == 2 and 1 or 2, rate, { pick = hours } end
-    return duration, rate, why
+
+-- What Selling lists units of an item at and how long (FRV-1024): the price rule (FM.ConfidencePrices, trade/Confidence.lua) with
+-- what they cost you and their "Sell at least" (FM.HeldCost, as the item tooltip's). o:
+--   view   { ladder, t }: the auctions of others it goes by (FM.ConfidenceMarket)
+--   usual  a variant's usual price in place of the item's (false: none known); nil: the item's
+--   own    your cheapest auction: nothing goes under it while no other is cheaper (FRV-912)
+--   guess  a variant's price where neither a listing nor a usual price is known
+--   kind   the post's, "c" or "i" (FM.Deposit)
+--   listed your units of the item on the AH now (nil: the listings book's)
+--   less   units of them that this listing takes the place of (a repost)
+-- Returns { lines (the rule's, by hours; nil: nothing is known of its price), duration (the index of its length: the one that
+-- earns its deposit, FM.EarningLength, or "Selling tab length", then set = true; 8h without a price), listAt, src (SourceOf's;
+-- without lines "own", "est" = the guess, "last" = the last price seen, "floor" = "Sell at least" where that is more), why =
+-- "fair" or "pays" where the rule has no price (FM.NO_PRICE) }
+function FM.SellListing(key, units, o)
+    local held = FM.HeldCost(key) or {}
+    local pays = FM.VendorPays and FM.VendorPays(key)
+    local floor = held.floor or pays and pays > 0 and pays / (1 - AH_CUT) or nil
+    local market = FM.ConfidenceMarket(key, FM.Now(), o.view)
+    if o.usual ~= nil then market.usual = o.usual or nil end
+    local L = { duration = SELL_LENGTH[FM.GetSettings().tableSellLength], cost = held.costUnit }
+    L.set = L.duration and true or nil
+    L.lines = FM.ConfidencePrices(key, units, { market = market, cost = held.costUnit, floor = floor, own = o.own,
+        listed = math_max(0, (o.listed or market.listed) - (o.less or 0)), deposits = FM.ListingDeposits(key, units, o.kind) })
+    if L.lines then
+        L.duration = L.duration or FM.EarningLength(L.lines) or 2
+        L.listAt, L.why = FM.SellPriceFor(L, L.duration)
+        L.src = L.listAt and SourceOf(L.listAt, market.known, o.own, market) or nil
+        return L
+    end
+    L.duration = L.duration or 2
+    L.listAt, L.src = o.own or o.guess or FM.LastPrice(key), o.own and "own" or o.guess and "est" or "last"
+    local least = math_max(FM.MinListPrice(key), floor and math_ceil(floor - 0.001) or 1)
+    if not L.listAt then
+        L.src = nil
+    elseif L.listAt < least then
+        L.listAt, L.src = least, L.src == "est" and "est" or "floor"
+    end
+    return L
+end
+
+-- The price of a listing (FM.SellListing's) for a length, nil and why where the rule has none
+function FM.SellPriceFor(L, duration)
+    local line = L.lines and L.lines[FM.LISTING_LENGTHS[duration]]
+    if line then return line.price, line.why end
+    return L.listAt
 end

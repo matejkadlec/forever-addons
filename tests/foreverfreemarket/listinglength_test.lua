@@ -92,7 +92,6 @@ H.test("listing length: without a price, buyers or a deposit 8h; your own listin
     H.eq((FM.ListingLength(KEY, { n = 1, price = 100, cost = 90 })), 1, "no buyers, six listings of yours: the rule")
     FM.Deposit = function() return nil end
     H.same(Missing({ n = 1, price = 100, cost = 90, perDay = 9 }), { 2, "deposit" }, "the vendor price is not known")
-    H.eq((FM.SellDuration(KEY)), 2, "no listing asked about: 8h")
 end)
 
 H.test("listing length: 24h never comes out", function()

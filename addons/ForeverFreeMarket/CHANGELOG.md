@@ -1,5 +1,12 @@
 # Changelog: Forever Free Market
 
+## 1.261.0
+
+- **Selling:** List at and Length now come from the same rule as the item tooltip's prices with Shift: the price that brings the most for its Confidence, the real chance that it sells, for 2, 8 or 24 hours. A longer listing is chosen only when it earns its deposit. Until now List at was always one copper under the cheapest
+- **Selling:** what has no price worth a post is no longer offered one: the row says "no price that pays" or "no price with a fair chance", and after a post the selection goes past it. Click it to post it at a price of your own
+- **Selling:** the row's tooltip shows the price and the Confidence of 2, 8 and 24 hours, and under 50% what lowers it, in place of how long it takes to sell
+- **Cancelling:** "Repost at" follows the same rule and says when there is no price worth a repost
+
 ## 1.260.3
 
 - **Items:** scrolling through and refreshing the thousands of rows is much faster. The list keeps its order while the prices are being worked out and is sorted once at the end; until now the rows moved to other places every second

@@ -762,8 +762,9 @@ end)
 
 ---------------------------------------------------------------- Check price (FRV-1232)
 
--- Selling at the AH with the bag (1 of it, 10g 20s, its usual price 11g 94s) listed by somebody else at 3g 34s 1c, selected
--- and priced. cost: per unit, false = not known; usual: false = none
+-- Selling at the AH with the bag (1 of it, 10g 20s, its usual price 11g 94s) listed by somebody else at 3g 34s 1c, selected,
+-- its price that seller's less 1c: a click on the listing filled it in (the price rule lists nothing at a loss, FRV-1024).
+-- cost: per unit, false = not known; usual: false = none
 local WOOLIES = 33401
 local function Loss(o)
     o = o or {}
@@ -776,19 +777,32 @@ local function Loss(o)
         local known = math.min(units, w.known or units)
         return known, known * w.cost, 0
     end
+    local held, market, usualNow = FM.HeldCost, FM.ConfidenceMarket, FM.UsualNow
+    FM.HeldCost = function(key)
+        local h = held(key)
+        if key == tostring(BAG) and h and w.cost and not w.free then h.costUnit, h.floor, h.floorKind = w.cost, w.cost / 0.95, "cost" end
+        return h
+    end
     if o.usual ~= false then
-        local listAt = FM.SellListAt
-        FM.SellListAt = function(key, ...)
-            local r = { listAt(key, ...) }
-            if key == tostring(BAG) then r[3] = o.usual or 119400 end
-            return unpack(r, 1, 7)
+        FM.UsualNow = function(key, ...)
+            if key == tostring(BAG) then return o.usual or 119400, 7 end
+            return usualNow(key, ...)
+        end
+        FM.ConfidenceMarket = function(key, ...)
+            local m = market(key, ...)
+            if key == tostring(BAG) then m.usual = o.usual or 119400 end
+            return m
         end
     end
     w.List(BAG, { { o.at or WOOLIES, 1 } })
     w.List(CLOTH, { { 100, 30 } })
     w.OpenAH()
     w.Open()
-    w.Select(B)
+    function w.Take() -- the row, and the click on its listing
+        w.Select(B)
+        w.Click(1)
+    end
+    w.Take()
     function w.Line() return Plain(FM.sellState.bar.line:GetText()) end
     function w.Right()
         UI.Fire(FM.sellState.bar.post, "OnClick", "RightButton")
@@ -849,7 +863,9 @@ H.test("Check price: another row and back starts over; a click on a listing is n
     w.Select(C)
     H.eq(w.Button(), "Post", "a row at no loss")
     w.Select(B)
-    H.eq(w.Button(), "Check price", "back: the filled-in price again")
+    H.same({ w.Button(), w.Line() }, { "Post (off)", "No price that pays: type one to post it." }, "back: without a price again")
+    w.Click(1)
+    H.eq(w.Button(), "Check price", "until one is filled in")
     w.Typed(119400)
     w.Leave()
     w.Click(1)
@@ -864,7 +880,7 @@ H.test("Check price: the right-click asks, its Confirm posts once what it shows 
     H.eq(w.Text():find("at " .. Plain(FM.FormatMoney(WOOLIES - 1)) .. " each", 1, true) ~= nil, true, "the price: " .. w.Text())
     H.eq(w.Text():find("1 x ", 1, true), 1, "the units")
     H.eq(w.Text():find("It cost you 10g 20s 0c each, you lose " .. lose .. ".", 1, true) ~= nil, true, "the loss: " .. w.Text())
-    H.eq(w.Text():find(" for " .. (FM.sellState.form.duration == 1 and "2h" or "8h") .. ".", 1, true) ~= nil, true, "the length: " .. w.Text())
+    H.eq(w.Text():find(" for " .. ({ "2h", "8h", "24h" })[FM.sellState.form.duration] .. ".", 1, true) ~= nil, true, "the length: " .. w.Text())
     w.Right() -- a double click of the right button
     UI.Fire(FM.sellState.bar.post, "OnClick", "LeftButton")
     H.same({ #w.Posted(), w.Asks() }, { 0, true }, "neither it nor a click on the bar confirms")
@@ -980,7 +996,7 @@ H.test("Check price: only some units' cost known: judged and told by those, as P
     w.Wait(1)
     FM.SellSelect(C)
     w.Wait(2.5)
-    w.Select(B)
+    w.Take()
     H.eq(FM.sellState.form.units, 4, "(four bags)")
     H.eq(w.Button(), "Check price")
     w.Right()

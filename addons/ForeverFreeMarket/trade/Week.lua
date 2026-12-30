@@ -17,8 +17,7 @@ local _, FM = ...
 -- The same weights give an item's history, the weighted week of its price alone (FM.WeighDays), and with it the two
 -- prices of an item whose price now is over its last days (a risen market; FRV-780, measured in FRV-776): what a unit of
 -- it counts at (FM.JudgedPrice: the craft rows, trade/calc/Steps.lua JudgeSell, and Picks' batches, FM.CountAt) and what to
--- list it at (FM.RisenListPrice, FRV-783: those rows, the Sell tab's FM.SellListAt and one "of the ..." variant,
--- trade/Variants.lua)
+-- list it at (FM.RisenListPrice, FRV-783: those rows)
 --
 -- The constants of the rule; SHARE: the part of the weighted days a good recipe earns on (Learn's Profitable,
 -- FM.LearnPays; in Picks a recipe to learn under it is no pick, a learned craft counts with CONF, and a pick that earns

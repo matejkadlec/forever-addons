@@ -70,7 +70,7 @@ local function World(pawn)
 end
 
 local function Leather()
-    return { id = "2318", key = "2318", name = "Light Leather", group = "watch", units = 5, held = 5, bank = 0, p = { ladder = {} }, duration = 2 }
+    return { id = "2318", key = "2318", name = "Light Leather", group = "watch", units = 5, held = 5, bank = 0, p = { ladder = {} }, listing = {}, duration = 2 }
 end
 
 H.test("item tooltip: a row of Buying shows the item at the window's right edge, not at the row", function()

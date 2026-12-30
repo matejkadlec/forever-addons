@@ -115,7 +115,8 @@ end
 
 -- The form of the selected row: all units, List at, its length; a price set (priceSet: typed, which typed tells, or a click
 -- on a listing), a length chosen (lengthSet) and a starting bid typed (bid, nil: none) keep until another row. The price and the length follow the row until its check is
--- answered, then they stay (FRV-933)
+-- answered, then they stay (FRV-933); a price not set is the one of the form's length, by the row's prices of then (form.listing,
+-- FM.SellListing's; none = why that length has none)
 local function FillForm(row)
     local form = S.form
     local length = FM.GetSettings().tableSellLength
@@ -147,11 +148,13 @@ local function FillForm(row)
     end
     form.units = math_min(form.units or row.units, FreeUnits(row, row.units))
     if not form.fixed then
-        if not form.priceSet then form.price = row.listAt end
+        form.listing = row.listing
         form.estimate = row.estimate and EstimateWhy(row) or nil -- (of this price, whatever the row's becomes)
         form.at = row.at
         form.fixed = OpenCheck() == nil
     end
+    form.none = nil
+    if not form.priceSet then form.price, form.none = FM.SellPriceFor(form.listing, form.duration) end
     return form
 end
 
@@ -275,7 +278,8 @@ local function PostState()
     if max < 1 and FM.SellOnWay(id) > 0 then return "off", "Post", "Its units are on their way to the AH.", WHITE end
     if units < 1 or units > max then return "off", "Post", string_format("Units: 1 to %s.", FM.FormatCount(max)), YELLOW end
     if price < 1 then
-        return "off", "Post", check and "The AH did not answer: type a price." or "Type a price.", YELLOW
+        return "off", "Post", check and "The AH did not answer: type a price."
+            or form.none and FM.NO_PRICE[form.none]:gsub("^n", "N") .. ": type one to post it." or "Type a price.", YELLOW
     end
     if kind == "i" and price < SINGLE_FLOOR then
         return "off", "Post", "An item that does not stack needs at least 1s: the AH drops a cheaper post.", YELLOW
