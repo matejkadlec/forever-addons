@@ -560,9 +560,12 @@ class Market:
                 continue
             day = b36(f[0][1:])
             n, n_min, min_min, sum_min, sum_qty, sold, sold_val, amb, gap = (b36(x) or 0 for x in f[1:10])
+            # the day's units bought at the cheapest price and its answers to a price (FRV-1020); None: a day begun before
+            bought = b36(f[13]) if len(f) > 13 else None
+            answers = None if bought is None else (b36(f[14]) or 0) if len(f) > 14 else 0
             out.append({'day': day, 'date': EPOCH + day * 86400, 'n': n, 'nMin': n_min, 'sumMin': sum_min, 'minMin': min_min or None,
                         'avgMin': sum_min / n_min if n_min else None, 'avgQty': sum_qty / n if n else 0,
-                        'sold': sold, 'soldVal': sold_val, 'amb': amb, 'gap': gap})
+                        'sold': sold, 'soldVal': sold_val, 'amb': amb, 'gap': gap, 'bought': bought, 'answers': answers})
         return out
 
     def months(self, key):

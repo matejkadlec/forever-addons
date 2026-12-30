@@ -1,0 +1,265 @@
+-- ForeverFreeMarket scan/AnsweredLog.lua: the log of your listings of items sold per auction that were answered within minutes
+-- (FRV-1020, R.answered). Rules:
+--   * one line a listing, "t,key,unit,units,minutes,others,sign[,sold,end]": "o" once a view shows more units of others at a
+--     price up to yours than the view before it while yours stands, "c" once you cancel it, both within 30 minutes of its post
+--   * a view tells nothing without one before it, or with one from more than 30 minutes before the post
+--   * AUCTION_CANCELED is a cancel until the AH's word makes it a sale or an expiry: then its line goes
+--   * once the listing is over and your auctions were read the line says how many units sold and how it ended
+--   * at most 500 lines of 30 days; no search or scan of its own; no seller in it
+-- The whole AddOn at the test Auction House (tests/lib/test_ah.lua).
+
+local H = require("harness")
+local AH = require("test_ah")
+
+local SACK, CLOTH = 4499, 2589
+local KEY = tostring(SACK)
+
+-- The AH open on Blizzard's page, with sacks and cloth to sell
+local function Open()
+    local w = AH.New({ frame = 0.25 })
+    w.Give(SACK, 20)
+    w.Give(CLOTH, 40)
+    w.Open()
+    return w, w.FM, w.FM.R()
+end
+
+local function Post(w, unit, units, hours)
+    local loc
+    for slot, s in ipairs(w.bags) do
+        if s.id == SACK then loc = loc or w.env.ItemLocation:CreateFromBagAndSlot(0, slot) end
+    end
+    local n, posted = units or 1, #w.server.posted
+    w.inClick = true
+    w.env.C_AuctionHouse.PostItem(loc, hours or 2, n, nil, unit)
+    w.inClick = nil
+    H.eq(w.Until(function() return #w.server.posted > posted end, 20), true, "(posted)")
+    w.Settle()
+end
+
+-- Your running auctions of an item on the server, their IDs
+local function Mine(w, item)
+    local ids = {}
+    for id, a in pairs(w.server.auctions) do
+        if a.owner == "me" and a.item == (item or SACK) and not a.died then ids[#ids + 1] = id end
+    end
+    table.sort(ids)
+    return ids
+end
+
+local function Search(w, item)
+    H.eq(w.Search(item or SACK), true, "(answered)")
+    w.Run(1)
+end
+
+local function Cancel(w, id)
+    w.inClick = true
+    w.env.C_AuctionHouse.CancelAuction(id)
+    w.inClick = nil
+    w.Run(2)
+end
+
+-- The lines without their time, their numbers readable: "key unit units minutes others sign[ sold end]"
+local function Lines(FM, r)
+    local out = {}
+    for i, line in ipairs(r.answered or {}) do
+        local f = FM.Split(line, ",")
+        out[i] = table.concat({ f[2], FM.Dec(f[3]), FM.Dec(f[4]), FM.Dec(f[5]), f[6] == "" and "-" or FM.Dec(f[6]), f[7],
+            f[8] and FM.Dec(f[8]) or nil, f[9] }, " ")
+    end
+    return out
+end
+
+H.test("answered log: a listing overtaken within minutes has one line, its first sign", function()
+    local w, FM, r = Open()
+    w.List(SACK, { { 1000, 1 }, { 1200, 2 } })
+    Search(w)
+    Post(w, 990)
+    Search(w)
+    H.same(Lines(FM, r), {}, "nothing came")
+    w.Run(180)
+    w.OtherPosts(SACK, 1100, 1)
+    Search(w)
+    H.same(Lines(FM, r), {}, "a dearer one is no answer")
+    w.OtherPosts(SACK, 990, 2)
+    Search(w)
+    H.same(Lines(FM, r), { KEY .. " 990 1 3 2 o" }, "two at its price, 3 minutes after the post")
+    w.OtherPosts(SACK, 900, 1)
+    Search(w)
+    Cancel(w, Mine(w)[1])
+    H.eq(#Lines(FM, r), 1, "no second line of the same listing")
+end)
+
+H.test("answered log: what a view does not tell writes nothing", function()
+    -- the first view of the item has none before it
+    local w, FM, r = Open()
+    w.List(SACK, { { 900, 1 } })
+    Post(w, 1000)
+    Search(w)
+    H.same(Lines(FM, r), {}, "no view before")
+    -- what stood under it before the post is no answer
+    Search(w)
+    H.same(Lines(FM, r), {}, "the same units")
+    -- it sold before the view: whether they overtook it is not told
+    w.OtherBuys(Mine(w)[1])
+    w.OtherPosts(SACK, 950, 1)
+    Search(w)
+    H.same(Lines(FM, r), {}, "yours is gone")
+    -- half an hour later
+    Post(w, 990)
+    Search(w)
+    w.Run(31 * 60)
+    w.OtherPosts(SACK, 980, 1)
+    Search(w)
+    H.same(Lines(FM, r), {}, "31 minutes after the post")
+    -- a view from over 30 minutes before the post
+    w.Run(31 * 60)
+    w.OtherPosts(SACK, 960, 1)
+    Post(w, 970)
+    Search(w)
+    H.same(Lines(FM, r), {}, "the units may be older than the post")
+end)
+
+H.test("answered log: a cancel within 30 minutes, with the units of others the newest view shows", function()
+    local w, FM, r = Open()
+    w.List(SACK, { { 900, 2 }, { 1000, 1 }, { 1200, 5 } })
+    Search(w)
+    Post(w, 1000)
+    w.Run(120)
+    Cancel(w, Mine(w)[1])
+    H.same(Lines(FM, r), { KEY .. " 1000 1 2 3 c" }, "2 cheaper and 1 at the price")
+    Post(w, 1100)
+    w.Run(31 * 60)
+    Cancel(w, Mine(w)[1])
+    H.eq(#Lines(FM, r), 1, "31 minutes after its post: none")
+    w.Run(65 * 60)
+    Post(w, 950)
+    w.Run(60)
+    Cancel(w, Mine(w)[1])
+    H.same(Lines(FM, r)[2], KEY .. " 950 1 1 - c", "the last view is over 90 minutes old: units not known")
+end)
+
+H.test("answered log: a sale and an expiry leave no line, whichever of the AH's words comes first", function()
+    for seed = 1, 3 do
+        local w = AH.New({ seed = seed, frame = 0.25 })
+        local FM = w.FM
+        w.Give(SACK, 9)
+        w.Open()
+        for _ = 1, 3 do Post(w, 1000) end
+        for _, id in ipairs(Mine(w)) do
+            w.OtherBuys(id)
+            w.Run(3)
+        end
+        H.same(Lines(FM, FM.R()), {}, "three sales")
+        Post(w, 1000)
+        w.MyExpires(Mine(w)[1])
+        w.Run(3)
+        H.same(Lines(FM, FM.R()), {}, "an expiry")
+    end
+    -- the event first, its word a second later
+    local w, FM, r = Open()
+    w.o.saleFiresCanceled = false
+    Post(w, 1000)
+    local id = Mine(w)[1]
+    w.Fire("AUCTION_CANCELED", id)
+    H.eq(#Lines(FM, r), 1, "a cancel so far")
+    w.Run(1)
+    w.Fire("AUCTION_HOUSE_SHOW_FORMATTED_NOTIFICATION", w.env.Enum.AuctionHouseNotification.AuctionSold, "Huge Brown Sack", id)
+    H.eq(#Lines(FM, r), 0, "a sale after all")
+end)
+
+H.test("answered log: how the listing ended is added once your auctions were read after it", function()
+    local w, FM, r = Open()
+    w.List(SACK, { { 2000, 1 } })
+    Search(w)
+    local function Settle()
+        w.Run(120)
+        H.eq(w.Owned(), true, "(your auctions)")
+        w.Run(1)
+        FM.ListingsRecord(math.floor((FM.Now() - FM.EPOCH) / 60))
+    end
+    Post(w, 1000)
+    w.OtherPosts(SACK, 1000, 1)
+    Search(w)
+    Settle()
+    H.same(Lines(FM, r), { KEY .. " 1000 1 0 1 o" }, "it still runs")
+    w.OtherBuys(Mine(w)[1])
+    Settle()
+    H.same(Lines(FM, r), { KEY .. " 1000 1 0 1 o 1 s" }, "it sold")
+    Post(w, 900)
+    w.Run(60)
+    Cancel(w, Mine(w)[1])
+    Settle()
+    H.eq(Lines(FM, r)[2], KEY .. " 900 1 1 0 c 0 c", "cancelled")
+    Settle()
+    H.eq(#FM.Split(r.answered[2], ","), 9, "once")
+end)
+
+H.test("answered log: at most 500 lines, none over 30 days old", function()
+    local w, FM, r = Open()
+    local now = math.floor((FM.Now() - FM.EPOCH) / 60)
+    r.answered = {}
+    for i = 1, 520 do r.answered[i] = table.concat({ FM.Enc(now - 2000 + i), "1", "2s", "1", "3", "1", "c" }, ",") end
+    Post(w, 1000)
+    Cancel(w, Mine(w)[1])
+    H.eq(#r.answered, 500, "the newest 500")
+    H.eq(FM.Split(r.answered[500], ",")[2], KEY, "with the new one")
+    H.eq(FM.Dec(FM.Split(r.answered[1], ",")[1]), now - 2000 + 22, "the oldest left out")
+    for i = 1, 499 do r.answered[i] = table.concat({ FM.Enc(now - 30 * 1440 - 250 + i), "1", "2s", "1", "3", "1", "c" }, ",") end
+    Post(w, 1100)
+    Cancel(w, Mine(w)[1])
+    local oldest = FM.Dec(FM.Split(r.answered[1], ",")[1])
+    H.eq(oldest >= now - 30 * 1440 and #r.answered < 260 and #r.answered > 240, true, "30 days: " .. #r.answered)
+end)
+
+H.test("answered log: it asks the Auction House for nothing and names no seller", function()
+    local function Visit(withLog)
+        local w, FM, r = Open()
+        if not withLog then FM.AnsweredView, FM.AnsweredCancel, FM.AnsweredSettle = nil, nil, nil end
+        w.List(SACK, { { 1000, 1, seller = "Sneakyseller" } })
+        Search(w)
+        Post(w, 990)
+        w.OtherPosts(SACK, 980, 1, "Sneakyseller")
+        Search(w)
+        Post(w, 970)
+        Cancel(w, Mine(w)[1])
+        w.Run(30)
+        return w, FM, r
+    end
+    local w, FM, r = Visit(true)
+    H.eq(#r.answered, 1, "a line")
+    for _, line in ipairs(r.answered) do
+        H.eq(line:match("^%w+,%d+,%w+,%w+,%w+,%w*,[oc]$") ~= nil, true, "its seven fields: " .. line)
+        H.eq(line:find(FM.Hash("Sneakyseller"), 1, true), nil, "no seller")
+    end
+    local without = Visit(false)
+    for _, call in ipairs({ "SendSearchQuery", "SendSellSearchQuery", "SendBrowseQuery", "ReplicateItems", "QueryOwnedAuctions" }) do
+        H.eq(#w.Calls(call), #without.Calls(call), call .. ": as often as without the log")
+    end
+end)
+
+H.test("answered log: not of a commodity, of a neutral house or of an item with variants whose units may be another's", function()
+    local w, FM, r = Open()
+    w.List(SACK, { { 1000, 1 } })
+    Search(w)
+    Post(w, 990)
+    FM.HasVariants = function() return true end
+    w.OtherPosts(SACK, 980, 1)
+    Search(w)
+    H.same(Lines(FM, r), {}, "a view of variants")
+    Cancel(w, Mine(w)[1])
+    H.same(Lines(FM, r), { KEY .. " 990 1 0 - c" }, "your cancel tells, the others' units do not")
+    r.answered = nil
+    local loc
+    for slot, s in ipairs(w.bags) do
+        if s.id == CLOTH then loc = w.env.ItemLocation:CreateFromBagAndSlot(0, slot) end
+    end
+    w.inClick = true
+    w.env.C_AuctionHouse.PostCommodity(loc, 2, 10, 50)
+    w.inClick = nil
+    w.Run(5)
+    Cancel(w, Mine(w, CLOTH)[1])
+    H.eq(r.answered, nil, "a commodity's cancel")
+    -- a neutral house: its own data hold the post
+    FM.AnsweredCancel({ posts = r.posts, events = r.events }, "1", true)
+    H.eq(r.answered, nil, "another house's")
+end)

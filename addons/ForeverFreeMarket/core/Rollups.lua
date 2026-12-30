@@ -13,6 +13,7 @@ local ipairs = ipairs
 local tonumber = tonumber
 local string_find = string.find
 local string_sub = string.sub
+local string_match = string.match
 local table_concat = table.concat
 local type = type
 local tostring = tostring
@@ -88,6 +89,33 @@ function FM.RollupOthers(f)
     return Dec(f[3]) or 0, Dec(f[4]), Dec(f[5]) or 0
 end
 
+-- Whether a deep record (expanded fields) answers the price of the one before it (FRV-1020): its new auctions' cheapest is at
+-- or under that record's cheapest, and no post of yours of the time between them is at that price
+function FM.RecordAnswers(f, before, key)
+    local newMin, price = Dec(f[16]), Dec(before[2])
+    if not newMin or not price or newMin > price or (Dec(f[15]) or 0) <= 0 then return false end
+    local from, to = Dec(string_sub(before[1], 2)), Dec(string_sub(f[1], 2))
+    for _, post in ipairs(PostsOf(key) or {}) do
+        if post.unit == newMin and from < post.from and post.from <= to then return false end
+    end
+    return true
+end
+
+-- The same of the first record of a list of them ("" or nil: none): an unchanged record or one of a browse answers nothing
+local function NextAnswers(list, before, key)
+    local record = list and string_match(list, "^r[^;]*")
+    if not record or string_find(record, "^r[^,]*,=") then return false end
+    return FM.RecordAnswers(FM.Split(record, ","), before, key)
+end
+
+-- A daily rollup line's (split) buyers and answers: the units bought at the cheapest price and the records that answered the
+-- price before them. nil for a line, or a day, an older version began (FRV-1020)
+function FM.RollupFlow(f)
+    local buyers = Dec(f[14])
+    if not buyers then return nil end
+    return buyers, Dec(f[15]) or 0
+end
+
 -- The part of a ";" list before its last entry (with the separator) and that last entry, or "", nil
 local function SplitLast(list)
     local lastStart = 1
@@ -100,10 +128,10 @@ local function SplitLast(list)
     return string_sub(list, 1, lastStart - 1), string_sub(list, lastStart)
 end
 
--- Fold one detail record into the item's daily rollup string
--- rollup: "D<day>,n,nMin,minMin,sumMin,sumQty,sold,soldVal,amb,gap[,nOth,minOth,sumOth]"
-local function AddToRollup(item, record, key)
-    local f = FM.Split(record, ",")
+-- Fold one detail record (its expanded fields) into the item's daily rollup string; answered: the record after it answered
+-- its price (FM.RecordAnswers)
+-- rollup: "D<day>,n,nMin,minMin,sumMin,sumQty,sold,soldVal,amb,gap[,nOth,minOth,sumOth[,buyers[,answers]]]"
+local function AddToRollup(item, f, key, answered)
     local minutes = Dec(string_sub(f[1], 2))
     if not minutes then return end
     local isDeep = string_sub(f[1], 1, 1) == "r"
@@ -126,6 +154,8 @@ local function AddToRollup(item, record, key)
 
     local n, nMin, minMin, sumMin, sumQty, rSold, rSoldVal, rAmb, rGap = 0, 0, nil, 0, 0, 0, 0, 0, 0
     local nOth, minOth, sumOth = 0, nil, 0
+    -- nil = a day an older version began (measured, without the two): it stays without them
+    local buyers, answers = 0, 0
     local merge = false
     if last then
         local lf = FM.Split(last, ",")
@@ -135,6 +165,7 @@ local function AddToRollup(item, record, key)
             sumMin, sumQty = Dec(lf[5]) or 0, Dec(lf[6]) or 0
             rSold, rSoldVal, rAmb, rGap = Dec(lf[7]) or 0, Dec(lf[8]) or 0, Dec(lf[9]) or 0, Dec(lf[10]) or 0
             nOth, minOth, sumOth = FM.RollupOthers(lf)
+            if rGap > 0 or lf[14] then buyers, answers = FM.RollupFlow(lf) end
         end
     end
 
@@ -157,6 +188,16 @@ local function AddToRollup(item, record, key)
     -- others' prices apart only when yours made a difference that day
     if nOth ~= nMin or sumOth ~= sumMin or minOth ~= minMin then
         fields[11], fields[12], fields[13] = Enc(nOth), Enc(minOth), Enc(sumOth)
+    end
+    -- the day's buyers and answers (FRV-1020), of every measured gap: the line has one sum of them (field 10)
+    if buyers then
+        if gap > 0 then buyers = buyers + (Dec(f[22]) or 0) end
+        if answered then answers = answers + 1 end
+        if rGap > 0 or answers > 0 then
+            for i = 11, 13 do fields[i] = fields[i] or "" end
+            fields[14] = Enc(buyers)
+            if answers > 0 then fields[15] = Enc(answers) end
+        end
     end
     local out = table_concat(fields, ",")
     if merge then
@@ -291,6 +332,7 @@ function FM.PruneDetail(item, nowMinutes, key)
     local first = RecordMinutes(detail)
     if not first or first >= cutoff then return end
     local lastFull -- fields of the last full deep record, to expand "=" records
+    local priced -- fields of the last record with a price, which the next one can answer
     while detail ~= "" do
         local pos = string_find(detail, ";", 1, true)
         local record = pos and string_sub(detail, 1, pos - 1) or detail
@@ -299,11 +341,11 @@ function FM.PruneDetail(item, nowMinutes, key)
         local f = FM.Split(record, ",")
         if f[2] == "=" then
             f = FM.ExpandUnchanged(f, lastFull)
-            record = table_concat(f, ",")
         end
         if string_sub(record, 1, 1) == "r" and f[2] ~= "=" then lastFull = f end
-        AddToRollup(item, record, key)
+        if (Dec(f[2]) or 0) > 0 then priced = f end
         detail = pos and string_sub(detail, pos + 1) or ""
+        AddToRollup(item, f, key, priced ~= nil and NextAnswers(detail, priced, key))
     end
     -- "=" records refer to the previous full deep record: materialize those that lost it
     if lastFull and detail ~= "" then

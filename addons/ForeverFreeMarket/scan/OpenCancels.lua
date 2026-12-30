@@ -77,6 +77,7 @@ function FM.CancelHeard(r, aid, cancel)
         Open(Snap(r), aid, ended[aid])
         ended[aid] = nil
     end
+    if FM.AnsweredCancel then FM.AnsweredCancel(r, aid, cancel) end -- one within minutes of its post (FRV-1020)
 end
 
 -- What became of a running auction that a list of yours lacks, the word the ledger logs: "osold", "ocancel" or "ogone" (its
