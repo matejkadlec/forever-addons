@@ -374,15 +374,11 @@ H.test("list price: in a risen market half way from the week to the cheapest pri
     end
 end)
 
-H.test("risen market: what a row counts at by the units, and the confidence its buyers bear out (FRV-784)", function()
+H.test("risen market: what a row counts at by the units (FRV-784)", function()
     local FM = Load()
     local row = { sell = 11000, sellSrc = "blend", capped = 15000, history = 10000, buyers8 = 9 }
     H.same({ FM.CountAt(row, 1), FM.CountAt(row, 3), FM.CountAt(row, 10) }, { 11000, 10500, 10000 }, "9 buyers for 1, 3 and 10 units")
     H.eq(FM.CountAt({ sell = 9000, sellSrc = "ah", history = 10000 }, 10), 9000, "at or under its history: its price")
-    local caps = {}
-    for i, buyers in ipairs({ 0, 0.9, 1, 2.9, 3, 9.9, 10, 49, 50, 500 }) do caps[i] = FM.RisenConf(buyers) end
-    H.same(caps, { 0.35, 0.35, 0.6, 0.6, 0.75, 0.75, 0.9, 0.9, 1, 1 }, "under 1, 3, 10 and 50, and from there none")
-    H.eq(FM.RisenConf(nil), 0.35, "none known")
 end)
 
 H.test("judged price: it never falls when the price now rises", function()

@@ -303,20 +303,30 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
       (3/5): 1.3 per craft on average" (1.128, FRV-412: Legacy perks below)
     * **A vendor sells it for** "7s 20c each" when a vendor sells the item without limit, unless your units are from
       a vendor: the price for the logged-in character (1.116, FRV-409, FRV-411: Legacy perks below). Under it, with
-      your Legacy perk Bartering, "With your Legacy perk Bartering (2/2): 10% off vendor prices", and with Shift
-      the grey note when another character's visit changed it, "seen by Bankalt at Honored: 10% more for you"
+      your Legacy perk Bartering, "With your Legacy perk Bartering (2/2): 10% off vendor prices"
     * Until the character's pool has started (the first seconds of its first session) every item is one you do not
       have
   * **An item you do not have** (nothing in bags, bank or on the AH): only the rows that apply, each one line:
     **You last bought it at** "4s 89c each" (the newest purchase of this character in the last 30 days,
-    `FM.LastBought`; with Shift how many and when, "10 bought 3d ago"), **Sold in the last 30 days** "20 of 20
+    `FM.LastBought`), **Sold in the last 30 days** "20 of 20
     (100%)", **A vendor sells it for** "7s 20c each",
     **Crafting one now costs (materials)**. None of them: no section; an item that can never go to the AH
     (`FM.NeverSellable`) has none either
-  * **Hold Shift** for grey notes under their rows: the total of an origin that cost gold ("3g 1s 95c in total"),
-    what the floor is ("33s 55c cost, after the 5% AH cut", "5s 0c a vendor pays, after the 5% AH cut") and what a
-    listing that does not sell costs ("a listing that does not sell costs its deposit: 2s 0c each for 8h, 6s 0c for
-    24h"; left out while the deposit is not known)
+  * **Hold Shift** (1.259, FRV-1021) for the prices to list what you hold at, one line per length of a listing under "Sell at
+    least", each with its Confidence, the real chance that a unit sells in that time (both under The Confidence and The price
+    rule below): "2h: 1g 11s 95c (55% Conf.)", "8h: 1g 11s 95c (69% Conf.)", "24h: 1g 11s 95c (76% Conf.)". They are for the
+    units in your bags and bank (at least 1); what you have on the AH counts as listed beside them
+    * "8h: no price with a fair chance": no price above "Sell at least" reaches 15%. "8h: no price that pays": the market
+      stands under "Sell at least", or the lost deposits would eat the profit
+    * a grey line that ends with ", not worth its deposit": the longer listing brings less than a shorter one
+    * ", little data": its buyers are not known yet
+    * one grey line under the three, only while the 8h line is under 50% or has no price: what lowers its Confidence the most
+      (`FM.ConfidenceReason`): "few buyers: about 4 a day for your 3 units", "sellers answer faster than buyers come: 13
+      answers and 4 buyers a day", "above the usual price (55g 46s)", "2 of your listings at this price did not sell in the
+      last 3 days", "9 units of others are cheaper", "a profit of 8g 00s a unit seldom lasts: others go under it", "its buyers
+      are not known yet"
+    * no lines for an item of which neither a price of others nor a usual price is known
+    * until 1.257 Shift added grey notes under the rows instead (totals, what the floor is, the deposits, when you bought it)
   * **Today's prices of the materials** (Crafting one now costs): priced the way the marketplace prices them
       (`FM.MaterialUnit`: the vendor or the AH ladder for that many crafts, at least at the material's 8 hour
       average unless 3 times as many are listed for less (`FM.BatchRef`, see Marketplace, Material prices), whichever is cheaper, or both where the AH has
@@ -750,7 +760,7 @@ The Legacy system's Professions tree has four perks that change what ForeverFree
   Where a vendor price shows, one line says so: the item tooltip under "A vendor sells it for", a Vendor flip's
   row tooltip, a craft's materials from a vendor and Learn's recipe from a vendor, "With your Legacy perk Bartering
   (2/2): 10% off vendor prices", once per tooltip; where another character's visit changed the price, a grey line
-  names it too ("seen by Bankalt at Honored: 10% more for you"; on a craft's materials with the material's name
+  names it too, but not on the item tooltip ("seen by Bankalt at Honored: 10% more for you"; on a craft's materials with the material's name
   first, once). Trainer prices and the open merchant's own prices are not converted. A Picks step that buys at a
   vendor at a price your Bartering lowered names the discount (1.135, FRV-477): the grey note of a craft's material in the
   tooltip "3 per craft, vendor, -10% at the vendor" (until 1.251 the craft's buy step too), a vendor resell's step, learning a vendor's pattern "learn at ... (90s, -10%)" and a Blueprint bought at a vendor; nothing at rank 0
@@ -764,7 +774,7 @@ The Legacy system's Professions tree has four perks that change what ForeverFree
   meat a craft: 200 crafts, 400 meat). The units the perk adds on average (whole ones: 200 crafts at 2/5 make about
   40 more) come on top: listed with the others, counted in Expected and in the cost per item, never in the
   materials; the automatic batch sizes the sure units by the room on the AH as before and the extra units go over it,
-  which the share that sells (FRV-441) counts. The make step names them in percent of the sure units, "Craft 200 Mystery Stew
+  which its Confidence counts. The make step names them in percent of the sure units, "Craft 200 Mystery Stew
   (+20%)", with the crafts where a craft makes several, "Craft 30 ... (15 crafts, +10%)"; the Make line adds the units,
   "0 / 200 (+20%, about 40 more on average)". Its progress counts your crafts at the sure yield (the craft log's
   crafts, not its units), so the extra units never cut the crafts or the materials still to do, and the ones you
@@ -1300,8 +1310,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   **A tool that can never be bought:** the 19 recipes that need a Philosopher's Stone
   (13 transmutes, Refined Scale of Onyxia and five flasks) are checked by its items, the Philosopher's Stone (9149) and
   the Alchemist's Stone (13503), both bound on pickup and so never on the AH: either one in your bags or bank (or
-  mail), no line; neither, a red "Needs a Philosopher's Stone: craft it once." and the confidence a station you lack
-  with none on the AH loses (x 0.8), in place of the orange "could not check". Five flasks need both: the Laboratory
+  mail), no line; neither, a red "Needs a Philosopher's Stone: craft it once." in place of the orange "could not check". Five flasks need both: the Laboratory
   is their station and the Stone their tool, each checked once (`FM.CraftRequirements` tells the two apart by the
   Stone's name, else by the client's order, which lists the spell focus first). Since 1.150 every other tool is
   checked by its items too (World focuses and tools by their kind, below). Not yet verified in game
@@ -1309,12 +1318,12 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   `FM.CRAFT_TOOL_PRICE` in `trade/RequirementData.lua`, `FM.CraftRequirements` in trade/sources/CraftStations.lua, `Tools` in
   trade/picks/Supply.lua). **A focus the world provides:** the Anvil (spell focus 1: 385 Blacksmithing and 141 Engineering
   recipes) and the Forge (3: Mining's smelts and one Engineering recipe) stand in every city, so a recipe that needs
-  one needs no station and no tool: no line, no cost, no confidence lost, also for a blacksmith with a Camping recipe
+  one needs no station and no tool: no line and no cost, also for a blacksmith with a Camping recipe
   "Anvil" he has not learned (Forever's camp Anvil, item 279988, stays a craft of its own). His anvil recipes stay on
   Craft with the default filters, and a pick of one buys no Anvil. **A focus in one place:** the Black Anvil (22
   Blacksmithing recipes and the Dark Iron Rifle) and the Black Forge (Smelt Dark Iron) stand only in Blackrock
   Depths, the Icebellow Anvil (6 Blacksmithing recipes) only in Naxxramas: the pick has one orange line "Only at the
-  Black Anvil (Blackrock Depths)." in place of "could not check", keeps the confidence cut (x 0.8) and buys nothing
+  Black Anvil (Blackrock Depths)." in place of "could not check" (until 1.257 also x 0.8 on its Conf.) and buys nothing
   for it. Since 1.160 (FRV-545) the Cooking Fire (4: 108 Cooking recipes and one of Tailoring) is free too, since every
   cook lights one; the Moonwell (Mooncloth), which stands in several zones, and the Crusader's Loom (8 Tailoring
   recipes) and Crusader's Tanning Rack (16 Leatherworking recipes), which no source places, have the line without a
@@ -1424,7 +1433,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   Tanning Rack, or wait." (the minutes as of the plan; "Bankalt's camp features ..." for another character's). Since 1.252
   (FRV-1213) the cooldown stands in the step it stops, "Place your Tanning Rack (ready in 37 min)", and that note is left out while
   the tooltip shows What to do with it. A note only:
-  amounts, order and confidence stay, since someone else's station nearby is common. A station you
+  amounts, order and Confidence stay, since someone else's station nearby is common. A station you
   placed that still stands needs none (1.203, FRV-740). Only the
   plan's picks that craft get it (not a Stock pick, a flip, a resell or a pick out of scope), and since 1.226.21 (FRV-1006)
   a completed one that is still shown counts as no station of the plan. A cooldown that began before the computer was last
@@ -2754,9 +2763,12 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     your characters comes off. A batch under one craft or one unit is no pick, and the reason says why ("you list 70
     already (last seen 1h ago): one listing sells 55 (1.25 x the 44 you sold within 8h)", "a first batch is 3 (6% of
     the 50 buyers of 8h), one craft makes 5").
-  * Its length (1.220, FRV-830; `FM.PickListing`): a craft, a vendor resell or what you hold lists for 2h or 8h by the rule
-    Listing length (below) on the pick's own units, their margin (what you hold at what it cost you) and what you list
-    already; never 24h, and 8h when its deposit or buyers are not known. A wait's is the one at its target. A batch that is
+  * Its price and its length (1.259, FRV-1022; `FM.PickLength`, `FM.PickListing` in trade/picks/PassState.lua): every pick lists
+    at the price of **The price rule** (below) for its units, what they cost (what you hold at what it cost you) and what you
+    list already, 8h or 2h, whichever brings more; never 24h. A wait lists at its target once the price is back, so nobody's
+    auctions of now count against it; a flip stands among the listings that stay after its buy. Your own number is a pick at
+    any chance: where the rule has no price it lists at the row's List at. Until 1.257 a pick listed at the row's List at (one
+    copper under the cheapest of others) and its length came from the rule Listing length (1.220, FRV-830). A batch that is
     whole only because it goes up for 2h keeps 2h with less gold than it asks for, unless no more than half of it is left
     or its units earn the 8h deposit together (what you hold cost you less than one more now). Then it lists for 8h, and
     since 1.245.17 (FRV-873) makes or buys new units only up to half the batch, because one more unit still earns less than
@@ -2764,36 +2776,37 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     only up to half, 9"). When so few are no pick (they earn less than your Profit), the whole batch stays; an amount you set
     is made as you set it.
     A flip (Underpriced, Buy-out, Dip, a Dip's units that wait) and the Flip tab stay at 8h. The action, the Deposit line and
-    the Sells lines name it ("list 4 at 2g 10s for 2h", "about 60% in 2h", "60% in 2h, 4 of 5 of what 8h would sell: 75% of
-    one listing (...)"), and a 2h pick says why: "2h: an unsold unit loses 10c in place of 40c, and 4 of 5 sales of a listing
-    come in its first 2 hours". A plan that is held keeps each pick's length; an amount you set gets its length with that
+    the Confidence line name it ("list 4 at 2g 10s for 2h", "75% at 2g 10s for 2h"), and a 2h pick says why: "For 2h an unsold
+    unit loses 10c in place of 40c; 8h would be 79%". A plan that is held keeps each pick's length; an amount you set gets its length with that
     amount and keeps it with "Keep edits"; every other pick gets it again with each new plan. Selling starts the item
     with it.
-  * Expected (1.40, FRV-103): each sold unit of one listing earns its margin, each unsold one loses its deposit, both of the
-    pick's length: a 2h listing sells 0.8 of the share below (a commodity 0.75) and loses the 2h deposit, a quarter of the 8h one
-    (trade/Cost.lua, else the share of the price your sale mails show). The share that sells (1.124, FRV-441, as
-    FRV-371 measured it on 755 batches of your item listings and 305 of commodities; a flat 75% of an item's and 40% of
-    a commodity's until then): its load is the listing's units and yours of the item already listed against the item's
-    buyers of 8h (a day's / 3). An item sells 0.90 / (1 + load / 2.5) of it, times (usual price / list price)^2 at most
-    1.25, at most 95%: a batch of half the buyers of 8h at the usual price 75%, of all of them 64%, of twice the buyers 50%,
-    a list price 20% over the usual price 31% less (in a risen market the half way list price, not the lower price a
-    unit counts at, 1.209, FRV-783); no usual price, no price factor; buyers not known 50%. A commodity
-    sells 90% of a small lot (a load up to 0.05), 40% of a larger one or when its buyers are not known; its price
-    adds nothing. An item's own listings correct it (1.125, FRV-444, as FRV-399 measured it: 2.5% less error over
-    all batches, 6% for items with 6 or more): over its last 10 closed listings that carry the share counted at their
-    post (`batches` in Data format), what each sold less what was counted, summed and divided by
-    their number + 8, so a few listings move it little (2 that sold out against a counted 60%: +8 points; 10 that
-    sold nothing: -33), within 3% and 95% (a rule's share under 3% stays); a commodity's is not corrected. The
-    tooltip says where it comes from ("Sells: 58% of one listing (22 units for 30 buyers in 8h, listed 12% over its
-    usual price)", "Sells: 50% of one listing (its buyers are not known yet)"; the correction from 2 points on: "...;
-    your last 7 listings of it sold better than that: +5%)"), and an amount you set counts its own share. Flips keep their own shares (below). A pick whose Expected is not above 0 is no pick
-    ("the deposits of what does not sell eat the profit: about 40% of its listing sells"). The minimum profit per item (the Profit of the budget row since 1.42, FRV-126; 10c and 3% of its cost
-    before), the minimum score and the worst case at the usual low price stay. Units of the pick's item you hold count
+  * **The Confidence of a pick** (1.259, FRV-1022; `pick.conf`): the one number for how likely it sells, **The Confidence**
+    (below) at the price it lists at, for its units and its length. For one that waits (Craft and wait, Stock, wait, a Dip) it is
+    the chance that the price comes back times the Confidence of its listing at the target then (`pick.listConf`). The
+    tooltip's **Confidence** section names it with what it stands for, "75% at 1g 10s 95c for 8h", a wait's "70%: 84% that the
+    price comes back, then 83% at 17s 52c for 8h", and while its listing is under 50% what lowers it the most, the item
+    tooltip's reason line ("Few buyers: about 4 a day for your 3 units")
+    * **Under 15% nothing is a pick** ("no fair chance to sell: 5% at 49g 89s 97c", rounded down); an amount you set still is one
+    * It took the place of two numbers. **Sells**, the share of one 8h listing that sells (1.124 to 1.257, FRV-441, FRV-444:
+      `FM.SellShare` with your last ten listings of the item), which the Flip tab, the Sell tab's length and Min. price and the
+      Profit tab's Expected still count by. And the old **Conf.** (1.40 to 1.257), how far a pick's numbers could be trusted:
+      100% times 0.9 for an item not sold by you yet, 0.6 for estimated buyers or a price maybe cornered, 0.7 for little price
+      history, 0.8 for estimated prices, for a station or a tool that could not be had or checked, 0.85 for over 4 days of
+      others' stock, for a week not in profit or a flip no search had confirmed, 0.9 for few materials at their price, 35% to
+      90% at most in a risen market. None of them is left; what a player can act on still has its own line (a missing station, a
+      flip not confirmed yet)
+    * A pick frozen or accepted before 1.259 keeps the numbers and the texts it was saved with
+  * Expected (1.40, FRV-103; by the Confidence since 1.259) = units x (Confidence x (95% of the price - cost) - (1 - Confidence) x
+    deposit): each unit that sells earns its margin, each other one loses the deposit of the pick's length (trade/Cost.lua, else
+    the share of the price your sale mails show; for 2h a quarter of the 8h one). A Dip's Expected goes by its backtest (A Dip's
+    Expected, below). A pick whose Expected is not above 0 is no pick ("the deposits of what does not sell eat the profit: its
+    Confidence is 40%"). The minimum profit per item (the Profit of the budget row since 1.42, FRV-126; 10c and 3% of its cost
+    before), the minimum gold of a pick and the worst case at the usual low price stay. Units of the pick's item you hold count
     at what they cost you (1.42, FRV-134: `FM.PaidBasis`, your pool of the item as the item tooltip shows it: the units
     that cost gold at what they cost, the rest at what one more costs now, looted units too since 1.105, FRV-395: they
     cost no gold, and today's price is what they could bring; in a pick of another character's recipe each unit by the pool
     of the character that holds it since 1.225.8, FRV-892, with "Stock of all characters" that one's units first, then
-    yours): Expected adds the share that sells of what they earn more or less per unit than new ones, the tooltip
+    yours): Expected adds, for the share that sells, what they earn more or less per unit than new ones, the tooltip
     a line "Your 2 held: +32s 37c per item against 2g 40s 17c: you paid", a Stock pick measures its margin and the
     Profit against it ("under your minimum profit per item, 10% = 24s 2c (your 2 cost 2g 40s 17c each: you paid)"), and
     a pick that lists them under the item tooltip's Sell at least says why in orange ("List at 1g is under 1g 3s
@@ -2859,7 +2872,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     | 85 to 90% | 63%, 9h | 83%, 4h |
     | 85% or less | 62%, 12h | the wait table |
   * The order (1.40, FRV-103; the Picks formula since 1.103, FRV-368): `pick.rate` = score / (gold^(1 - θ) x
-    seconds^θ), where gold is Invest and a pick needing less than a quarter of one pick's share counts as needing that
+    seconds^θ), where score = Expected x Confidence, a wait's x 8 / (8 + its hours) (since 1.259, FRV-1022: the chance to sell counts
+    twice and the profit once, so of two picks of the same Expected the surer one stands first), gold is Invest and a pick needing less than a quarter of one pick's share counts as needing that
     quarter, seconds the pick's time (below) and θ the formula's: **Maximize PPG** θ = 0, the best expected profit per
     gold (the order of 1.40 to 1.102, exactly: score / Invest); **Optimized profit** (the default) θ = 0.5, score /
     sqrt(gold x seconds); **Maximize PPH** θ = 1, the best expected profit per second. "Also good" sorts the same way,
@@ -2890,21 +2904,17 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     (assumed), and 240 s per plan in the count (the way to the AH and the mailbox, the windows, the scan: assumed
     middle of the fits' 87 to 290 s). Stock and Stock, wait: the listing fixed, the mails grow; a flip and a vendor
     resell: the buy and the listing fixed, the mails grow; Craft and sell, Craft and wait: the AH materials, 95 s and the
-    listing fixed, the casts and the mails grow; Learn: as its craft, + 60 s. Confidence (1.40): an item's first batch x 0.9 ("not sold by you yet", 1.228, FRV-956: 51% of one sold in its first
-    8h, 56% of a proven one; not for a vendor resell or a flip), buyers estimated from older records behind a first batch x 0.6, little price history
-    x 0.7, listings at 125%+ of usual ("maybe cornered, counted at ...") x 0.6, estimated prices x 0.8, a tool that cannot be
-    checked x 0.8, stock listed by others over 4 days of buyers x 0.85 (over 7 no pick), a material of the plan with
-    under 10 units within 5% of its cheapest price x 0.9 ("few Heavy Leather at this price"), a craft in a risen market at
-    most 35% to 90% by its buyers (1.209, FRV-784; The judged price, Price rules), a learned craft in profit on
-    less than 80% of its weighted week x 0.85 (1.208, FRV-750: "in profit on only 57% of the last week"; without a week
-    nothing changes); a price swing over 30% is a note only. A recipe to learn under the 80% is no pick ("in profit on
-    only 57% of the last week: no recipe to buy"), unless you set it yourself: then its status says so. Measured in
+    listing fixed, the casts and the mails grow; Learn: as its craft, + 60 s.
+  * **A week not in profit** (1.208, FRV-750): a recipe to learn that was in profit on under 80% of its weighted week is no pick
+    ("in profit on only 57% of the last week: no recipe to buy"), unless you set it yourself: then its status says so. Measured in
     FRV-724 on 16,584 recipe-days: of those Picks' rule took, 3% sold under cost when the week was in profit too (1,534
-    days, +2.52g median), 18% when it was not (324 days, +0.41g); crafts that cost 10g or more: 5% against 34%. Until 1.39 also the price swing, a falling price today and measured buyers (x 0.9) counted, and
-    3 days of stock listed x 0.5.
+    days, +2.52g median), 18% when it was not (324 days, +0.41g); crafts that cost 10g or more: 5% against 34%. A learned craft
+    of such a week was cut x 0.85 from 1.208 to 1.257; its Craft row still tells its week. Stock listed by others for over 7 days of
+    buyers is no pick
   * The plan log (1.40, FRV-103): every plan's picks go to `plans` (Data format), so the order and the plan can be
     measured later against what sold (FRV-125, the `listings` report of tools/fm_analyze.py); since 1.103 each line
-    names the plan's Picks formula (FRV-368), so the formulas can be measured on what sold (FRV-372).
+    names the plan's Picks formula (FRV-368), so the formulas can be measured on what sold (FRV-372), and since 1.259
+    (FRV-1022) the price the pick was planned to list at and the Confidence there.
   * **Recipe cooldowns** (1.145, FRV-520, FRV-521; `trade/Cooldowns.lua`, `trade/CooldownData.lua`, `FM.PicksCooldownWhy`
     and `FM.PicksCooldownChoice` in trade/picks/Supply.lua): a recipe with a cooldown can be crafted once until its cooldown
     ends (Transmute: Arcanite 47 h, Mooncloth 95 h), and the transmutes of Alchemy share one: after any transmute none
@@ -3252,7 +3262,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     and wait / Learn / Vendor / Flip / Stock / Stock, wait; 104 px since 1.47, 110 since 1.40, "Craft" until 1.39),
     **Amount** (1.47, above), **Invest** (the
     gold it needs now), **Expected**, the status (1.57, above), since 1.35 (FRV-67) **On AH** (yours grey in
-    brackets), **C/8h** and **C/24h**, and last **Conf.** (`pick.conf`, the confidence the tooltip explains; last since
+    brackets), **C/8h** and **C/24h**, and last **Conf.** (`pick.conf`, the Confidence, above; last since
     1.36, FRV-100, before it sat after Expected: a sort saved on it follows it, `SortState` maps a saved sort whose
     columns only moved by their titles). On AH, C/8h and C/24h have the same cells, header
     tips and sorting as on Craft, the numbers of the pick's item (the product of a craft or a recipe to learn, the item
@@ -3261,7 +3271,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     (`pick.qty`, `own`, `sold12`, `soldWide`). The brackets are the latest
     snapshot's own units; the tooltip's "you list" (Room on the AH) also counts your posts since, so the two can differ
     (the On AH header tip says so). The Pick column gave up width for them (420 to 278 px, 248 since 1.40 for Type).
-    Expected = one listing of the pick's units (above) at the pick's confidence, its length ("8h", "2h") grey behind it
+    Expected = one listing of the pick's units (above), its length ("8h", "2h") grey behind it
     (`pick.expected`, `pick.listHours`); until 1.39 the better of an 8h and a 24h listing, the tooltip's "One listing
     of all of it" showing both. The rank follows the Picks formula (above; the profit per gold until 1.102). Until 1.16: Pick (rank and type before
     the name), Expected 8h, Expected 24h, PPG and a cut off Plan column.
@@ -3326,8 +3336,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     without a size yet drops out by the amount only when it earns nothing. With an amount a craft pick goes on while a
     craft earns more than its deposit (the % alone stops it at the %); with one enough, crafts under the % join only while
     the pick can still reach the amount, and a pick that does not is planned again by the % alone. A flip pick is checked on its **expected** profit per item
-    (1.79, FRV-280: Expected before the confidence over the units bought and held; the share of one listing that sells,
-    the rest later at 85%, a unit beyond one listing at half the list price, a Dip's chance that the price is back and,
+    (1.79, FRV-280: Expected over the units bought and held, by the pick's Confidence and the deposits since 1.259, until then by
+    the flip rule's shares; a Dip's by the chance that the price is back and,
     from 1.95, what its listing brings once it is, FRV-341, see Flip), not
     on its margin at the list price, which a Dip that may not come back passes: "expected 8s 95c per item (7.7%) is
     under your minimum profit per item, 15% = 17s 53c"; an amount you set is not stopped and its status warns. "Allow a budget
@@ -3819,23 +3829,20 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     run, `craftWhy`); the materials of a crafted one are listed under it.
   * No loss: profit at the average price of the item's last 7 days (its history, Usual price below; since 1.207,
     FRV-780; without one its usual price, the only one read until 1.206) when that is under the sell price, minus
-    deposits lost on relists (share from your invoices, else 12%), must stay positive. Confidence
-    (demand evidence, 3 day swing of uncapped prices, falling price today, cornered market, days of stock
-    listed, estimates) scales the score; a pick needs at least max(2s, 1% of one pick's share of the plan's gold) expected (1.20; 1% of the plan's gold before, which a
+    deposits lost on relists (share from your invoices, else 12%), must stay positive. A pick needs at least max(2s, 1% of one pick's share of the plan's gold) expected (1.20; 1% of the plan's gold before, which a
     share of a third or a tenth of it could hardly earn). A row of "Also good, but out of scope" needs max(2s, 1% of the budget / 12),
     the least any plan asks for (12 is the most picks a plan chooses), however few picks the plan has (1.241, FRV-1141,
     `FM.PicksAlone` in trade/picks/Kept.lua, tests `outofscope_test.lua`): with one big pick (Might of the Timbermaw,
     +8g 93s) the plan's minimum was 1g 62s, and 14 of 17 rows were missing. The plan's own picks need what they needed.
   * Every row of Craft / Vendor / Flip says in its tooltip why it is or isn't a pick
     * One whose listing earns too little (1.233, FRV-1143): "Not in the picks: one 8h listing would bring about 1g 03s (1
-      craft, 60% sells, 90% confidence), a pick needs 1g 62s". The number goes on from the tooltip's Profit: that times
-      the crafts it names, less the deposit of what does not sell, times the confidence, so it is never higher than
-      Profit times the crafts (a plan whose own materials cost less says the row's). What else the rule takes off follows:
-      "less 50s, a third of the recipe's price" for one to learn, "counted as 40s for the wait of about 6h"; a wait's
-      number is at its target price ("once it sells at 2g again") and can be above today's profit. Until 1.232
-      "expected profit too small (1g 03s for one 8h listing at 90% confidence)"
+      craft, 60% Confidence), a pick needs 1g 62s": the Expected of the listing as it would be planned. What else the rule takes
+      off follows: "less 50s, a third of the recipe's price" for one to learn, "counted as 40s for the wait of about 6h"; a wait's
+      number is at its target price ("once it sells at 2g again") and can be above today's profit. From 1.233 to 1.257 it was at
+      most the row's Profit times the crafts and named "60% sells, 90% confidence"
+    * One that hardly sells or whose deposits eat its profit: Under 15% and Expected, both above
     (`FM.trade.pickRank`, `FM.trade.pickWhy`, `FM.trade.pickExtra`). Vendor picks also take buyers estimated
-    from older records (confidence 50%).
+    from older records.
   * Learn picks need a known price and an exact skill requirement (trainer, vendor, pattern tooltip), the
     price is in the plan and must pay back within 3 days of sales. Missing tools (Tanning Rack) are bought into
     the plan; a crafting station when one is on the AH, whatever "Include not learned crafting stations" says, its
@@ -3875,40 +3882,40 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     they are ordinary stock, the Sell tab). **Such a Stock, wait of a Dip's units** (bought for a Dip pick, held of a
     Dip, or held of a Buy-out the gold cannot pay for) has the Dip's own Expected (1.97, FRV-344): what you paid for
     the units against what a Dip's listing brought once the price was back (`FLIP.BACK`, "A Dip's Expected" below),
-    or 85% of the price now when it does not come back; its Sells line says so ("once the price is back, as a Dip's
+    or 85% of the price now when it does not come back; its line **Once back** says so ("Once back: as a Dip's
     listing in the backtest: 98% of 95s after the cut, less 0.4 deposits per unit" for a commodity's Dip; since 1.110
     a shallow Dip's units say 100% and 0.3, an item's 94% and 0.9, FRV-375; since 1.246, FRV-853, a commodity's units over
     one batch count at 96% of that: "; the units over one batch (4) at 96% of that"). Until 1.96 it counted the share of
-    a listing made now (40% of a commodity's sells, 75% of an item's), so a commodity Dip's 4 units fell from 53s 09c
+    a listing made now (40% of a commodity's, 75% of an item's), so a commodity Dip's 4 units fell from 53s 09c
     as a Dip pick to 12s 66c once bought, and an item's rose; now buying them changes their Expected only by what they
     cost. Units waiting at what one more costs now, when the logs do not tell what you paid, can be no pick by that
     count: "no expected profit: what a Dip's listing at 95s brings does not pay for the 13 (80s each)". A flip pick
     buys within its gold (1.46, FRV-172, `EvaluateFlip`): when
     it buys fewer units than the flip row, it takes fewer whole price levels and lists under the level above those
-    (its "List at", "Sells", Invest and steps line follow that buy), and when no such buy earns
+    (its Invest and steps line follow that buy), and when no such buy earns
     the margin it is no pick: "3 cheaper listings would stay under 1g 04s 99c: this pick can buy 1 of the 4". A
     **Buy-out** (1.79, FRV-279) is a flip listed now: "buy 4 up to 11s > list at 27s 74c for 8h", no wait; within its
     gold a pick buys the Buy-out of the most Expected it can pay for (fewer whole levels, listed under the next one), and
     when none fits it is no pick with the same reason ("2 cheaper listings would stay under 27s 74c: this pick can buy 2
     of the 4"; no Dip in its place), which the empty places' gold (FRV-243) can still make one; "Exclude dip flips"
-    does not touch it. A Dip pick's wait step and its Sells line name its depth: "wait until the price is 95s (estimated 6h, 85%
+    does not touch it. A Dip pick's wait step names its depth (its line **Price back** the chances, "within 8h about 62%, a day 88%"): "wait until the price is 95s (estimated 6h, 85%
     within a day; 25 of others under it)". **Its size is the flip rule's** (1.79, FRV-280): Picks' batch, first batch
     and room (the share of C/24h) no longer cut or refuse a flip, only its gold may (and your amount sets it); "too
     little circulation" and "a first batch is <1" are no reasons for a flip, "circulation not known yet" and "too few
     scans with sales of it yet" still are (its buyers are not known). Units you hold go with the buy and no longer cut
-    it (Underpriced, Buy-out: whole price levels; the rule's Expected counts the units beyond one listing at half the
-    list price); a Dip's one listing is filled with what you hold first, so a Dip you hold already waits as a Stock,
+    it (Underpriced, Buy-out: whole price levels); a Dip's one listing is filled with what you hold first, so a Dip you hold already waits as a Stock,
     wait (a commodity's up to two batches, 1.246, FRV-853: both wait, also when a slide or more listings since would let it
     buy only one now). The tooltip's section **Room on the AH** ("Size" until 1.150, FRV-547) has the rule's numbers only, in place of a
     craft's room lines: "One listing sells
-    about 2 (half of the 5 buyers of 8h)" (a commodity "6% of"), then "The buy is every unit under your list price: 4
-    (two listings' worth at most: 4). What one listing does not sell counts at half the list price" (Buy-out), "The buy
+    about 2 (half of the 5 buyers of 8h)" (a commodity "6% of"), then "The buy is every unit under 27s 74c: 4
+    (two listings' worth at most: 4)" (Buy-out: the price the flip rule lists at; the pick lists by the price rule among what stays),
+    "The buy
     is every cheap unit under the listing that stays: 6" (Underpriced) or "The buy is 18, one batch: half of the buyers of 8h
     (108 a day). Under your price stay 25 of others: about 6h of buyers" (Dip; a commodity's "one batch: 6% of the buyers of
     8h (2,350 a day)" or "two batches: a short wait and no slide before it", "at most" before it when your gold pays for
     fewer; 1.246, FRV-853; "The buy is one listing's worth: 18" until then), then your listings; its Market section added "Expected per
     item", what the Profit minimum is checked on, until 1.150. Since 1.151 (FRV-547) a flip pick's tooltip is One
-    listing (Strategy, Buy, You hold, List at, Sells, Worst case, Profit per item), Market (Usual price, Today, Buyers),
+    listing (Strategy, Buy, You hold, List at, a Dip's Price back, Worst case, Profit per item), Market (Usual price, Today, Buyers),
     Room on the AH and Confidence. Until
     1.45 it bought what it could and kept the row's list price (Green Dragonscale Leggings: gold for one of the two
     at 5g 88s, listed at 8g 02s over the other one and the two at 5g 98s). Units of a flip's item you hold, when
@@ -3921,7 +3928,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     step reads "Buy 2 up to 3g 00s (confirmed 18:52)" and its tooltip "Confirmed by the AH search at 18:52"; when
     that search shows none of its cheap units that earn the margin it is no pick ("its cheap listings are gone: the
     AH search at 18:52 shows none that earn the margin"). Without such a search it is judged on the snapshot and is
-    **not confirmed yet**: its confidence is at most 85% of what it would be (never 100%), its buy step says "(not
+    **not confirmed yet** (until 1.257 also x 0.85 on its Conf.): its buy step says "(not
     confirmed yet)" and its tooltip "Seen in the deep scan of 18:51, not confirmed yet". While the marketplace shows at
     the AH (1.188, FRV-729; until then while the AH was open) and Settings > General > "Check the plan's flips at the AH"
     is on, ForeverFreeMarket searches the first 6 flip picks of the plan shown itself, plan first, one at a time and each again
@@ -3933,15 +3940,16 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     Units of the item you bought yourself since the snapshot count as the flip's own (a commodity from the purchase log,
     an item sold per auction from your buyouts this session): your purchase is no "gone" (the reason says "you bought 2
     since the scan: list them once they are in your bags"). A confirmation counts for 5 minutes: after that the buy
-    step says "(not confirmed since 18:52)", and the next plan cuts its confidence again (at the AH each flip pick is
+    step says "(not confirmed since 18:52)" (at the AH each flip pick is
     searched again every 2 minutes). Each new answer reaches the plan
-    shown: the pick shows it in place, confirmed (its confidence back, in its tooltip and the summary too), or it goes:
+    shown: the pick shows it in place, confirmed, or it goes:
   * **A search counts a Dip's depth again** (1.215.3, FRV-831; `FM.FlipRecount`, `FM.SetPickDepth`): every AH search that
     still shows a Dip pick's units counts the units of others under its list price anew, less those it still buys. Its
-    wait step, its List at and Sells lines, the hours and chances and the score follow at once; its Confidence and
-    Expected fall to what the chance now leaves of the planned profit, with an orange line "The AH search at 17:26 shows
-    841 of others under your price, 541 when it was planned: the price comes back later." (a smaller depth shows its
-    hours and chances, its profit only counts in the next plan). A commodity's stay in the column they were planned in, after
+    wait step, its List at and Price back lines, the hours and chances, its Confidence and the score follow at once, up or
+    down; its Expected falls to what the chance now leaves of the planned profit, with an orange line "The AH search at
+    17:26 shows 841 of others under your price, 541 when it was planned: the price comes back later." (a smaller depth
+    shows its hours, chances and Confidence, its profit only counts in the next plan; a Dip frozen before 1.259 keeps its
+    Confidence at most as planned). A commodity's stay in the column they were planned in, after
     a slide or not (`pick.dip.slid`, `.usual`; 1.246, FRV-852; a Dip frozen before it counts as after a slide), and its
     amount stays the bought one. Behind more than 24 hours of buyers the rule makes no
     Dip: the pick stays until the next plan, its step says "no longer a Dip: 30h of buyers under it" in orange, its
@@ -3976,7 +3984,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       your gold pays less what your other frozen and accepted picks still need. It may go over Invest %: the other picks
       stay and the next plan evens it out. An accepted pick takes them too, saved over a new plan and a `/reload`
     * **A number you typed and a plan you froze from the menu** keep their amount and name what they leave: "(2 more at this
-      price, confirmed 21:46)", "(1 more under your list price, ...)" where one of them costs more than the pick's "up to".
+      price, confirmed 21:46)", "(1 more cheap one, ...)" where one of them costs more than the pick's "up to".
       A plan you froze from the menu stays so when you act on it later (`menuFrozen`)
     * **No flip any more**: it never buys only a part of what is under its price. When your gold does not pay for all of
       them the steps line says "No flip now: your gold pays for 1 of the 3 listed under its price of 4g 40s (AH search at
@@ -4041,7 +4049,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   * **The list price** in a risen market (1.209, FRV-783, `FM.RisenListPrice`; in 1.207 and 1.208 the judged price too):
     half way from the history to the price now, at most 150% of the history, whoever buys at it. The Gloves of the
     Greatfather with a week of 5g 22s 52c and 7g 29s 82c now: list at 6g 26s 17c. The tooltips' List at, the Sell tab,
-    Auctions' Repost at, a variant and a pick's steps show it; every profit of a craft or a pick stays counted at the
+    Auctions' Repost at and a variant show it (a pick's steps too until 1.257); every profit of a craft row stays counted at the
     judged price, never over it
   * The tooltips name both where they differ (`FM.RisenText`): "6g 26s  (cheapest now 7g 29s, its week 5g 22s from 5 days);
     counted at 5g 22s: 1 buyer in 8 hours", else the one: "1g 25s  (cheapest now 1g 50s, its week 1g 00s, 30 buyers in 8
@@ -4050,11 +4058,11 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     your minimum profit, or fails another check of a pick, at 3 units, then at 1 (`FM.WEEK.TRIES`, at least one craft):
     fewer units have more buyers each, so each counts at more. The first that earns is the pick; none: no pick, with the
     usual reason. Budget, stock and what one listing sells hold for each. Units you hold (Stock) and the crafts your
-    materials cover are tried the same way; an amount you set is judged at that amount alone. Its tooltip: "Price risen:
-    counted at 12s 60c for 3 units (cheapest now 27s 0c, its week 11s 0c, 9 buyers in 8 hours)"
-  * Its confidence is capped by the buyers of the last 8 hours (`FM.WEEK.RISEN_CONF`): under 1 at most 35%, under 3 60%,
-    under 10 75%, under 50 90%, from 50 no cap ("the price has risen and 9 bought in the last 8 hours: at most 75%"). A
-    pick that waits for its price counts at its target as before, capped too
+    materials cover are tried the same way; an amount you set is judged at that amount alone. The tooltip of a pick that got
+    fewer units than its batch: "Price risen: kept to 3 units  (cheapest now 27s 0c, its week 11s 0c, 9 buyers in 8 hours)"
+  * It sets how many units such a pick has and whether it earns your minimum. What it lists at and what it is expected to bring
+    are the price rule's and its Confidence's since 1.259 (FRV-1022); until 1.257 every profit of the pick counted at the judged
+    price, and its Conf. was capped by the buyers of the last 8 hours
   * An older scan the pass estimates for the 3 day history counts the buyers of the 8 hours before that scan
   * Until 1.206 the price now counted in full up to 125% of the usual price and the usual price over it: with a usual
     price of 1g an item counted at 1g 24s fell to 1g when its price rose to 1g 26s
@@ -4363,7 +4371,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   (`row.depUnit`, `row.depHours`, `row.depWhy`; deposits from trade/Cost.lua). Until 1.215 it was the 8h deposit when 100+
   units circulate in 24h, else the 24h one. Before 1.13 only Picks counted deposits.
 * **Listing length** (1.216, FRV-828, measured in FRV-803 on the maintainer's posts; `FM.ListingLength` in trade/calc/SellShare.lua, one
-  rule for the picks' length (1.220, FRV-830), the Sell tab's Length, Min. price and the Expected result's waiting units): 2 or 8 hours, the one that brings more per
+  rule for the Sell tab's Length (the picks' too from 1.220, FRV-830, to 1.257), Min. price and the Expected result's waiting units): 2 or 8 hours, the one that brings more per
   unit, E(L) = q(L) x m - (1 - q(L)) x d(L), as much from both 8h:
   * q(8h) = the share of one 8h listing that sells (`FM.SellShare`); q(2h) = 0.8 x that for an item sold per auction, 0.75 x
     for a commodity (`FM.SELL_2H`): 82% of an 8h item post's sales come in its first 2 hours, a commodity's 79% per post and
@@ -4377,7 +4385,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     item's vendor price in lost deposits. It stays a choice by hand (the bar's Length, "Selling tab length")
 * **The Confidence** (1.255, FRV-1020, `FM.Confidence` in trade/Confidence.lua; measured in FRV-1015 on every closed listing of
   the maintainer's data): the real chance that a unit listed at a price for 2, 8 or 24 hours sells, kept within 1% and 99%.
-  **No tab shows it and no plan uses it yet** (FRV-1021, FRV-1022 and FRV-1025 will); the share above stays what Picks counts with.
+  The item tooltip shows it with Shift (FRV-1021) and Picks counts by it (FRV-1022), both since 1.259.
   The chance of 8 hours is a sum on the scale logit(p) = ln(p / (1 - p)); its terms are the parts a caller gets, so it can
   name what lowers the chance most. A term whose input is not known counts nothing
   * An item sold per auction: 1.438 - 0.566 x ln(units / buyers of 8 hours) + 0.661 x race - 3.092 x over - 0.408 x ln(1 +
@@ -4396,6 +4404,18 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   * A commodity: -0.709 - 0.535 x ln(units / buyers of 8 hours) - 2.013 x (price / median - 1) above the median of the last 7
     days' average prices. 2 hours: -0.563 + 0.891 x that; 24 hours: + 0.325 (an item's: too few 24h posts of commodities). No
     buyers known: 79%
+* **The price rule** (1.259, FRV-1021, `FM.ConfidencePrices` and `FM.ConfidencePrice` in trade/Confidence.lua): the price to list
+  units at for 2, 8 or 24 hours. Of the candidates it takes the one with the most gain x Confidence, gain = units x (Confidence
+  x (95% of the price - cost) - (1 - Confidence) x the deposit of the length); a cost that is not known counts as 0
+  * Candidates of an item sold per auction: "Sell at least", every 2.5% above it, one copper under each price of others and
+    the usual price; none over 1.5 x the dearer of the usual price and the cheapest price of others. Your own auctions are no
+    price to go under. Of a commodity: "Sell at least", one copper under the cheapest price of others and, when that is lower,
+    the median of its last 7 days' average prices
+  * Prices of others: the view of the Confidence, else the last ones seen, however old (the Market Data's estimates too); an
+    old one gives prices to go under, not the Confidence's term for a view
+  * Left out: a price with more units of others under it than buyers come in the hours of the listing (at least 1), one whose
+    Confidence is lower than the one the shorter length shows, one under 15%, and one without a gain
+  * No buyers known: every price has the same Confidence, so nothing above one copper under others (without any: the usual price)
 * **C/8h** and **C/24h** (1.16, until then one "Circ. 12h" column) come from the deep scan diffs (intervals up to
   8h, at least 2h covered): units that left the AH before their time ran out, bought or taken down (Forever hides
   sellers, so both look the same). One measured rate shown over both listing durations, so a row says straight away
@@ -5239,16 +5259,15 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   Watchlist, Favorites and Ignored lists (its list of every item keeps its own tooltip) and the same craft as a pick on Picks show the same sections in this order, with the same names
   and numbers: the recipe line (with the specialization, reputation and skill-up lines; since 1.151, FRV-547, only
   when the recipe's name differs from the item's or it makes more than one, then since 1.164, FRV-622, who can craft or learn it), **Learn it** (a recipe still to learn: Craft lists every way, a pick the way its plan takes), on Picks
-  **What to do** (1.253, FRV-1213) and the plan (**One listing**: Make once some are crafted, You hold, Deposit "77s 49c  for 8h", Sells "about 58% in 8h" (a 2h pick's "for 2h" and "in 2h", with why under it),
+  **What to do** (1.253, FRV-1213) and the plan (**One listing**: Make once some are crafted, You hold, Deposit "77s 49c  for 8h", a 2h pick's "for 2h",
   Profit per item for a wait, Worst case per item, Stops there; Gold needed and Expected profit until 1.150, FRV-547;
   **Why wait** for a wait), **Materials per craft** (Craft: "priced for N crafts", as many as the budget pays for, at most 5, FRV-1143; Picks: **Materials for N crafts**, its own table since 1.253, FRV-1211, both under Picks above),
   **Result per craft** (Cost, After the 5% AH cut, Profit, on Picks each with the plan's total, the value times its
   crafts: "Cost:  66s 15c  (4g 63s total)", 1.151, FRV-547; then PPG, PPD, Craft time (on Picks "1m 14s  (8m 35s total)"),
   Max <main material>, Min. price), **Sell** (List at and how it was worked out, a wait's target; Last 3 days,
-  with its scans until 1.150, "what a unit counted at" behind it in a risen market, 1.209, FRV-783), **Market** (On AH with yours, C/8h, C/24h, C/24h over 3 days, Buyers, Your sales; on
-  Picks then "Sells: 58% of one listing (22 units for 30 buyers in 8h, listed 12% over its usual price)"); then Picks'
-  Room on the AH and Confidence ("85% of the expected 69s 85c = 59s 37c", then the notes that lower it; left out at
-  100% with no note, 1.151, FRV-547), Craft's picks status.
+  with its scans until 1.150, "what a unit counted at" behind it in a risen market, 1.209, FRV-783), **Market** (On AH with yours, C/8h, C/24h, C/24h over 3 days, Buyers, Your sales); then Picks'
+  Room on the AH and Confidence ("75% at 1g 10s 95c for 8h", what lowers it the most while it is under 50%, and why a 2h listing is
+  one; 1.259, FRV-1022: until 1.257 Market had "Sells" and Confidence the notes that lowered the old one), Craft's picks status.
   - Each material line has its columns, each starting at one position on every line: the item with its icon ("8x
     Cured Thick Hide"), the price of one unit (right-aligned) and where it comes from ("AH", "vendor", "last seen"; a
     material you can craft: its AH price and "(craft price 14s 77c)", the cheaper green). On Picks since 1.253 (ui/MaterialTips.lua
@@ -8146,9 +8165,9 @@ Picks skip).
   Every reader takes the fields by their place from the start (`tools/fm_analyze.py` too)
 * `batches[key]` (1.124, FRV-442) `"t,n,s,q;..."`, `"t,n,s,q,h"` for a batch of 2h posts (h = 2, 1.220, FRV-829; every line
   without it is of 8h posts): your last closed batches of the item, oldest first, at most 10 per
-  item (FM.Enc numbers; Picks learns its share that sells from them, FRV-444; no tooltip shows them since 1.234.5). A batch is your posts of the item for one length, 8h or 2h, on all
+  item (FM.Enc numbers; the share that sells, `FM.SellShare`, learns from them, FRV-444, Picks' until 1.257; no tooltip shows them since 1.234.5). A batch is your posts of the item for one length, 8h or 2h, on all
   characters within 60 minutes of the first of them: t = the minute of its first post, n = the units listed, s = the
-  units sold, q = the share of an 8h listing like it Picks counted then in percent (FRV-441, also for a 2h batch; empty for a batch of the
+  units sold, q = the share of an 8h listing like it `FM.SellShare` counted then in percent (FRV-441, also for a 2h batch; empty for a batch of the
   one-time fill or one recorded over a day after t). A post cancelled within 2 hours of its post is left out, also when only
   one of its pieces was, whatever the others did; with a piece cancelled later it counts whole, once the others are over (1.241.4, FRV-1170). A batch
   with an auction gone early whose sale mail can still come (1.236.3, FRV-1157) waits for the look into the mailbox that
@@ -8179,7 +8198,7 @@ Picks skip).
 * `plans` (1.40, FRV-103) `t,char,key,kind,batch,invest,expected,conf,rank,x`: the picks of every plan (Picks, the
   order and the plan to be measured later against what sold, FRV-125), one line each: t = when it was planned, kind
   `craft` (Craft and sell) / `wait` (Craft and wait) / `stock` / `swait` (Stock, wait) / `learn` / `vendor` / `flip`,
-  batch = the units of its listing, invest and expected in copper (expected at its confidence), conf in %, rank its
+  batch = the units of its listing, invest and expected in copper, conf in %, rank its
   place, x = `x` for a pick of "Also good, but out of scope"; the same plan as the one the character logged last
   is logged again only after an hour (`planLast` below; until 1.245.17 also after every `/reload`, so older lines hold
   the same plan twice within an hour), lines older than 14 days go (at most 6,000). Since 1.47 (FRV-154) a pick whose amount you set in the
@@ -8191,7 +8210,10 @@ Picks skip).
   reads it, FRV-139). Since 1.103 (FRV-368) every line has 12 fields: the 11th is empty for a pick that is no flip, the
   12th the plan's Picks formula (`ppg`, `optimized`, `pph`); a line without it is of a plan of Maximize PPG, and the
   same plan with another formula is another plan to log. Since 1.220 (FRV-830) a pick listed for 2h has a 13th field, `2`; a
-  line without it is of an 8h listing, and the same plan with another length is another plan to log
+  line without it is of an 8h listing, and the same plan with another length is another plan to log. Since 1.259 (FRV-1022)
+  every line has 15: the 13th empty for 8h, the 14th the price per unit in copper the pick was planned to list at, the 15th the
+  Confidence of its listing there in % (conf is the same, a wait's or a Dip's times the chance that its price comes back). A
+  line without them is of a plan before, or of a pick frozen then: its conf is how far its numbers could be trusted
 * `planLast` (1.245.17, FRV-891) `{ [character] = { sig, at } }`: the plan each character logged last in `plans`: at = when
   (seconds), sig = its formula and picks as text, compared with the next plan's. An entry older than an hour goes with the
   next plan that is logged. The line of one pick made again for an amount of yours is no plan and changes nothing here
@@ -8852,7 +8874,7 @@ hold, the analysis behind its constants (FRV-111, FRV-115; the Confluence page
   1.123; `--older` adds the batches whose market an older copy still holds
 - the plan log (`plans`): per Picks formula (`ppg` for a plan of before 1.103), kind, length and part what you listed of each
   pick's item within 12h of its plan and what those listings sold within the pick's 2h or 8h, and the last plans pick by pick
-  with their formula and length
+  with their formula and length and, since 1.259, the price each was planned at and its Confidence there
 
 `waits` (1.96.3, FRV-127) measures the price dips behind **Craft and wait** again (FRV-103's wait table and materials
 threshold, first measured in FRV-111 and FRV-115) on the days your saved variables hold:

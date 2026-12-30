@@ -778,7 +778,6 @@ end
 --   floor, floorKind  "Sell at least" per unit, the bare floor: "cost" = costUnit / 0.95, "vendor" = vendorPays /
 --          0.95, "disenchant" = disenchant / 0.95 in its place, the higher of the two; nil without any (looted units of
 --          an item no vendor buys). No deposit
---   deposit8, deposit24  what a listing of the n units that does not sell costs per unit (FM.Deposit), nil unknown
 --   market   the item's AH price (FM.FreshUnitPrice)
 --   recipe, craft  the item has a recipe (FM.RecipeOf); the materials of one craft at today's prices per unit made
 --   vendor   what a vendor asks for one unit (one that sells it without limit)
@@ -837,10 +836,6 @@ function FM.CostInfo(key)
             info.floor, info.floorKind = costFloor, "cost"
         elseif unsoldFloor then
             info.floor, info.floorKind = unsoldFloor, info.disenchant and "disenchant" or "vendor"
-        end
-        for d, name in pairs({ [2] = "deposit8", [3] = "deposit24" }) do
-            local deposit = FM.Deposit(key, info.n, d)
-            if deposit then info[name] = deposit / info.n end
         end
     else
         local unit, qty, t = FM.LastBought(key)

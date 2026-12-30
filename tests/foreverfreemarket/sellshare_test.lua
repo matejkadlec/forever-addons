@@ -1,22 +1,19 @@
--- ForeverFreeMarket trade/calc/SellShare.lua FM.SellShare and FM.SellShareText: the share of one 8h listing that sells (FRV-441, as
+-- ForeverFreeMarket trade/calc/SellShare.lua FM.SellShare: the share of one 8h listing that sells (FRV-441, as
 -- FRV-371 measured it on his own listings).
 -- Rules:
 --   * the load = (the units of the listing + your units of the item already listed) / the buyers of 8h (a day's / 3)
 --   * an item: min(0.95, 0.90 / (1 + load / 2.5) x min(1.25, (usual / price)^2)); no usual price: the last factor is
 --     1; no buyers known (nil or 0 a day): 0.50
 --   * a commodity: 0.90 while the load is up to 0.05, else 0.40; no buyers known: 0.40; no price factor
---   * the pick tooltip's Sells line says where the share comes from: "58% of one listing (22 units for 30 buyers in 8h,
---     listed 12% over its usual price)"; a part that does not apply is left out; "50% of one listing (its buyers are
---     not known yet)"
 --   * an item's own listings correct its share (FRV-444, FM.OwnShareCorrection in trade/Listings.lua): + the sum of
 --     (the share of a batch that sold - the share counted at its post) / (n + 8) over its last 10 batches (R.batches)
 --     that carry a counted share, a 2h batch's (FRV-829) against that share x 0.8, what 2 hours sell of an 8h listing
 --     (FM.LengthShare); the result within 3% and 95% (a rule's share under 3% is not raised); a commodity is
---     never corrected; the Sells line names it from 2 points on: "...; your last 7 listings of it sold better than
---     that: +5%)"
+--     never corrected
 --   * tests/fixtures/sell_share_cases.txt holds FM.SellShare and its port in tools/fm_analyze.py (sell_share, FRV-445) to
 --     the same shares
--- Until 1.123 Picks counted a flat 75% of an item's listing and 40% of a commodity's.
+-- Picks counted by it from 1.123 to 1.257; since 1.259 a pick has its Confidence (FRV-1022). The Sell tab's length and Min. price, the
+-- Flip tab's Sells and the Profit tab's history still do.
 
 local H = require("harness")
 
@@ -69,26 +66,6 @@ H.test("sell share: a commodity's small lot sells 90%, a larger one 40%, never b
     H.eq((FM.SellShare(30, 20, 3000, true, 1000, 1000)), 0.90, "30 and your 20 listed: load 0.05")
     H.eq((FM.SellShare(10, 0, 3000, true, 2000, 1000)), 0.90, "twice its usual price: no price factor")
     H.eq((FM.SellShare(10, 0, nil, true, 1000, 1000)), 0.40, "no buyers known")
-end)
-
-H.test("sell share: the Sells line says where the share comes from", function()
-    local FM = Load()
-    local function Text(n, listed, perDay, commodity, price, usual)
-        return FM.SellShareText(FM.SellShare(n, listed, perDay, commodity, price, usual))
-    end
-    -- 22 units for 30 buyers of 8h (90 a day), 12% over the usual price
-    H.eq(Text(22, 0, 90, false, 1120, 1000), "55% of one listing (22 units for 30 buyers in 8h, listed 12% over its usual price)",
-        "units, buyers and the price")
-    H.eq(Text(17, 5, 90, false, 900, 1000), "86% of one listing (17 units and your 5 already listed for 30 buyers in 8h, listed "
-        .. "10% under its usual price)", "your units listed and a price under usual")
-    H.eq(Text(1, 0, 90, false, 1000, 1000), "89% of one listing (1 unit for 30 buyers in 8h, listed at its usual price)",
-        "one unit at its usual price")
-    H.eq(Text(10, 0, 90, false, 1000, nil), "79% of one listing (10 units for 30 buyers in 8h)", "no usual price: no price part")
-    H.eq(Text(10, 0, nil, false, 1000, 1000), "50% of one listing (its buyers are not known yet)", "no buyers")
-    H.eq(Text(100, 0, 3000, true, 1000, 1000), "40% of one listing (100 units for 1,000 buyers in 8h)",
-        "a commodity: no price part")
-    H.eq(Text(10, 0, 1, false, 1000, 1000), "7% of one listing (10 units for under 1 buyer in 8h, listed at its usual price)",
-        "under one buyer of 8h")
 end)
 
 ---------------------------------------------------------------- the item's own listings (FRV-444)
@@ -211,25 +188,6 @@ H.test("own listings: the corrected share stays within 3% and 95%; a commodity i
     H.eq((FM.SellShare(10, 0, nil, true, 1000, 1000, "900")), 0.40, "a commodity without buyers")
     -- an item without buyers known is corrected like any item's
     H.eq(R2((FM.SellShare(10, 0, nil, false, 1000, 1000, "900"))), 0.17, "50% - 33 points")
-end)
-
-H.test("own listings: the Sells line names the correction from 2 points on", function()
-    local function Text(batches, n, perDay)
-        local FM = LoadOwn(batches)
-        return FM.SellShareText(FM.SellShare(n or 5, 0, perDay == nil and PER_DAY or perDay, false, 1000, 1000, "900"))
-    end
-    H.eq(Text(Same(2, 10, 60)), "83% of one listing (5 units for 10 buyers in 8h, listed at its usual price; your last 2 "
-        .. "listings of it sold better than that: +8%)", "better")
-    H.eq(Text(Same(10, 0, 60)), "42% of one listing (5 units for 10 buyers in 8h, listed at its usual price; your last 10 "
-        .. "listings of it sold worse than that: -33%)", "worse")
-    -- one batch that sold out against 60%: 0.40 / 9
-    H.eq(Text(Same(1, 10, 60)), "79% of one listing (5 units for 10 buyers in 8h, listed at its usual price; your last "
-        .. "listing of it sold better than that: +4%)", "one listing")
-    -- one batch that sold 7 of 10 against 60%: 0.10 / 9, a point
-    H.eq(Text(Same(1, 7, 60)), "76% of one listing (5 units for 10 buyers in 8h, listed at its usual price)",
-        "under 2 points: not named")
-    H.eq(Text(Same(2, 10, 60), 5, false), "58% of one listing (its buyers are not known yet; your last 2 listings of it "
-        .. "sold better than that: +8%)", "no buyers")
 end)
 
 ---------------------------------------------------------------- the port of tools/fm_analyze.py (FRV-445)

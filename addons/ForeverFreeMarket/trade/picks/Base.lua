@@ -12,19 +12,20 @@ local _, FM = ...
 --     commodity: 6% of them, at most the settings panel's first batch share of C/24h). Half that when the margin is under the
 --     deposit of the pick's length (2h or 8h, FRV-830), twice for a commodity whose margin is 4 deposits of 8h
 --     or more; at most the room on the AH and 100 units (an item) or 200 (a commodity), less what you list
---   * its length: 2h or 8h by the length rule (FM.ListingLength, FRV-828, FRV-830; FM.PickListing), a flip's always 8h; the
---     batch stays the one of 8h, a 2h listing sells 0.8 of its share (a commodity 0.75) and loses the 2h deposit; an 8h
---     one whose new units earn less than the 8h deposit makes them only up to half the batch, whatever yours cost (FRV-873)
+--   * its listing (FRV-1022; FM.PickListing): the price of the price rule for its units and their cost and the Confidence of
+--     that price, the chance that a unit sells in its hours (FM.ConfidencePrices, trade/Confidence.lua; measured in
+--     FRV-1015), 2h or 8h, the one that brings more (a flip's 8h). An 8h one whose new units earn less than the 8h deposit
+--     makes them only up to half the batch, whatever yours cost (FRV-873). Under 15% it is no pick. A wait's, a Dip's too:
+--     at its target price, its Confidence x the chance that the price comes back. Until 1.257 the row's price, the share
+--     FM.SellShare gives and a product of factors for how far the numbers could be trusted stood in place of the two
 --   * buyers per day come from units that left the AH while nothing cheaper stayed listed (soldLow,
 --     since 1.4; older records: early-gone units x0.3 with relist bursts capped); the first batch and the stock
 --     check use them
---   * Expected: of one 8h listing of the batch the share FM.SellShare gives sells (FRV-441, measured in FRV-371; the flat
---     75% of an item's and 40% of a commodity's until 1.123): an item's by its load, its units and yours already listed
---     against the buyers of 8h, and by its price against the usual price; a commodity's small lot 90%, a larger one 40%.
---     An item's share is also moved by its own last batches (FM.OwnShareCorrection, FRV-444: the sum of (share sold -
---     share counted) / (n + 8) over its last 10 batches, the result within 3% and 95%); commodities and flips are not
---     corrected. What does not sell loses the deposit of its length (a flip, 8h: FM.FlipOutcome, an Underpriced flip's listing
---     55% / 80%, FRV-356; a Buy-out's and a Dip's FLIP.SELLS, 75% / 40%). The plan is ordered
+--   * Expected: units x (Confidence x (95% of the price - cost) - (1 - Confidence) x the deposit of its length); a wait's
+--     counts both ends of it, a Dip's is the rule's (FM.FlipOutcome). None at 0 or less. The order's score = Expected x
+--     Confidence x 8 / (8 + the hours of a wait): the Confidence counts twice, the profit once (FRV-1022), so 1g at 90%
+--     stands before 5g at 20%. Where a pick is held against gold (the least one must bring, a station's price) it is
+--     Expected without the second Confidence (pick.brings). The plan is ordered
 --     by the Picks formula (FRV-368, measured in FRV-366; the Picks tab's dropdown, FM.PicksFormula): score /
 --     (gold^(1 - theta) x seconds^theta), the gold put in counting at least a quarter of one pick's share. theta 0 =
 --     Maximize PPG (score per gold: time does not count, the plan of 1.102), 0.5 = Optimized profit (the default), 1 =
@@ -41,8 +42,8 @@ local _, FM = ...
 --     from 95% of its usual price down, judged on the wait alone: the price at least 70% of its weighted week's
 --     (FM.RecipeWeek; under it a new level, no dip), the week in profit on 80% and earning your minimum at the cost now,
 --     and chance x target + (1 - chance) x the price now earning it too. An item of 10g and more comes back less often
---   * the weighted week (FRV-750, measured in FRV-724): a learned craft in profit on under 80% of it counts x 0.85, a
---     recipe to learn under it is no pick (one you set stays, its status warns)
+--   * the weighted week (FRV-750, measured in FRV-724): a recipe to learn in profit on under 80% of it is no pick (one you
+--     set stays, its status warns)
 --   * one plan for a budget: "Picks [Y] Invest [X] % [ ] | [g] [s] [c] [ ] Profit [P] % [ ] | [g] [s] [c] [ ]" (1.20;
 --     1.35, FRV-95: Y = its picks at most, default 3; the budget X % of your gold, default 90 and at most 100 (90 until
 --     1.75, FRV-250), or an amount set by hand, capped at your gold unless "Allow a budget over your gold"
@@ -79,11 +80,11 @@ local _, FM = ...
 --     the item's history (its last 3 days weigh 100, the 4 before 50, each held to 50% to 125% of its usual price); over
 --     it history + 0.5 x guard x (now - history), at most 1.5 x history, the guard by the units bought in the last 8
 --     hours per unit of the pick: 30 and more 1, 10 0.7, 5 0.4, 2 0.2, under 2 none. It is listed at that price with
---     guard 1 (FM.RisenListPrice, FRV-783): the guard lowers what a unit counts at, not what is asked for it
+--     guard 1 (FM.RisenListPrice, FRV-783): the guard lowers what a unit counts at, not what is asked for it. A pick's batch
+--     and crafts are planned at it; its listing has its own price (above)
 --   * a pick into a risen market (the price now over the history, FRV-784): judged at the price for the batch the plan
 --     would take, then for 3 units, then for 1; the first that earns the minimum without a loss is the pick (EvaluateKind,
---     P.most). Its confidence is at most what its buyers of the last 8 hours bear out: under 1 35%, under 3 60%, under 10
---     75%, under 50 90% (FM.WEEK TRIES, RISEN_CONF)
+--     P.most; FM.WEEK TRIES)
 --   * no loss: at its history (without one its usual price, else the lowest of the last 3 days) still a profit
 --   * the minimum profit (1.42, FRV-126): the Profit of the Picks row, P % of what one unit costs you (default 10)
 --     and / or an amount of the whole pick, all its units together (1.172, FRV-635; per unit until then; default 1g,
@@ -131,8 +132,8 @@ local _, FM = ...
 --   * every plan is logged with its formula (R.plans, LogPlan), so the order can be measured against what sold later
 --   * AH flips (1.73, FRV-135, FRV-279, FRV-280): the Flip tab's rule (FM.FlipRule, trade/calc/FlipRule.lua; measured in FRV-137
 --     and FRV-274, its Confluence page is named there) on the listings left for the pick, within its gold (the rule
---     sizes the buy, not Picks' batch or room): Underpriced and a Buy-out list now under the cheapest listing that
---     stays, a Dip waits for the price; Expected is the rule's, the Profit minimum is checked on it per item, a Dip's
+--     sizes the buy, not Picks' batch or room): Underpriced and a Buy-out list now, at the price rule's price among the
+--     listings that stay, a Dip waits for the price; the Profit minimum is checked on Expected per item, a Dip's
 --     score counts its wait.
 --     A plan's Dip picks are remembered (R.dipWaits, 1.76, FRV-248): units bought for one wait as a Stock, wait at its
 --     target after the item leaves the Flip tab, until the price is back there or 48 hours after that plan
@@ -211,18 +212,13 @@ local GROW = 1.25               -- your units ran out within 8h: one listing of 
 local HOLD = 0.75               -- units were left: three quarters of what sold
 -- a first batch of an item (FRV-956): its buyers of 8h, at most MOST units and at least 1 (FRV-951 measured his first
 -- batches of more units than buyers at a loss). Once a batch ran out the item grows by TWICE while that is at most SHARE
--- of its buyers of 8h, then by GROW. CONF: a first batch's confidence (51% of one sold in its first 8h, 56% of a proven
--- one). One table: the main chunk was at Lua 5.1's 200 locals until FRV-1069
-local FIRST_ITEM = { MOST = 10, TWICE = 2, SHARE = 0.5, CONF = 0.9 }
+-- of its buyers of 8h, then by GROW. One table: the main chunk was at Lua 5.1's 200 locals until FRV-1069
+local FIRST_ITEM = { MOST = 10, TWICE = 2, SHARE = 0.5 }
 local FIRST_COMMODITY_SHARE = 0.06 -- of a commodity: 6% of the buyers of 8h (its buyers are mostly relists)
 local ECO_HALF = 0.5            -- the margin under the deposit: an unsold unit costs more than a sold one earns
 local ECO_TWICE = 2             -- a commodity whose margin is 4 deposits or more: an unsold unit costs next to nothing
 local ECO_DEPOSITS = 4
--- Expected: the share of one 8h listing that sells is FM.SellShare's (trade/calc/SellShare.lua, FRV-441; SELLS_ITEM 0.75 and
--- SELLS_COMMODITY 0.40 until 1.123)
 local LISTING_HOURS = 8
-local FEW_AT_PRICE = 10         -- a material with fewer units within 5% of its cheapest price: confidence x 0.9
-local STOCK_DAYS = 4            -- stock listed by others over this many days of buyers: confidence x 0.85
 -- Craft and wait (FRV-103, WaitInfo)
 local DIP = 0.85                -- the price is at most 85% of its usual level...
 local FRESH = 0.95              -- ...and was at 95% of it within the last 24h (FRESH_MINUTES)
@@ -414,8 +410,8 @@ PP.AH_CUT, PP.PCT_MAX, PP.OVER_PCT_MAX, PP.PICK_SLOTS = AH_CUT, PCT_MAX, OVER_PC
 PP.MIN_SCORE, PP.MAX_PICKS, PP.COUNT, PP.MAX_SHOWN, PP.MAX_LEVEL = MIN_SCORE, MAX_PICKS, COUNT, MAX_SHOWN, MAX_LEVEL
 PP.ITEM_LIMIT, PP.COMMODITY_LIMIT, PP.GROW, PP.HOLD, PP.FIRST_ITEM = ITEM_LIMIT, COMMODITY_LIMIT, GROW, HOLD, FIRST_ITEM
 PP.FIRST_COMMODITY_SHARE, PP.ECO_HALF, PP.ECO_TWICE = FIRST_COMMODITY_SHARE, ECO_HALF, ECO_TWICE
-PP.ECO_DEPOSITS, PP.LISTING_HOURS, PP.FEW_AT_PRICE = ECO_DEPOSITS, LISTING_HOURS, FEW_AT_PRICE
-PP.STOCK_DAYS, PP.DIP, PP.FRESH, PP.FRESH_MINUTES, PP.TARGET = STOCK_DAYS, DIP, FRESH, FRESH_MINUTES, TARGET
+PP.ECO_DEPOSITS, PP.LISTING_HOURS = ECO_DEPOSITS, LISTING_HOURS
+PP.DIP, PP.FRESH, PP.FRESH_MINUTES, PP.TARGET = DIP, FRESH, FRESH_MINUTES, TARGET
 PP.MIN_GAIN, PP.MISS_LOSS, PP.CHEAP_MATERIALS, PP.MISS_PRICE = MIN_GAIN, MISS_LOSS, CHEAP_MATERIALS, MISS_PRICE
 PP.UPSIDE, PP.WAIT_TABLE, PP.FLOOD, PP.RATE_FLOOR, PP.PLAN_DAYS = UPSIDE, WAIT_TABLE, FLOOD, RATE_FLOOR, PLAN_DAYS
 PP.PLAN_MAX, PP.PLAN_SAME_MINUTES, PP.CIRC_PCT, PP.FIRST_PCT = PLAN_MAX, PLAN_SAME_MINUTES, CIRC_PCT, FIRST_PCT

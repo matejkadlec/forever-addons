@@ -367,8 +367,8 @@ local function WaitLater(w, cheap)
 end
 
 -- The tooltip section "Why wait": the price now against the usual one, the units at the low price, the chance, the
--- materials now against their usual cost, what listing now would earn, and when the wait ends
-local function WaitLines(list, row, w, costNow, costUsual, sellNow)
+-- materials now against their usual cost, what listing now would earn (sellNow, at sellAt), and when the wait ends
+local function WaitLines(list, row, w, costNow, costUsual, sellNow, sellAt)
     list[#list + 1] = { "h", "Why wait", "wait" }
     -- the price now and the usual one in one line (FRV-547): "Price now: 9s 10c, usual 14s (35% under)"
     list[#list + 1] = { "l", "Price now", string_format("%s, usual %s (%d%% under)", M(w.p), M(w.U), Pct(1 - w.p / w.U)) }
@@ -382,7 +382,7 @@ local function WaitLines(list, row, w, costNow, costUsual, sellNow)
         list[#list + 1] = { "l", "Materials", string_format("%s now, %s usually (%d%%)", M(costNow), M(costUsual),
             Pct(costNow / costUsual)) }
     end
-    if sellNow then list[#list + 1] = { "l", "Listing now", Signed(sellNow) .. GREY .. "  at " .. M(row.sell) .. "|r" } end
+    if sellNow then list[#list + 1] = { "l", "Listing now", Signed(sellNow) .. GREY .. "  at " .. M(sellAt or row.sell) .. "|r" } end
     -- the units of a Dip (FRV-135): the flip rule's wait
     if w.dip then
         list[#list + 1] = { "n", "A Dip: judged again by each plan until the price is back.", GREY }

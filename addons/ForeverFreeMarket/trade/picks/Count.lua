@@ -21,7 +21,8 @@ local SellableOf = PP.SellableOf
 ---------------------------------------------------------------- how many picks (FRV-268)
 
 -- The plan with n places as the readings tell it (each candidate judged on its own with the whole budget: gold, what
--- it invests; score; min, the least gold it is a pick with): total score, places filled, gold left, the largest pick's
+-- it invests; score; brings, that before the Confidence counts again, in gold (nil: the score); min, the least gold it is a
+-- pick with): total score, places filled, gold left, the largest pick's
 -- gold and the plan's seconds (FRV-368: its picks' at the gold they end with). Places are filled as the plan fills
 -- them (the share is the gold left over the places still open, the best rate of the Picks formula with the
 -- quarter-share floor: score per gold for theta 0 or nil, score / (gold^(1 - theta) x seconds^theta) else), then the
@@ -40,7 +41,8 @@ function COUNT.Simulate(budget, readings, n, theta, free, into)
             if not taken[i] and share + 0.5 >= r.min and not (r.place and not r.held and free and placed >= free) then
                 local take = math_min(r.gold, share)
                 local score = r.gold > 0 and r.score * take / r.gold or r.score
-                if score >= minScore then
+                local brings = r.brings and (r.gold > 0 and r.brings * take / r.gold or r.brings) or score
+                if brings >= minScore then
                     local rate
                     if theta > 0 then
                         rate = score / (math_max(take, RATE_FLOOR * share, 1) ^ (1 - theta)
@@ -172,7 +174,8 @@ function COUNT.Reading(c, pick)
     end
     local fixed, grow = pick.secsFixed, pick.secsGrow
     if not (fixed and grow) then fixed, grow = FM.PickSeconds(pick, c) end
-    return { gold = gold, score = math_max(0, pick.score or 0), min = least, fixed = fixed, grow = grow }
+    return { gold = gold, score = math_max(0, pick.score or 0), brings = math_max(0, pick.brings or pick.score or 0), min = least,
+        fixed = fixed, grow = grow }
 end
 
 -- R.dipWaits entries of 1.76.0 to 1.76.3 (FRV-248), keyed by the item alone without k: moved to their key@character

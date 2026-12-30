@@ -349,7 +349,7 @@ function FM.PlanPass(out, ctx)
             -- station's time left out crafts of one: which of those looked at earns least a second there
             local function First(list)
                 local group, left, cut, slow, size, best = {}, {}, false, nil, nil, nil
-                local score, gold, secs = 0, price, 0
+                local score, brings, gold, secs = 0, 0, price, 0 -- (brings: in gold, the score counts the Confidence again)
                 for _, m in ipairs(list) do
                     if #group >= places then break end
                     local part = Part(m, left)
@@ -357,10 +357,10 @@ function FM.PlanPass(out, ctx)
                     if not slow or m.perSec < slow.perSec then slow = m end
                     if part > 0 then
                         group[#group + 1] = m
-                        score, gold = score + m.pick.score * part, gold + (m.pick.invest or 0) * part
+                        score, brings, gold = score + m.pick.score * part, brings + m.pick.brings * part, gold + (m.pick.invest or 0) * part
                         secs = secs + (m.pick.secs or 0) * part
-                        if #group >= 2 and score - price >= PP.P.minScore then
-                            local rate = Rate({ score = score - price, invest = gold, secs = secs })
+                        if #group >= 2 and brings - price >= PP.P.minScore then
+                            local rate = Rate({ score = score * (1 - price / brings), invest = gold, secs = secs })
                             if not best or rate > best then size, best = #group, rate end
                         end
                     end
@@ -394,7 +394,7 @@ function FM.PlanPass(out, ctx)
                 local order, buyer, time = {}, nil, {}
                 for _, m in ipairs(best.list) do
                     m.cut = Part(m, time) < 1
-                    m.alone = not m.cut and m.pick.score - price >= PP.P.minScore
+                    m.alone = not m.cut and m.pick.brings - price >= PP.P.minScore
                     if m.alone and not buyer then buyer = m end
                 end
                 buyer = buyer or best.list[1]
@@ -437,25 +437,25 @@ function FM.PlanPass(out, ctx)
                     return picks, late
                 end
                 local left, brings = {}, {}
-                for j, m in ipairs(order) do brings[j] = m.pick.score * Part(m, left) end
+                for j, m in ipairs(order) do brings[j] = m.pick.brings * Part(m, left) end
                 local picks, late = Try(Shares(brings))
                 -- one that brings less than it was counted with would show a loss: again with what each brought
                 local loss = false
                 for j, pick in ipairs(picks or EMPTY) do
-                    brings[j] = pick.score + pick.stationCost
-                    loss = loss or pick.score < 0
+                    brings[j] = pick.brings + pick.stationCost
+                    loss = loss or pick.brings < 0
                 end
                 if loss then picks, late = Try(Shares(brings)) end
-                local total, invest, time = 0, 0, 0
+                local total, score, invest, time = 0, 0, 0, 0
                 for _, pick in ipairs(picks or EMPTY) do
-                    total, invest, time = total + pick.score, invest + (pick.invest or 0), time + (pick.secs or 0)
+                    total, score, invest, time = total + pick.brings, score + pick.score, invest + (pick.invest or 0), time + (pick.secs or 0)
                 end
                 if picks and total >= PP.P.minScore then
-                    local rate = Rate({ score = total, invest = invest, secs = time })
+                    local rate = Rate({ score = score, invest = invest, secs = time })
                     -- (a cut one pays alone when the crafts it got do; the others need only the first that pays, FRV-1049)
                     local alone, pays = {}, nil
                     for j, pick in ipairs(picks) do
-                        alone[j] = order[j].alone or order[j].cut and pick.score + pick.stationCost - price >= PP.P.minScore
+                        alone[j] = order[j].alone or order[j].cut and pick.brings + pick.stationCost - price >= PP.P.minScore
                         pays = pays or alone[j] and pick or nil
                     end
                     for j, pick in ipairs(picks) do
@@ -808,7 +808,7 @@ function FM.PlanPass(out, ctx)
                         local pick, r = Read(c, name)
                         camp.at[m.who] = nil
                         local gain = r and pick.campSecs and pick.campSecs[m.who .. "@" .. name]
-                            and r.score - (readings[i] and readings[i].score or 0) or 0
+                            and r.brings - (readings[i] and readings[i].brings or 0) or 0
                         if gain > 0.5 then
                             r.gain, with[name] = gain, with[name] or {}
                             with[name][i] = { pick = pick, r = r }
@@ -869,10 +869,10 @@ function FM.PlanPass(out, ctx)
                             local secs = mine[p.r] * part
                             if secs > room then part = part * math_max(0, room) / secs end
                             room = room - secs
-                            brings = brings + (p.r.gain or p.r.score) * part
+                            brings = brings + (p.r.gain or p.r.brings) * part
                         end
                     end
-                    for _, r in ipairs(list) do sum = sum + (mine[r] and (r.gain or r.score) or 0) end
+                    for _, r in ipairs(list) do sum = sum + (mine[r] and (r.gain or r.brings) or 0) end
                     local value = brings - price
                     if not best or value > best.value + 0.5 or value > best.value - 0.5 and sum - price > best.sum then
                         best = { name = name, value = value, sum = sum - price }

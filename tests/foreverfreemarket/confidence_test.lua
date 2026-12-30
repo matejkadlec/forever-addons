@@ -292,7 +292,7 @@ H.test("confidence: one reading of the item serves every price, and gives what a
     H.eq(reads, 1, "one reading of them")
 end)
 
-H.test("confidence: a pass gives what a reading between passes gives, and reads an item's records once more at most", function()
+H.test("confidence: a pass gives what a reading between passes gives, and reads an item's records no second time", function()
     local FM, r = Load()
     local today = math.floor(NOW / 1440)
     Sold(FM, 70, 1)
@@ -316,7 +316,7 @@ H.test("confidence: a pass gives what a reading between passes gives, and reads 
             local _, _, inPass = FM.Confidence(KEY, 1000, 2, 8, { cost = 500 })
             H.same(inPass, alone, "the same numbers")
         end
-        H.eq(reads, commodity and 0 or 1, "its records are read for the buyers and answers alone")
+        H.eq(reads, 0, "its buyers and answers came with the pass's reading (FRV-1022)")
         TC.reader, FM.DetailRecords = nil, Real
     end
 end)

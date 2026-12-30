@@ -53,6 +53,7 @@ local function World(amounts, opt)
     opt = opt or {}
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
     FM.InitializeSavedData()
+    H.ListsAtRow(FM) -- (how a plan is made, not the price rule: FRV-1022)
     H.SoldBefore(FM) -- batches larger than a first one (FRV-956)
     local s = FM.GetSettings()
     s.tablePicksDynamic, s.tablePicksFormula = false, "ppg"
@@ -264,7 +265,7 @@ H.test("links: the maker after it in the plan is made first; more units than nee
     -- the status: only what it lists moves with the price
     local salt = w.Pick(SALT)
     local _, now = FM.PickStatus(salt, 9000)
-    Near(now, FM.PickExpected(salt) - 3 * 1000 * 0.95 * salt.conf * salt.sellShare, "a lower price: 3 units of it")
+    Near(now, FM.PickExpected(salt) - 3 * 1000 * 0.95 * salt.conf, "a lower price: 3 units of it")
 end)
 
 H.test("links: two picks need it, each gets its own", function()

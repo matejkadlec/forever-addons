@@ -33,6 +33,7 @@ local function Load(files)
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", files or PICK_FILES)
     H.SoldBefore(FM) -- batches larger than a first one (FRV-956)
     FM.InitializeSavedData()
+    H.ListsAtRow(FM) -- (how a plan is made, not the price rule: FRV-1022)
     H.AutoRefresh(FM, true) -- Auto-refresh on: an edit plans the others again (off: heldplan_test.lua)
     env.clock = FM.EPOCH + NOW_MINUTES * 60
     return FM, env
@@ -197,7 +198,7 @@ H.test("picks formula: the plan log names each plan's formula as its 12th field"
         H.eq(#plans >= 1, true, formula .. ": logged")
         for _, line in ipairs(plans) do
             local f, n = Field(line, 12)
-            H.same({ f, n }, { formula, 12 }, formula .. ": " .. line)
+            H.same({ f, n }, { formula, 15 }, formula .. ": " .. line)
             H.eq(Field(line, 11), Field(line, 4) == "flip" and "buyout" or "", "the 11th: a flip's strategy")
         end
     end

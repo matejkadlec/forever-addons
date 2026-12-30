@@ -6,8 +6,8 @@
 --     again only those whose crafts the budget changed, to what a whole pass makes of them. The rows of the numbers before
 --     stay as they were, and nothing changed leaves the same tables
 --   * the lines of the history ("Past 3 days") are priced for 5 crafts whatever the budget
---   * why a craft is no pick names what one listing brings, of how many crafts, and what a pick needs; it is never more than
---     the row's Profit times those crafts
+--   * why a craft is no pick names what one listing brings as planned, of how many crafts, its Confidence and what a pick
+--     needs (FRV-1022: at the price rule's price, so it is no longer held to the row's Profit times those crafts)
 
 local H = require("harness")
 local F = require("fixtures")
@@ -87,22 +87,14 @@ H.test("craft batch: a plan alone prices the rows for your gold as a whole pass 
     end
 end)
 
--- "1g 2s 3c" in copper
-local function Copper(text)
-    local g, s, c = text:match("(%d+)g") or 0, text:match("(%d+)s") or 0, text:match("(%d+)c") or 0
-    return g * 10000 + s * 100 + c
-end
-
-H.test("craft batch: why a craft is no pick starts from its Profit", function()
+H.test("craft batch: why a craft is no pick names what its listing brings, its crafts and its Confidence", function()
     local FM = Load(5000000000) -- a pick has to bring more than any of them can
     local n = 0
     for _, tab in ipairs({ "crafts", "learn" }) do
         for _, row in ipairs(FM.trade[tab]) do
             local why = tostring(FM.trade.pickWhy[row.key]):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
-            local brings, crafts = why:match("^one %d+h listing would bring about ([%dgsc ]+) %((%d+) crafts?, %d+%% sells, %d+%% confidence%)")
-            if brings and row.craft.char ~= "Bankalt" then
+            if why:find("^one %d+h listing would bring about [%dgsc ]+ %(%d+ crafts?, %d+%% Confidence") and row.craft.char ~= "Bankalt" then
                 n = n + 1
-                H.eq(Copper(brings) <= row.profit * crafts, true, row.key .. ": at most " .. row.profit .. "c x " .. crafts .. ": " .. why)
                 H.eq(why:find(", a pick needs %d+g") ~= nil, true, "and what a pick needs: " .. why)
             end
         end

@@ -1,5 +1,13 @@
 # Changelog: Forever Free Market
 
+## 1.259.1
+
+- **Picks:** "Conf." is now the real chance that a pick sells at the price it tells you to list at, in the hours of its listing. It takes the place of "Sells" and of the old "Conf.", which only said how far the numbers could be trusted. Under 50% the tooltip says what lowers it the most
+- **Picks:** the price to list at is the one that brings the most for its chance to sell, no longer always one copper under the cheapest. It is never under what a unit cost you
+- **Picks:** what hardly sells is no pick any more. Under 15% the item's tooltip says "no fair chance to sell: 5% at 49g 89s 97c"
+- **Picks:** the plan counts the chance to sell more than before: 1g at 90% stands before 50g at 10%, and of two picks about as sure the one with the higher profit comes first. Expect other picks and a lower Expected than before. Plans you froze or accepted keep what they showed
+- **Item tooltips:** hold Shift to see at which price to list what you hold, one line each for 2, 8 and 24 hours with its Confidence, the real chance that it sells in that time ("8h: 1g 11s 95c (69% Conf.)"). It never goes under "Sell at least", and it says so when the market leaves no price that pays or none with a fair chance. While 8 hours are under 50%, a grey line says what lowers the Confidence the most, like few buyers or sellers who answer faster than buyers come. A grey price line means the longer listing is not worth its deposit. These lines take the place of the grey explanations Shift showed before
+
 ## 1.257.0
 
 - **Buying, Selling:** a click on a row shows its listings and price almost at once. Forever Free Market used to wait nearly a second after the Auction House had answered

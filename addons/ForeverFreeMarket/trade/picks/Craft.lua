@@ -14,71 +14,81 @@ local math_min = math.min
 local string_format = string.format
 local table_sort = table.sort
 
-local AH_CUT, LISTING_HOURS, STOCK_DAYS = PP.AH_CUT, PP.LISTING_HOURS, PP.STOCK_DAYS
+local AH_CUT, LISTING_HOURS = PP.AH_CUT, PP.LISTING_HOURS
 local CHEAP_MATERIALS, MISS_PRICE, UPSIDE = PP.CHEAP_MATERIALS, PP.MISS_PRICE, PP.UPSIDE
 local VENDOR_LISTED_SHARE, LEARN_DAYS, EMPTY, M = PP.VENDOR_LISTED_SHARE, PP.LEARN_DAYS, PP.EMPTY, PP.M
-local Signed, Name, Count, GREY, ORANGE = PP.Signed, PP.Name, PP.Count, PP.GREY, PP.ORANGE
+local Signed, Name, Count, GREY, ORANGE, WHITE = PP.Signed, PP.Name, PP.Count, PP.GREY, PP.ORANGE, PP.WHITE
 local Earns, UnderProfit, Room, Deposit8 = PP.Earns, PP.UnderProfit, PP.Room, PP.Deposit8
 local ListingExpected, Demand, Units, Batch = PP.ListingExpected, PP.Demand, PP.Units, PP.Batch
 local BatchShort, RoomLines, BuyersPerDay, OwnedOf = PP.BatchShort, PP.RoomLines, PP.BuyersPerDay, PP.OwnedOf
 local HeldOf, StockWhere, UseStep = PP.HeldOf, PP.StockWhere, PP.UseStep
 local NewTrial, PlanCraft, KeyOfName, Tools = PP.NewTrial, PP.PlanCraft, PP.KeyOfName, PP.Tools
-local Confidence = PP.Confidence
 local ShortWhere, MaterialPlan, MainPurchase, AHBuys = PP.ShortWhere, PP.MaterialPlan, PP.MainPurchase, PP.AHBuys
 local BuyStep, LearnStep, NoGold, CostUsual, WaitInfo = PP.BuyStep, PP.LearnStep, PP.NoGold, PP.CostUsual, PP.WaitInfo
 local Pct, WaitStep, WaitLater, WaitLines = PP.Pct, PP.WaitStep, PP.WaitLater, PP.WaitLines
 
 ---------------------------------------------------------------- picks
 
--- The reasons of a pick that does not reach the minimum score or whose Expected is not above 0
+-- The reasons of a pick that does not bring the least a pick must or whose Expected is not above 0
 -- (FRV-1143: with what a pick needs; until 1.232 "expected profit too small (1s 12c for one 8h listing at 60% confidence)"):
--- "one 8h listing would bring about 1g 03s (1 craft, 60% sells, 90% confidence), a pick needs 1g 62s". brings: what one
--- listing earns, at the share that sells (L.q) and the confidence; of: what is listed; less: what the pick's score takes off
--- it besides
+-- "one 8h listing would bring about 1g 03s (1 craft, 60% Confidence), a pick needs 1g 62s". brings: its Expected; of: what
+-- is listed; less: what else counts against it
 local function TooSmall(brings, L, conf, of, less)
     PP.P.underMin = true -- (out of scope a pick needs less, FRV-1141: FM.PicksOutLook)
-    return string_format("one %dh listing would bring %s (%s, %d%% sells, %d%% confidence)%s, a pick needs %s", L.hours,
-        brings >= 1 and "about " .. M(brings) or "next to nothing", of, Pct(L.q), Pct(conf), less or "", M(PP.P.minScore))
+    return string_format("one %dh listing would bring %s (%s, %d%% Confidence)%s, a pick needs %s", L.hours,
+        brings >= 1 and "about " .. M(brings) or "next to nothing", of, Pct(conf), less or "", M(PP.P.minScore))
 end
 
--- What a wait of some hours makes of a listing's worth (score), for TooSmall
-local function LessForWait(hours, score)
-    return string_format(", counted as %s for the wait of about %dh", M(math_max(0, score)), math_ceil(hours))
+-- What a wait of some hours makes of a listing's worth (brings), for TooSmall
+local function LessForWait(hours, brings)
+    return string_format(", counted as %s for the wait of about %dh", M(math_max(0, brings)), math_ceil(hours))
 end
 
--- TooSmall of a craft: the last link of its tooltip's chain of numbers (FRV-1143), so a unit earns at most what the row's
--- Profit says, also where the plan's own materials are cheaper or your units cost you less. p: runs, items (with the held
--- ones), held, m (the plan's profit per item), gain (what the held ones earn over a new one), expected, score, learnCost,
--- wait (then the target price's worth, which the Profit now does not say)
+-- TooSmall of a craft. p: runs, held (the units you hold in it), expected, brings (what counts of it), learnCost, wait
 local function CraftTooSmall(c, L, conf, p)
-    local row, brings = c.row, p.expected
-    if not p.wait then
-        local unit = math_min(p.m, (row.profit or p.m) / FM.CraftYield(row.craft))
-        brings = (ListingExpected(p.items, unit, L.dep, L.q)) + L.q * math_min(0, p.gain)
-    end
     local less = c.kind == "learn" and p.learnCost > 0 and string_format(" less %s, a third of the recipe's price", M(p.learnCost / LEARN_DAYS)) or ""
-    if p.wait then less = string_format(" once it sells at %s again", M(p.wait.T)) .. less .. LessForWait(p.wait.hours, p.score) end
-    return TooSmall(brings * conf, L, conf, Count(p.runs) .. (p.runs == 1 and " craft" or " crafts")
+    if p.wait then less = string_format(" once it sells at %s again", M(p.wait.T)) .. less .. LessForWait(p.wait.hours, p.brings) end
+    return TooSmall(p.expected, L, conf, Count(p.runs) .. (p.runs == 1 and " craft" or " crafts")
         .. (p.held > 0 and string_format(" and the %s you hold", Count(p.held)) or ""), less)
 end
 
--- q = the share of its listing that sells (Share)
-local function DepositsEat(q)
-    return string_format("the deposits of what does not sell eat the profit: about %d%% of its listing sells", Pct(q))
+-- Why a listing is no pick at all (FRV-1022): its Confidence is under 15% ("no fair chance to sell: 5% at 49g 89s 97c",
+-- rounded down: never 15% itself). nil: it has a fair one
+local function NoFairChance(L, conf)
+    if L.why ~= "fair" and conf >= FM.CONFIDENCE_PRICE.LEAST then return nil end
+    return string_format("no fair chance to sell: %d%% at %s", math_floor(conf * 100), M(L.price))
 end
 
--- The Sells line of a pick that is no flip (FRV-441): where its share comes from, "Sells: 58% of one listing (22 units
--- for 30 buyers in 8h, listed 12% over its usual price)" (FM.SellShareText), of a 2h listing with what 8h would sell
--- (FRV-830, FM.ShortSellsText); L = its listing (FM.PickListing). short: the line of the One listing section, "about 44% in
--- 2h" (FRV-547), and of a 2h listing why it is one
-local function SellsLine(list, L, short)
-    local twoHours, commodity = L.hours == 2, L.commodity
-    if not short then
-        list[#list + 1] = { "l", "Sells", twoHours and FM.ShortSellsText(L.q8, L.info, commodity) or FM.SellShareText(L.q, L.info) }
-        return
+-- q = the Confidence of its listing
+local function DepositsEat(q)
+    return string_format("the deposits of what does not sell eat the profit: its Confidence is %d%%", Pct(q))
+end
+
+-- The Confidence section of a pick's tooltip (FRV-1022): the chance, the price and the length it stands for ("75% at 1g 10s 95c
+-- for 8h"), a wait's with the chance that its price comes back; under 50% what lowers its listing the most; of a 2h listing
+-- why it is one. L = its listing (FM.PickLength), conf = its Confidence, w = its wait
+-- (dip, of: FM.SetPickDepth writes a Dip pick's line again)
+local function WaitConfidence(conf, back, of)
+    return string_format("%d%%: %d%% that the price comes back, then %s", Pct(conf), Pct(back), of)
+end
+local function ConfidenceLines(list, L, conf, w)
+    list[#list + 1] = { "h", "Confidence", "conf" }
+    local of = string_format("%d%% at %s for %dh", Pct(L.q), M(L.price), L.hours)
+    list[#list + 1] = { "n", w and WaitConfidence(conf, w.P48, of) or of, WHITE, dip = w and "conf" or nil, of = w and of or nil }
+    local reason = L.q < FM.CONFIDENCE_PRICE.SURE and FM.ConfidenceReason(L.line)
+    if reason then list[#list + 1] = { "n", reason:gsub("^%l", string.upper), GREY } end
+    if L.hours == 2 then
+        local function Money(x) return x < 0.95 and "under 1c" or M(x) end
+        list[#list + 1] = { "n", string_format("For 2h an unsold unit loses %s in place of %s; 8h would be %d%%", Money(L.dep),
+            Money(L.dep8), Pct((FM.ConfidenceOf(L.line.i, LISTING_HOURS)))), GREY }
     end
-    list[#list + 1] = { "l", "Sells", string_format("about %d%% in %dh", Pct(L.q), L.hours) }
-    if twoHours then list[#list + 1] = { "n", FM.ShortLengthText(L.dep, L.dep8, commodity), GREY } end
+end
+
+-- What a wait's n units would bring listed now, and at which price (its tooltip's "Listing now")
+local function ListNow(row, b, n, cost)
+    local L = FM.PickLength(row, n, b.listed, cost, EMPTY)
+    if L.why then L = FM.PickLength(row, n, b.listed, cost, { at = row.listAt or row.sell }) end
+    return (ListingExpected(n, L.price * (1 - AH_CUT) - cost, L.dep, L.q)), L.price
 end
 
 -- What the n units of a pick's item you hold cost you (FRV-134), the basis of the item tooltip (FM.PaidBasis in
@@ -167,7 +177,7 @@ end
 
 -- Why a pick with new units and units you hold is none when its Expected is not above 0 (FRV-134): the held units at
 -- what you paid when without them (heldPart: what they add to Expected) it would be above 0, else the deposits (q =
--- the share of its listing that sells)
+-- the Confidence of its listing)
 local function NoExpected(q, expected, heldPart, held, known, heldUnit)
     if held > 0 and known > 0 and expected - heldPart > 0 then
         return string_format("your %s held cost %s each (%s): listed with the new ones they lose more than the new ones earn",
@@ -176,99 +186,79 @@ local function NoExpected(q, expected, heldPart, held, known, heldUnit)
     return DepositsEat(q)
 end
 
--- A pick into a risen market (FRV-784; row.sellSrc "blend", its price now over its last days): its units count at sell
--- (pick.countAt: what its profit and its status are of) and list at pick.listAt. Returns the tooltip line that says so,
--- nil for any other pick and for a wait, which lists once the price is back at its target
-function FM.PickRisen(pick, row, sell)
-    if pick.wait or row.sellSrc ~= "blend" or not (row.capped and row.history) then return nil end
-    pick.countAt = sell
-    return FM.RisenText(row.capped, row.history, row.buyers8, row.usualDays, row.unlisted, sell, pick.listUnits)
-end
-
--- The confidence of a pick into a risen market is at most what the buyers of its last 8 hours bear out (FRV-784)
-function FM.PickRisenConf(row, conf, notes)
-    local most = row.sellSrc == "blend" and FM.RisenConf(row.buyers8) or 1
-    if conf <= most then return conf end
-    notes[#notes + 1] = string_format("the price has risen and %s bought in the last 8 hours: at most %d%%",
-        Count(math_floor((row.buyers8 or 0) + 0.5)), Pct(most))
-    return most
-end
-
 -- What you hold covers the pick (1.29, FRV-89): nothing to make or buy, list n of what you hold (heldAll; "Stock",
 -- its Type). Its margin is the sale against what the units cost you (FRV-134, HeldUnit: what you paid where the logs
--- tell, else unitCost, what one more unit would cost the pick now); conf and notes are the candidate's own. w
+-- tell, else unitCost, what one more unit would cost the pick now). w
 -- (WaitInfo, waiting pays, FRV-103): "Stock, wait", listed at the target price once the price is back; its gold is
--- tied up longer, the score counts 8 / (8 + the hours). The units of a Dip (w.dip: bought for a Dip pick, held of a
+-- tied up longer, the score counts 8 / (8 + the hours), its Confidence is the chance that the price comes back x the one of
+-- the listing then (FRV-1022). The units of a Dip (w.dip: bought for a Dip pick, held of a
 -- Dip or of a Buy-out the gold cannot pay for) count their listing as the Dip's own Expected does (FRV-344)
 -- gone: units its plan crafted that are no longer here (listed or sold): they count in the pick's profit (FRV-635)
 -- Units of a craft a plan made from held materials alone (P.soldBack, FRV-792) cost what those brought sold back, as in
 -- the pick that made them: neither what you paid for the materials nor what one more would cost now
--- In a risen market its units count at the price for that many (FRV-784) and list at row.listAt (FRV-783)
 -- Its listing runs 2 or 8 hours (FRV-830, FM.PickListing), a Dip's units 8, as FM.FlipOutcome counts them
-local function StockPick(c, row, n, heldAll, d, room, b, unitCost, conf, notes, w, gone)
+local function StockPick(c, row, n, heldAll, d, room, b, unitCost, w, gone)
     local commodity = d.commodity
-    local sell = w and row.sell or FM.CountAt(row, n)
-    local sellNet = sell * (1 - AH_CUT)
     local maker = FM.CraftOtherChar(row.craft) -- another character's recipe (FRV-892)
     local paidUnit, known = HeldUnit(row.key, n, unitCost, maker)
     local sold = c.stockOnly and PP.P.soldBack[row.key] or nil
     if sold then
         paidUnit, known, gone = sold.cost, 0, math_max(0, sold.units - n)
     end
-    -- the share of its listing that sells, at the price it lists at (FRV-441; a wait's at its target), and its length
+    -- its listing: the price, the length and the Confidence (FRV-1022); a wait's at its target
     local L
     if w and w.dip then
-        L = FM.PickLength(row, d, n, b.listed, row.listAt or sell, sellNet - paidUnit, LISTING_HOURS)
+        L = FM.PickLength(row, n, b.listed, paidUnit, { hours = LISTING_HOURS, at = w.T, later = true })
     else
-        L = FM.PickListing(c, row, d, b, n, w and w.T or row.listAt or sell, (w and w.T * (1 - AH_CUT) or sellNet) - paidUnit)
+        L = FM.PickListing(c, row, b, n, paidUnit, nil, w and w.T)
     end
     local q = L.q
-    local m, expected, listAt
+    local conf = w and w.P48 * q or q
+    local none = NoFairChance(L, conf)
+    if none then return nil, none end
+    local listAt = L.price
+    local m = listAt * (1 - AH_CUT) - paidUnit
+    local expected
     if w and w.dip then
         -- FM.FlipOutcome's Dip (FRV-341): with P48 each unit of its one listing brings what such listings brought once the
         -- price was back (FLIP.BACK: a share of the target after the cut, less some deposits), else 85% of the price now
-        -- less its deposit; less what the units cost. Not the share of a listing made now (Share)
-        m = w.T * (1 - AH_CUT) - paidUnit
+        -- less its deposit; less what the units cost
         -- the units over its first batch (w.batch; nil: all are one) as a clean Dip's second (FRV-853)
         expected = FM.FlipOutcome({ kind = "dip", sell = w.T, rp = w.p, wait = { p48 = w.P48, hours = w.hours },
             shallow = w.shallow, batch = w.batch, batches = w.batches }, commodity, b.dep8, n, n * paidUnit)
-        listAt = w.T
     elseif w then
         -- the price is back at T (P48), or it is not and the units sell at 85% of the price now (a wait alone, FRV-748:
         -- at the price now, as the pick that made them counted)
-        m = w.T * (1 - AH_CUT) - paidUnit
         expected = n * (q * (w.P48 * w.T + (1 - w.P48) * w.p * (w.miss or MISS_PRICE)) * (1 - AH_CUT) - q * paidUnit - (1 - q) * L.dep)
-        listAt = w.T
     else
-        m = sellNet - paidUnit
         expected = ListingExpected(n, m, L.dep, q)
-        listAt = row.listAt or sell
     end
     local units = n + (gone or 0)
     if not Earns(m, paidUnit, units) then
         return nil, UnderProfit(m, paidUnit, units) .. (known > 0 and string_format(" (your %s cost %s each: %s)", Count(n),
             M(paidUnit), HeldBasisText(n, known)) or "")
     end
-    if expected <= 0 then
-        -- a Dip's units: no share of a listing that sells is to blame (FRV-344)
+    if expected <= 0 or L.why then
+        -- a Dip's units: no listing that does not sell is to blame (FRV-344)
         if w and w.dip then
             return nil, string_format("no expected profit: what a Dip's listing at %s brings does not pay for the %s (%s each)",
                 M(w.T), Count(n), M(paidUnit))
         end
         return nil, DepositsEat(q)
     end
-    local score = expected * conf * (w and LISTING_HOURS / (LISTING_HOURS + w.hours) or 1)
-    if score < PP.P.minScore then
-        return nil, TooSmall(expected * conf, L, conf, "the " .. Count(n) .. " you hold", w and LessForWait(w.hours, score))
+    -- what counts of it: its Expected, less for the hours of a wait; the plan's order counts it x its Confidence (FRV-1022)
+    local brings = expected * (w and LISTING_HOURS / (LISTING_HOURS + w.hours) or 1)
+    if brings < PP.P.minScore then
+        return nil, TooSmall(expected, L, conf, "the " .. Count(n) .. " you hold", w and LessForWait(w.hours, brings))
     end
-    -- unitCost and sellShare: what one unit costs and the share of a listing that sells, for its status (FM.PickStatus)
-    local pick = { key = row.key, kind = "stock", wait = w, score = score, conf = conf, listAt = listAt, invest = 0,
+    -- unitCost and marketAt: what one unit costs and the price of the item now, for its status (FM.PickStatus); listConf: the
+    -- Confidence of a wait's listing alone, for the plan log
+    local pick = { key = row.key, kind = "stock", wait = w, score = brings * conf, brings = brings, conf = conf, listAt = listAt, invest = 0,
         unitProfit = m, unitCost = paidUnit, profitUnits = units, profitAll = m * units,
-        sellShare = q, listHours = L.hours, depositUnit = L.hours == 2 and L.dep or nil,
-        held = n, listUnits = n, batch = n, expected = expected * conf,
+        marketAt = FM.CountAt(row, n), listConf = w and q or nil, listHours = L.hours, depositUnit = L.hours == 2 and L.dep or nil,
+        held = n, listUnits = n, batch = n, expected = expected,
         cand = c, trial = NewTrial(), steps = {}, shopping = {} }
     if w then pick.steps[1] = WaitStep(w) end
-    local risen = FM.PickRisen(pick, row, sell)
     local list = {
         { "h", "One listing", "listing" },
         { "l", "You hold", string_format("%s in %s%s", Count(heldAll), (StockWhere(heldAll, row.key, true)),
@@ -276,24 +266,14 @@ local function StockPick(c, row, n, heldAll, d, room, b, unitCost, conf, notes, 
         { "n", w and "What you hold is the pick: nothing to make or buy, list it once the price is back."
             or "What you hold covers the pick: nothing to make or buy, list them.", GREY },
     }
-    -- the share of one listing that sells, short (FRV-547; its long form under Market or Sell): not for a Dip's units,
-    -- which sell once the price is back
-    if not (w and w.dip) then SellsLine(list, L, true) end
-    if risen then list[#list + 1] = { "l", "Price risen", risen } end
     list[#list + 1] = { "l", "Profit per item", M(m) .. GREY .. "  against " .. M(paidUnit) .. (known > 0 and (": "
         .. HeldBasisText(n, known)) or sold and ": what the materials you held brought sold back" or " for one more now") .. "|r" }
-    -- (the listing now: its share and its length at the price now)
-    if w then
-        local now = FM.PickLength(row, d, n, b.listed, row.listAt or row.sell, sellNet - paidUnit, w.dip and LISTING_HOURS or nil)
-        WaitLines(list, row, w, nil, nil, (ListingExpected(n, sellNet - paidUnit, now.dep, now.q)))
-    end
-    -- the Sells line: a Dip's units by what a Dip's listing brought once the price was back (FRV-344: never the share
-    -- of a listing made now, which its Expected does not count), the others by the share that sells
-    local function Sells()
-        if not (w and w.dip) then return SellsLine(list, L) end
+    if w then WaitLines(list, row, w, nil, nil, ListNow(row, b, n, paidUnit)) end
+    -- a Dip's units by what a Dip's listing brought once the price was back (FRV-344)
+    if w and w.dip then
         -- a commodity's shallow Dip by its own pair (FRV-375)
         local back = (commodity and w.shallow and FM.FLIP.BACK.shallow) or FM.FLIP.BACK[commodity and "commodity" or "item"]
-        list[#list + 1] = { "l", "Sells", string_format("once the price is back, as a Dip's listing in the backtest: "
+        list[#list + 1] = { "l", "Once back", string_format("as a Dip's listing in the backtest: "
             .. "%d%% of %s after the cut, less %s deposits per unit%s", Pct(back.yield), M(w.T), tostring(back.deposits),
             w.batch and n > w.batch and string_format("; the units over one batch (%s) at %d%% of that", Count(w.batch),
                 Pct(FM.FLIP.SECOND)) or "") }
@@ -308,18 +288,14 @@ local function StockPick(c, row, n, heldAll, d, room, b, unitCost, conf, notes, 
         if b.own.sold72 > 0 then list[#list + 1] = { "l", "Your sales", string_format("%s in 3 days", Units(b.own.sold72)) } end
         list[#list + 1] = { "l", "Listed by others", Count(row.qty - (row.own or 0)) }
         if b.listed > 0 then list[#list + 1] = { "l", "Yours listed", Count(b.listed) } end
-        Sells()
     else
         -- Sell and Market as on the Craft tab and the Vendor flips (FRV-68, ui/RowTips.lua)
         list[#list + 1] = { "s", "sell" }
         SellAtLeastNote(list, row.key, n, paidUnit, known, listAt, maker)
         list[#list + 1] = { "s", "market" }
-        Sells()
     end
     RoomLines(list, row, room, b, "list", n)
-    list[#list + 1] = { "h", "Confidence", "conf" }
-    list[#list + 1] = { "c", expected } -- "85% of the expected X = Y" (FRV-547, PickTooltip)
-    for _, note in ipairs(notes) do list[#list + 1] = { "n", note, ORANGE } end
+    ConfidenceLines(list, L, conf, w)
     pick.reasons = list
     return pick
 end
@@ -329,9 +305,9 @@ end
 -- "Craft and wait" (kind wait) when its materials cost at most 15% over their usual cost now (CHEAP_MATERIALS), else no
 -- pick; units you hold of it are "Stock, wait". A recipe to learn waits by the same rules (FRV-748): its kind stays learn,
 -- pick.wait says that it waits
--- In a risen market (row.sellSrc "blend", FRV-784) row.sell is the price for one unit: the pick's units count at the price
--- for as many as it lists (sell, FM.CountAt), and P.most keeps it to that many units, at least one craft's (the smaller
--- tries of EvaluateKind; P.judged tells it the units this one was judged at)
+-- In a risen market (row.sellSrc "blend", FRV-784) row.sell is the price for one unit: its batch and crafts are planned at
+-- the price for as many as it lists (sell, FM.CountAt), and P.most keeps it to that many units, at least one craft's (the
+-- smaller tries of EvaluateKind; P.judged tells it the units this one was judged at)
 -- half: judged again with new units only up to so many in all, every unit you hold still listed (FRV-873, FM.PickListing);
 -- when that gives no pick the whole batch stays
 local function EvaluateCraft(c, half)
@@ -374,8 +350,8 @@ local function EvaluateCraft(c, half)
         waiting, onlyHeldWhy = keeps, why
     end
     -- the batch's margin is the one of the price its units count at (a wait's: its target)
-    local b, noBatch = Batch(row, d, (waiting and waiting.T * (1 - AH_CUT) or sellNet) - tableCost, dep, room, want,
-        waiting and waiting.T or row.listAt or row.sell)
+    local b, noBatch = Batch(row, d, (waiting and waiting.T * (1 - AH_CUT) or sellNet) - tableCost, dep, room, want, tableCost,
+        waiting and waiting.T)
     if not b then return nil, noBatch end
     -- (FRV-784) a risen market: the units count at the price for that many of them; a wait lists at its target instead
     local risen = row.sellSrc == "blend" and not waiting
@@ -386,7 +362,7 @@ local function EvaluateCraft(c, half)
     end
     if risen and not want then
         CountFor(math_min(b.batch, most or b.batch))
-        b = Batch(row, d, sellNet - tableCost, dep, room, nil, row.listAt or row.sell)
+        b = Batch(row, d, sellNet - tableCost, dep, room, nil, tableCost)
     end
     local buyers = BuyersPerDay(d, b)
     local saturation = buyers > 0 and others / buyers or 99
@@ -458,7 +434,7 @@ local function EvaluateCraft(c, half)
     -- the camp stations it crafts at, its materials' too (FRV-1003); one a material needs that costs something: judged
     -- without it as well (P.campTry, EvaluateKind)
     local camp = c.kind ~= "level" and FM.CampMats(row, c) or nil
-    local toolCost, toolConf, toolsToBuy, st = Tools(row.craft, reasons, c, camp)
+    local toolCost, toolsToBuy, st = Tools(row.craft, reasons, c, camp)
     PP.P.campTry = st.try
     -- a station from its Blueprint (FRV-454)
     local bp = c.kind ~= "level" and st.blueprint or nil
@@ -476,13 +452,8 @@ local function EvaluateCraft(c, half)
             end
             return nil, why
         end
-        local notes = {}
-        if risen then
-            CountFor(held)
-            PP.P.judged = PP.P.judged or not want and held or nil
-        end
-        local conf = FM.PickRisenConf(row, Confidence(row, d, b, saturation, notes, nil, sell), notes)
-        local pick, reason = StockPick(c, row, held, heldAll, d, room, b, tableCost, conf, notes, waiting, gone)
+        if risen then PP.P.judged = PP.P.judged or not want and held or nil end
+        local pick, reason = StockPick(c, row, held, heldAll, d, room, b, tableCost, waiting, gone)
         -- (one that makes none before its first craft: a plain Stock pick, FRV-784, FRV-890. A target of 0 would read as
         -- made and be carried on, and nothing more was made once the buyers or the gold came back. Your number keeps its
         -- own target, and so does one made again after an edit)
@@ -549,17 +520,16 @@ local function EvaluateCraft(c, half)
     -- earn heldGain more (less) per sale than new ones
     local heldUnit, heldKnown = HeldUnit(row.key, held, costPerItem, FM.CraftOtherChar(row.craft))
     local heldGain = held * (costPerItem - heldUnit)
-    -- the share of its listing that sells (FRV-441): its units (your number's, FRV-188) and yours listed against its
-    -- buyers, at the price they are listed at (a wait's at its target); its length by what they earn together (FRV-830)
-    local new = (waiting and waiting.T * (1 - AH_CUT) or sellNet) - costPerItem -- what a new one earns
-    local L = FM.PickListing(c, row, d, b, items, waiting and waiting.T or row.listAt or sell, new + heldGain / items, not carry and new)
+    -- its listing (FRV-1022): the price, the length and the Confidence, at what its units cost together (a wait's at its target)
+    local L = FM.PickListing(c, row, b, items, costPerItem - heldGain / items, not carry and costPerItem, waiting and waiting.T, want)
     local tried, judged, try, past = PP.P.tried, PP.P.judged, PP.P.campTry, PP.P.pastPct
     local fewer = L.half and PP.EvaluateCraft(c, L.half)
     if fewer then return fewer end
     PP.P.tried, PP.P.judged, PP.P.campTry, PP.P.pastPct = tried, judged, try, past
     local q = L.q
-    local notes = {}
-    local conf = FM.PickRisenConf(row, Confidence(row, d, b, saturation, notes, plan.trial, sell) * toolConf, notes)
+    local conf = waiting and waiting.P48 * q or q
+    local none = not want and NoFairChance(L, conf)
+    if none then return nil, none end
     local m, expected, pessProfit, pessSell, costUsual, evu
     if waiting then
         -- craft now only with materials at most 15% over their usual cost (FRV-346: crafting at the dip earned more than
@@ -593,13 +563,13 @@ local function EvaluateCraft(c, half)
         -- worst case: selling at the price of its last days (row.history, FRV-780; without it the usual price) when that
         -- is under the price it is judged at: a rise that ends must not make a loss. One dip in a scan is not the price
         -- you must take, you can wait it out
-        pessSell = math_min(sell, row.history or row.usual or row.sellMin or sell)
+        pessSell = math_min(sell, L.price, row.history or row.usual or row.sellMin or sell)
         pessProfit = pessSell * (1 - AH_CUT) - costPerItem
         if pessProfit <= 0 and not want then
             return nil, row.history and string_format("could lose money at its average price of the last 7 days (%s)", M(row.history))
                 or "could lose money at its usual low price"
         end
-        m = sellNet - costPerItem
+        m = L.price * (1 - AH_CUT) - costPerItem
         -- the Profit of the Picks row: its amount on all the units the pick sells, what its plan listed already too
         if not want and not Earns(m, costPerItem, items + gone, m * (items + gone) + heldGain) then
             if look then return nil, look.Why(UnderProfit(m, costPerItem, items + gone, m * (items + gone) + heldGain)) end
@@ -609,9 +579,9 @@ local function EvaluateCraft(c, half)
         expected = ListingExpected(items, m, L.dep, q)
         expected = expected + q * heldGain
     end
-    if expected <= 0 and not want then return nil, NoExpected(q, expected, q * heldGain, held, heldKnown, heldUnit) end
+    if (expected <= 0 or L.why) and not want then return nil, NoExpected(q, expected, q * heldGain, held, heldKnown, heldUnit) end
     local slower = waiting and LISTING_HOURS / (LISTING_HOURS + waiting.hours) or 1 -- the hours a wait adds
-    local score = expected * conf * slower
+    local brings = expected * slower -- what counts of it, in gold; the plan's order counts it x its Confidence (FRV-1022)
     if c.kind == "learn" then
         -- the recipe pays only through what you make: back within 3 days of their sales (a recipe you added to Picks with
         -- your number, FRV-381: your choice, as the minimum profit)
@@ -619,8 +589,8 @@ local function EvaluateCraft(c, half)
             return nil, "the recipe would not pay back within 3 days of sales"
         end
         -- (a listing a day, which a wait and its listing fit into too: its hours count in what the recipe leaves)
-        score = (LEARN_DAYS * expected * conf - learnCost) / LEARN_DAYS
-        if score > 0 then score = score * slower end
+        brings = expected - learnCost / LEARN_DAYS
+        if brings > 0 then brings = brings * slower end
     end
     -- a station from its Blueprint (FRV-454): the Blueprint pays back as a recipe to learn, within 3 days of sales;
     -- else (none on the AH) the recipe stays information only, as before
@@ -634,28 +604,28 @@ local function EvaluateCraft(c, half)
     -- the crafting station it buys pays out of its profit (FRV-407): the price, or its group's share of it. Alone it must earn
     -- your minimum after the whole price, in a group (P.stationGroup) after none of it, the group once (Groups in Plan.lua)
     local stationCost = c.kind ~= "level" and st.cost or 0
-    local own = score
-    score = score - stationCost
-    if (PP.P.stationGroup and own or score) < PP.P.minScore and not want then
+    local own = brings
+    brings = brings - stationCost
+    if (PP.P.stationGroup and own or brings) < PP.P.minScore and not want then
         PP.P.underMin = true
         if stationCost > 0 and own >= PP.P.minScore then
             if bp then return nil, BlueprintOff() end
             return nil, string_format("the %s (%s) does not pay off with this recipe, alone or with other picks", st.name, M(st.price))
         end
-        return nil, CraftTooSmall(c, L, conf, { runs = plan.runs, items = items, held = held, m = m, gain = heldGain, expected = expected, score = own, learnCost = learnCost, wait = waiting })
+        return nil, CraftTooSmall(c, L, conf, { runs = plan.runs, held = held, expected = expected, brings = own, learnCost = learnCost, wait = waiting })
     end
 
     -- a recipe to learn that waits stays kind learn (FRV-748): its goal is the recipe (FM.PickGoal), learned it is planned
     -- again as a craft
-    local pick = { key = row.key, kind = waiting and c.kind == "craft" and "wait" or c.kind, wait = waiting, score = score, conf = conf,
-        listAt = waiting and waiting.T or row.listAt or sell,
+    local pick = { key = row.key, kind = waiting and c.kind == "craft" and "wait" or c.kind, wait = waiting, score = brings * conf, brings = brings, conf = conf,
+        listAt = L.price, listConf = waiting and q or nil, marketAt = risen and FM.CountAt(row, items) or row.sell, -- (as StockPick's)
         -- a recipe to level for: what learning it and the stations it lacks would cost (FRV-362: a learned recipe whose
         -- station asks for more skill than yours learns nothing)
         invest = c.kind == "level" and ((c.learnCost or 0) + toolCost) or (plan.capital + learnCost + toolCost),
         unitProfit = m, prof = row.craft.prof,
         learned = row.learned, trial = plan.trial, cand = c, tools = row.craft.tools, held = held, listUnits = items,
         batch = items, runs = plan.runs, -- runs: the crafts of "make N", for Ctrl+click's count box (FRV-132)
-        unitCost = costPerItem, sellShare = q, -- for its status (FM.PickStatus, FRV-188)
+        unitCost = costPerItem, -- for its status (FM.PickStatus, FRV-188)
         listHours = L.hours, depositUnit = L.hours == 2 and L.dep or nil, -- its listing's length (FRV-830)
         -- the whole pick's profit (FRV-635): its units, what they earn together and the part of what it makes now
         profitUnits = items + gone, profitAll = m * (items + gone) + heldGain, profitNew = m * (made + bonus),
@@ -668,13 +638,10 @@ local function EvaluateCraft(c, half)
             earned = (waiting and evu or m) * (held + gone) + heldGain },
         -- another character's recipe (FRV-12): its steps start "on Bankalt:" (FM.PickStepsText)
         char = FM.CraftOtherChar(row.craft), charClass = row.craft.other and row.craft.charClass or nil }
-    -- one listing of the crafts and what you hold, at your confidence; a recipe to learn pays its price over 3 days
-    pick.expected = expected * conf - (c.kind == "learn" and learnCost / LEARN_DAYS or 0) - stationCost
-    -- what a wait's listing brings, before those prices (FM.PickExpected; any other pick's is worked out from its numbers)
-    pick.waitListing = waiting and expected * conf or nil
-    local risenText = FM.PickRisen(pick, row, sell)
+    -- one listing of the crafts and what you hold; a recipe to learn pays its price over 3 days
+    pick.expected = expected - (c.kind == "learn" and learnCost / LEARN_DAYS or 0) - stationCost
+    pick.waitListing = expected -- what its listing brings, before those prices (FM.PickExpected)
     pick.weekShort = weekShort -- a recipe you set whose week is short: its status warns (FM.PickStatus, FRV-750)
-    if weekShort then notes[#notes + 1] = weekShort end
     -- FRV-407: the station's price (or share) it pays; one an earlier pick buys that it would not pay for alone ties it
     -- to that pick ("Only do with Pick #1.", stationWith: the items of the picks it needs, FM.PickOnlyWithText)
     pick.stationCost = stationCost > 0 and stationCost or nil
@@ -799,10 +766,7 @@ local function EvaluateCraft(c, half)
         list[#list + 1] = { "l", "You hold", string_format("%s in %s, listed with them%s", Count(held), (StockWhere(held, row.key, true)),
             craftedHeld > 0 and string_format(" (%s crafted for this pick)", Count(craftedHeld)) or "") }
     end
-    -- (Gold needed and Expected profit are the Invest and Expected columns, FRV-547) the share of one listing that
-    -- sells, short: its long form under Market; the deposit goes before it (Evaluate)
-    SellsLine(list, L, true)
-    if risenText then list[#list + 1] = { "l", "Price risen", risenText } end
+    -- (Gold needed and Expected profit are the Invest and Expected columns, FRV-547)
     -- the crafting station it buys comes out of its Expected (FRV-407): the price, or its share in a group
     if stationCost > 0 then
         list[#list + 1] = { "l", "Station", "-" .. M(stationCost) .. GREY .. (bp and "  its Blueprint over 3 days and one's "
@@ -815,6 +779,11 @@ local function EvaluateCraft(c, half)
     if pessProfit then
         list[#list + 1] = { "l", "Worst case per item", M(pessProfit) .. GREY .. "  at " .. M(pessSell) .. "|r" }
     end
+    -- (none at its whole batch in a risen market, FRV-784: why it has fewer)
+    if most then
+        list[#list + 1] = { "l", "Price risen", string_format("kept to %s%s", Count(items), items == 1 and " unit" or " units") .. GREY .. "  "
+            .. FM.RisenText(row.capped, row.history, row.buyers8, row.usualDays, row.unlisted) .. "|r" }
+    end
     -- (a pick a light pass holds, FRV-768: its number is the plan's, so is what ended it)
     pick.stopWhy = plan.stopText or plan.stop or c.set and c.set.pin and c.set.was.stopWhy or nil
     if pick.stopWhy then
@@ -823,9 +792,7 @@ local function EvaluateCraft(c, half)
         list[#list + 1] = { "n", "Stops there: " .. (stops[pick.stopWhy] or pick.stopWhy) .. ".", GREY }
     end
     if waiting then
-        local now = FM.PickLength(row, d, items, b.listed, row.listAt or sell, sellNet - costPerItem)
-        WaitLines(list, row, waiting, plan.value / (plan.runs * yield), costUsual,
-            (ListingExpected(items, sellNet - costPerItem, now.dep, now.q)))
+        WaitLines(list, row, waiting, plan.value / (plan.runs * yield), costUsual, ListNow(row, b, items, costPerItem))
     end
     -- what the plan does with each material, for plan.runs crafts (a recipe to level for: what it would do)
     pick.mats, pick.matRuns = MaterialPlan(row, plan.trial, pick.char), plan.runs
@@ -836,11 +803,9 @@ local function EvaluateCraft(c, half)
     SellAtLeastNote(list, row.key, held, heldUnit, heldKnown, pick.listAt, FM.CraftOtherChar(row.craft))
     pick.demand = { perDay = d.perDay, estimated = d.source == "estimated" or nil, sold72 = b.own.sold72 }
     list[#list + 1] = { "s", "market" }
-    SellsLine(list, L)
     RoomLines(list, row, room, b, "make", made)
-    list[#list + 1] = { "h", "Confidence", "conf" }
-    list[#list + 1] = { "c", expected } -- "85% of the expected X = Y" (FRV-547, PickTooltip)
-    for _, note in ipairs(notes) do list[#list + 1] = { "n", note, ORANGE } end
+    ConfidenceLines(list, L, conf, waiting)
+    if weekShort then list[#list + 1] = { "n", weekShort, ORANGE } end
     pick.reasons = list
     -- the shopping list of a row click: the plan's AH purchases (FRV-79); a recipe to level for has no plan to buy
     if c.kind == "level" then
@@ -883,21 +848,6 @@ local function EvaluateCraft(c, half)
     return pick
 end
 
--- The confidence of a vendor resell or a flip (FRV-103): buyers estimated from older records behind a first batch
--- x 0.6, stock listed by others over 4 days of buyers x 0.85
-local function TradeConfidence(d, b, saturation, notes)
-    local conf = 1
-    if b.source == "first" and d.source == "estimated" then
-        conf = conf * 0.6
-        notes[#notes + 1] = "buyers estimated from older records"
-    end
-    if saturation > STOCK_DAYS then
-        conf = conf * 0.85
-        notes[#notes + 1] = string_format("%.0f days of stock listed", saturation)
-    end
-    return conf
-end
-
 -- Vendor resells and flips never wait; units of their item you hold do, as "Stock, wait"
 local function HeldWait(row, d)
     local w = WaitInfo(row, d)
@@ -916,7 +866,7 @@ local function EvaluateVendor(c, half)
     if not room then return nil, noRoom end
     local others = row.qty - (row.own or 0)
     local unit = row.vendorUnit
-    local b, noBatch = Batch(row, d, row.sell * (1 - AH_CUT) - unit, Deposit8(row.key, row.sell), room, want, row.sell)
+    local b, noBatch = Batch(row, d, row.sell * (1 - AH_CUT) - unit, Deposit8(row.key, row.sell), room, want, unit)
     if not b then return nil, noBatch end
     local buyers = BuyersPerDay(d, b)
     local saturation = buyers > 0 and others / buyers or 99
@@ -933,42 +883,38 @@ local function EvaluateVendor(c, half)
     if want then n = math_floor(math_min(want, row.offer.limited or math.huge)) end
     if n < 1 then
         if held <= 0 then return nil, NoGold() end
-        local notes = {}
-        local conf = TradeConfidence(d, b, saturation, notes)
-        return StockPick(c, row, held, heldAll, d, room, b, unit, conf, notes, HeldWait(row, d))
+        return StockPick(c, row, held, heldAll, d, room, b, unit, HeldWait(row, d))
     end
     local items = n + held
-    local pessSell = row.sell
-    if row.usual then pessSell = math_min(pessSell, row.usual) end
-    local pessProfit = pessSell * (1 - AH_CUT) - unit
-    if pessProfit <= 0 and not want then return nil, "could lose money at its usual price" end
-    local m = row.sell * (1 - AH_CUT) - unit
     -- the units you hold at what they cost you (FRV-134), else at the vendor's price
     local heldUnit, heldKnown = HeldUnit(row.key, held, unit)
+    -- its listing (FRV-1022), at what its units cost together
+    local L = FM.PickListing(c, row, b, items, unit - held * (unit - heldUnit) / items, unit, nil, want)
+    local fewer = L.half and EvaluateVendor(c, L.half)
+    if fewer then return fewer end
+    local conf = L.q
+    local none = not want and NoFairChance(L, conf)
+    if none then return nil, none end
+    local pessSell = math_min(row.sell, L.price, row.usual or row.sell)
+    local pessProfit = pessSell * (1 - AH_CUT) - unit
+    if pessProfit <= 0 and not want then return nil, "could lose money at its usual price" end
+    local m = L.price * (1 - AH_CUT) - unit
     local all = m * items + held * (unit - heldUnit) -- what the whole pick earns (FRV-635)
     if not want and not Earns(m, unit, items, all) then
         return nil, UnderProfit(m, unit, items, all)
             .. FM.PickShareNote(n < math_min(units - held, row.offer.limited or math.huge))
     end
-    -- the share that sells (FRV-441) and the length, by what they earn together (FRV-830)
-    local L = FM.PickListing(c, row, d, b, items, row.sell, all / items, m)
-    local fewer = L.half and EvaluateVendor(c, L.half)
-    if fewer then return fewer end
-    local q = L.q
-    local expected = ListingExpected(items, m, L.dep, q)
-    local heldPart = q * held * (unit - heldUnit)
+    local expected = ListingExpected(items, m, L.dep, conf)
+    local heldPart = conf * held * (unit - heldUnit)
     expected = expected + heldPart
-    if expected <= 0 and not want then return nil, NoExpected(q, expected, heldPart, held, heldKnown, heldUnit) end
-    local notes = {}
-    local conf = TradeConfidence(d, b, saturation, notes)
-    local score = expected * conf
-    if score < PP.P.minScore and not want then
-        return nil, TooSmall(score, L, conf, Count(items) .. (items == 1 and " unit" or " units"))
+    if (expected <= 0 or L.why) and not want then return nil, NoExpected(conf, expected, heldPart, held, heldKnown, heldUnit) end
+    if expected < PP.P.minScore and not want then
+        return nil, TooSmall(expected, L, conf, Count(items) .. (items == 1 and " unit" or " units"))
     end
     -- offer: the vendor whose price the pick counts (its own for a limited stock)
-    local pick = { key = row.key, kind = "vendor", score = score, conf = conf, listAt = row.sell, invest = n * unit,
-        unitProfit = m, unitCost = unit, profitUnits = items, profitAll = all, profitNew = m * n, sellShare = q, cand = c, trial = NewTrial(), held = held, listUnits = items,
-        batch = items, offer = row.offer, expected = expected * conf,
+    local pick = { key = row.key, kind = "vendor", score = expected * conf, brings = expected, conf = conf, listAt = L.price, invest = n * unit,
+        unitProfit = m, unitCost = unit, profitUnits = items, profitAll = all, profitNew = m * n, marketAt = row.sell, cand = c, trial = NewTrial(), held = held, listUnits = items,
+        batch = items, offer = row.offer, expected = expected,
         listHours = L.hours, depositUnit = L.hours == 2 and L.dep or nil }
     if want and n < want then
         pick.amountNote = "the vendor has no more"
@@ -983,22 +929,18 @@ local function EvaluateVendor(c, half)
     if held > 0 then
         list[#list + 1] = { "l", "You hold", string_format("%s in %s, listed with them", Count(held), (StockWhere(held, row.key, true))) }
     end
-    -- (Gold needed and Expected profit: the Invest and Expected columns, FRV-547) the share that sells, short
-    SellsLine(list, L, true)
+    -- (Gold needed and Expected profit: the Invest and Expected columns, FRV-547)
     HeldLine(list, held, heldKnown, heldUnit, m + unit - heldUnit)
     list[#list + 1] = { "l", "Worst case per item", M(pessProfit) .. GREY .. "  at " .. M(pessSell) .. "|r" }
     if row.offer.limited then list[#list + 1] = { "n", "Limited stock: " .. row.offer.limited .. " at a time.", ORANGE } end
     -- Sell and Market as on the Vendor flips (FRV-68, ui/RowTips.lua)
     list[#list + 1] = { "s", "sell" }
-    SellAtLeastNote(list, row.key, held, heldUnit, heldKnown, row.sell)
+    SellAtLeastNote(list, row.key, held, heldUnit, heldKnown, L.price)
     if row.usual then list[#list + 1] = { "l", "Usual price", M(row.usual) .. FM.UsualDaysText(row.usualDays) } end
     pick.demand = { perDay = d.perDay, estimated = d.source == "estimated" or nil, sold72 = b.own.sold72 }
     list[#list + 1] = { "s", "market" }
-    SellsLine(list, L)
     RoomLines(list, row, room, b, "buy", n)
-    list[#list + 1] = { "h", "Confidence", "conf" }
-    list[#list + 1] = { "c", expected } -- "85% of the expected X = Y" (FRV-547, PickTooltip)
-    for _, note in ipairs(notes) do list[#list + 1] = { "n", note, ORANGE } end
+    ConfidenceLines(list, L, conf)
     pick.reasons = list
     return pick
 end
@@ -1039,7 +981,8 @@ function FM.LadderAsOf(ladder, key, at, seen)
 end
 
 -- Handed on to the files after this one
+PP.NoFairChance, PP.ConfidenceLines, PP.WaitConfidence = NoFairChance, ConfidenceLines, WaitConfidence
 PP.TooSmall, PP.LessForWait, PP.HeldUnit, PP.HeldLine, PP.SellAtLeastNote = TooSmall, LessForWait, HeldUnit, HeldLine, SellAtLeastNote
 PP.NoExpected, PP.StockPick, PP.EvaluateCraft = NoExpected, StockPick, EvaluateCraft
-PP.TradeConfidence, PP.HeldWait, PP.EvaluateVendor = TradeConfidence, HeldWait, EvaluateVendor
+PP.HeldWait, PP.EvaluateVendor = HeldWait, EvaluateVendor
 PP.LadderAfter = LadderAfter

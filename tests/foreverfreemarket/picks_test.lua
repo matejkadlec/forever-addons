@@ -53,6 +53,7 @@ end
 local function Setup(buyers, settings, gold, files, unsold, saved)
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", files or FILES, saved and function(env) env.ForeverMarketDB = saved end)
     if not unsold then H.SoldBefore(FM) end
+    H.ListsAtRow(FM)
     FM.InitializeSavedData()
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
@@ -488,13 +489,12 @@ local function LineOf(pick, label)
     return nil
 end
 
--- The last line of that label: a pick's long Sells line under Market (FRV-547: its short form is in One listing)
-local function LastLineOf(pick, label)
-    local found
-    for _, r in ipairs(pick.reasons) do
-        if r[1] == "l" and r[2] == label then found = Uncolored(r[3]) end
+-- The first line of a pick's Confidence section (FRV-1022)
+local function ConfidenceOf(pick)
+    for i, r in ipairs(pick.reasons) do
+        if r[1] == "h" and r[2] == "Confidence" then return Uncolored(pick.reasons[i + 1][2]) end
     end
-    return found
+    return nil
 end
 
 H.test("picks: a flip with gold for one of four cheap units is no pick, the reason names the listings that would stay", function()
@@ -533,8 +533,8 @@ H.test("picks: a flip that can buy only the cheapest level lists under the level
     H.eq(LineOf(pick, "Gold needed"), nil, "the gold of the smaller buy: the Invest column, no line (FRV-547)")
     H.eq(LineOf(pick, "Profit per item"), Uncolored(FM.MoneyShort and FM.MoneyShort(7999 * 0.95 - 4000) or FM.FormatMoney(7999 * 0.95 - 4000))
         .. "  at the list price", "the profit per item at the lower price")
-    -- FRV-280: the expected profit per item (before the confidence) is what the Profit minimum and the status check
-    H.eq(math.abs(pick.unitProfit * pick.listUnits * pick.conf - pick.expected) < 1e-6, true, "unitProfit = expected per item")
+    -- FRV-280: the expected profit per item is what the Profit minimum and the status check
+    H.eq(math.abs(pick.unitProfit * pick.listUnits - pick.expected) < 1e-6, true, "unitProfit = expected per item")
     H.eq(pick.unitProfit < 7999 * 0.95 - 4000, true, "under the margin at the list price")
     -- the listings of others after its buy: none under its list price
     H.eq(ladder[2][1] > pick.listAt, true, "the cheapest listing that stays is above it")
@@ -623,8 +623,7 @@ H.test("flip picks: the Thick War Axe is a Buy-out of all 4, sized by the rule a
         "buy 4 up to 11s 00c, invest 44s 00c, list at 27s 74c")
     H.eq(pick.steps[2], "list at " .. FM.FormatMoney(2774) .. " for 8h", "listed now: no wait")
     H.eq(Reason(pick, "One listing sells about 2 (half of the 5 buyers of 8h)") ~= nil, true, "the rule's batch")
-    H.eq(Reason(pick, "The buy is every unit under your list price: 4 (two listings' worth at most: 4). What one listing "
-        .. "does not sell counts at half the list price") ~= nil, true, "the buy")
+    H.eq(Mentions(pick, "The buy is every unit under " .. FM.FormatMoney(2774) .. ": 4 (two listings' worth at most: 4)") ~= nil, true, "the buy")
     H.eq(Mentions(pick, "Room on the AH") ~= nil, true, "the section is Room on the AH (Size until 1.150, FRV-547)")
     for _, text in ipairs({ "at least 10 for a first batch", "first batch", "C/24h", "cap " }) do
         H.eq(Mentions(pick, text), nil, "no " .. text .. " for a flip")
@@ -1112,7 +1111,7 @@ end)
 H.test("picks: a pick must earn 1% of its share, not of the whole plan", function()
     -- 100g, 90% across 10: one share is 9g, so a pick needs 9s expected. A craft that sells at 12s with a 10s
     -- material earns 1s 40c each (12s less the 5% cut, less 10s); 80 circulate a day: cap 20, 20 x 1s 40c = 28s,
-    -- at 63% confidence (buyers seen, little price history) about 17s: a pick. Across 1 the share is 90g and it
+    -- of which 89% sells, about 25s: a pick. Across 1 the share is 90g and it
     -- must earn 90s: no pick of the plan, but out of scope, where 1% of a twelfth of the 90g is enough (FRV-1141). 900g:
     -- that is 75s, no pick there either
     local function Run(slots, gold)
@@ -1130,19 +1129,20 @@ H.test("picks: a pick must earn 1% of its share, not of the whole plan", functio
     picks, out = Run(1, 10000000)
     H.eq(picks["401"], nil, "900g: none")
     local why = Uncolored(out.pickWhy["401"])
-    H.eq(why:find("^one 8h listing would bring about 17s %d+c %(20 crafts, ") ~= nil and why:find(", a pick needs 75s 0c$") ~= nil, true,
+    H.eq(why:find("^one 8h listing would bring about 24s %d+c %(20 crafts, 89%% Confidence%)") ~= nil and why:find(", a pick needs 75s 0c$") ~= nil, true,
         "across 1: " .. why)
 end)
 
-H.test("picks: why a craft is too small a pick is at most its Profit times the crafts (FRV-1143)", function()
-    -- the row counts its material at 30s, a Profit of 5s; the plan's own ladder has it at 10s, which would earn 85s a craft
-    local FM, env = Setup({ ["402"] = 600 }, { tableInvestPicks = 1 }, 10000000) -- (900g: out of scope a pick needs 75s)
+H.test("picks: why a craft is too small a pick names what its listing would bring as planned (FRV-1143, FRV-1022)", function()
+    -- the row counts its material at 30s, a Profit of 5s; the plan's own ladder has it at 10s, which earns 85s a craft (until
+    -- 1.257 the text had at most the row's Profit)
+    local FM, env = Setup({ ["402"] = 600 }, { tableInvestPicks = 1 }, 20000000) -- (1800g: out of scope a pick needs 1g 50s)
     local row = Craft("402", 4)
     row.cost, row.profit, row.parts[1].unit = 3000, 500, 3000
     local out = { crafts = { row } }
     H.eq(Compute(FM, env, out)["402"], nil, "no pick")
-    H.eq(Uncolored(out.pickWhy["402"]), "one 8h listing would bring about 3s 15c (1 craft, 90% sells, 70% confidence), a pick needs 75s 0c",
-        "of its 5s, not of 85s")
+    H.eq(Uncolored(out.pickWhy["402"]), "one 8h listing would bring about 76s 46c (1 craft, 90% Confidence), a pick needs 1g 50s 0c",
+        "90% of its 85s, less a deposit")
 end)
 
 -- Items that stack (commodities, FRV-71: FM.ItemStacks)
@@ -1377,9 +1377,9 @@ local function Mo(FM, copper)
     return (FM.MoneyShort or FM.FormatMoney)(copper)
 end
 
--- the Expected of a pick before its confidence
+-- the Expected of a pick in whole copper
 local function Raw(pick)
-    return math.floor(pick.expected / pick.conf + 0.5)
+    return math.floor(pick.expected + 0.5)
 end
 
 -- Your proven Hillman's Cloak listing: 6, 4 and 15 posted within 2.5h 30h ago, each sold within 11 minutes
@@ -1404,13 +1404,11 @@ H.test("batch: proven 25 and your units ran out: one listing of 31, what you hol
     H.eq(pick.kind, "craft", "Craft and sell")
     -- Expected (FRV-441): 31 units for the 60 buyers of 8h (180 a day), a load of 0.52, at its usual price: 75% sells,
     -- 31 x (0.746 x 5s 47c - 0.254 x 2s 05c) = 1g 10s 32c, for 8h
-    H.eq(Raw(pick), 11032, "Expected before the confidence")
+    H.eq(Raw(pick), 11032, "Expected")
     H.eq(pick.listHours, 8, "8h")
     H.eq(Reason(pick, "Proven: 25 sold within 8h (" .. os.date("%m/%d %H:%M", FM.EPOCH + (NOW_MINUTES - 1800) * 60)
         .. "), your units ran out: one listing 31 (x 1.25)") ~= nil, true, "the batch line")
-    local sells
-    for _, l in ipairs(pick.reasons) do if l[1] == "l" and l[2] == "Sells" then sells = l[3] end end
-    H.eq(sells, "75% of one listing (31 units for 60 buyers in 8h, listed at its usual price)", "what sells and why")
+    H.eq(ConfidenceOf(pick), "75% at 20s 0c for 8h", "its Confidence section")
     -- C/24h 80: the room's cap of 20 is under the 31
     FM, env, r = Setup({ ["801"] = 45 }, nil, 100000)
     craft, view = BatchMarket(FM, "801", 2000, 1353, 205, 80)
@@ -1550,28 +1548,6 @@ H.test("batch: a commodity that ran out still grows by a quarter (FRV-956 is for
     H.eq(pick and pick.batch, 50, "40 x 1.25 " .. tostring(out.pickWhy and out.pickWhy["852"]))
 end)
 
-H.test("batch: an item's first batch counts at 90% confidence and says why; a commodity's does not (FRV-956)", function()
-    local function Conf(key, commodity, unsold)
-        local FM, env = Setup({ [key] = 110 }, nil, 1000000, nil, unsold)
-        if commodity then Commodities(FM, { key }) end
-        local craft, view = BatchMarket(FM, key, 10000, 5000, 100, 1000)
-        local out = { crafts = { craft } }
-        local pick = Compute(FM, env, out, view)[key]
-        H.eq(pick ~= nil, true, key .. ": a pick, not " .. tostring(out.pickWhy and out.pickWhy[key]))
-        return pick, NoteWith(pick, "not sold by you yet")
-    end
-    -- little price history is 70% for each of them
-    local pick, note = Conf("853", false, true)
-    H.eq(math.abs(pick.conf - 0.7 * 0.9) < 1e-9, true, "an item's first batch: " .. tostring(pick.conf))
-    H.eq(note, "not sold by you yet", "its reason")
-    pick, note = Conf("854", false, false)
-    H.eq(math.abs(pick.conf - 0.7) < 1e-9, true, "an item you sold: " .. tostring(pick.conf))
-    H.eq(note, nil, "no reason")
-    pick, note = Conf("855", true, true)
-    H.eq(math.abs(pick.conf - 0.7) < 1e-9, true, "a commodity's first batch: " .. tostring(pick.conf))
-    H.eq(note, nil, "no reason")
-end)
-
 H.test("batch: a commodity's first batch is 6% of the buyers of 8h, twice with a margin of 4 deposits or more", function()
     local function Make(key, perInterval, cost, dep, circ, gold)
         local FM, env = Setup({ [key] = perInterval }, nil, gold or 1000000)
@@ -1652,7 +1628,7 @@ H.test("expected: of one 8h listing 40% of a commodity sells, what does not lose
     end
     local pick, out = Make("817", 850)
     H.eq(pick, nil, "no pick")
-    H.eq(out.pickWhy["817"], "the deposits of what does not sell eat the profit: about 40% of its listing sells",
+    H.eq(out.pickWhy["817"], "the deposits of what does not sell eat the profit: its Confidence is 40%",
         "the reason")
     -- m 2s 05c: 100 x (0.4 x 2s 05c - 0.6 x 1s) = 22s
     pick = Make("818", 745)
@@ -1660,14 +1636,13 @@ H.test("expected: of one 8h listing 40% of a commodity sells, what does not lose
     H.eq(Raw(pick), 2200, "22s")
 end)
 
----------------------------------------------------------------- the share that sells (FRV-441)
--- Rule: a pick that is no flip counts the share of its 8h listing that FM.SellShare gives (trade/calc/SellShare.lua, its values
--- in sellshare_test.lua): its units and yours already listed against the buyers of 8h, its list price against the
--- usual price; pick.sellShare holds it. Flips keep their own shares (FLIP.SELLS, FLIP.SELLS_UNDER): a Buy-out's and a
--- Dip's Expected are what they were in 1.123 (75% / 40% of their listing)
+---------------------------------------------------------------- the Confidence of its listing (FRV-1022)
+-- Rule: Expected = units x (Confidence x (0.95 x price - cost) - (1 - Confidence) x deposit), the Confidence of the pick's own
+-- units. The price rule and what the Confidence reads: picksconfidence_test.lua. A Dip's Expected goes by its own outcome
+-- (FM.FlipOutcome)
 
-H.test("sell share: a craft pick 25% over its usual price counts 48% of its 20 units sold", function()
-    -- 120 buyers a day, 40 in 8h: a first batch of 20, a load of 0.5 (75% at the usual price), x (16s / 20s)^2: 48%
+H.test("confidence: a pick's Expected counts what sells at the profit and the rest at the deposit", function()
+    -- 20 units of m 5s 47c, d 2s 05c, 48% of them sell: 20 x (0.48 x 5s 47c - 0.52 x 2s 05c) = 31s 19c
     local FM, env = Setup({ ["830"] = 30 }, nil, 100000)
     local craft, view = BatchMarket(FM, "830", 2000, 1353, 205, 664)
     craft.usual = 1600
@@ -1675,48 +1650,13 @@ H.test("sell share: a craft pick 25% over its usual price counts 48% of its 20 u
     local pick = Compute(FM, env, out, view)["830"]
     H.eq(pick ~= nil and pick.kind, "craft", "Craft and sell, not " .. tostring(out.pickWhy and out.pickWhy["830"]))
     H.eq(pick.batch, 20, "the batch")
-    H.eq(math.abs(pick.sellShare - 0.48) < 1e-9, true, "its share")
-    -- 20 x (0.48 x 5s 47c - 0.52 x 2s 05c) = 31s 19c
-    H.eq(Raw(pick), 3119, "Expected before the confidence")
-    H.eq(LineOf(pick, "Sells"), "about 48% in 8h", "One listing's short Sells line (FRV-547)")
-    H.eq(LastLineOf(pick, "Sells"), "48% of one listing (20 units for 40 buyers in 8h, listed 25% over its usual price)",
-        "the Sells line")
+    H.eq(math.abs(pick.conf - 0.48) < 1e-9, true, "its Confidence")
+    H.eq(Raw(pick), 3119, "Expected")
+    H.eq(math.abs(pick.score - pick.expected * pick.conf) < 1e-6, true, "the order counts the Confidence once more")
+    H.eq(ConfidenceOf(pick), "48% at 20s 0c for 8h", "its section")
 end)
 
-H.test("sell share: a Stock pick of 15 for the 60 buyers of 8h counts 82% of them sold", function()
-    -- the Stock pick of "a margin under the deposit halves it": 15 units, a load of 0.25 at the usual price, m 1s 28c
-    local FM, env, r = Setup({ ["802"] = 45 }, { tableProfitPct = 5 }, 100000)
-    local craft, view = BatchMarket(FM, "802", 2000, 1772, 205, 664)
-    HillmanRecord(FM, r, "802", 2000)
-    Hold(FM, "802", 20)
-    local pick = Compute(FM, env, { crafts = { craft } }, view)["802"]
-    H.eq(pick.kind, "stock", "Stock")
-    local q = 0.9 / (1 + 15 / 60 / 2.5)
-    H.eq(math.abs(pick.sellShare - q) < 1e-9, true, "its share")
-    H.eq(Raw(pick), math.floor(15 * (q * 128 - (1 - q) * 205) + 0.5), "Expected before the confidence")
-    H.eq(LineOf(pick, "Sells"), "about 82% in 8h", "One listing's short Sells line (FRV-547)")
-    H.eq(LastLineOf(pick, "Sells"), "82% of one listing (15 units for 60 buyers in 8h, listed at its usual price)", "the Sells line")
-end)
-
-H.test("sell share: the same Stock pick, whose last 2 listings sold out against 60%, counts 8 points more", function()
-    -- FRV-444: + (2 x 0.40) / (2 + 8) from the item's own batches (R.batches, FM.OwnShareCorrection)
-    local FM, env, r = Setup({ ["802"] = 45 }, { tableProfitPct = 5 }, 100000)
-    local craft, view = BatchMarket(FM, "802", 2000, 1772, 205, 664)
-    HillmanRecord(FM, r, "802", 2000)
-    Hold(FM, "802", 20)
-    r.batches["802"] = table.concat({ B(NOW_MINUTES - 1200) .. "," .. B(10) .. "," .. B(10) .. "," .. B(60),
-        B(NOW_MINUTES - 600) .. "," .. B(12) .. "," .. B(12) .. "," .. B(60) }, ";")
-    local pick = Compute(FM, env, { crafts = { craft } }, view)["802"]
-    H.eq(pick.kind, "stock", "Stock")
-    local q = 0.9 / (1 + 15 / 60 / 2.5) + 0.08
-    H.eq(math.abs(pick.sellShare - q) < 1e-9, true, "its share")
-    H.eq(Raw(pick), math.floor(15 * (q * 128 - (1 - q) * 205) + 0.5), "Expected before the confidence")
-    H.eq(LineOf(pick, "Sells"), "about 90% in 8h", "One listing's short Sells line (FRV-547)")
-    H.eq(LastLineOf(pick, "Sells"), "90% of one listing (15 units for 60 buyers in 8h, listed at its usual price; your last 2 "
-        .. "listings of it sold better than that: +8%)", "the Sells line")
-end)
-
-H.test("sell share: the share of a pick whose amount you set follows your number", function()
+H.test("confidence: the one of a pick whose amount you set follows your number", function()
     -- your 60 for the 40 buyers of 8h: a load of 1.5, 56% sells (the first batch of 20 would sell 75%)
     local FM, env = Setup({ ["831"] = 30 }, nil, 100000)
     local craft, view = BatchMarket(FM, "831", 2000, 1353, 205, 664)
@@ -1729,18 +1669,8 @@ H.test("sell share: the share of a pick whose amount you set follows your number
     for _, p in ipairs(out.picks) do if p.key == "831" then pick = p end end
     H.eq(pick ~= nil, true, "a pick, not " .. tostring(out.pickWhy and out.pickWhy["831"]))
     H.same({ pick.amountSet, pick.listUnits }, { true, 60 }, "your 60")
-    H.eq(math.abs(pick.sellShare - 0.5625) < 1e-9, true, "its share: 0.9 / (1 + 1.5 / 2.5)")
-    H.eq(Raw(pick), math.floor(60 * (0.5625 * 547 - 0.4375 * 205) + 0.5), "Expected before the confidence")
-end)
-
-H.test("sell share: a Buy-out's and a Dip's Expected go by their own shares (FLIP.SELLS)", function()
-    local FM, env = AxeSetup()
-    local pick = Compute(FM, env, { flips = { AxeRow(FM) } }, AxeView())["120"]
-    H.same({ pick.flipKind, pick.sellShare, Raw(pick) }, { "buyout", 0.75, 2823 }, "the Thick War Axe: 75%, 28s 23c as in 1.123")
-    FM, env = DipSetup({ tableProfitPct = 5 })
-    local row, ladder = DipCommodity(FM)
-    pick = Compute(FM, env, { flips = { row } }, View({ ["107"] = { ladder = ladder, qty = 80, own = 0 } }))["107"]
-    H.same({ pick.flipKind, pick.sellShare, Raw(pick) }, { "dip", 0.4, 3154 }, "the commodity Dip: 40%, 31s 54c")
+    H.eq(math.abs(pick.conf - 0.5625) < 1e-9, true, "0.9 / (1 + 1.5 / 2.5)")
+    H.eq(Raw(pick), math.floor(60 * (0.5625 * 547 - 0.4375 * 205) + 0.5), "Expected")
 end)
 
 ---------------------------------------------------------------- Craft and wait (FRV-103)
@@ -1802,7 +1732,8 @@ H.test("wait: Fine Leather Pants 24% under usual, 20 you hold: Stock, wait, its 
     H.eq(FM.PickKind(pick), "swait", "Stock, wait")
     H.eq(Steps(pick), WaitText(FM, w, "estimated 10h, 84% within 2 days") .. " > list your 20 at " .. Mo(FM, 1752) .. " for 8h",
         "wait, then list at the target")
-    H.eq(math.abs(pick.score - pick.expected * 8 / 18) < 1e-6, true, "score x 8 / 18")
+    H.eq(math.abs(pick.brings - pick.expected * 8 / 18) < 1e-6, true, "what counts of it x 8 / 18")
+    H.eq(math.abs(pick.score - pick.brings * pick.conf) < 1e-6, true, "in the order x its Confidence")
 end)
 
 -- FRV-346: crafting at the dip earned more than waiting up to 15% over the materials' usual cost
@@ -1867,21 +1798,8 @@ H.test("no loss: a risen price is checked at the average of the last days (FRV-7
         "9s 50c for what costs 11s, whatever its usual price says")
     pick, why = Risen(1400, 1000)
     H.eq(pick ~= nil and pick.kind, "craft", "13s 30c for it: kept, not " .. tostring(why))
-    H.same({ pick.countAt, pick.listAt }, { 1700, 1700 }, "half way from 14s to 20s")
+    H.same({ pick.marketAt, pick.listAt }, { 1700, 1700 }, "half way from 14s to 20s")
     H.eq(LineOf(pick, "Worst case per item"):find("at 14s 0c", 1, true) ~= nil, true, LineOf(pick, "Worst case per item"))
-    -- "maybe cornered" only for listings over 125% of the usual price, with what it counts at
-    local function Notes(p)
-        local out = {}
-        for _, l in ipairs(p.reasons) do if l[1] == "n" then out[#out + 1] = Uncolored(l[2]) end end
-        return table.concat(out, "\n")
-    end
-    local cornered = "listings now at 20s 0c+, usual 15s 0c: maybe cornered, counted at 17s 0c"
-    pick = Risen(1400, 1500)
-    H.eq(Notes(pick):find(cornered, 1, true) ~= nil, true, Notes(pick))
-    local low = pick.conf
-    pick = Risen(1400, 1700)
-    H.eq(Notes(pick):find("cornered", 1, true), nil, "118% of usual")
-    H.eq(math.abs(low - pick.conf * 0.6) < 1e-9, true, "x 0.6")
 end)
 
 -- FRV-784: a pick into a risen market. Materials of 10s, the price now 27s, its last days 11s, a first batch of 10, your
@@ -1912,20 +1830,21 @@ end
 
 H.test("risen market: a pick at the first of the plan's batch, 3 units and 1 that earns the minimum (FRV-784)", function()
     -- { units made, what each counts at, what it lists at }
-    local function Size(pick) return { pick and pick.made, pick and pick.countAt, pick and pick.listAt } end
+    local function Size(pick) return { pick and pick.made, pick and pick.marketAt, pick and pick.listAt } end
     local pick, why = RisenPlan(20)
     H.same(Size(pick), { 10, 1260, 1650 }, "20 buyers, 2 a unit: the batch of 10 " .. why)
+    H.eq(LineOf(pick, "Price risen"), nil, "its whole batch: nothing to explain")
     pick, why = RisenPlan(9)
     H.same(Size(pick), { 3, 1260, 1650 }, "9 buyers: 10 units count at 11s and earn too little, 3 of them do " .. why)
-    H.eq(LineOf(pick, "Price risen"), "counted at 12s 60c for 3 units (cheapest now 27s 0c, its week 11s 0c, 9 buyers in 8 hours)", "the tooltip")
+    H.eq(LineOf(pick, "Price risen"), "kept to 3 units  (cheapest now 27s 0c, its week 11s 0c, 9 buyers in 8 hours)", "the tooltip")
     H.eq(Uncolored(Steps(pick)), "buy 3 item:900 up to 10s 0c > make 3 > list at 16s 50c for 8h", "its steps")
-    H.eq(math.abs(pick.unitProfit - (1260 * 0.95 - 1000)) < 1e-6, true, "its profit at the price it counts at")
+    H.eq(math.abs(pick.unitProfit - (1650 * 0.95 - 1000)) < 1e-6, true, "its profit at the price it lists at")
     pick, why = RisenPlan(5)
     H.same(Size(pick), { 1, 1420, 1650 }, "5 buyers: only 1 " .. why)
-    H.eq(LineOf(pick, "Price risen"), "counted at 14s 20c for 1 unit (cheapest now 27s 0c, its week 11s 0c, 5 buyers in 8 hours)", "the tooltip")
-    -- 2 buyers: 1 unit counts at 12s 60c, too small a pick at 60%; 1 buyer: nothing of the rise counts
+    H.eq(LineOf(pick, "Price risen"), "kept to 1 unit  (cheapest now 27s 0c, its week 11s 0c, 5 buyers in 8 hours)", "the tooltip")
+    -- 2 buyers: 1 unit counts at 12s 60c; 1 buyer: nothing of the rise counts
     pick, why = RisenPlan(2)
-    H.same({ pick, why }, { nil, "one 8h listing would bring about 1s 12c (1 craft, 95% sells, 60% confidence), a pick needs 2s 0c" }, "2 buyers")
+    H.same(Size(pick), { 1, 1260, 1650 }, "2 buyers " .. why)
     pick, why = RisenPlan(1)
     H.same({ pick, why }, { nil, "under your minimum profit per item, 10% = 1s 0c" }, "1 buyer: the usual reason")
 end)
@@ -1934,58 +1853,22 @@ H.test("risen market: at or under its last days a pick is sized as before", func
     local pick, why = RisenPlan(0, { change = function(row)
         row.capped, row.buyers8, row.listAt, row.sellSrc, row.sell, row.history = nil, nil, nil, "ah", 1260, 1300
     end })
-    H.same({ pick and pick.made, pick and pick.countAt, pick and pick.listAt }, { 10, nil, 1260 }, "the batch at its price now " .. why)
-    H.same({ pick.conf, LineOf(pick, "Price risen") }, { 1, nil }, "no cap, no line")
+    H.same({ pick and pick.made, pick and pick.marketAt, pick and pick.listAt }, { 10, 1260, 1260 }, "the batch at its price now " .. why)
+    H.eq(LineOf(pick, "Price risen"), nil, "no line")
 end)
 
 H.test("risen market: the gold bounds the first try, it is judged at the units it can pay for", function()
     -- 40s of materials for one pick: 4 units, 2.25 buyers for each
     local pick, why = RisenPlan(9, { gold = 4100, settings = { tableInvestPicks = 1, tableInvestPct = 100 } })
-    H.same({ pick and pick.made, pick and pick.countAt }, { 4, 1260 }, "4 units, not 3 " .. why)
+    H.same({ pick and pick.made, pick and pick.marketAt }, { 4, 1260 }, "4 units, not 3 " .. why)
 end)
 
-H.test("risen market: its confidence is at most what the buyers of the last 8 hours bear out", function()
-    local function Conf(buyers)
-        -- (a dear rise: it earns with nothing of it, so every step gives a pick)
-        local pick, why = RisenPlan(buyers, { change = function(row, FM)
-            row.history, row.usual, row.capped = 2000, 2500, 3000
-            row.sell, row.listAt = FM.CountAt(row, 1), FM.RisenListPrice(3000, 2000)
-        end })
-        H.eq(pick ~= nil and pick.made, 10, buyers .. " buyers: a pick " .. why)
-        return pick.conf, Uncolored(pick.reasons[#pick.reasons][2])
-    end
-    local caps = {}
-    for i, buyers in ipairs({ 0, 1, 3, 10, 50 }) do caps[i] = (Conf(buyers)) end
-    H.same(caps, { 0.35, 0.6, 0.75, 0.9, 1 }, "under 1, 3, 10 and 50 buyers")
-    H.eq(select(2, Conf(9)), "the price has risen and 9 bought in the last 8 hours: at most 75%", "its Confidence section says why")
-end)
-
-H.test("risen market: the share that sells is the one at the list price, not at the price it counts at (FRV-783)", function()
-    -- usual 20s, now 30s: listed at 25s; with 300 buyers for 10 units each counts at 25s too, with 9 at 20s
-    local function Sells(buyers, held)
-        local pick, why = RisenPlan(buyers, { held = held, change = function(row, FM)
-            row.history, row.usual, row.capped = 2000, 2000, 3000
-            row.sell, row.listAt = FM.CountAt(row, 1), FM.RisenListPrice(3000, 2000)
-        end })
-        H.eq(pick ~= nil and pick.listAt, 2500, buyers .. " buyers: listed at 25s " .. why)
-        return pick, LastLineOf(pick, "Sells")
-    end
-    local dear, dearText = Sells(300)
-    local cheap, cheapText = Sells(9)
-    H.same({ dear.countAt, cheap.countAt }, { 2500, 2000 }, "what a unit counts at")
-    H.eq(dearText:find("listed 25% over its usual price", 1, true) ~= nil, true, dearText)
-    H.eq(cheapText, dearText, "the same listing sells the same share")
-    H.eq(cheap.sellShare, dear.sellShare, "in its Expected too")
-    local _, stockText = Sells(9, 10)
-    H.eq(stockText, dearText, "units you hold")
-end)
-
-H.test("risen market: units you hold are listed as many as earn, at the list price", function()
+H.test("risen market: units you hold are all listed while the list price earns", function()
+    -- (at what 10 of them count at, 11s, they earn under the minimum; at the 16s 50c they list at they earn)
     local pick, why = RisenPlan(9, { held = 10 })
-    H.same({ pick and pick.kind, pick and pick.listUnits, pick and pick.countAt, pick and pick.listAt }, { "stock", 3, 1260, 1650 },
-        "3 of the 10 " .. why)
-    H.eq(LineOf(pick, "Price risen"), "counted at 12s 60c for 3 units (cheapest now 27s 0c, its week 11s 0c, 9 buyers in 8 hours)", "the tooltip")
-    H.eq(Uncolored(Steps(pick)), "list your 3 at 16s 50c for 8h", "its step")
+    H.same({ pick and pick.kind, pick and pick.listUnits, pick and pick.marketAt, pick and pick.listAt }, { "stock", 10, 1100, 1650 },
+        "the 10 " .. why)
+    H.eq(Uncolored(Steps(pick)), "list your 10 at 16s 50c for 8h", "its step")
     -- 2 held: with 1 more they are the 3
     pick, why = RisenPlan(9, { held = 2 })
     H.same({ pick and pick.kind, pick and pick.made, pick and pick.listUnits }, { "craft", 1, 3 }, "1 more " .. why)
@@ -1995,22 +1878,20 @@ H.test("risen market: a carried pick keeps no more of its target than earns, you
     local carry = { ["836"] = { target = 10, since = 1, held = 0 } }
     local pick, why = RisenPlan(9, { carry = carry, crafted = 4 })
     H.same({ pick and pick.made, pick and pick.target }, { 3, 7 }, "4 made, 3 more " .. why)
-    -- (5s asked of the whole pick: 10 units at their week earn 4s 50c, the 3 held alone 5s 91c)
-    local settings = { tableProfitPctOn = false, tableProfitManual = true, tableProfitAmount = 500 }
-    pick, why = RisenPlan(9, { carry = { ["836"] = { target = 7, since = 1, held = 3 } }, held = 3, settings = settings })
-    H.same({ pick and pick.kind, pick and pick.listUnits, pick and pick.target, pick and pick.makeStep }, { "stock", 3 },
-        "3 held and none crafted: only those to list, no make step that is done " .. why)
     local out, FM
     pick, why, FM, out = RisenPlan(9, { set = 10 })
-    H.same({ pick and pick.made, pick and pick.countAt }, { 10, 1100 }, "10 as you set it, counted at the price for 10 " .. why)
-    H.eq(FM.PickStatus(pick, nil, out.pickProfit), "warn", "its status warns")
+    H.same({ pick and pick.made, pick and pick.marketAt }, { 10, 1100 }, "10 as you set it, the price for 10 " .. why)
+    H.eq(FM.PickStatus(pick, nil, out.pickProfit), nil, "it earns your minimum at the price it lists at")
 end)
 
-H.test("risen market: the status and the units kept for other picks read the price it counts at", function()
+H.test("risen market: the status moves with the market's price, from the one of the plan", function()
     local pick, _, FM, out = RisenPlan(9)
     local status, expected, unit = FM.PickStatus(pick, 1260, out.pickProfit)
     H.same({ status, expected, unit }, { nil, pick.expected, pick.unitProfit }, "a newer scan at the same price moves nothing")
-    H.eq((FM.PickStatus(pick, 1100, out.pickProfit)), "warn", "back at its week: under the minimum")
+    -- 16s 50c x 0.95 - 10s = 5s 67.5c a piece at the plan's 12s 60c; at its week, 11s, 1s 52c less
+    H.same({ (FM.PickStatus(pick, 1100, out.pickProfit)), math.floor(select(3, FM.PickStatus(pick, 1100, out.pickProfit)) * 10 + 0.5) },
+        { nil, 4155 }, "back at its week: 4s 15.5c, over the minimum")
+    H.eq((FM.PickStatus(pick, 760, out.pickProfit)), "warn", "7s 60c: under it")
 end)
 
 H.test("wait: the materials 10% over their usual cost: Craft and wait (FRV-346)", function()
@@ -2060,7 +1941,8 @@ H.test("wait: the materials 11% under their usual cost: Craft and wait, listed a
     H.eq(math.floor(pick.unitProfit + 0.5), 484, "up")
     local q = 0.9 / (1 + 0.5 / 2.5) * (1845 / 1752) ^ 2
     H.eq(Raw(pick), math.floor(20 * (q * (0.84 * 484.4 + 0.16 * (1399 * 0.85 * 0.95 - 1180)) - (1 - q) * 50) + 0.5), "Expected")
-    H.eq(math.abs(pick.sellShare - q) < 1e-9, true, "its share")
+    H.eq(math.abs(pick.conf - 0.84 * q) < 1e-9, true, "its Confidence: that the price comes back, then that its listing sells")
+    H.eq(ConfidenceOf(pick), "70%: 84% that the price comes back, then 83% at 17s 52c for 8h", "both named")
     local why
     for _, l in ipairs(pick.reasons) do if l[1] == "h" and l[2] == "Why wait" then why = true end end
     H.eq(why, true, "the tooltip says why it waits")
@@ -2117,8 +1999,8 @@ H.test("wait: a commodity Dip's 4 units you hold: Stock, wait with the Dip pick'
     H.same({ pick.held, pick.listAt, pick.invest }, { 4, 9500, 0 }, "the 4 wait at 95s, nothing bought")
     -- 4 x (0.78 x (0.98 x 95s x 0.95 - 0.4 x 6s 65c - 70s) + 0.22 x (0.85 x 70s x 0.95 - 6s 65c - 70s)) = 31s 54c
     H.eq(Raw(pick), 3154, "the Dip's own Expected")
-    local sells = LineOf(pick, "Sells")
-    H.eq(sells, "once the price is back, as a Dip's listing in the backtest: 98% of " .. Uncolored(Mo(FM, 9500))
+    local sells = LineOf(pick, "Once back")
+    H.eq(sells, "as a Dip's listing in the backtest: 98% of " .. Uncolored(Mo(FM, 9500))
         .. " after the cut, less 0.4 deposits per unit", "no share sold in 8h: " .. tostring(sells))
 end)
 
@@ -2146,14 +2028,14 @@ H.test("wait: a commodity's clean Dip: the units you hold fill its two batches, 
     H.eq(NoteWith(pick, "The buy is "):find("The buy is 3, at most two batches: a short wait and no slide before it.", 1, true), 1, "its amount line")
     pick = Of(10000, 8)
     H.same({ FM.PickKind(pick), pick.held, pick.invest, Raw(pick) }, { "swait", 8, 0, want }, "8 held: they wait, with the pick's Expected")
-    H.eq(LineOf(pick, "Sells"), "once the price is back, as a Dip's listing in the backtest: 98% of " .. Uncolored(Mo(FM, 9500))
-        .. " after the cut, less 0.4 deposits per unit; the units over one batch (4) at 96% of that", "its Sells line")
+    H.eq(LineOf(pick, "Once back"), "as a Dip's listing in the backtest: 98% of " .. Uncolored(Mo(FM, 9500))
+        .. " after the cut, less 0.4 deposits per unit; the units over one batch (4) at 96% of that", "its Once back line")
     -- after a slide the Dip buys one batch: 3 held leave room for one more, 4 are it, and 8 bought before wait all
     pick = Of(9400, 3)
     H.same({ pick.flipKind, pick.held, pick.amount }, { "dip", 3, 1 }, "3 held after a slide: one more")
     pick = Of(9400, 4)
     H.same({ FM.PickKind(pick), pick.held, pick.invest, Raw(pick) }, { "swait", 4, 0, 3154 }, "4 held after a slide")
-    H.eq(LineOf(pick, "Sells"):find("over one batch", 1, true), nil, "one batch: nothing counts at 96%")
+    H.eq(LineOf(pick, "Once back"):find("over one batch", 1, true), nil, "one batch: nothing counts at 96%")
     pick = Of(9400, 8)
     H.same({ FM.PickKind(pick), pick.held, pick.invest }, { "swait", 8, 0 }, "8 held after a slide: all of them wait")
     H.eq(Raw(pick), math.floor(0.78 * (4 * (0.98 * 9025 - 266) + 4 * (0.96 * 0.98 * 9025 - 266) - 56000)
@@ -2207,7 +2089,7 @@ H.test("wait: an item Dip's 18 units you hold: Stock, wait with the Dip's own Ex
     H.eq(Raw(pick), math.floor(18 * (0.95 * (0.94 * 9500 * 0.95 - 0.9 * 400 - 6000) + 0.05 * (0.85 * 6000 * 0.95 - 400 - 6000)) + 0.5),
         "the Dip's own Expected")
     H.eq(Raw(pick), 34912, "3g 49s 12c")
-    H.eq(LineOf(pick, "Sells"):find("once the price is back, as a Dip's listing in the backtest: 94% of ", 1, true) == 1, true,
+    H.eq(LineOf(pick, "Once back"):find("as a Dip's listing in the backtest: 94% of ", 1, true) == 1, true,
         "an item's share of the target")
 end)
 
@@ -2230,7 +2112,7 @@ H.test("wait: a commodity shallow Dip's 12 units you hold: Stock, wait with the 
     -- 0.97 x (6 x (1.00 x 95s x 0.95 - 0.3 x 6s 65c) + 6 x (0.96 x 95s x 0.95 - 0.3 x 6s 65c) - 9g 84s) + 0.03 x (12 x
     -- (0.85 x 82s x 0.95 - 6s 65c) - 9g 84s) = 43s 72c
     H.eq(Raw(pick), 4372, "the shallow Dip's own Expected")
-    H.eq(LineOf(pick, "Sells"), "once the price is back, as a Dip's listing in the backtest: 100% of " .. Uncolored(Mo(FM, 9500))
+    H.eq(LineOf(pick, "Once back"), "as a Dip's listing in the backtest: 100% of " .. Uncolored(Mo(FM, 9500))
         .. " after the cut, less 0.3 deposits per unit; the units over one batch (6) at 96% of that", "its pair")
 end)
 
@@ -2261,7 +2143,7 @@ H.test("wait: units bought for a commodity's shallow Dip pick keep its pair afte
     out = { flips = {} }
     pick = Compute(FM, env, out, after)["107"]
     H.eq(pick ~= nil and FM.PickKind(pick), "swait", "Stock, wait, not " .. tostring(out.pickWhy and out.pickWhy["107"]))
-    H.eq(LineOf(pick, "Sells"), "once the price is back, as a Dip's listing in the backtest: 100% of " .. Uncolored(Mo(FM, 9500))
+    H.eq(LineOf(pick, "Once back"), "as a Dip's listing in the backtest: 100% of " .. Uncolored(Mo(FM, 9500))
         .. " after the cut, less 0.3 deposits per unit; the units over one batch (2) at 96% of that", "the shallow Dip's pair")
     -- two batches of them wait (FRV-853; one by its records now, 36 buyers of 8h: 2): 0.97 x (2 x (1.00 x 95s x 0.95 - 0.3 x
     -- 6s 65c - 82s) + 2 x (0.96 x 95s x 0.95 - 0.3 x 6s 65c - 82s)) + 0.03 x 4 x (0.85 x 90s x 0.95 - 6s 65c - 82s) = 15s 35c
@@ -2285,9 +2167,7 @@ H.test("wait: a craft's Stock, wait (no Dip) still counts the share of a listing
     local q, paid = 0.9 / (1 + 0.5 / 2.5) * (1845 / 1752) ^ 2, pick.unitCost
     H.eq(Raw(pick), math.floor(20 * (q * (0.84 * 1752 + 0.16 * 0.85 * 1399) * 0.95 - q * paid - (1 - q) * 50) + 0.5),
         "the share's Expected")
-    H.eq(LineOf(pick, "Sells"), "about 83% in 8h", "One listing's short Sells line (FRV-547)")
-    H.eq(LastLineOf(pick, "Sells"), "83% of one listing (20 units for 40 buyers in 8h, listed 5% under its usual price)",
-        "the share sold in 8h and why")
+    H.same({ LineOf(pick, "Once back"), ConfidenceOf(pick) }, { nil, "70%: 84% that the price comes back, then 83% at 17s 52c for 8h" }, "no backtest's line: the Confidence of its listing")
 end)
 
 H.test("wait: it ends a day after the price was last at 95% of usual, then the pick is judged at the price now", function()
@@ -2325,33 +2205,30 @@ H.test("wait: it ends a day after the price was last at 95% of usual, then the p
     H.same({ pick.kind, pick.wait, pick.listAt }, { "stock", nil, 1398 }, "Stock at 13s 98c")
 end)
 
----------------------------------------------------------------- confidence (FRV-103)
--- Rule: a scarce material of the plan (under 10 units within 5% of its cheapest price) x 0.9 once, the note naming
--- it; stock listed by others over 4 days of buyers x 0.85; a price swing over 30% is a note only
+---------------------------------------------------------------- no factors beside the Confidence (FRV-1022)
+-- Rule: a scarce material, days of stock of others, a price that swung and a first batch change nothing of a pick's Confidence
+-- by themselves, and no line of its tooltip names them
 
-H.test("confidence: a scarce material x 0.9 with its name, 5 days of stock x 0.85, a price swing only a note", function()
-    -- the base: 108 buyers a day, 50 listed by others, materials plentiful, no price history: 70%
-    local FM, env = Setup({ ["840"] = 27 })
-    local base = Compute(FM, env, { crafts = { Craft("840", 400) } })["840"]
-    H.eq(base.conf, 0.7, "little price history only")
-    -- the material: 8 within 5% of its cheapest price
-    FM, env = Setup({ ["841"] = 27 })
-    local view = View({ ["900"] = { ladder = { { 1000, 8 }, { 2000, 100000 } }, qty = 100008, own = 0 } })
-    local pick = Compute(FM, env, { crafts = { Craft("841", 400) } }, view)["841"]
-    H.eq(math.abs(pick.conf - 0.7 * 0.9) < 1e-9, true, "x 0.9: " .. tostring(pick.conf))
-    H.eq(NoteWith(pick, "few "), "few " .. FM.GetName("900") .. " at this price", "the note names it")
+H.test("confidence: scarce materials, days of stock and a swing are no factors of their own any more", function()
+    local function Pick(key, buyers, view, change)
+        local FM, env = Setup({ [key] = buyers })
+        H.ListsAtRow(FM, 0.8)
+        local craft = Craft(key, 400)
+        if change then change(craft) end
+        local out = { crafts = { craft } }
+        local pick = Compute(FM, env, out, view)[key]
+        H.eq(pick ~= nil, true, "a pick, not " .. tostring(out.pickWhy and out.pickWhy[key]))
+        for _, text in ipairs({ "few ", "days of stock", "price swung", "not sold by you yet", "little price history" }) do
+            H.eq(NoteWith(pick, text), nil, key .. ": no note " .. text)
+        end
+        return pick.conf
+    end
+    H.eq(Pick("840", 27), 0.8, "the share of its listing")
+    -- 8 of the material within 5% of its cheapest price
+    H.eq(Pick("841", 27, View({ ["900"] = { ladder = { { 1000, 8 }, { 2000, 100000 } }, qty = 100008, own = 0 } })), 0.8, "a scarce material")
     -- 8 buyers a day and 50 listed by others: 6 days of stock
-    FM, env = Setup({ ["842"] = 2 })
-    pick = Compute(FM, env, { crafts = { Craft("842", 400) } })["842"]
-    H.eq(math.abs(pick.conf - 0.7 * 0.85) < 1e-9, true, "x 0.85: " .. tostring(pick.conf))
-    H.eq(NoteWith(pick, "6 days of stock listed") ~= nil, true, "the note")
-    -- a 40% swing with price history: no factor, a note
-    FM, env = Setup({ ["843"] = 27 })
-    local craft = Craft("843", 400)
-    craft.avgN, craft.rawMin, craft.rawMax = 5, 8000, 12000
-    pick = Compute(FM, env, { crafts = { craft } })["843"]
-    H.eq(pick.conf, 1, "no factor")
-    H.eq(NoteWith(pick, "price swung"), "price swung 40% in 3 days", "the note")
+    H.eq(Pick("842", 2), 0.8, "days of stock")
+    H.eq(Pick("843", 27, nil, function(craft) craft.avgN, craft.rawMin, craft.rawMax = 5, 8000, 12000 end), 0.8, "a 40% swing")
 end)
 
 ---------------------------------------------------------------- the order and the plan log (FRV-103)
@@ -2389,7 +2266,7 @@ H.test("plan log: a plan's picks are logged, the same plan again after an hour, 
     local f = FM.Split(r.plans[1], ",")
     H.same({ FM.Dec(f[1]), f[2], f[3], f[4], f[5], f[9], f[10] }, { NOW_MINUTES, FM.PlayerName(), "100", "craft", "11", "1", "" },
         "time, character, item, kind, batch, rank, in the plan")
-    H.eq(tonumber(f[8]), 70, "confidence in %")
+    H.eq(tonumber(f[8]), 80, "its Confidence in %")
     Run(30)
     H.eq(#r.plans, 1, "the same plan within the hour: not again")
     table.insert(r.plans, 1, table.concat({ B(NOW_MINUTES - 15 * 1440), "Tester", "100", "craft", "5", "0", "0", "70", "1", "" }, ","))
@@ -3759,7 +3636,7 @@ H.test("held materials: in a risen market a pick of as many as earn (FRV-784)", 
     end
     local pick, why = GlovesPlan(60500, 9, { change = Risen })
     H.same(Summary(pick), { "craft", nil, 3, 0, true }, "3 of the 9 " .. Uncolored(why or ""))
-    H.same({ pick.countAt, pick.listAt }, { 59000, 65000 }, "counted at 5g 90s, listed at 6g 50s")
+    H.same({ pick.marketAt, pick.listAt }, { 59000, 65000 }, "sized at 5g 90s, listed at 6g 50s")
     pick = GlovesPlan(60500, 2, { change = Risen })
     H.same(Summary(pick), { "craft", nil, 2, 0, true }, "materials for 2: both")
 end)
@@ -4120,7 +3997,7 @@ H.test("picks: a craft's and a vendor resell's tooltips have the shared sections
     for _, pick in ipairs({ craft, learn, vendor }) do
         H.eq(LineOf(pick, "Profit per item"), nil, pick.key .. ": Result per craft has the profit")
         H.eq(LineOf(pick, "Listed by others"), nil, pick.key .. ": On AH has the units listed")
-        H.eq(LineOf(pick, "Sells") ~= nil, true, pick.key .. ": the time to sell")
+        H.eq(LineOf(pick, "Sells"), nil, pick.key .. ": what sells is its Confidence (FRV-1022)")
     end
     H.eq(LineOf(craft, "Deposit") ~= nil, true, "the deposit in the plan's lines")
 end)
@@ -5542,9 +5419,10 @@ H.test("wait alone: the helm of 17 December is a recipe to learn that waits, at 
         "learn, buy, make, wait, list")
     -- a miss sells at the price now, and the score counts the hours it waits and the recipe's price over 3 days
     local evu = 0.62 * (1024860 * 0.95 - 867400) + 0.38 * (859900 * 0.95 - 867400)
-    local n, q = pick.listUnits, pick.sellShare
-    H.eq(math.abs(pick.expected - (n * (q * evu - (1 - q)) * pick.conf - 70100 / 3)) < 1, true, "Expected")
-    H.eq(math.abs(pick.score - pick.expected * 8 / 20) < 1, true, "the score")
+    local n, q = pick.listUnits, pick.listConf
+    H.eq(math.abs(pick.conf - 0.62 * q) < 1e-9, true, "its Confidence: 62% that the price comes back, then its listing's")
+    H.eq(math.abs(pick.expected - (n * (q * evu - (1 - q)) - 70100 / 3)) < 1, true, "Expected")
+    H.eq(math.abs(pick.score - pick.expected * 8 / 20 * pick.conf) < 1, true, "the score")
     local header
     for _, l in ipairs(pick.reasons) do if l[1] == "h" and l[2] == "Why wait" then header = true end end
     H.eq(header, true, "the tooltip says why it waits")
@@ -5625,7 +5503,7 @@ end)
 H.test("wait alone: the piece you crafted for it waits on, judged as the pick was (FRV-748)", function()
     local pick, why, FM = Helm({ learned = true, change = function(FM) Hold(FM, "850", 20) end })
     H.eq(pick ~= nil and FM.PickKind(pick), "swait", "Stock, wait, not " .. tostring(why))
-    local n, q = pick.listUnits, pick.sellShare
+    local n, q = pick.listUnits, pick.listConf
     H.eq(Raw(pick), math.floor(n * (q * (0.62 * 1024860 + 0.38 * 859900) * 0.95 - q * 867400 - (1 - q)) + 0.5),
         "a miss sells at the price now")
 end)
@@ -5694,18 +5572,14 @@ H.test("wait alone: a recipe to level for, and one whose learning is off, are no
     H.same({ pick, why }, { nil, "recipes to learn are off (Include not learned recipes)" }, "off")
 end)
 
-H.test("recipe week in Picks: a learned craft under 80% of its week counts x 0.85 (FRV-750)", function()
-    local function Pick(share, learned)
-        return (Helm({ price = 1000000, usual = 1000000, cost = 600000, sell = 1000000, share = share, learned = learned,
+H.test("recipe week in Picks: a learned craft's Confidence does not go by its week (FRV-1022)", function()
+    local function Pick(share)
+        return (Helm({ price = 1000000, usual = 1000000, cost = 600000, sell = 1000000, share = share, learned = true,
             noWeek = share == nil }))
     end
-    local full = Pick(0.8, true)
-    H.eq(HasNote(full, "in profit on only 80% of the last week"), false, "80%: no note")
-    H.eq(Pick(nil, true).conf, full.conf, "without a week unchanged")
-    local short = Pick(0.79, true)
-    H.eq(math.abs(short.conf - full.conf * 0.85) < 1e-9, true, "79%: x 0.85")
-    H.eq(HasNote(short, "in profit on only 79% of the last week"), true, "its note")
-    H.eq(HasNote(Pick(0.7999, true), "in profit on only 79% of the last week"), true, "never shown as the 80% it misses")
+    local full, short = Pick(0.8), Pick(0.6)
+    H.same({ short.conf, short.expected }, { full.conf, full.expected }, "60% of its week counts as 80%")
+    H.eq(HasNote(short, "in profit on only 60% of the last week"), false, "no note")
 end)
 
 H.test("recipe week in Picks: a recipe to learn under 80% of its week is no pick, one you set stays (FRV-750)", function()

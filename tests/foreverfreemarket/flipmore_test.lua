@@ -58,6 +58,7 @@ local function World(opt)
     local FM, env = w.FM, w.env
     env.ForeverMarketDB = opt.saved
     FM.InitializeSavedData()
+    H.ListsAtRow(FM) -- (how a plan is made, not the price rule: FRV-1022)
     H.AutoRefresh(FM, true)
     local s = FM.GetSettings()
     s.tablePicksDynamic, s.tablePicksFormula = false, "ppg"
@@ -95,7 +96,7 @@ local function World(opt)
         sell = 10000, usual = 10000, cost = 1000, profit = 8500, qty = 50, own = 0, sold12 = 215,
         parts = { { key = "900", n = 1, unit = 1000, src = "ah" } } }
     w.ladder = opt.planned or PLANNED
-    w.flip = { key = KEY, kind = opt.kind or "under", sell = LIST, usual = 40000, top = D, units = 1, support = 6, wall = WALL,
+    w.flip = { key = KEY, kind = opt.kind or "under", sell = opt.sell or LIST, usual = 40000, top = D, units = 1, support = 6, wall = WALL,
         qty = 7, sold12 = 10, st = opt.st or { u72 = 40000, buyers = 37, listed72 = 7, swing = 0.2, fresh = true } }
     w.snapshot = env.clock - 120
     local view = { source = "fm", Get = function(key)
@@ -319,7 +320,7 @@ H.test("flip more: a number you typed and a plan frozen from the menu keep their
     w.Search(PLANNED)
     HasNot(w.Steps(), "more at this price", "they are gone")
     w.Search({ { D, 1 }, { 40000, 1 }, { WALL, 6 } })
-    Has(w.Steps(), "(1 more under your list price, confirmed ", "a dearer one under 4g 40s")
+    Has(w.Steps(), "(1 more cheap one, confirmed ", "a dearer one under the 4g 40s of the flip rule")
 end)
 
 H.test("flip more: a plan frozen from the menu keeps its amount when you act on it later, until you unfreeze it (FRV-1124)", function()
@@ -592,7 +593,7 @@ end)
 H.test("flip more: a Buy-out takes them too, up to two listings' worth (FRV-1124)", function()
     -- the market itself is at 2g of 4g: no wall under it, 1.4 times as many
     local st = { u72 = 40000, buyers = 37, listed72 = 20, swing = 0.2, fresh = true }
-    local w = World({ planned = { { 20000, 3 } }, kind = "buyout", st = st })
+    local w = World({ planned = { { 20000, 3 } }, kind = "buyout", sell = 38000, st = st })
     H.same({ w.Amount(), w.Pick().listAt }, { "0/3", 38000 }, "all three there, listed at the Dip's target")
     w.Search({ { 20000, 5 } })
     H.eq(w.Amount(), "0/5", "five")

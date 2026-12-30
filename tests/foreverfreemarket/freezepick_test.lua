@@ -70,6 +70,7 @@ end
 local function Setup()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
     FM.InitializeSavedData()
+    H.ListsAtRow(FM) -- (how a plan is made, not the price rule: FRV-1022)
     H.AutoRefresh(FM, true) -- Auto-refresh on: the same as off for what you change (FRV-673)
     FM.GetSettings().tablePicksDynamic = false
     FM.GetSettings().tablePicksFormula = "ppg"

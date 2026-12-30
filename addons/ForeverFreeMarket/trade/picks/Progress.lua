@@ -749,12 +749,14 @@ function FM.PickStatus(pick, sellNow, rule)
     -- (one frozen before 1.172 has no total: its listing's units)
     local units = tonumber(pick.profitUnits) or math_max(1, tonumber(pick.listUnits) or 1)
     local total = tonumber(pick.profitAll) or unit * units
-    local sell = pick.countAt or pick.listAt -- (in a risen market its profit is of the price it counts at, FRV-784)
+    -- the price of its item in its plan (a pick frozen before FRV-1022: the one it counted at, which was its list price, or
+    -- under it in a risen market): its own price moves with it
+    local sell = pick.marketAt or pick.countAt or pick.listAt
     if type(sellNow) == "number" and type(sell) == "number" and sellNow ~= sell and not pick.wait
         and pick.kind ~= "flip" then
         local d = (sellNow - sell) * (1 - AH_CUT)
         unit, total = unit + d, total + units * d
-        expected = expected + (pick.conf or 1) * (pick.sellShare or 0) * ((pick.listUnits or 0) - kept) * d
+        expected = expected + (pick.conf or 1) * (pick.sellShare or pick.marketAt and 1 or 0) * ((pick.listUnits or 0) - kept) * d
     end
     if expected < -0.5 then return "loss", expected, unit end
     if kept > 0 and kept >= (pick.listUnits or 0) then return nil, expected, unit end

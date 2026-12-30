@@ -47,8 +47,8 @@ end
 
 -- The numbers of an item in the pass that runs: { ref (RefOf, false: none), last (NewestPrice, false), usual
 -- (UsualPrice, false), usualDays (the days it comes from), days (DayAverages), history (HistoryOf), sold12, soldWide
--- (SoldLatest), demand (DemandOf) }, its flip signals kept with FlipSignalsOf; nil
--- between passes. endT, hours: the snapshot's time and the window of the reference price asked for, nil too when they
+-- (SoldLatest), demand (DemandOf), flow (an item's sold one by one: its buyers and answers of 7 days, for its Confidence,
+-- trade/Confidence.lua) }, its flip signals kept with FlipSignalsOf; nil between passes. endT, hours: the snapshot's time and the window of the reference price asked for, nil too when they
 -- are not the pass's. An item whose records change while the pass runs is read again. "Past 3 days" after scans the pass
 -- never saw (Backfill) reads whole records once more
 local function Reading(key, endT, hours)
@@ -75,6 +75,7 @@ local function Reading(key, endT, hours)
     e.history = HistoryOf(e.days, usual, lows.today)
     e.sold12, e.soldWide = SoldLatest(key, pr.nowMinutes, records)
     e.demand = DemandOf(records, pr.nowMinutes, key)
+    if TC.FlowOf and not (FM.ItemStacks and FM.ItemStacks(key)) then e.flow = { TC.FlowOf(key, records, pr.nowMinutes) } end
     local p = pr.view.Get(key)
     if FlipItem(key, p) then FlipSignalsOf(key, pr.view.t, p, records) end
     pr.items[key] = e

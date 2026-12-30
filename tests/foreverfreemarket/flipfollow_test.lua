@@ -65,6 +65,7 @@ local function Setup(snapshotAge, items)
         or AH.Goods({ [700] = "Mithril Bar", [701] = "Mithril Casing", [12359] = "Mithril Bar Mold" }) })
     local FM, env = w.FM, w.env
     FM.InitializeSavedData()
+    H.ListsAtRow(FM) -- (how a plan is made, not the price rule: FRV-1022)
     FM.GetSettings().tablePicksDynamic = false
     FM.GetSettings().tablePicksFormula = "ppg"
     H.AutoRefresh(FM, true) -- Auto-refresh on
@@ -347,7 +348,7 @@ H.test("flip picks: a browse row above a pick's price makes it gone, one at its 
     local FM, w = Setup()
     Pass(FM, w)
     local pick = PickOf(FM)
-    H.eq(pick and pick.unconfirmed, true, "a Flip pick, not confirmed")
+    H.same({ pick and pick.kind, FM.FlipLiveState(pick) }, { "flip", nil }, "a Flip pick, not confirmed")
     w.List(700, { { 5000, 58 } })
     Browse(w, Query("Mithril"))
     H.eq(FM.FlipLiveState(pick), nil, "under its price: no answer")

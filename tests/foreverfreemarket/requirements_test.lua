@@ -211,6 +211,7 @@ local function SetupPicks()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", PICK_FILES)
     loaded = FM
     FM.InitializeSavedData()
+    H.ListsAtRow(FM) -- (how a plan is made, not the price rule: FRV-1022)
     local held = Stub(FM, env)
     FM.GetSettings().tablePicksDynamic = false
     FM.GetSettings().tablePicksFormula = "ppg"
@@ -320,7 +321,7 @@ H.test("requirements by ID: a transmute finds a Philosopher's Stone or an Alchem
     local without = Plan()
     H.eq(without and without.kind, "craft", "none held: still a pick")
     H.same(Lines(without, "Philosopher's Stone"), { { "Needs a Philosopher's Stone: craft it once.", RED } }, "the red line")
-    H.eq(math.abs(without.conf - with.conf * 0.8) < 1e-9, true, "the confidence of a station you lack")
+    H.eq(without.conf, with.conf, "its Confidence is the chance to sell: the stone changes nothing of it (FRV-1022)")
     H.same(without.toolsToBuy or {}, {}, "nothing to buy")
 end)
 
@@ -505,7 +506,7 @@ H.test("world focuses: a pick of the Black Anvil names its place and buys nothin
     H.same(Lines(pick, "Black Anvil"), { { "Only at the Black Anvil (Blackrock Depths).", ORANGE } }, "its place")
     H.same(Lines(pick, "could not check"), {}, "no could not check")
     H.same(pick.toolsToBuy or {}, {}, "nothing to buy")
-    H.eq(math.abs(pick.conf - free.conf * 0.8) < 1e-9, true, "the confidence cut stays")
+    H.eq(pick.conf, free.conf, "its Confidence is the chance to sell: the place changes nothing of it (FRV-1022)")
 end)
 
 ---------------------------------------------------------------- the station of a recipe without named tools (FRV-545)

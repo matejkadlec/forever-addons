@@ -90,7 +90,7 @@ FM.ROW_TIP_TABS = {
         { id = "steps", label = "What to do", default = true,
             tip = "The pick's steps, from buying to listing: those you did ticked off, the next one bright." },
         { id = "listing", label = "One listing", default = true,
-            tip = "What the pick makes or buys and lists: the units, what you hold, how much sells, the profit and the worst case." },
+            tip = "What the pick makes or buys and lists: the units, what you hold, the profit and the worst case." },
         { id = "wait", label = "Why wait", default = true,
             tip = "A pick that waits for its price: the price now against the usual one, when it is back, and when the wait ends." },
         { id = "learn", label = "Learn it", default = true,
@@ -99,10 +99,10 @@ FM.ROW_TIP_TABS = {
             tip = "What the pick has of each material and what its crafts need (17/20), its price, and what to do for what is missing." },
         { id = "result", label = "Result per craft", default = true, tip = TIP_RESULT },
         { id = "sell", label = "Sell", default = true, tip = TIP_SELL },
-        { id = "market", label = "Market", default = false, tip = TIP_MARKET .. " Also how much of one listing sells." },
+        { id = "market", label = "Market", default = false, tip = TIP_MARKET },
         { id = "room", label = "Room on the AH", default = false,
             tip = "How large one listing is and why: your proven sales or a first batch, the share of C/24h, what you list already." },
-        { id = "conf", label = "Confidence", default = true, tip = "The pick's confidence and the notes that lower it." },
+        { id = "conf", label = "Confidence", default = true, tip = "The chance that the pick's listing sells, the price and the hours it is for, and what lowers it the most." },
         { id = "sniped", label = "Sniped for this pick", default = true,
             tip = "What the sniper still buys for this pick, once you added its plan to the sniper." },
     } },
@@ -958,8 +958,9 @@ function FM.TipPickSection(tt, id, pick)
     elseif id == "materials" then
         FM.TipMaterials(tt, row, pick)
     elseif id == "result" then
-        -- a pick into a risen market counts at the price for its units (FRV-784), its row at the price for one
-        local countAt = not pick.wait and row.craft and row.parts and FM.CountAt(row, pick.listUnits) or row.sell
+        -- a pick counts at the price it lists at (FRV-1022), its row at the row's; one frozen before 1.259 into a risen market
+        -- at the price for its units (FRV-784). A wait: listed now
+        local countAt = not pick.wait and row.craft and row.parts and (pick.brings and pick.listAt or FM.CountAt(row, pick.listUnits)) or row.sell
         if countAt ~= row.sell then
             local counted = {}
             for k, v in pairs(row) do counted[k] = v end
@@ -968,8 +969,8 @@ function FM.TipPickSection(tt, id, pick)
         end
         FM.TipResult(tt, row, pick)
     elseif id == "sell" then
-        -- a wait lists at its target price once the price is back (its Why wait says when); a pick into a risen market
-        -- over what it counts at (its Price risen line names the numbers)
+        -- a wait lists at its target price once the price is back (its Why wait says when); a pick into a risen market frozen
+        -- before 1.259 over what it counts at (its Price risen line names the numbers)
         local listText
         if pick.countAt then
             listText = Money(pick.listAt) .. GREY .. (pick.listAt > pick.countAt and "  between its week and the cheapest now" or "") .. "|r"

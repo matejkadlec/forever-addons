@@ -66,6 +66,7 @@ local function Setup(saved, first, day)
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
     env.ForeverMarketDB = saved
     FM.InitializeSavedData()
+    H.ListsAtRow(FM) -- (how a plan is made, not the price rule: FRV-1022)
     FM.GetSettings().tablePicksDynamic, FM.GetSettings().tablePicksFormula = false, "ppg"
     H.AutoRefresh(FM, true) -- (a pass plans; a search alone never does)
     FM.FilterSet("picks").noDip = false
@@ -200,26 +201,30 @@ H.test("flip depth: a clean Dip as it is planned: two batches, 494 of others are
     H.same({ pick.dip.depth, pick.waitHours, pick.chance }, { 494, 6, 0.97 }, "494 under it: the cell of 4 to 6 hours, no slide")
     H.same({ pick.dip.slid, pick.dip.usual }, { false, USUAL }, "what keeps a new count in its column")
     H.eq(LineOf(pick, "List at"), "6s 58c  once the price is back, estimated 6h", "List at")
-    H.eq(LineOf(pick, "Sells"), "back within 8h about 62%, a day 88%, 2 days 97% (measured on the author's realm); 494 of others "
-        .. "under it (about 5h of buyers)", "Sells")
+    H.eq(LineOf(pick, "Price back"), "within 8h about 62%, a day 88%, 2 days 97% (measured on the author's realm); 494 of others "
+        .. "under it (about 5h of buyers)", "Price back")
     H.eq(Plain(pick.steps[2]), "wait until the price is 6s 58c (estimated 6h, 88% within a day; 494 of others under it)", "its wait step")
     H.same(Notes(pick, "The buy is "), { "The buy is 94, two batches: a short wait and no slide before it. Under your price stay 494 of others: "
         .. "about 5h of buyers" }, "where its amount comes from, and its room")
-    Near(pick.score, pick.expected * 8 / 14, "the score counts those hours")
+    Near(pick.brings, pick.expected * 8 / 14, "what it brings counts those hours")
+    -- one Confidence: the chance that the price comes back x that of its listing then (FRV-854, FRV-1022)
+    Near(pick.conf, 0.97 * pick.listConf, "its Confidence")
+    Near(pick.score, pick.brings * pick.conf, "the score")
+    H.eq(#Notes(pick, "%: 97% that the price comes back, then "), 1, "the tooltip names both parts")
     H.same({ row.units, row.batches, row.depth, row.hours, row.p24 }, { 94, 2, 494, 6, 0.88 }, "the Flip tab's row says the same")
 end)
 
 H.test("flip depth: the AH search that confirms the Dip counts 794 under it: the next cell, less confidence (FRV-831)", function()
     local w = Setup()
     local pick = w.Pick()
-    local planned = pick.expected / 0.85 -- (not confirmed yet: 85% of it)
+    local planned, listing = pick.expected, pick.listConf
     local all, worst = pick.profitAll, pick.worst
     -- (a judged pick's tables are shared with its copies in a plan being made: a count sets new ones)
     local shared, sharedPlan, lines = pick.dip.plan, w.FM.FrozenCopy(pick.dip.plan), w.FM.FrozenCopy(pick.reasons)
     local shown = pick.reasons
     w.Search(PLANNED)
     H.same({ pick.liveState, pick.dip.depth }, { "confirmed", 494 }, "confirmed as planned")
-    Near(pick.conf, 1, "at full confidence")
+    Near(pick.conf, 0.97 * listing, "its Confidence as planned")
     Near(pick.expected, planned, "and its whole profit")
     H.same(Notes(pick, "when it was planned"), {}, "no note")
     w.Search(AT_THE_AH)
@@ -231,17 +236,17 @@ H.test("flip depth: the AH search that confirms the Dip counts 794 under it: the
         if line.dip then H.same(shown[i], line, "and its lines") end
     end
     H.eq(LineOf(pick, "List at"), "6s 58c  once the price is back, estimated 11h", "List at")
-    H.eq(LineOf(pick, "Sells"), "back within 8h about 44%, a day 70%, 2 days 81% (measured on the author's realm); 794 of others "
-        .. "under it (about 8h of buyers)", "Sells")
+    H.eq(LineOf(pick, "Price back"), "within 8h about 44%, a day 70%, 2 days 81% (measured on the author's realm); 794 of others "
+        .. "under it (about 8h of buyers)", "Price back")
     H.eq(Plain(pick.steps[2]), "wait until the price is 6s 58c (estimated 11h, 70% within a day; 794 of others under it)", "its wait step")
     H.same(Notes(pick, "The buy is "), { "The buy is 94, two batches: a short wait and no slide before it. Under your price stay 794 of others: "
         .. "about 8h of buyers" }, "its room")
     -- 81% of the profit once it is back and 19% of the worst case, where the plan had 97% and 3%
     local back = (all - 0.03 * worst) / 0.97
     Near(pick.expected, 0.81 * back + 0.19 * worst, "its Expected by that cell's chance")
-    H.eq(pick.conf < 1 and pick.conf > 0, true, "the Confidence under 100%: " .. tostring(pick.conf))
-    Near(pick.conf * all, pick.expected, "what it leaves of the planned profit (the tooltip's Confidence line)")
-    Near(pick.score, pick.expected * 8 / 19, "the score counts 11h")
+    Near(pick.conf, 0.81 * listing, "the Confidence by that chance")
+    H.eq(#Notes(pick, "%: 81% that the price comes back, then "), 1, "and its line")
+    Near(pick.score, pick.expected * 8 / 19 * pick.conf, "the score counts 11h")
     Near(w.FM.trade.pickExpected, pick.expected, "the plan's sum follows")
     local at = os.date("%H:%M", w.env.clock)
     local note, color = Notes(pick, "when it was planned")
@@ -266,7 +271,8 @@ H.test("flip depth: the AH search that confirms the Dip counts 794 under it: the
     local profit = again.expected
     -- the listings above his gone again: the hours and chances are back, his profit as planned, not more
     w.Search(PLANNED)
-    H.same({ again.amount, again.dip.depth, again.waitHours, again.chance, again.conf }, { 47, 541, 6, 0.97, 1 }, "541 now")
+    H.same({ again.amount, again.dip.depth, again.waitHours, again.chance }, { 47, 541, 6, 0.97 }, "541 now")
+    Near(again.conf, 0.97 * again.listConf, "and its Confidence")
     Near(again.expected, profit, "a smaller depth raises no profit before the next plan")
     H.same({ pick.dip.depth, w.Pick() == again }, { 794, true }, "a pick of the plan before is not touched")
 end)
@@ -313,9 +319,9 @@ H.test("flip depth: a frozen Dip keeps its buy and shows the new numbers, after 
             H.eq(pick ~= nil and pick.frozen, true, where .. ": still in the plan")
             H.same({ pick.amount, pick.mainTop, pick.listAt }, { 94, 536, 658 }, where .. ": its buy as frozen")
             H.same({ pick.dip.depth, pick.waitHours, pick.chance }, { 794, 11, 0.81 }, where .. ": 794 under it")
-            H.eq(LineOf(pick, "Sells"):find("794 of others under it (about 8h of buyers)", 1, true) ~= nil, true, where .. ": its Sells line")
+            H.eq(LineOf(pick, "Price back"):find("794 of others under it (about 8h of buyers)", 1, true) ~= nil, true, where .. ": its Price back line")
             H.eq(#Notes(pick, "The buy is 94, two batches: a short wait and no slide before it."), 1, where .. ": its size line")
-            H.eq(pick.conf < 1, true, where .. ": less confidence")
+            Near(pick.conf, 0.81 * pick.listConf, where .. ": less Confidence")
             H.eq(#Notes(pick, "when it was planned"), 1, where .. ": why, once")
         end
         Check(w.Pick(), "in place")
@@ -392,11 +398,11 @@ H.test("flip depth: a Dip after a slide buys one batch and keeps the slide's cha
     local pick = w.Pick()
     H.same({ pick and pick.amount, pick and pick.dip.depth, pick and pick.waitHours, pick and pick.chance }, { 47, 541, 10, 0.85 },
         "47, 5.5h of buyers after a slide, not " .. tostring(w.FM.trade.pickWhy and w.FM.trade.pickWhy[KEY]))
-    H.eq(LineOf(pick, "Sells"):find("back within 8h about 40%, a day 75%, 2 days 85%", 1, true), 1, "its Sells line")
+    H.eq(LineOf(pick, "Price back"):find("within 8h about 40%, a day 75%, 2 days 85%", 1, true), 1, "its Price back line")
     H.eq(#Notes(pick, "The buy is 47, one batch: 6% of the buyers of 8h (2,350 a day)."), 1, "its size line names the rule")
     w.Search(AT_THE_AH)
     H.same({ pick.dip.depth, pick.waitHours, pick.chance, pick.dip.slid }, { 841, 20, 0.78, true }, "8.6h: the next band of the same column")
-    H.eq(LineOf(pick, "Sells"):find("back within 8h about 30%, a day 55%, 2 days 78%", 1, true), 1, "and says so")
+    H.eq(LineOf(pick, "Price back"):find("within 8h about 30%, a day 55%, 2 days 78%", 1, true), 1, "and says so")
 end)
 
 H.test("flip depth: a Dip frozen by a build before the 14 cells is counted as after a slide, its amount line as it was (FRV-852)", function()
