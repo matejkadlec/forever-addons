@@ -400,6 +400,26 @@ class ReleaseTests(Case):
         self.world.out("1.2.0-beta", ago(3, -1), sha="b" * 40)  # the daily run was an hour late then
         self.assertEqual(self.world.plan(), [{"tag": "Camp-v1.2.0", "sha": "b" * 40}], "the Beta's own commit")
 
+    def test_a_beta_of_a_late_run_is_due_at_a_punctual_run_three_days_later(self):
+        self.betas(("1.2.0", 9))
+        self.world.releases.pop()
+        self.world.out("1.2.0-beta", ago(3, -9))
+        self.assertEqual(self.tags(), ["Camp-v1.2.0"])
+
+    def test_no_beta_is_due_two_days_later(self):
+        self.betas(("1.2.0", 9))
+        self.world.releases.pop()
+        self.world.out("1.2.0-beta", ago(2, -9))
+        self.assertEqual(self.tags(), [], "a late run, then a punctual one")
+        self.world.releases.pop()
+        self.world.out("1.2.0-beta", ago(2))
+        self.assertEqual(self.world.plan(now=NOW + datetime.timedelta(hours=9)), [], "a punctual run, then a late one")
+
+    def test_a_release_of_a_late_run_holds_the_next_one_for_three_days_only(self):
+        self.betas(("1.2.0", 6), ("1.2.1", 4))
+        self.world.out("1.2.0", ago(3, -9))
+        self.assertEqual(self.tags(), ["Camp-v1.2.1"])
+
     def test_the_newest_of_several(self):
         self.betas(("1.2.0", 6), ("1.2.1", 5), ("1.2.2", 4), ("1.2.3", 2), ("1.2.4", 1))
         self.assertEqual(self.tags(), ["Camp-v1.2.2"])

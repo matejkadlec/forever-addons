@@ -14,7 +14,7 @@ Once a day the workflow looks at every AddOn. It is planned for 04:23 UTC (5:23 
 - **A Beta becomes the Release** (tag `<AddOnFolder>-v<version>`) when it was out for 3 days, the last Release is 3 days old too, and no later version [replaces](#a-bad-beta) it. Of several such Betas the newest counts. It is the code of that Beta, built from its commit
   - No second file is uploaded: the Beta's file on CurseForge gets the type Release, the name without `-beta` and the changelog (`update-file` of the upload API). Its file name keeps `-beta.zip`. When CurseForge refuses the change, the same code is uploaded as a Release, with a warning in the run
   - Its tag is made together with the Beta's, on the same commit, because GitHub does not let the workflow's token tag an older commit once a workflow file has changed on `master`. So a tag without `-beta` alone is no Release yet: the Releases page and the run's summary say what is out
-  - The 3 days are `DAYS` in `release_due.py`; 3 hours are forgiven, since the daily run does not start on the minute. After a run that was later than that, a punctual one can come too early for a Beta's third day: the Release then goes out a day later
+  - The 3 days are `DAYS` in `release_due.py`; 12 hours are forgiven (`SLACK`), since the daily run has started up to 9 hours late: a Beta from a late run still becomes the Release at a punctual run 3 days later. So a Beta is at least 2 and a half days old when it becomes the Release, also with the button's `what is due`, and the last Release is at least that old too
 
 What the types mean for players: the CurseForge app gives everyone the Releases, and the Betas only to players who chose to receive Beta files.
 
