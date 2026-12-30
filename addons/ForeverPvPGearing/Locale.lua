@@ -174,7 +174,7 @@ L.RATE = {
     marks = "%s marks",
     rank = "%s Rank Points"
 }
-L.RATE_UNKNOWN = "not known yet (%d of %d games played to the end), estimate: %s marks a game"
+L.RATE_UNKNOWN = "no game yet, estimate: %s marks a game"
 
 -- The plan (/fpg plan)
 L.PLAN_AIM = "Your next PvP reward:"
@@ -249,6 +249,9 @@ L.LINE_MARKS = "%s to go, about %s (about %s at your rates)"
 L.LINE_MARKS_ESTIMATE = "%s to go, about %s (about %s, partly an estimate)"
 L.LINE_HONOR = "%s to go: %s pays you best (about %s an hour), about %s"
 L.LINE_HONOR_ONLY = "%s to go: about %s Honor an hour in %s, the only one I know yet: about %s"
+-- for a rank, when the battleground that pays best gives no Rank Points
+L.LINE_HONOR_RANK = "%s to go: %s pays you best of those with Rank Points (about %s an hour), about %s"
+L.LINE_HONOR_RANK_ANY = "%s to go: play any battleground but %s, which gives no Rank Points: about %s (an estimate)"
 L.LINE_HONOR_ANY = "%s to go: about %s (an estimate, I know none of your battlegrounds yet)"
 L.LINE_GAMES_OF = "%d %s"
 L.LINE_GAMES_OTHER = "other"
@@ -566,7 +569,7 @@ L.STATS_COLUMNS = {
     marks = "Marks"
 }
 L.STATS_TIPS = {
-    battleground = "Click a column to sort by it. This week is the PvP week, from one weekly reset to the next. A ? stands where fewer than 3 games tell the number",
+    battleground = "Click a column to sort by it. This week is the PvP week, from one weekly reset to the next. Numbers in grey come from fewer than 3 games and can still change a lot",
     games = "Every battleground recorded, those you left early too",
     wins = "Games won",
     losses = "Games lost",
@@ -578,6 +581,14 @@ L.STATS_TIPS = {
     marks = "Average marks of a game. Games that filled your marks are left out"
 }
 L.STATS_ROW_TIP = "Draws: %d, left early: %d. The Honor comes from %d of %d games"
+L.STATS_FEW_ONE = "Only %d game so far, this will still change a lot"
+L.STATS_FEW = "Only %d games so far, this will still change a lot"
+L.STATS_ALL_CAPPED = {
+    honor = "Its Honor is not known: every game ended at the Honor cap",
+    rank = "Its Rank Points are not known: every game ended at the week's cap",
+    marks = "Its marks are not known: every game filled your marks"
+}
+L.NO_RANK = "%s gives no Rank Points"
 L.STATS_WAIT_TIP = "Its queue was not read yet, so the average wait of your other battlegrounds counts (%s)"
 L.STATS_LAST = "Your last %d games"
 L.GAMES_COLUMNS = {
@@ -631,8 +642,15 @@ L.ADVICE_MARKS = "Queue %s: you need %d of its marks (%s)"
 L.ADVICE_GAME = "about %d game"
 L.ADVICE_GAMES = "about %d games"
 L.ADVICE_ESTIMATE = ", an estimate"
-L.ADVICE_BEST = "%s pays you best: %s Honor an hour over your last %d games"
-L.ADVICE_BEST_ONE = "%s pays you best: %s Honor an hour in one game"
+L.ADVICE_BEST = {
+    one = "%s pays you best: %s Honor an hour in one game",
+    several = "%s pays you best: %s Honor an hour over your last %d games"
+}
+L.ADVICE_BEST_RANK = {
+    one = "%s pays you best of those with Rank Points: %s Honor an hour in one game",
+    several = "%s pays you best of those with Rank Points: %s Honor an hour over your last %d games"
+}
+L.ADVICE_RANK_ANY = "Queue any battleground but %s for your rank: it gives no Rank Points"
 L.ADVICE_ONLY = "About %s Honor an hour in %s, the only one I know yet"
 L.ADVICE_UNKNOWN = "Which battleground pays you best is not known yet: play one to the end, below the Honor cap"
 L.ADVICE_CALL_IT = ", and it is this week's Call to Arms"

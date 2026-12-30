@@ -394,6 +394,36 @@ H.test("a turn-in right after a battleground is not the battleground's", functio
     AfterGame(true)
 end)
 
+H.test("FRV-1255: marks handed in right after a battleground do not cost it its Rank Points told late", function()
+    for _, first in ipairs({ false, true }) do
+        local ns, env = Started()
+        -- what an earlier version saved as the marks' pay in this case
+        env.ForeverPvPGearingDB.rewards = { [8375] = { honor = 100, rank = 150, time = 1 } }
+        env.instance = 529
+        env.FireEvent("PLAYER_ENTERING_WORLD", false, false)
+        env.Advance(600)
+        env.instance = 0
+        env.FireEvent("PLAYER_ENTERING_WORLD", false, false)
+        env.honor = env.honor + 400
+        env.FireEvent("CURRENCY_DISPLAY_UPDATE", 1792)
+        env.Advance(5)
+        HandIn(env, 8375, 100, 0, first)
+        env.Advance(1)
+        env.total = env.total + 150
+        env.FireEvent("UPDATE_FACTION")
+        env.Advance(30)
+        local game = ns.GetCharacter().games[1]
+        H.eq(game.honor .. " " .. game.rank, "400 150", "the game's Honor and Rank Points")
+        local reward = env.ForeverPvPGearingDB.rewards[8375]
+        H.eq(reward.honor .. " " .. tostring(reward.rank), "100 nil", "the marks' Honor, no Rank Points")
+        -- half a minute after leaving nothing counts for it any more
+        env.total = env.total + 25
+        env.FireEvent("UPDATE_FACTION")
+        env.Advance(5)
+        H.eq(ns.GetCharacter().games[1].rank, 150, "too late")
+    end
+end)
+
 H.test("the reminder at login: once, only while a week is open, with its switch", function()
     local _, env, text = Started()
     Has(text, "[FPG] Field of Honor: week 4 is open (3 Arathi Basin battles): " .. WIZZIK)

@@ -1,5 +1,13 @@
 # Changelog: Forever PvP Gearing
 
+## 1.7.1
+
+- The Battlegrounds tab shows its numbers from your first game on, instead of `?` until the third. Numbers from fewer than 3 games are grey, and the row's tooltip says that they will still change a lot. A battleground you have not played shows `-`
+- A `?` now stands only where none of your games tells the number, mostly because every one ended at a cap, for example the Honor cap. The row's tooltip then says which
+- `/fpg rates` shows the same numbers from the first game on
+- Alterac Valley gives no Rank Points, won or lost, and the AddOn now says so: in the table, in the list of your games and in `/fpg rates`. When your aim still waits for a rank, the advice and the plan name the best of the other battlegrounds
+- Fixed: marks handed in right after a battleground could cost that game the Rank Points the server told late
+
 ## 1.6.4
 
 - Fixed: the window showed "item 272712" and other numbers in place of the rewards' names after a login, until you clicked one, and sometimes again when you opened it the next time. The names now come by themselves, and once known they stay, also for your next login. Until a name is there you see "Loading..."

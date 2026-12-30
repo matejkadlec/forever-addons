@@ -13,6 +13,7 @@ local math_ceil = math.ceil
 local math_floor = math.floor
 local math_max = math.max
 local string_format = string.format
+local table_concat = table.concat
 local table_sort = table.sort
 
 local WEEK = 7 * 24 * 3600
@@ -53,11 +54,16 @@ function ns.StatRows(games, since, withCapped)
     return rows
 end
 
--- An average of a row (rate: honor, rank or marks; kind: game, hour or queued), nil when fewer than three games tell it
+-- An average of a row (rate: honor, rank or marks; kind: game, hour or queued), nil when no game tells it
 local function Average(row, rate, kind)
-    local known = row[rate]
-    return known and known.count >= ns.RATE_KNOWN and known[kind] or nil
+    return row[rate] and row[rate][kind]
 end
+
+-- How many games tell an average, nil without one
+local function Count(rate)
+    return function(row) return row[rate] and row[rate].count end
+end
+local function Games(row) return row.games end
 
 -- Whether a row's Honor an hour is an estimate: it counts the average wait of all battlegrounds (FRV-1162)
 function ns.IsHourEstimate(row, queue)
@@ -65,26 +71,70 @@ function ns.IsHourEstimate(row, queue)
 end
 
 -- The table's columns, left to right: value(row, queue) = its number (or text) to sort by, nil for "?", show(value) =
--- the number as text, estimate(row, queue) = whether it is one, tip(entry) = the cell's tooltip; queue: the hours count
--- the queues' wait
+-- the number as text, estimate(row, queue) = whether it is one, tip(entry) = the cell's tooltip, count(row) = the games that
+-- tell the number (ns.IsFew); queue: the hours count the queues' wait
 ns.STAT_COLUMNS = {
     { key = "battleground", text = true, value = function(row)
         return ns.L.BATTLEGROUNDS[row.battleground] or ns.L.STATS_TOTAL
     end },
-    { key = "games", value = function(row) return row.games end },
-    { key = "wins", value = function(row) return row.wins end },
-    { key = "losses", value = function(row) return row.losses end },
-    { key = "winRate", value = function(row)
-        return row.wins + row.losses + row.draws >= ns.RATE_KNOWN and row.winRate or nil
-    end, show = function(value) return math_floor(value * 100 + 0.5) .. "%" end },
-    { key = "minutes", value = function(row) return row.games >= ns.RATE_KNOWN and row.minutes or nil end,
+    { key = "games", count = Games, value = Games },
+    { key = "wins", count = Games, value = function(row) return row.wins end },
+    { key = "losses", count = Games, value = function(row) return row.losses end },
+    { key = "winRate", count = function(row) return row.wins + row.losses + row.draws end,
+        value = function(row) return row.winRate end,
+        show = function(value) return math_floor(value * 100 + 0.5) .. "%" end },
+    { key = "minutes", count = Games, value = function(row) return row.minutes end,
         show = function(value) return string_format(ns.L.MINUTES, math_floor(value + 0.5)) end },
-    { key = "honor", value = function(row) return Average(row, "honor", "game") end, show = ns.Thousands },
-    { key = "hour", value = function(row, queue) return Average(row, "honor", queue and "queued" or "hour") end,
-        show = ns.Thousands, estimate = ns.IsHourEstimate },
-    { key = "rank", value = function(row) return Average(row, "rank", "game") end, show = ns.Thousands },
-    { key = "marks", value = function(row) return Average(row, "marks", "game") end, show = ns.ShortNumber }
+    { key = "honor", count = Count("honor"), value = function(row) return Average(row, "honor", "game") end, show = ns.Thousands },
+    { key = "hour", count = Count("honor"),
+        value = function(row, queue) return Average(row, "honor", queue and "queued" or "hour") end, show = ns.Thousands, estimate = ns.IsHourEstimate },
+    { key = "rank", count = Count("rank"), value = function(row) return Average(row, "rank", "game") end,
+        show = ns.Thousands },
+    { key = "marks", count = Count("marks"), value = function(row) return Average(row, "marks", "game") end,
+        show = ns.ShortNumber }
 }
+
+-- Whether fewer than three games tell a cell's number: it is shown in grey, since the next one can change it a lot
+-- (FRV-1255)
+function ns.IsFew(column, row)
+    return column.count ~= nil and (column.count(row) or 0) < ns.RATE_KNOWN
+end
+
+-- "Only 1 game so far, this will still change a lot"
+function ns.FewGamesText(games)
+    return string_format(games == 1 and ns.L.STATS_FEW_ONE or ns.L.STATS_FEW, games)
+end
+
+-- What stands in a row's cell without a number: "-" while nothing was played, else "?"
+function ns.StatUnknown(row)
+    return row.games == 0 and "-" or "?"
+end
+
+-- A row's tooltip, nil for a battleground not played of which there is nothing to say: that few games tell the numbers, the
+-- draws and the games left early, why a number is not known, the queue's estimate, and that no Rank Points come from it
+function ns.StatRowTip(row, queue)
+    local L, parts = ns.L, {}
+    local noRank = ns.GivesNoRank(row.battleground, row)
+    if row.games > 0 then
+        if row.games < ns.RATE_KNOWN then
+            parts[1] = ns.FewGamesText(row.games)
+        end
+        parts[#parts + 1] = string_format(L.STATS_ROW_TIP, row.draws, row.left, row.honor and row.honor.count or 0,
+            row.games)
+        for _, rate in ipairs({ "honor", "rank", "marks" }) do
+            if not row[rate] and row.capped[rate] == row.games and not (rate == "rank" and noRank) then
+                parts[#parts + 1] = L.STATS_ALL_CAPPED[rate]
+            end
+        end
+        if ns.IsHourEstimate(row, queue) then
+            parts[#parts + 1] = string_format(L.STATS_WAIT_TIP, ns.WaitText(row.wait * 60))
+        end
+    end
+    if noRank then
+        parts[#parts + 1] = string_format(L.NO_RANK, L.BATTLEGROUNDS[row.battleground])
+    end
+    return #parts > 0 and table_concat(parts, ". ") or nil
+end
 
 --------------------------------------------------------------------------------
 -- The last games
@@ -137,7 +187,11 @@ ns.GAME_COLUMNS = {
         end
         return marks
     end },
-    { key = "rank", value = function(game) return game.rank end, show = ns.Thousands }
+    { key = "rank", value = function(game) return game.rank end, show = ns.Thousands,
+        tip = function(game)
+            return game.rank == 0 and ns.NO_RANK_POINTS[game.battleground]
+                and string_format(ns.L.NO_RANK, ns.L.BATTLEGROUNDS[game.battleground]) or nil
+        end }
 }
 -- the own row of the scoreboard, where the client let it be read
 for _, field in ipairs({ "kills", "honorable", "deaths", "damage", "healing" }) do
@@ -208,19 +262,21 @@ local function LackedMarks(aim, rates, play)
     return lacked
 end
 
--- What the plan's best battleground pays: "Arathi Basin pays you best: ..." when others are known too, else that it is the
+-- What a battleground (ns.PlayFor) pays: "Arathi Basin pays you best: ..." when others are known too, else that it is the
 -- only one known. The Honor an hour is what its own games gave, not the plan's number, which fills up fewer than three
 -- games with the average of all; an estimate while fewer than three tell it (those at the Honor cap do not), and while the
 -- plan has fewer than three played to their end (one left early is no such game, FRV-1140). "~750" as in the table when
--- its queue was never read; of the only one the text says "about" anyway
-local function BestText(play, rates)
-    local L, best = ns.L, rates[play.best]
-    local honor, name = best.honor, L.BATTLEGROUNDS[play.best]
+-- its queue was never read; of the only one the text says "about" anyway. One that is only the best of those with Rank
+-- Points is called that
+local function BestText(play, rates, battleground)
+    local L, best = ns.L, rates[battleground]
+    local honor, name = best.honor, L.BATTLEGROUNDS[battleground]
     local pays = ns.Thousands(honor.queued)
-    local text = play.own > 1 and string_format(honor.count == 1 and L.ADVICE_BEST_ONE or L.ADVICE_BEST, name,
+    local texts = battleground == play.best and L.ADVICE_BEST or L.ADVICE_BEST_RANK
+    local text = play.own > 1 and string_format(honor.count == 1 and texts.one or texts.several, name,
         best.waitEstimate and string_format(L.ESTIMATED, pays) or pays, honor.count)
         or string_format(L.ADVICE_ONLY, pays, name)
-    local estimate = play[play.best].estimate or honor.count < ns.RATE_KNOWN
+    local estimate = play[battleground].estimate or honor.count < ns.RATE_KNOWN
     return estimate and text .. L.ADVICE_ESTIMATE or text
 end
 
@@ -238,24 +294,32 @@ local function CallAdvice(call, battleground, weekText, capped)
 end
 
 -- The line above the table: "Queue Arathi Basin: you need 6 of its marks (about 4 games)" while the aim (nil: none) lacks
--- marks, else the battleground that pays the most Honor an hour, else that none is known yet; and at the week's cap of
+-- marks, else the battleground that pays the most Honor an hour, for an aim that waits for its rank of those with Rank
+-- Points (said too when the marks come from one without), else that none is known yet; and at the week's cap of
 -- Rank Points, that more games give none. The open Field of Honor week (ns.OpenWeek, nil: none) is named with its
 -- battleground, and so is this week's Call to Arms (call: ns.CallToArms), which does not change the advice. rates:
 -- ns.AllRates, rank: the character's, nil when it is not told
 function ns.QueueAdvice(aim, rates, rank, week, call)
     local L, text = ns.L, nil
-    local play = ns.PlayRates(rates)
+    local play, capped = ns.PlayRates(rates, rank), ns.AtWeekCap(rank)
+    local best = ns.PlayFor(play, aim)
     local lacked = LackedMarks(aim, rates, play)
     if lacked then
         text = string_format(L.ADVICE_MARKS, L.BATTLEGROUNDS[lacked.battleground], lacked.count,
             string_format(lacked.games == 1 and L.ADVICE_GAME or L.ADVICE_GAMES, lacked.games)
                 .. (lacked.estimate and L.ADVICE_ESTIMATE or ""))
+        if ns.WaitsForRank(aim) and not capped and ns.GivesNoRank(lacked.battleground, rates[lacked.battleground]) then
+            text = text .. ". " .. string_format(L.NO_RANK, L.BATTLEGROUNDS[lacked.battleground])
+        end
+    elseif play.best == "any" then
+        text = L.ADVICE_UNKNOWN
+    elseif best == "any" then
+        text = string_format(L.ADVICE_RANK_ANY, L.BATTLEGROUNDS[play.best])
     else
-        text = play.best == "any" and L.ADVICE_UNKNOWN or BestText(play, rates)
+        text = BestText(play, rates, best)
     end
-    local advised = lacked and lacked.battleground or play.best
+    local advised = lacked and lacked.battleground or best
     local weekText = ns.WeekAdvice(week, advised)
-    local capped = rank and (rank.weekCap or 0) > 0 and rank.total >= rank.weekCap
     text = text .. weekText .. CallAdvice(call, advised, weekText, capped)
     if capped then
         text = text .. ". " .. L.ADVICE_CAP
