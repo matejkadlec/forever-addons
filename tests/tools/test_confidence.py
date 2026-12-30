@@ -245,7 +245,15 @@ class InputsTest(SaveTest):
         # a file copied later than its data ends tells nothing of the hours between
         old = realm(items={}, scans=["r" + b36(NOW - 100 * 60)], owned={"Tester": {"t": fa.EPOCH + (NOW - 99 * 60) * 60, "list": ""}})
         data = fa.ConfidenceData(fa.Market(self.save(r)), [self.save(old, "copied.lua", 80 * 60)])
-        self.assertEqual([reach(60 * h) / 60 for h in (0, 90, 99)], [72, 90, 171])
+        self.assertEqual([reach(60 * h) / 60 for h in (0, 90, 99)], [72, 90, 152])
+
+    def test_a_save_long_after_its_last_scan_tells_only_the_hours_it_kept(self):
+        # the last scan and look were 24 hours before the save, which had pruned what was older than 72 hours by then
+        r = realm(items={}, scans=["r" + b36(NOW - 24 * 60)], owned={"Tester": {"t": fa.EPOCH + (NOW - 24 * 60) * 60, "list": ""}},
+                  posts=[post(75 * 60, "100", 1, 1000, "i"), post(61 * 60, "100", 1, 1000, "i")])
+        rows, every, early, untold = self.rows_of(r)
+        self.assertEqual((len(rows), early, untold), (1, 1, 0))
+        self.assertEqual(rows[0]["t"], NOW - 61 * 60)
 
     def test_a_post_on_a_day_only_its_own_line_tells_is_left_out(self):
         day = NOW // DAY - 5   # five days ago; posts at 15:00 of that day and 11:00 of the next, no records of either

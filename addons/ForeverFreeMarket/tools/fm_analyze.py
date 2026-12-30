@@ -7265,9 +7265,10 @@ class ConfidenceData:
                 for roll in whole_rolls(had, own):
                     rolls[key].setdefault(roll['day'], roll)
                 first = min((rec['t'] for rec in own if rec['kind'] == 'r'), default=None)
-                # a save has every record of its last 72 hours, some items' longer: none in there is a word too
+                # a save has every record of the 72 hours before it (the AddOn prunes by the clock, not by the last scan),
+                # some items' longer: none in there is a word too
                 begin = min((rec['t'] - (rec.get('gap') or 0) * 60 for rec in own if rec['kind'] == 'r'), default=math.inf)
-                self.spans.setdefault(key, []).append((min(begin, until - CONF_BUYERS * 60), until, False))
+                self.spans.setdefault(key, []).append((min(begin, c.saved_at - CONF_BUYERS * 60), until, False))
                 for roll in had:
                     if roll['bought'] is not None:
                         lines[key].setdefault(roll['day'], []).append((roll['gap'], roll['bought'], roll['answers'], first))
