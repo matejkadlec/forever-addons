@@ -165,8 +165,8 @@ class InputsTest(SaveTest):
     def test_what_the_save_tells_of_a_post(self):
         m = fa.Market(self.save(realm()))
         book = fa.listings_book(m)
-        rows, every, early = fa.confidence_rows(m, fa.ConfidenceData(m), book, C)
-        self.assertEqual((len(rows), len(every), early), (65, 65, 0))
+        rows, every, early, untold = fa.confidence_rows(m, fa.ConfidenceData(m), book, C)
+        self.assertEqual((len(rows), len(every), early, untold), (65, 65, 0, 0))
         first, second, third, short = [x for x in rows if x["key"] == "100"]
         i = second["i"]
         self.assertEqual((i["units"], i["listed"], i["unsold"], i["usual"], i["cost"], i["under"], i["at"]),
@@ -177,10 +177,51 @@ class InputsTest(SaveTest):
         self.assertEqual(second["said"], fa.confidence_of(i, 8, C)[0])
         self.assertEqual([x["sold"] for x in (first, second, third, short)], [0, 1, 0.5, 0])
         # the 2h listing 5 minutes after the 8h one is a batch of its own over 2 listed units; the first one is still unsold
-        self.assertEqual((third["i"]["unsold"], short["i"]["units"], short["i"]["listed"], short["i"]["at"]), (1, 1, 2, 1))
+        self.assertEqual((third["i"]["unsold"], short["i"]["units"], short["i"]["listed"]), (1, 1, 2))
+        self.assertEqual((third["i"]["at"], short["i"]["at"]), (3, 3))   # the scan before them shows none of yours
         goods = [x for x in rows if x["key"] == "200"]
         self.assertEqual((goods[9]["i"]["units"], goods[9]["i"]["listed"], goods[9]["i"]["median"]), (2, 10, 100))
         self.assertAlmostEqual(goods[9]["i"]["perDay"], 1200)
+
+    def rows_of(self, r, *older):
+        m = fa.Market(self.save(r))
+        return fa.confidence_rows(m, fa.ConfidenceData(m, older), fa.listings_book(m), C)
+
+    def test_a_view_holds_yours_that_were_up_when_it_was_taken(self):
+        # the first one ran out 20 minutes after the scan of 33 hours ago, 10 minutes before the second one went up
+        ran_out = 33 * 60 - 20
+        posts = [post(ran_out + 480, "100", 1, 20000, "i"), post(ran_out - 10, "100", 1, 20000, "i")]
+        first, second = self.rows_of(realm(posts=posts, invoices=[]))[0]
+        self.assertEqual((first["i"]["at"], second["i"]["at"], second["i"]["listed"]), (3, 2, 0))
+
+    def test_a_listing_counts_once_its_character_has_looked_since(self):
+        seen = {"Tester": {"t": fa.EPOCH + (NOW - 35 * 60) * 60, "list": "", "v": 2}}
+        rows, every, early, untold = self.rows_of(realm(owned=seen, posts=[x for x in POSTS if ",100," in x or ",101," in x]))
+        # the one of 40:30 hours ago sold, but its 8 hours ended after the look too
+        self.assertEqual((len(rows), len(every), early, untold), (1, 5, 0, 4))
+        self.assertEqual([x["told"] for x in every].count(True), 1)
+        text = self.run_command(self.save(realm(owned=seen)))
+        self.assertIn("more are left out: nothing tells their outcome yet", text)
+
+    def test_a_cost_is_one_known_at_the_post(self):
+        def craft(ago, copper):
+            return "%d,100,1,,,,300:1:%d" % (fa.EPOCH + (NOW - ago) * 60, copper)
+
+        def cost(*crafts):
+            r = realm(buys=[], crafts=list(crafts), posts=[post(30 * 60 + 30, "100", 1, 20000, "i")], invoices=[])
+            return self.rows_of(r)[0][0]["i"]["cost"]
+        self.assertIsNone(cost(craft(60, 9000)))   # crafted for the first time a day later
+        self.assertEqual(cost(craft(60, 9000), craft(100 * 60, 7000), craft(90 * 60, 8000)), 8000)
+        self.assertEqual(cost(craft(100 * 60, 7000), craft(40 * 60, 8000)), 8000)
+
+    def test_an_older_copy_tells_the_materials_of_a_recipe(self):
+        with open(os.path.join(self.folder, "ForeverArtisan_Smithing.lua"), "w", encoding="utf-8") as fh:
+            fh.write('ForeverArtisanSmithingDB = { ["chars"] = { ["Me"] = { ["recipes"] = { { ["itemId"] = 100, '
+                     '["makes"] = 1, ["reagents"] = { { ["id"] = 300, ["n"] = 2 } } } } } } }\n')
+        r = realm(buys=[], posts=[post(30 * 60 + 30, "100", 1, 20000, "i")], invoices=[])
+        self.assertIsNone(self.rows_of(r)[0][0]["i"]["cost"])
+        old = self.save(realm(items={"300": {"d": deep(31 * 60, 4000, 1)}}), "older.lua", 1000)
+        self.assertEqual(self.rows_of(r, old)[0][0]["i"]["cost"], 8000)
 
     def test_your_own_answer_and_a_dearer_new_auction_do_not_count(self):
         r = realm(items={"100": {"d": ";".join([deep(180, 1000, 1), deep(120, 1000, 1, 1), deep(60, 1000, 1, 1)])}},
@@ -190,6 +231,17 @@ class InputsTest(SaveTest):
         self.assertEqual(data.flow("100", since, until), (3, 1, 180))   # the answer 60 minutes ago is your own post
         data.recs["100"][1]["newMin"] = 1001
         self.assertEqual(data.flow("100", since, until), (3, 0, 180))
+
+    def test_a_hole_between_two_copies_is_no_market_without_buyers(self):
+        r = realm(items={}, posts=[post(30, "100", 1, 1000, "i")])
+        data = fa.ConfidenceData(fa.Market(self.save(r)), [self.save(realm(items={}), "older.lua", 100 * 60)])
+
+        def reach(ago):
+            return NOW - (data.reach("100", fa.EPOCH + (NOW - ago) * 60) - fa.EPOCH) / 60
+        self.assertEqual([reach(60 * h) / 60 for h in (0, 71, 72, 90, 101, 180)], [72, 72, 72, 90, 172, 180])
+        # a daily line tells its day: here the one the hole begins in, up to the records of the newer copy
+        data.spans["100"].append((fa.EPOCH + (NOW - 110 * 60) * 60, fa.EPOCH + (NOW - 72 * 60) * 60))
+        self.assertEqual([reach(60 * h) / 60 for h in (0, 90)], [172, 172])
 
     def test_daily_lines_fill_the_days_without_records(self):
         day, midnight = NOW // DAY, 11 * 60   # minutes since the UTC day began
@@ -272,8 +324,12 @@ class TablesTest(SaveTest):
 
     def test_a_save_without_a_listing_or_without_records(self):
         self.assertIn("Nothing to measure", self.run_command(self.save(realm(posts=[]))))
+        # a save tells the 72 hours before it, also that an item had no auction; 26 listings are over 62 hours old
         text = self.run_command(self.save(realm(items={})))
-        self.assertIn("65 more are left out", text)
+        self.assertIn("39 closed listings of yours measured", text)
+        self.assertIn("26 more are left out", text)
+        self.assertEqual(self.row(text, "your units a buyer of 8 hours: buyers not known", 1)[0], "34")
+        text = self.run_command(self.save(realm(items={}, posts=[post(63 * 60, "100", 1, 1000, "i")])))
         self.assertIn("Nothing to measure", text)
 
 
