@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.256.0
+## 1.256.1
 
 - **Item tooltips:** green, blue and epic weapons and armor show what disenchanting gives, "Disenchant: about 7s 40c (estimate)", once one of your characters is an enchanter. Soulbound pieces and quest rewards have the line too, so you can choose between a vendor and disenchanting. It is green when disenchanting gives more than the piece brings otherwise. Hold Shift to see which materials it can give. The chances are those of Classic, nobody has measured them on Forever yet
 - **Settings > Tooltips:** "Show disenchant value" shows the line without an enchanter too (off by default)

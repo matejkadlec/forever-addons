@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Builds trade/DisenchantData.lua: which weapons and armor can be disenchanted and what each gives on average (FRV-550).
 
-Two sources:
+Three sources:
   * the bands, from the WoW: Forever client's own table ItemDisenchantLoot: per item class (2 weapon, 4 armor) and
     quality (2 green, 3 blue, 4 epic) the ranges of item level that can be disenchanted. It names no material: what a
     band gives is the server's.
+  * the single pieces of these the game refuses to disenchant all the same (the enchanters' own wands, PvP rank gear, ...),
+    from the client's ItemSparse (Flags_0, bit 0x8000) and Item (their class).
   * the materials, chances and counts per band: Classic's published table (LOOT below, from
     https://warcraft.wiki.gg/wiki/Disenchanting_tables). Nobody has measured it on Forever yet, so whatever is made from
     it is an estimate.
@@ -17,7 +19,7 @@ Usage (from anywhere; rerun it after a client patch and bump the AddOn's version
   python3 build_disenchant.py                       # the newest Forever build
   python3 build_disenchant.py --build 1.60.1.71346  # a fixed one
   python3 build_disenchant.py --dir <folder> --build 1.60.1.71346
-                                                    # ItemDisenchantLoot.csv already downloaded into a folder
+                                                    # the three tables' CSV already downloaded into a folder
   --out <file>                                      # another file than the AddOn's trade/DisenchantData.lua (the tests)
 """
 
@@ -30,6 +32,8 @@ import sys
 import urllib.request
 
 TABLE = "ItemDisenchantLoot"
+NO_DISENCHANT = 0x8000 # ItemSparse Flags_0: this item cannot be disenchanted
+PER_LINE = 16 # item IDs a line of the file holds
 WEAPON, ARMOR = 2, 4
 GREEN, BLUE, EPIC = 2, 3, 4
 CLASSES = {WEAPON: "weapons", ARMOR: "armor"}
@@ -115,16 +119,16 @@ def newest_build():
     return builds["wowf"][0]["version"]
 
 
-def rows(folder, build):
-    """The client table's rows: the CSV in the folder given, else wago.tools' copy of that build."""
+def rows(folder, build, table=TABLE):
+    """A client table's rows: the CSV in the folder given, else wago.tools' copy of that build."""
     if folder:
-        with open(os.path.join(folder, TABLE + ".csv"), encoding="utf-8") as f:
+        with open(os.path.join(folder, table + ".csv"), encoding="utf-8") as f:
             text = f.read()
     else:
-        text = fetch("https://wago.tools/db2/%s/csv?build=%s" % (TABLE, build))
+        text = fetch("https://wago.tools/db2/%s/csv?build=%s" % (table, build))
     out = list(csv.DictReader(io.StringIO(text)))
     if not out:
-        sys.exit("%s is empty" % TABLE)
+        sys.exit("%s is empty" % table)
     return out
 
 
@@ -158,11 +162,21 @@ def bands(table):
     return out
 
 
+def refused(sparse, items):
+    """The IDs of the weapons and armor of these qualities the game refuses to disenchant, in order."""
+    classes = {r["ID"]: int(r["ClassID"]) for r in items}
+    out = sorted(int(r["ID"]) for r in sparse if int(r["Flags_0"]) & NO_DISENCHANT
+                 and int(r["OverallQualityID"]) in QUALITIES and classes.get(r["ID"]) in CLASSES)
+    if not out:
+        sys.exit("no item is flagged as not to be disenchanted: the flag's place has changed")
+    return out
+
+
 def number(value):
     return ("%.4f" % value).rstrip("0").rstrip(".")
 
 
-def lua(groups, build):
+def lua(groups, no, build):
     out = [
         "local _, FM = ...",
         "",
@@ -185,6 +199,13 @@ def lua(groups, build):
             out.append("        },")
         out.append("    },")
     out.append("}")
+    out.append("")
+    out.append("-- The weapons and armor the game refuses to disenchant all the same: the client's ItemSparse, Flags_0 bit 0x8000")
+    out.append("FM.NO_DISENCHANT = {}")
+    out.append("for _, id in ipairs({")
+    for i in range(0, len(no), PER_LINE):
+        out.append("    " + ", ".join(map(str, no[i:i + PER_LINE])) + ",")
+    out.append("}) do FM.NO_DISENCHANT[id] = true end")
     return "\n".join(out) + "\n"
 
 
@@ -194,15 +215,17 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "trade", "D
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--build", help="wowf build, e.g. 1.60.1.71346 (default: the newest)")
-    ap.add_argument("--dir", help="a folder with %s.csv already downloaded (needs --build for the header)" % TABLE)
+    ap.add_argument("--dir", help="a folder with %s.csv, ItemSparse.csv and Item.csv already downloaded "
+                    "(needs --build for the header)" % TABLE)
     ap.add_argument("--out", help="the file to write (default: the AddOn's trade/DisenchantData.lua)")
     args = ap.parse_args()
     build = args.build or newest_build()
     groups = bands(rows(args.dir, build))
+    no = refused(rows(args.dir, build, "ItemSparse"), rows(args.dir, build, "Item"))
     out = args.out or OUT
     with open(out, "w", encoding="utf-8", newline="\n") as f:
-        f.write(lua(groups, build))
-    print("%d bands of build %s -> %s" % (sum(len(g) for g in groups.values()), build, os.path.normpath(out)))
+        f.write(lua(groups, no, build))
+    print("%d bands and %d items not to be disenchanted of build %s -> %s" % (sum(len(g) for g in groups.values()), len(no), build, os.path.normpath(out)))
 
 
 if __name__ == "__main__":

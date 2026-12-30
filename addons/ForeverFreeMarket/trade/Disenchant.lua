@@ -114,6 +114,7 @@ local function Band(key)
     local id = FM.ItemIDFromKey(key)
     if not id then return false end
     if bands[id] ~= nil then return bands[id] end
+    if FM.NO_DISENCHANT and FM.NO_DISENCHANT[id] then return false end -- flagged by the game itself: an enchanter's wand, ...
     if not FM.IsGear(tostring(id)) then return false end
     local band = ReadBand(id)
     if band == nil and not FM.Answered(id, BandCame) then FM.AwaitAnswer(id, BandCame) end

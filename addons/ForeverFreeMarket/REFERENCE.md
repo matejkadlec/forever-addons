@@ -552,7 +552,8 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
       and faction by the skill ForeverArtisan last saw, only with "Count my other characters"; any skill, the client's
       table asks for none), or always with "Show disenchant value" (`disenchantTooltip`, Settings > Tooltips, off)
     * **Which gear:** the client's own table `ItemDisenchantLoot`, bands of item level per class and quality: green and
-      blue from 5, epic from 40. No line on anything else
+      blue from 5, epic from 40. No line on anything else, nor on a piece the client flags as one that cannot be
+      disenchanted (`ItemSparse`: the enchanters' own wands, PvP rank gear and the like)
     * **The value:** the average of the band's materials (chance x average count), each at what it sells for as Farm
       values loot: the lower of its listing and its usual price after the 5% cut, a vendor's price when that is more, the
       usual price alone while none is listed. The chances and counts are Classic's published table: the client does not

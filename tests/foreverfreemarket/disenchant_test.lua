@@ -3,6 +3,7 @@
 --   * only green, blue and epic weapons and armor whose item level lies in a band of trade/DisenchantData.lua; the value is
 --     the average of its materials at what they sell for: the lower of listing and usual price after the 5% cut, a
 --     vendor's price when that is more, the usual price alone while none is listed; no value while one has no price
+--   * a piece the client flags as not to be disenchanted (the enchanters' own wands) has no line, no value and no floor
 --   * an enchanter: the logged-in character by its own skill, others of the realm by the skill ForeverArtisan last saw
 --     (its record of the character first; recipes alone prove nothing), those only with "Count my other characters"
 --   * the tooltip's line: with an enchanter or "Show disenchant value"; green above what a vendor pays and, unless the
@@ -30,6 +31,7 @@ local ITEMS = {
     [2006] = { "White Shirt", 1, 15, 4, 100, 0 },
     [2007] = { "Low Epic", 4, 39, 2, 100, 2 },             -- under the first epic band
     [2008] = { "Green Potion", 2, 15, 0, 100, 0 },
+    [11287] = { "Lesser Magic Wand", 2, 15, 2, 110, 2 },   -- green, in a band, but flagged by the client
 }
 
 -- A session of "Ada"; o: skill (her Enchanting), unloaded (items the client has not loaded), settings
@@ -107,6 +109,14 @@ H.test("disenchant: a material at the lower of listing and usual price, at the u
     state.vendor[DUST] = 7
     state.Moved()
     Near(FM.DisenchantValue("2002"), 0.8 * 1.5 * 7 + 0.2 * 1.5 * 200 * 0.95, "what a vendor pays, without a cut")
+end)
+
+H.test("disenchant: a piece the game refuses to disenchant has no line and no value", function()
+    local FM = Session({ skill = 5, settings = { disenchantTooltip = true } })
+    H.eq(FM.DisenchantValue("2003") ~= nil, true, "a bow of its class, quality and item level has one")
+    H.same({ FM.DisenchantValue("11287") }, { nil, false }, "the wand has none")
+    H.eq(FM.DisenchantLine("11287", true), false, "no line")
+    H.eq(FM.DisenchantFor("11287"), nil, "no floor")
 end)
 
 H.test("disenchant: who is an enchanter", function()
