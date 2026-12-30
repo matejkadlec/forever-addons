@@ -252,6 +252,7 @@ H.test("settings page: eight tabs, every setting of the page before FRV-255 on o
         rowTips = "Tooltips > Row tooltips", rowTipMaterialNotes = "Tooltips > Row tooltips",
         rowTipResultMore = "Tooltips > Row tooltips", rowTipHints = "Tooltips > Row tooltips", rowTipSections = "Tooltips",
         rowTipShiftFull = "Tooltips > Row tooltips", -- FRV-553
+        disenchantTooltip = "Tooltips > Other tooltips", -- FRV-550
         windowMarket = "General > Windows", windowSniper = "General > Windows",
         scaleMarket = "General > Windows", scaleSniper = "General > Windows", -- FRV-597
         dateFormat = "General > Display", tableSellLength = "Marketplace > Marketplace and Auction House", -- FRV-600, FRV-599

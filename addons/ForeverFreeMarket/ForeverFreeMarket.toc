@@ -4,7 +4,7 @@
 ## Category: Jim's Forever AddOns
 ## IconTexture: Interface\Icons\INV_Misc_Coin_02
 ## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 1.255.1
+## Version: 1.256.0
 ## X-License: All Rights Reserved
 ## X-Repository: https://github.com/matejkadlec/forever-addons
 ## X-Curse-Project-ID: 1903561
@@ -14,7 +14,7 @@
 ## SavedVariables: ForeverMarketDB, JimsForeverAddOnsDB
 ## SavedVariablesPerCharacter: ForeverMarketMark
 ## Dependencies: ForeverArtisan_Core
-## OptionalDeps: Auctionator, ForeverCraftQueue, Pawn, QuestieDB, DropTables_Data, ForeverArtisan_Contacts, ForeverArtisan_Leatherworking, ForeverArtisan_Cooking, ForeverArtisan_FirstAid, ForeverArtisan_Tailoring, ForeverArtisan_Blacksmithing, ForeverArtisan_Alchemy, ForeverArtisan_Engineering, ForeverArtisan_Mining, ForeverArtisan_Skinning
+## OptionalDeps: Auctionator, ForeverCraftQueue, Pawn, QuestieDB, DropTables_Data, ForeverArtisan_Contacts, ForeverArtisan_Leatherworking, ForeverArtisan_Cooking, ForeverArtisan_FirstAid, ForeverArtisan_Tailoring, ForeverArtisan_Blacksmithing, ForeverArtisan_Alchemy, ForeverArtisan_Engineering, ForeverArtisan_Mining, ForeverArtisan_Skinning, ForeverArtisan_Enchanting
 
 JimsForeverAddOns.lua
 JimsForeverSettings.lua
@@ -97,6 +97,7 @@ trade\RequirementData.lua
 trade\RepRouteData.lua
 trade\CooldownData.lua
 trade\MiningData.lua
+trade\DisenchantData.lua
 trade\Mining.lua
 trade\SkillUp.lua
 trade\Upgrades.lua
@@ -157,6 +158,7 @@ trade\Farm.lua
 trade\Crafts.lua
 trade\Cooldowns.lua
 trade\Cost.lua
+trade\Disenchant.lua
 trade\PurchaseMail.lua
 trade\Basis.lua
 trade\Pool.lua

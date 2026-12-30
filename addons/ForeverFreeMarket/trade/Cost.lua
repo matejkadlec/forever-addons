@@ -773,8 +773,11 @@ end
 --          cost / units each; origins without a whole unit left out
 --   goldN, gold  the units that cost gold (every origin but h and l) and their copper; basisN = goldN (Picks)
 --   costUnit   gold / goldN; vendorPays  what a vendor pays for one unit (FM.VendorPays, nil for nothing)
+--   disenchant  what disenchanting one gives (an estimate, FM.DisenchantFor, FRV-550), only while one of your
+--          characters can and it is more than a vendor pays
 --   floor, floorKind  "Sell at least" per unit, the bare floor: "cost" = costUnit / 0.95, "vendor" = vendorPays /
---          0.95, the higher of the two; nil without either (looted units of an item no vendor buys). No deposit
+--          0.95, "disenchant" = disenchant / 0.95 in its place, the higher of the two; nil without any (looted units of
+--          an item no vendor buys). No deposit
 --   deposit8, deposit24  what a listing of the n units that does not sell costs per unit (FM.Deposit), nil unknown
 --   market   the item's AH price (FM.FreshUnitPrice)
 --   recipe, craft  the item has a recipe (FM.RecipeOf); the materials of one craft at today's prices per unit made
@@ -825,11 +828,15 @@ function FM.CostInfo(key)
         local pays = FM.VendorPays and FM.VendorPays(key)
         if IsNumber(pays) and pays > 0 then info.vendorPays = pays end
         local costFloor = info.costUnit and info.costUnit / (1 - AH_CUT)
-        local vendorFloor = info.vendorPays and info.vendorPays / (1 - AH_CUT)
-        if costFloor and (not vendorFloor or costFloor >= vendorFloor) then
+        -- what one you do not sell is still worth: a vendor's price, or what disenchanting it gives when that is more
+        local gives = FM.DisenchantFor and FM.DisenchantFor(key)
+        if gives and gives > (info.vendorPays or 0) then info.disenchant = gives end
+        local unsold = info.disenchant or info.vendorPays
+        local unsoldFloor = unsold and unsold / (1 - AH_CUT)
+        if costFloor and (not unsoldFloor or costFloor >= unsoldFloor) then
             info.floor, info.floorKind = costFloor, "cost"
-        elseif vendorFloor then
-            info.floor, info.floorKind = vendorFloor, "vendor"
+        elseif unsoldFloor then
+            info.floor, info.floorKind = unsoldFloor, info.disenchant and "disenchant" or "vendor"
         end
         for d, name in pairs({ [2] = "deposit8", [3] = "deposit24" }) do
             local deposit = FM.Deposit(key, info.n, d)

@@ -4,7 +4,8 @@ local _, FM = ...
 -- FM.CostInfo). It answers three questions in this order: what do I have and what did it cost (by origin), what is the
 -- least I should sell it for, what does making one cost now. Every money value names one unit ("each", or a label
 -- that names one); totals only with Shift, in grey notes. A herb seed then gets what it is worth sold, planted or
--- combined (FRV-528, FM.SeedLines in trade/Seeds.lua). Lines are added synchronously with AddLine / AddDoubleLine,
+-- combined (FRV-528, FM.SeedLines in trade/Seeds.lua), a piece of gear what disenchanting it gives (FRV-550,
+-- FM.DisenchantLine in trade/Disenchant.lua). Lines are added synchronously with AddLine / AddDoubleLine,
 -- so they never fight with other tooltip AddOns.
 -- The AH price itself is Auctionator's own "Auction" line at the top of the tooltip, which
 -- scan/Auctionator.lua keeps fed from every refresh of our data; where Auctionator leaves none we
@@ -27,7 +28,7 @@ local LABEL = { 1, 0.82, 0 }
 local ROW = { 0.8, 0.8, 0.8 }
 local NONE = { 0.5, 0.5, 0.5 } -- the grey of a note
 local INDENT = "  " -- rows under a header, like a set's items in Blizzard's item tooltip
-local SEED_LABEL = "|cFFFFD100" -- LABEL's gold as a color code: the labels of the seed section's lines (FRV-528)
+local SEED_LABEL = "|cFFFFD100" -- LABEL's gold as a color code: the labels of the seed section's lines (FRV-528) and of Disenchant
 local COST_AGE = 10 -- seconds a cost section stays cached (your bags change)
 local costCache = {}
 
@@ -131,14 +132,21 @@ function FM.CostLines(key, shift)
             hasVendor = hasVendor or o.kind == "v"
             hasCrafted = hasCrafted or o.kind == "c"
         end
-        -- the least to sell one for: what it cost (or what a vendor pays) after the AH's cut, red above the AH price
+        -- the least to sell one for: what it cost (or what a vendor pays, or disenchanting it gives) after the AH's cut,
+        -- red above the AH price
         if info.floor then
             local least = math_ceil(info.floor - 0.001)
-            local label = info.floorKind == "vendor"
-                and string_format("Sell at least (a vendor pays %s)", Money(info.vendorPays)) or "Sell at least (your cost + AH cut)"
+            local label = "Sell at least (your cost + AH cut)"
+            if info.floorKind == "vendor" then
+                label = string_format("Sell at least (a vendor pays %s)", Money(info.vendorPays))
+            elseif info.floorKind == "disenchant" then
+                label = string_format("Sell at least (disenchanting gives about %s)", Money(info.disenchant))
+            end
             Add("top", label, Money(least) .. " each", (info.market and info.market < least) and RED or WHITE)
             if info.floorKind == "vendor" then
                 Note(Money(info.vendorPays) .. " a vendor pays, after the 5% AH cut")
+            elseif info.floorKind == "disenchant" then
+                Note("about " .. Money(info.disenchant) .. " its materials sell for (estimate), after the 5% AH cut")
             else
                 Note(Money(info.costUnit) .. " cost, after the 5% AH cut")
             end
@@ -181,6 +189,30 @@ local function CostLines(key)
     local lines = FM.CostLines(key, shift)
     costCache[id] = { lines = lines, at = GetTime() }
     return lines
+end
+
+-- Whether this very item is soulbound, by its tooltip's own lines (one that binds when equipped does not tell otherwise)
+local function Soulbound(data)
+    local lines = type(data) == "table" and data.lines
+    if type(ITEM_SOULBOUND) ~= "string" or FM.IsSecret(lines) or type(lines) ~= "table" then return false end
+    for _, line in ipairs(lines) do
+        local text = type(line) == "table" and line.leftText
+        if not FM.IsSecret(text) and text == ITEM_SOULBOUND then return true end
+    end
+    return false
+end
+
+-- An item's "Disenchant" line (FRV-550), cached as its cost section, or false; nil (the client has not loaded the item)
+-- is asked again
+local function DisenchantLine(key, data)
+    if not FM.DisenchantLine then return false end
+    local shift, bound = (IsShiftKeyDown and IsShiftKeyDown()) and true or false, Soulbound(data) -- guide: item.shift
+    local id = "disenchant " .. key .. (shift and "+" or "") .. (bound and "b" or "")
+    local entry = costCache[id]
+    if entry and GetTime() - entry.at <= COST_AGE then return entry.line end
+    local line = FM.DisenchantLine(key, shift, bound)
+    if line ~= nil then costCache[id] = { line = line, at = GetTime() } end
+    return line
 end
 
 -- New data (a scan, a setting) empties the cost cache, and so does what moves your units (FRV-1010): a post, a sale, a
@@ -248,6 +280,13 @@ local function OnItemTooltip(tooltip, data)
     if also then
         if not cost then tooltip:AddLine(" ") end
         tooltip:AddDoubleLine("Also on", also, LABEL[1], LABEL[2], LABEL[3], 1, 1, 1)
+    end
+    -- gear (FRV-550): what disenchanting it gives, also for a bound piece, which has no cost section
+    local gives = DisenchantLine(key, data)
+    if gives then
+        if not (cost or also) then tooltip:AddLine(" ") end
+        tooltip:AddLine(SEED_LABEL .. "Disenchant:|r " .. gives.text, gives.color[1], gives.color[2], gives.color[3], true)
+        if gives.note then tooltip:AddLine(INDENT .. INDENT .. gives.note, NONE[1], NONE[2], NONE[3], true) end
     end
     -- a herb seed (FRV-528, trade/Seeds.lua): sell it, plant it or combine it, after a blank line; "label: text" lines
     -- that wrap, the label gold

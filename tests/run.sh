@@ -6,7 +6,7 @@
 # levels, weeks and rises reports, of its reader of the plan log and of its reader of Auctionator's saved price
 # history, the tests of the pattern data generator
 # (build_patterns.py), the requirements generator (build_requirements.py), the recipe cooldowns generator
-# (build_cooldowns.py), the Mining recipes generator (build_mining.py) and the PvP reward and enchant data
+# (build_cooldowns.py), the disenchanting data generator (build_disenchant.py), the Mining recipes generator (build_mining.py) and the PvP reward and enchant data
 # generators of ForeverPvPGearing (build_data.py, build_enchants.py), the crafting stations generator of
 # ForeverCraftQueue (build_stations.py), the tests of the comparison of a refactor's functions (scripts/same-code.py),
 # of the list of test files in tests/README.md, of the tests' one Auction House (test_own_ah.py), of the Lua files' runner (run_lua.py) and of the size rule of the AddOns' Lua files, and the tests of the issue labeler, the release script,
@@ -85,6 +85,8 @@ echo "== Requirements generator tests"
 python3 -B tests/tools/test_build_requirements.py || status=1
 echo "== Recipe cooldowns generator tests"
 python3 -B tests/tools/test_build_cooldowns.py || status=1
+echo "== Disenchanting data generator tests"
+python3 -B tests/tools/test_build_disenchant.py || status=1
 echo "== Mining recipes generator tests"
 python3 -B tests/tools/test_build_mining.py || status=1
 echo "== PvP reward data generator tests"

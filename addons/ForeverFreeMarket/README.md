@@ -210,6 +210,8 @@ Every item that can go to the Auction House gets its price (Auctionator's own li
 
 A herb seed's tooltip also says what the seed is worth: sold, planted in a Greenhouse (someone else's, or your own less what one costs) and combined two at a time in a Seed Hybridizer, and which of them is best. It starts from a guess and learns from your own plants and combines, which Forever Free Market logs for you.
 
+A green, blue or epic weapon or piece of armor shows what disenchanting gives, "Disenchant: about 7s 40c (estimate)", while one of your characters is an enchanter: also on soulbound pieces and quest rewards, so you can choose between a vendor and disenchanting. Green means it is more than a vendor pays (and, for a piece you can still sell, more than the Auction House leaves you). Hold Shift for the materials and their chances. The chances are Classic's, not measured on Forever yet, so it is an estimate. "Show disenchant value" in Settings > Tooltips shows the line without an enchanter too.
+
 ## Price watches
 
 Right-click a row > Watch item price..., or `/ffm watch <item>`: get told when an item drops to a price, rises to one, changes by a percent, falls well under its usual price, is the cheapest of the last days, or is listed again. A met watch gives one chat line, a text on the screen and a sound (each can be switched off in Settings > Watchlist). The Items tab's Watchlist lists your watches.
