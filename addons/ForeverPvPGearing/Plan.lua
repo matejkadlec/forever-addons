@@ -179,17 +179,41 @@ local function Mix(own, average, count)
     return (count * own + (ns.RATE_KNOWN - count) * average) / ns.RATE_KNOWN
 end
 
+-- Whether a battleground gives no Rank Points (one: its rates, ns.GameRates). One listed as such does once a game of the
+-- player's own gave some
+function ns.GivesNoRank(battleground, one)
+    return ns.NO_RANK_POINTS[battleground] and not (one and one.rank and one.rank.game > 0) or false
+end
+
+-- Whether no more Rank Points can come this week (rank: the character's, nil: not told)
+function ns.AtWeekCap(rank)
+    return rank ~= nil and (rank.weekCap or 0) > 0 and rank.total >= rank.weekCap
+end
+
+-- Whether a step (nil: none) waits for a rank the player has not reached
+function ns.WaitsForRank(step)
+    return step ~= nil and (step.rank or 0) > 0 and step.wait ~= 0
+end
+
+-- The battleground to play for a step's Honor (play: ns.PlayRates): the one that pays best, or for a step that waits for
+-- its rank the one that pays best of those with Rank Points (FRV-1255)
+function ns.PlayFor(play, step)
+    return ns.WaitsForRank(step) and play.rankBest or play.best
+end
+
 -- How the player's battlegrounds pay, queues counted, from ns.AllRates: { [battleground] = { hours, honor, marks = a
 -- game's, estimate = true with fewer than three games of its own }, best = the one of those with games of their own that
 -- pays the most Honor an hour, own = how many of them there are }. Without any of its own best is "any", an entry with the
--- average of all, or before the first game the built-in one: no battleground is favored then
-function ns.PlayRates(rates)
+-- average of all, or before the first game the built-in one: no battleground is favored then. rankBest: only when best gives
+-- no Rank Points and some can still come this week (rank: the character's), the best of the others, "any" without one
+function ns.PlayRates(rates, rank)
     local all = rates.all
     local hours, honor = BUILT_IN_HOURS, BUILT_IN_HONOR
     if all.games > all.left and all.honor and all.honor.queued > 0 then
         hours, honor = AverageGame(all)
     end
     local play, most = { best = "any", own = 0, any = { hours = hours, honor = honor, estimate = true } }, 0
+    local rankBest, rankMost = "any", 0
     for _, mark in ipairs(ns.MARKS) do
         local one = rates[mark.battleground]
         local count = one.games - one.left
@@ -200,14 +224,21 @@ function ns.PlayRates(rates)
             local ownHours, ownHonor = AverageGame(one)
             entry.hours, entry.honor = Mix(ownHours, hours, count), Mix(ownHonor, honor, count)
             play.own = play.own + 1
-            if entry.honor / entry.hours > most then
-                most, play.best = entry.honor / entry.hours, mark.battleground
+            local pays = entry.honor / entry.hours
+            if pays > most then
+                most, play.best = pays, mark.battleground
+            end
+            if pays > rankMost and not ns.GivesNoRank(mark.battleground, one) then
+                rankMost, rankBest = pays, mark.battleground
             end
         end
         if count > 0 and one.marks and (one.marks.game > 0 or not one.known) then
             entry.marks = Mix(one.marks.game, one.estimate, count)
         end
         play[mark.battleground] = entry
+    end
+    if ns.GivesNoRank(play.best, rates[play.best]) and not ns.AtWeekCap(rank) then
+        play.rankBest = rankBest
     end
     return play
 end
@@ -269,10 +300,10 @@ function ns.RankHours(rank, totals, pace, weekHours, weekLeft)
 end
 
 -- The hours until a price can be paid from what the player has then (have: honor, marks), and what those hours bring:
--- the games each missing mark needs, their Honor counted, and the rest of the Honor where it comes fastest. The last is
--- the games themselves, { [battleground] = how many }, any = those that may be of every battleground: whose marks they
+-- the games each missing mark needs, their Honor counted, and the rest of the Honor in the battleground named (ns.PlayFor).
+-- The last is the games themselves, { [battleground] = how many }, any = those that may be of every battleground: whose marks they
 -- bring is not known, so none count
-local function Earn(plan, have, price)
+local function Earn(plan, have, price, battleground)
     local hours, honor, marks, played = 0, 0, {}, {}
     for _, mark in ipairs(ns.MARKS) do
         local missing = (price.marks[mark.item] or 0) - (have.marks[mark.item] or 0)
@@ -286,13 +317,13 @@ local function Earn(plan, have, price)
     end
     local rest = price.honor - have.honor - honor
     if rest > 0 then
-        local best = plan.play[plan.play.best]
-        local games, mark = rest / best.honor, ns.BATTLEGROUND_MARK[plan.play.best]
+        local best = plan.play[battleground]
+        local games, mark = rest / best.honor, ns.BATTLEGROUND_MARK[battleground]
         hours, honor = hours + games * best.hours, honor + rest
         if mark then
             marks[mark] = (marks[mark] or 0) + games * best.marks
         end
-        played[plan.play.best] = (played[plan.play.best] or 0) + games
+        played[battleground] = (played[battleground] or 0) + games
     end
     return hours, honor, marks, played
 end
@@ -347,7 +378,8 @@ local function CostOf(plan, have, items)
     local reached = rank == 0 and 0 or plan.rankHours[rank]
     option.wait = reached and math_max(0, reached - have.at)
     option.now = option.now and option.wait == 0
-    option.earn, option.earned, option.marks, option.games = Earn(plan, have, price)
+    option.earn, option.earned, option.marks, option.games = Earn(plan, have, price,
+        ns.PlayFor(plan.play, option))
     option.hours = option.wait and math_max(option.earn, option.wait)
     return option
 end
@@ -398,11 +430,12 @@ local function After(plan, have, option)
     end
     if option.hours then
         -- idle: the games while it waits for its rank
-        local idle, best = math_max(0, option.hours - option.earn), plan.play[plan.play.best]
+        local battleground = ns.PlayFor(plan.play, option)
+        local idle, best = math_max(0, option.hours - option.earn), plan.play[battleground]
         -- Honor above the cap is lost, whichever games bring it
         after.honor = math_min(math_max(plan.cap, option.price.honor),
             after.honor + option.earned + idle / best.hours * best.honor)
-        local mark = ns.BATTLEGROUND_MARK[plan.play.best]
+        local mark = ns.BATTLEGROUND_MARK[battleground]
         if mark then
             after.marks[mark] = (after.marks[mark] or 0) + idle / best.hours * best.marks
         end
@@ -584,7 +617,7 @@ local function Pick(plan, have)
             table_insert(options, 1, option)
         end
     end
-    local best, full = plan.play[plan.play.best], have.honor >= ns.CAP_WARNING * plan.cap
+    local best, full = plan.play[ns.PlayFor(plan.play, aim)], have.honor >= ns.CAP_WARNING * plan.cap
     -- The aim's own blue piece goes before all others, and the epic piece alone is the aim then. Only with the Honor nearly
     -- full while the blue piece lacks marks may the rules below find something else first: the aim stays the pair, so that
     -- what the blue piece lacks is told

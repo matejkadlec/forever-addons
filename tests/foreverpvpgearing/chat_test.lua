@@ -115,7 +115,7 @@ H.test("a line of each list: its label yellow, the rest white, what is missing l
     Has(Type("help"), "\n  <yellow>/fpg on <white>- Enable Forever PvP Gearing")
     Has(Type("alerts"), "\n  <yellow>game <white>- Gains after a battleground: on")
     Has(Type("alerts game"), START .. "Gains after a battleground: <white>off")
-    Has(Type("rates"), "\n  <yellow>Warsong Gulch:<white> not known yet")
+    Has(Type("rates"), "\n  <yellow>Warsong Gulch:<white> no game yet")
     local prices = Type("prices")
     Has(prices, "\n  <yellow>Blue armor<white> - Captain Dirgehammer, ")
     Has(prices, "\n    <yellow>Head:<white> 9,000 Honor + 15 Alterac Valley marks")

@@ -157,6 +157,11 @@ for _, rows in pairs(ns.BATTLE_QUESTS) do
     end
 end
 
+-- Whether a quest pays Rank Points: only the Field of Honor weeks do
+function ns.PaysRankPoints(quest)
+    return (TRACKED[quest] or 0) > 0
+end
+
 -- A quest was handed in: the watch for what it gives, nil for a quest that is none of these. before: the reading
 -- (ns.GameReading) from before it. watch: the one still running; any other quest makes it mixed, what each gave cannot be
 -- told apart then
@@ -193,7 +198,8 @@ end
 -- ({ [quest] = { time, rank } }) for the pace
 function ns.EndTurnIn(char, rewards, watch, gain, reading, now)
     local honor = not gain.capped and gain.honor or nil
-    local rank = not (reading.rankCap and reading.rank and reading.rank >= reading.rankCap) and gain.rank or nil
+    -- Rank Points that come with another quest are those of the battleground just left, told late
+    local rank = watch.week and not (reading.rankCap and reading.rank and reading.rank >= reading.rankCap) and gain.rank or nil
     if not watch.mixed and (honor or rank) and (BRACKET[watch.quest] or (char.level or 0) >= ns.WEEKLY_LEVEL) then
         local known = type(rewards[watch.quest]) == "table" and rewards[watch.quest] or {}
         rewards[watch.quest] = { honor = honor or known.honor, rank = rank or known.rank, time = now }

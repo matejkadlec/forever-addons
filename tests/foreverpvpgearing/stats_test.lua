@@ -1,8 +1,8 @@
 local H = require("harness")
 local P = require("pvp_client")
 
--- ForeverPvPGearing's battleground statistics (FRV-686, Stats.lua): the rows of a period from a list of games, the "?"
--- under three games, the games left out at a cap, an hour with and without the queue, the order by a column, each form of
+-- ForeverPvPGearing's battleground statistics (FRV-686, Stats.lua): the rows of a period from a list of games, the grey
+-- numbers under three games, the battleground without Rank Points (FRV-1255), the games left out at a cap, an hour with and without the queue, the order by a column, each form of
 -- the advice and of the Rank Points' line, the reset; then the window's tab (StatsTab.lua) on a faked client.
 
 local Load, Has = P.Load, P.Has
@@ -28,9 +28,12 @@ end
 -- A row's cells as one text
 local function Cells(ns, row, queue)
     local cells = {}
-    for i, column in ipairs(ns.STAT_COLUMNS) do cells[i] = tostring(ns.CellText(column, row, "?", queue)) end
+    for i, column in ipairs(ns.STAT_COLUMNS) do cells[i] = tostring(ns.CellText(column, row, ns.StatUnknown(row), queue)) end
     return table.concat(cells, " | ")
 end
+
+-- Keeps a text's color as "r g b"
+local function Watch(cell) function cell:SetTextColor(r, g, b) self.color = r .. " " .. g .. " " .. b end end
 
 H.test("the periods: the PvP week from reset to reset, the last 7 days, everything", function()
     local ns = Load()
@@ -49,7 +52,7 @@ H.test("the periods: the PvP week from reset to reset, the last 7 days, everythi
     H.eq(ns.StatRows(games, 0)[1].games, 4, "all time")
 end)
 
-H.test("one row per battleground and one of all, a ? under three games", function()
+H.test("one row per battleground and one of all, numbers from the first game on", function()
     local ns = Load()
     local games = Games({ { WSG, "win", 50, 15, 600, 3, { queue = 300 } }, { AB, "loss", 40, 30, 100 },
         { WSG, "loss", 30, 15, 300, 1, { queue = 300 } }, { AB, "left", 20, 30, 50 },
@@ -60,8 +63,8 @@ H.test("one row per battleground and one of all, a ? under three games", functio
     for _, row in ipairs(rows) do byName[row.battleground or "all"] = row end
     H.eq(Cells(ns, byName[WSG]), "Warsong Gulch | 3 | 1 | 2 | 33% | 20 min | 400 | 1,200 | 100 | 1.7", "three games")
     H.eq(Cells(ns, byName[WSG], true), "Warsong Gulch | 3 | 1 | 2 | 33% | 20 min | 400 | 960 | 100 | 1.7", "with the queue")
-    H.eq(Cells(ns, byName[AB]), "Arathi Basin | 2 | 0 | 1 | ? | ? | ? | ? | ? | ?", "two games")
-    H.eq(Cells(ns, byName[AV]), "Alterac Valley | 0 | 0 | 0 | ? | ? | ? | ? | ? | ?", "none")
+    H.eq(Cells(ns, byName[AB]), "Arathi Basin | 2 | 0 | 1 | 0% | 30 min | 75 | 150 | 100 | 0", "two games")
+    H.eq(Cells(ns, byName[AV]), "Alterac Valley | 0 | 0 | 0 | - | - | - | - | - | -", "none")
     H.eq(rows[#rows].total, true, "the last row")
     H.eq(Cells(ns, rows[#rows]), "All battlegrounds | 5 | 1 | 3 | 25% | 24 min | 270 | 675 | 100 | 1", "all")
 end)
@@ -82,19 +85,19 @@ H.test("FRV-1162: a queue never read counts with the average wait of all battleg
     H.eq(column.key, "hour", "the column")
     local function Hours(list, queue)
         local cells = {}
-        for i, row in ipairs(ns.StatRows(Games(list), 0)) do cells[i] = ns.CellText(column, row, "?", queue) end
+        for i, row in ipairs(ns.StatRows(Games(list), 0)) do cells[i] = ns.CellText(column, row, ns.StatUnknown(row), queue) end
         return table.concat(cells, " ")
     end
     local list = UnreadQueue()
     -- in the order of ns.MARKS, then all: 2,475 Honor in 8,319 s inside and nine waits of 402 s
-    H.eq(Hours(list, true), "2,380 ~746 ? ? 980", "the total lies between the two")
-    H.eq(Hours(list, false), "6,008 1,071 ? ? 1,500", "without the queue nothing is an estimate")
+    H.eq(Hours(list, true), "2,380 ~746 - - 980", "the total lies between the two")
+    H.eq(Hours(list, false), "6,008 1,071 - - 1,500", "without the queue nothing is an estimate")
     local rows = ns.StatRows(Games(list), 0)
     ns.SortBy(rows, column, false, true)
     H.eq(rows[1].battleground, AB, "sorted by the number shown")
     -- one read: its own average, 60 s, and that of all is 316.5 s
     list[1][7] = { queue = 60 }
-    H.eq(Hours(list, true), "2,380 1,006 ? ? 1,058", "its own average from the first one read")
+    H.eq(Hours(list, true), "2,380 1,006 - - 1,058", "its own average from the first one read")
     for _, game in ipairs(list) do game[7] = nil end
     H.eq(Hours(list, true), Hours(list, false), "none read anywhere: no wait, no estimate")
 end)
@@ -110,11 +113,18 @@ H.test("all time is not cut at the newest 20 games, and the queue still counts f
     H.eq(string.format("%.3f", ns.StatRows(games, games[2].entered)[1].wait), "10.000", "minutes waited")
 end)
 
-H.test("games at a cap are left out of that average, and three have to be left", function()
+H.test("games at a cap are left out of that average; when none is left it is not known, and the tooltip says why", function()
     local ns = Load()
     local capped = { capped = true, rankCapped = true, marksFull = true, rank = 1 }
     local list = { { WSG, "win", 9, 20, 600, 3 }, { WSG, "win", 8, 20, 600, 3 }, { WSG, "win", 7, 20, 10, 1, capped } }
-    H.eq(Cells(ns, ns.StatRows(Games(list), 0)[1]), "Warsong Gulch | 3 | 3 | 0 | 100% | 20 min | ? | ? | ? | ?", "two left")
+    H.eq(Cells(ns, ns.StatRows(Games(list), 0)[1]), "Warsong Gulch | 3 | 3 | 0 | 100% | 20 min | 600 | 1,800 | 100 | 3",
+        "two left")
+    local rows = ns.StatRows(Games({ list[3], list[3], list[3] }), 0)
+    H.eq(Cells(ns, rows[1]), "Warsong Gulch | 3 | 3 | 0 | 100% | 20 min | ? | ? | ? | ?", "none left")
+    H.eq(ns.StatRowTip(rows[1]), "Draws: 0, left early: 0. The Honor comes from 0 of 3 games. Its Honor is not known: every "
+        .. "game ended at the Honor cap. Its Rank Points are not known: every game ended at the week's cap. Its marks are not "
+        .. "known: every game filled your marks", "why")
+    H.eq(ns.StatRows(Games({ list[3] }), 0, true)[1].honor.game, 10, "the setting counts those at the Honor cap")
     list[4] = { WSG, "win", 6, 20, 600, 3 }
     H.eq(Cells(ns, ns.StatRows(Games(list), 0)[1]), "Warsong Gulch | 4 | 4 | 0 | 100% | 20 min | 600 | 1,800 | 100 | 3",
         "three left")
@@ -388,7 +398,6 @@ H.test("the tab: the period, the queue's switch, the order, the last games", fun
     tab.rows[4].scripts.OnEnter(tab.rows[4])
     H.same(env.tip, { "Draws: 0, left early: 0. The Honor comes from 3 of 3 games" }, "a row's tooltip")
     -- the results' colors, set again when a row is used for another game; the totals above have none
-    local function Watch(cell) function cell:SetTextColor(r, g, b) self.color = r .. " " .. g .. " " .. b end end
     for i = 1, 4 do Watch(tab.games[i].cells[3]) end
     for _, row in ipairs(tab.rows) do
         for _, cell in ipairs(row.cells) do Watch(cell) end
@@ -401,6 +410,13 @@ H.test("the tab: the period, the queue's switch, the order, the last games", fun
     local WON, LOST, OTHER = "Won 0.1 1 0.1", "Lost 1 0.1 0.1", " 1 1 1"
     Click(tab.gamesHeader.buttons[1])
     H.eq(Results(), table.concat({ WON, LOST, LOST, WON }, ", "), "the newest first")
+    for _, row in ipairs(tab.rows) do
+        for i, cell in ipairs(row.cells) do
+            -- the period is all time: three games of Warsong Gulch, four of all, one of Arathi Basin, none of the others
+            local color = row.entry.total and "1 0.82 0" or row.entry.games >= 3 and "1 1 1" or "0.6 0.6 0.6"
+            H.eq(cell.color, i > 1 and color or nil, "grey under three games, the name never")
+        end
+    end
     Click(tab.gamesHeader.buttons[4])
     Click(tab.gamesHeader.buttons[4])
     H.eq(Results(), table.concat({ LOST, WON, WON, LOST }, ", "), "another order")
@@ -409,9 +425,6 @@ H.test("the tab: the period, the queue's switch, the order, the last games", fun
     Click(tab.gamesHeader.buttons[4])
     local results = Results()
     for _, text in ipairs({ "Draw" .. OTHER, "Left" .. OTHER, "?" .. OTHER, WON }) do Has(results, text) end
-    for _, row in ipairs(tab.rows) do
-        for _, cell in ipairs(row.cells) do H.eq(cell.color, nil, "no color in the table") end
-    end
 end)
 
 H.test("FRV-1162: the tab marks the estimate, and the tooltips say what stands in for the wait", function()
@@ -494,4 +507,95 @@ H.test("FRV-1163: the places have their columns after Damage and Healing, sorted
     local places = {}
     for i, number in ipairs({ 1, 2, 3, 4, 10, 11, 12, 13, 21, 40 }) do places[i] = ns.Ordinal(number) end
     H.eq(table.concat(places, " "), "1st 2nd 3rd 4th 10th 11th 12th 13th 21st 40th", "the places as words")
+end)
+
+--------------------------------------------------------------------------------
+-- FRV-1255: numbers from the first game on, and a battleground without Rank Points
+--------------------------------------------------------------------------------
+
+-- The maintainer's Alterac Valley of 29 December 2026: 1,976 s inside after 59 s in the queue
+local function OwnValley(more)
+    local game = { battleground = AV, result = "win", entered = NOW - 9 * HOUR, left = NOW - 9 * HOUR + 1976, honor = 359,
+        rank = 0, queue = 59, marks = { [20560] = 3 } }
+    for key, value in pairs(more or {}) do game[key] = value end
+    return game
+end
+
+H.test("FRV-1255: one won Alterac Valley shows every number, in grey, and the tooltip says why", function()
+    local ns, env = Opened({ OwnValley() })
+    local tab = env.tab
+    H.eq(Row(tab.rows[3]), "Alterac Valley | 1 | 1 | 0 | 100% | 33 min | 359 | 635 | 0 | 3", "the row")
+    H.eq(Row(tab.rows[1]), "Warsong Gulch | 0 | 0 | 0 | - | - | - | - | - | -", "not played")
+    H.eq(Row(tab.rows[5]), "All battlegrounds | 1 | 1 | 0 | 100% | 33 min | 359 | 635 | 0 | 3", "all")
+    for _, row in ipairs(tab.rows) do
+        for _, cell in ipairs(row.cells) do Watch(cell) end
+    end
+    ns.RefreshWindow()
+    for _, row in ipairs(tab.rows) do
+        for c = 2, 10 do H.eq(row.cells[c].color, "0.6 0.6 0.6", "grey") end
+        H.eq(row.cells[1].color, nil, "the name is not")
+    end
+    local function Tip(frame)
+        env.tip = {}
+        frame.scripts.OnEnter(frame)
+        return table.concat(env.tip, "|")
+    end
+    H.eq(Tip(tab.rows[3]), "Only 1 game so far, this will still change a lot. Draws: 0, left early: 0. The Honor comes from 1 "
+        .. "of 1 games. Alterac Valley gives no Rank Points", "its tooltip")
+    H.eq(Tip(tab.rows[1]), "", "nothing to say of one not played")
+    H.eq(Tip(tab.games[1].cells[8].hover), "Alterac Valley gives no Rank Points", "the 0 in the list of games")
+    H.eq(ns.StatRowTip(ns.StatRows({}, 0)[3]), "Alterac Valley gives no Rank Points", "said before the first game too")
+    H.eq(ns.FewGamesText(2), "Only 2 games so far, this will still change a lot", "two")
+end)
+
+H.test("FRV-1255: from the third game on a number is no longer grey, each by the games that tell it", function()
+    local ns = Load()
+    local function Grey(games)
+        local row, keys = ns.StatRows(games, 0)[1], {}
+        for _, column in ipairs(ns.STAT_COLUMNS) do
+            if ns.IsFew(column, row) then keys[#keys + 1] = column.key end
+        end
+        return table.concat(keys, " ")
+    end
+    local list = { { WSG, "win", 9, 20, 600, 3 }, { WSG, "win", 8, 20, 600, 3 } }
+    H.eq(Grey(Games(list)), "games wins losses winRate minutes honor hour rank marks", "two games")
+    list[3] = { WSG, "win", 7, 20, 600, 3 }
+    H.eq(Grey(Games(list)), "", "three")
+    list[3][7] = { capped = true }
+    H.eq(Grey(Games(list)), "honor hour", "one of them at the Honor cap")
+    list[3] = { WSG, "left", 7, 20, 600, 3 }
+    H.eq(Grey(Games(list)), "winRate", "one left early")
+end)
+
+H.test("FRV-1255: who waits for a rank is not sent where no Rank Points are", function()
+    local ns = Load()
+    local function Waiting(marks, over)
+        local aim = Aim(marks)
+        aim.rank, aim.wait = 9, 12
+        for key, value in pairs(over or {}) do aim[key] = value end
+        return aim
+    end
+    local list = { { AV, "win", 9, 20, 1000, 0, { rank = 0 } }, { AB, "loss", 8, 20, 400, 0 } }
+    local function Advice(aim, rank) return ns.QueueAdvice(aim, ns.AllRates(Games(list)), rank) end
+    local best = "Alterac Valley pays you best: 3,000 Honor an hour in one game, an estimate"
+    H.eq(Advice(Aim()), best, "the aim needs no rank")
+    H.eq(Advice(Waiting(nil, { wait = 0 })), best, "its rank is reached")
+    H.eq(Advice(Waiting(), { total = 5, weekCap = 5 }), best
+        .. ". You reached this week's cap of Rank Points: more games give Honor and marks only", "none can come this week")
+    local other = "Arathi Basin pays you best of those with Rank Points: 1,200 Honor an hour in one game, an estimate"
+    H.eq(Advice(Waiting()), other, "its rank is ahead")
+    local far = Waiting()
+    far.wait = nil
+    H.eq(Advice(far), other, "its rank is not in sight")
+    list[2] = nil
+    H.eq(Advice(Waiting()), "Queue any battleground but Alterac Valley for your rank: it gives no Rank Points", "no other known")
+    -- its marks come from nowhere else
+    local marks = "Queue Alterac Valley: you need 5 of its marks (about 3 games, an estimate)"
+    list[1][6], list[1][7] = 0, { rank = 0, marks = { [20560] = 3 } }
+    H.eq(Advice(Waiting({ [20560] = 5 })), marks .. ". Alterac Valley gives no Rank Points", "its marks")
+    H.eq(Advice(Aim({ [20560] = 5 })), marks, "without a rank to wait for")
+    -- should it give some again, the first game that did tells
+    list[1][7].rank = 100
+    H.eq(Advice(Waiting()), "About 3,000 Honor an hour in Alterac Valley, the only one I know yet, an estimate", "it gave some")
+    H.eq(ns.StatRowTip(ns.StatRows(Games(list), 0)[3]):find("no Rank Points"), nil, "nor does the table say so")
 end)

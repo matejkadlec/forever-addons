@@ -23,6 +23,8 @@ local LINE_GAP, OFFER_LINES, OFFER_H = 6, 2, 12
 -- The widths of the columns, in the order of ns.STAT_COLUMNS and ns.GAME_COLUMNS
 local STAT_WIDTHS = { 200, 54, 54, 54, 70, 70, 74, 78, 76, 58 }
 local GAME_WIDTHS = { 84, 114, 42, 48, 48, 46, 42, 46, 36, 36, 50, 58, 28, 56, 28 }
+-- The color of the row of all battlegrounds, its font's own
+local TOTAL_COLOR = { 1, 0.82, 0 }
 -- The mark of the Call to Arms battleground in the table, right of the longest name
 local CALL_ICON, CALL_X, CALL_SIZE = "Interface\\Icons\\Ability_Warrior_BattleShout", 130, 13
 
@@ -73,9 +75,10 @@ local function SetRow(row, columns, entry, unknown, queue)
     row.entry = entry
     for i, column in ipairs(columns) do
         row.cells[i]:SetText(ns.CellText(column, entry, unknown, queue))
-        -- a row is used again for another game: its color is set each time
-        if column.color then
-            local color = column.color(entry)
+        -- a row is used again for another game or battleground: its color is set each time
+        local color = column.color and column.color(entry)
+            or column.count and (ns.IsFew(column, entry) and ns.TEXT_COLORS.GREY or row.color)
+        if color then
             row.cells[i]:SetTextColor(color[1], color[2], color[3])
         end
     end
@@ -252,18 +255,10 @@ function ns.CreateStatsTab(tab)
         local row = CreateRow(body, ns.STAT_COLUMNS, STAT_WIDTHS, i,
             i > #ns.MARKS and "GameFontNormalSmall" or "GameFontHighlightSmall")
         row:SetPoint("TOPLEFT", body, "TOPLEFT", LEFT, -i * ROW_H)
+        row.color = i > #ns.MARKS and TOTAL_COLOR or ns.TEXT_COLORS.WHITE
         row.call = CreateCallMark(tab, row)
         ns.SetTip(row, function()
-            local entry = row.entry
-            if not entry or entry.games == 0 then
-                return nil
-            end
-            local text = string_format(L.STATS_ROW_TIP, entry.draws, entry.left, entry.honor and entry.honor.count or 0,
-                entry.games)
-            if ns.IsHourEstimate(entry, ns.GetDB().queueTime) then
-                text = text .. ". " .. string_format(L.STATS_WAIT_TIP, ns.WaitText(entry.wait * 60))
-            end
-            return text
+            return row.entry and ns.StatRowTip(row.entry, ns.GetDB().queueTime)
         end)
         tab.rows[i] = row
     end
@@ -302,7 +297,7 @@ local function RefreshTable(tab, games)
     rows[#rows + 1] = total
     RefreshHeader(tab.header)
     for i, row in ipairs(tab.rows) do
-        SetRow(row, ns.STAT_COLUMNS, rows[i], "?", queue)
+        SetRow(row, ns.STAT_COLUMNS, rows[i], ns.StatUnknown(rows[i]), queue)
         row.call:SetShown(tab.call ~= nil and rows[i].battleground == tab.call.battleground)
     end
 end

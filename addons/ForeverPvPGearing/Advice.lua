@@ -227,15 +227,19 @@ local function PayText(step, context)
         return string_format(L.SHORT_TO_GO, missing)
     end
     if not next(step.missing.marks) then
-        local best, time = play[play.best], ns.TimeText(step.earn)
-        if play.best == "any" then
-            return string_format(L.LINE_HONOR_ANY, missing, time)
+        local battleground, time = ns.PlayFor(play, step), ns.TimeText(step.earn)
+        -- the one that pays best gives no Rank Points, and the step waits for its rank
+        local passed = battleground ~= play.best and L.BATTLEGROUNDS[play.best]
+        if battleground == "any" then
+            return passed and string_format(L.LINE_HONOR_RANK_ANY, missing, passed, time)
+                or string_format(L.LINE_HONOR_ANY, missing, time)
         end
-        local name, pays = L.BATTLEGROUNDS[play.best], ns.Thousands(best.honor / best.hours)
-        local text = play.own > 1 and string_format(L.LINE_HONOR, missing, name, pays, time)
+        local best = play[battleground]
+        local name, pays = L.BATTLEGROUNDS[battleground], ns.Thousands(best.honor / best.hours)
+        local text = play.own > 1 and string_format(passed and L.LINE_HONOR_RANK or L.LINE_HONOR, missing, name, pays, time)
             or string_format(L.LINE_HONOR_ONLY, missing, pays, name, time)
         return text .. (best.estimate and L.LINE_ESTIMATE or "")
-            .. ns.WeekSuffix(context.week, { [play.best] = true }, true)
+            .. ns.WeekSuffix(context.week, { [battleground] = true }, true)
     end
     local estimate = false
     for battleground in pairs(step.games) do

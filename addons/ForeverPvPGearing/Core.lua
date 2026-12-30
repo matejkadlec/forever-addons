@@ -696,6 +696,14 @@ function ns.StartGame(battleground, now, before)
     return { battleground = battleground, entered = now, seen = now, before = before, last = before }
 end
 
+-- The Rank Points a game gave until a reading. Fewer than before are ones the client has not loaded
+local function ReadRank(game, before, reading)
+    if reading.rank and before.rank and reading.rank >= before.rank then
+        game.rank = reading.rank - before.rank
+        game.rankCapped = reading.rankCap ~= nil and reading.rank >= reading.rankCap or nil
+    end
+end
+
 -- Another reading of a game. What it gave is what is there now against before. Returns false, the game left as it was,
 -- once Honor or a mark got less: the player has spent something, so the reading is not the game's any more
 function ns.ReadGame(game, reading, now)
@@ -712,11 +720,7 @@ function ns.ReadGame(game, reading, now)
         game.honor = reading.honor - before.honor
         game.capped = reading.honorCap ~= nil and reading.honor >= reading.honorCap or nil
     end
-    -- fewer Rank Points than before are ones the client has not loaded
-    if reading.rank and before.rank and reading.rank >= before.rank then
-        game.rank = reading.rank - before.rank
-        game.rankCapped = reading.rankCap ~= nil and reading.rank >= reading.rankCap or nil
-    end
+    ReadRank(game, before, reading)
     game.marks, game.marksFull = nil, nil
     for mark, count in pairs(reading.marks) do
         if count > (before.marks[mark] or 0) then
@@ -820,13 +824,19 @@ function ns.EndGame(games, game, left)
     return game, rest
 end
 
--- A reading after the player has left: marks and the end's Honor can be told late. False when it is not the game's any more
+-- A reading after the player has left: marks and the end's Honor can be told late. False once the player has spent some or
+-- handed marks in (rest.spent): then only its Rank Points still count, which neither changes (FRV-1255)
 function ns.ReadGameLate(game, rest, reading)
-    game.before, game.last = rest.before, rest.last
-    local read = ns.ReadGame(game, reading)
-    rest.last = game.last
-    game.before, game.last = nil, nil
-    return read
+    if not rest.spent then
+        game.before, game.last = rest.before, rest.last
+        rest.spent = not ns.ReadGame(game, reading)
+        rest.last = game.last
+        game.before, game.last = nil, nil
+    end
+    if rest.spent then
+        ReadRank(game, rest.before, reading)
+    end
+    return not rest.spent
 end
 
 --------------------------------------------------------------------------------
@@ -853,12 +863,14 @@ end
 -- What the newest games of a battleground (nil: of all) gave, or with since (epoch seconds) every one entered from then
 -- on: { games, wins, losses, draws, left, known, winRate (nil without a result), minutes = in a game, wait = minutes in
 -- its queue, honor, rank, marks }, the last three { game = a game's average, hour, queued = an hour with the queue's
--- wait, count = the games it is made of }, nil when no game tells it. Games at the Honor cap do not count for Honor
+-- wait, count = the games it is made of }, nil when no game tells it, and capped = { honor, rank, marks }, how many games
+-- are left out of each. Games at the Honor cap do not count for Honor
 -- (withCapped: they do), those at the week's Rank Point cap not for Rank Points, and those that filled the marks not for
 -- marks. When none of the games has its wait read, averageWait (minutes, that of all battlegrounds) stands in for it and
 -- waitEstimate is true (FRV-1162); without one either wait is nil and queued is the same as hour
 function ns.GameRates(games, battleground, since, withCapped, averageWait)
-    local rates = { games = 0, wins = 0, losses = 0, draws = 0, left = 0 }
+    local capped = { honor = 0, rank = 0, marks = 0 }
+    local rates = { games = 0, wins = 0, losses = 0, draws = 0, left = 0, capped = capped }
     local sums = { honor = { 0, 0, 0 }, rank = { 0, 0, 0 }, marks = { 0, 0, 0 } }
     local hours, wait, waits = 0, 0, 0
     local function Add(sum, amount, time)
@@ -890,6 +902,9 @@ function ns.GameRates(games, battleground, since, withCapped, averageWait)
                 end
                 Add(sums.marks, marks, time)
             end
+            capped.honor = capped.honor + (game.capped and not withCapped and 1 or 0)
+            capped.rank = capped.rank + (game.rankCapped and 1 or 0)
+            capped.marks = capped.marks + (game.marksFull and 1 or 0)
             if not since and rates.games == ns.RATE_GAMES then
                 break
             end

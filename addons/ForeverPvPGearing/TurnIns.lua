@@ -54,7 +54,7 @@ local function TurnedIn(quest)
         return
     end
     -- what a quest pays is not the battleground's just left
-    ns.StopLateGame()
+    ns.StopLateGame(ns.PaysRankPoints(quest))
     local running = watch
     -- the last reading is from before it: the next one comes a moment after this event
     watch = ns.StartTurnIn(running, quest, ns.GameReading(char))

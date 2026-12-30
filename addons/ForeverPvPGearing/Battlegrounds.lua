@@ -336,14 +336,21 @@ function ns.NoteGame(char)
     local now = ns.Now()
     if inside and char.game then
         ns.ReadGame(char.game, ns.GameReading(char), now)
-    elseif late and (now > late.stop or not ns.ReadGameLate(late.game, late.rest, ns.GameReading(char))) then
+    elseif late and now > late.stop then
         late = nil
+    elseif late then
+        ns.ReadGameLate(late.game, late.rest, ns.GameReading(char))
     end
 end
 
--- A quest was handed in (TurnIns.lua): what comes from now on is its pay, not the game's just left
-function ns.StopLateGame()
-    late = nil
+-- A quest was handed in (TurnIns.lua): the Honor and marks that come from now on are not the game's just left, its Rank
+-- Points still are unless the quest pays some (paysRank)
+function ns.StopLateGame(paysRank)
+    if paysRank then
+        late = nil
+    elseif late then
+        late.rest.spent = true
+    end
 end
 
 -- The AddOn or the recording was switched on or off: a game is recorded from its start or not at all
@@ -476,19 +483,21 @@ function ns.PrintRates()
     ns.Print(L.RATES_HEADER, string_format(L.RATES_OF, ns.RATE_GAMES))
     for _, mark in ipairs(ns.MARKS) do
         local one, name = rates[mark.battleground], L.BATTLEGROUNDS[mark.battleground]
-        if one.known then
+        local noRank = ns.GivesNoRank(mark.battleground, one) and ". " .. string_format(L.NO_RANK, name) or ""
+        if one.games > 0 then
             local length = string_format(L.RATE_LENGTH, Short(one.minutes))
             if one.wait then
                 length = length .. string_format(one.waitEstimate and L.RATE_WAIT_AVERAGE or L.RATE_WAIT, Short(one.wait))
             end
             ns.PrintLine(string_format("%s: %s, %s", name, string_format(L.RATE_GAMES, one.games, one.wins, one.losses,
-                one.draws, one.left, one.winRate and math_floor(one.winRate * 100 + 0.5) .. "%" or "?"), length))
+                one.draws, one.left, one.winRate and math_floor(one.winRate * 100 + 0.5) .. "%" or "?"), length)
+                .. (one.games < ns.RATE_KNOWN and ". " .. ns.FewGamesText(one.games) or "") .. noRank)
             for _, kind in ipairs({ "game", "hour", one.wait and "queued" or nil }) do
                 ns.PrintLine(L.RATE_KINDS[kind] .. ": " .. RateText(one, kind), "    ")
             end
         else
-            ns.PrintLine(name .. ": " .. string_format(L.RATE_UNKNOWN, one.games - one.left, ns.RATE_KNOWN,
-                Short(play[mark.battleground].marks)))
+            ns.PrintLine(name .. ": " .. string_format(L.RATE_UNKNOWN,
+                Short(play[mark.battleground].marks)) .. noRank)
         end
     end
 end
