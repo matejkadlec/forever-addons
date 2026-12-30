@@ -442,6 +442,11 @@ function ns.Stop(reason)
         S.auto = nil
     end
     if not S.run then
+        -- the inbox hides for a moment while the mailbox opens (MailFrame_Show), and Send Mail may be looked at before
+        -- anything goes: only a deleting that has begun ends with it
+        if reason == "inbox" and not ns.IsClearing() then
+            return false
+        end
         return ns.EndLetters(reason or "stopped")
     end
     Finish(reason or "stopped")

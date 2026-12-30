@@ -1,6 +1,6 @@
 # Changelog: Forever Enhanced Mailbox
 
-## 1.7.0
+## 1.7.1
 
 - New: "Automatically delete empty letters": letters from the game that hold no gold and no item, such as a quest giver's thanks, go by themselves after your mail was collected, also unread ones. Off by default. Mail from players, a GM or the Auction House is never deleted
 - Internal: the guide in the AddOn's folder names every setting that is off by default

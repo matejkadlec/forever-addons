@@ -83,6 +83,13 @@ end
 -- Reading the inbox
 --------------------------------------------------------------------------------
 
+-- A pending sale by its subject ("Sale Pending: ..."): it holds nothing yet, and its invoice may come later than its header
+local pendingPattern
+local function IsPendingSale(subject)
+    pendingPattern = pendingPattern or ns.PatternFromFormat(AUCTION_INVOICE_MAIL_SUBJECT)
+    return pendingPattern ~= nil and type(subject) == "string" and subject:match(pendingPattern) ~= nil
+end
+
 -- The mail at an index with everything the rule asks for
 local function ReadLetter(index)
     local _, _, sender, subject, money, cod, daysLeft, items, _, returned, _, canReply, isGM = GetInboxHeaderInfo(index)
@@ -96,7 +103,8 @@ local function ReadLetter(index)
     end
     return { index = index, sender = sender, subject = subject, money = money, cod = cod, daysLeft = daysLeft,
         items = items, returned = returned, canReply = canReply, isGM = isGM, invoice = invoice, canDelete = canDelete,
-        canReport = canReport, kind = ns.KindOf(invoice, Str(subject), S.SubjectPatterns()) }
+        canReport = canReport,
+        kind = IsPendingSale(subject) and "sold" or ns.KindOf(invoice, Str(subject), S.SubjectPatterns()) }
 end
 
 -- Every mail the inbox shows, read for the rule, and whether its list is in transit
@@ -125,10 +133,10 @@ local function CountKey(letters, key)
     return count
 end
 
--- A mail is open on the screen (a value the client hides counts as one)
+-- A mail is open on the screen. The frame alone tells: Blizzard leaves InboxFrame.openMailID as it was when the mail it
+-- names is past the end of the list at the closing (OpenMailMixin:OnHide)
 local function MailOpen()
-    local id = InboxFrame and InboxFrame.openMailID
-    return OpenMailFrame ~= nil and OpenMailFrame:IsShown() == true or IsSecret(id) or (Num(id) or 0) > 0
+    return OpenMailFrame ~= nil and OpenMailFrame:IsShown() == true
 end
 
 -- Why the mail at an index stays, "goes" for an empty letter, nil for a mail that holds something (/fem debug)

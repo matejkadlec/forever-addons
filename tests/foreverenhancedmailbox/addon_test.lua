@@ -98,6 +98,7 @@ local function Load(options)
     env.AUCTION_EXPIRED_MAIL_SUBJECT = "Auction expired: %s"
     env.AUCTION_REMOVED_MAIL_SUBJECT = "Auction cancelled: %s"
     env.AUCTION_OUTBID_MAIL_SUBJECT = "Outbid on %s"
+    env.AUCTION_INVOICE_MAIL_SUBJECT = "Sale Pending: %s"
     env.modifier = "SHIFT"
     env.issecretvalue = function(value) return value == SECRET end
 
@@ -3791,6 +3792,7 @@ H.test("what is no empty letter from the game stays", function()
         { "an item left", { items = { [1] = { itemID = 2589 } } } },
         { "a pending sale", { sender = "Auction House", subject = "Sale Pending: Linen Cloth",
             invoice = "seller_temp_invoice" } },
+        { "a pending sale whose invoice has not come", { sender = "Auction House", subject = "Sale Pending: Linen Cloth" } },
         { "a pending sale by its invoice alone", { invoice = "something new" } },
         { "an expired auction whose item did not fit", { sender = "Auction House", subject = "Auction expired: Linen Cloth",
             items = { [1] = { itemID = 2589 } } } },
@@ -3875,13 +3877,16 @@ end)
 
 H.test("while a mail is open nothing is deleted; the letter goes after it is closed", function()
     local ns, env, seen = Load({ settings = LettersOn(), mails = { Letter({ subject = "A" }), Letter({ subject = "B" }) } })
-    env.InboxFrame.openMailID = 2
+    env.OpenMailFrame = env.CreateFrame(nil, "OpenMailFrame")
+    env.OpenMailFrame:Show()
+    env.InboxFrame.openMailID = 8
     OpenMailbox(env)
     Run(ns, env, 10, true)
     H.eq(#seen.deletes, 0, "one is read: none goes, the indexes stay")
-    env.InboxFrame.openMailID = 0
+    -- (Blizzard leaves the index as it was when the list got shorter than it)
+    env.OpenMailFrame:Hide()
     Run(ns, env, 5, true)
-    H.eq(#seen.deletes, 2, "closed")
+    H.eq(#seen.deletes, 2, "closed, the old index does not hold them")
     -- opened between two letters
     ns, env, seen = Load({ settings = LettersOn(), mails = { Letter({ subject = "A" }), Letter({ subject = "B" }) } })
     env.OpenMailFrame = env.CreateFrame(nil, "OpenMailFrame")
@@ -3977,6 +3982,30 @@ H.test("the stop sign, /fem stop, the mailbox closing, the Send Mail tab, Open A
         H.same(LetterLines(env), { "[FEM] Deleted 1 empty letter (Greatfather Winter), stopped: " .. stop[3] .. "." },
             stop[1] .. ": the line")
         H.eq(ns.engine.scripts.OnUpdate, nil, stop[1] .. ": nothing ticks any more")
+    end
+end)
+
+H.test("the inbox hiding while the mailbox opens, or before a letter goes, ends nothing", function()
+    for _, auto in ipairs({ false, true }) do
+        local ns, env, seen = Load({ settings = LettersOn({ autoItems = auto, autoGold = auto }), mails = { Letter() } })
+        env.FireEvent("MAIL_SHOW")
+        -- MailFrame_Show's click on the first tab: the inbox of the visit before hides and shows again
+        env.InboxFrame.shown = false
+        env.InboxFrame.hooks.OnHide(env.InboxFrame)
+        env.InboxFrame.shown = true
+        Run(ns, env, 5, true)
+        H.eq(#seen.deletes, 1, "the letter goes")
+        -- Send Mail within the first second, then back
+        ns, env, seen = Load({ settings = LettersOn({ autoItems = auto, autoGold = auto }), mails = { Letter() } })
+        OpenMailbox(env)
+        Run(ns, env, 0.5, true)
+        env.InboxFrame.shown = false
+        env.InboxFrame.hooks.OnHide(env.InboxFrame)
+        Run(ns, env, 5, true)
+        H.eq(#seen.deletes, 0, "not while Send Mail is open")
+        env.InboxFrame.shown = true
+        Run(ns, env, 5, true)
+        H.eq(#seen.deletes, 1, "back in the inbox")
     end
 end)
 
