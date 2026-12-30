@@ -1,8 +1,8 @@
 local _, ns = ...
 
 -- What the enchant advice asks the game and Auctionator (FRV-685): the materials' prices, the recipes this character
--- knows (read from its open profession window and saved, so that the others see who can make an enchant), the worn
--- pieces that take one, and the materials' names. Everything only reads.
+-- knows (read from its open profession window and saved, so that the others see who can make an enchant), and the worn
+-- pieces that take one. Everything only reads.
 
 local IsSecret = ns.IsSecret
 

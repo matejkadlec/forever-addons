@@ -1,6 +1,6 @@
 # Changelog: Forever PvP Gearing
 
-## 1.6.3
+## 1.6.4
 
 - Fixed: the window showed "item 272712" and other numbers in place of the rewards' names after a login, until you clicked one, and sometimes again when you opened it the next time. The names now come by themselves, and once known they stay, also for your next login. Until a name is there you see "Loading..."
 - The tracker, the alerts and the settings page show names the same way. An alert waits a moment for the name of its item

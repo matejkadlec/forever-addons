@@ -310,6 +310,30 @@ H.test("Shift+click puts the materials into the open chat box, a material has it
     H.eq(env.tip[1], "item " .. DUST)
 end)
 
+H.test("FRV-1253: Shift+click on a row before the client told the materials' names, and after it", function()
+    local _, env = Started(nil, nil, function(env)
+        local real = env.C_Item.GetItemInfo
+        env.C_Item.GetItemInfo = function(id)
+            if NAMES[id] and id ~= HEAD and id ~= FEET and not env.there then return nil end
+            return real(id)
+        end
+    end)
+    env.box, env.held = { Insert = function(_, text) env.typed = text end }, true
+    OpenTab(env, 5)
+    local boots
+    for _, frame in ipairs(env.made) do
+        if frame.piece and frame.piece.place == 8 then boots = frame end
+    end
+    boots.scripts.OnClick(boots)
+    Has(env.typed, "Enchant Boots - Speed: 2x item " .. SHARD .. ", 8x item " .. DUST)
+    -- they were asked for as the rows were drawn
+    env.there = true
+    for _, id in ipairs({ SHARD, DUST }) do env.FireEvent("GET_ITEM_INFO_RECEIVED", id, true) end
+    env.there = false
+    boots.scripts.OnClick(boots)
+    Has(env.typed, "Enchant Boots - Speed: 2x Large Radiant Shard, 8x Dream Dust")
+end)
+
 H.test("a profession window saves the recipes this character knows, never those of others", function()
     local ns, env = Started()
     local known = { [SPEED] = true, [THICK_KIT] = true, [GREATER_AGILITY] = false, [42] = true }
