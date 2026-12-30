@@ -8,19 +8,33 @@ Releases run by themselves (FRV-1086): what is merged into `master` goes to Curs
 
 ## The daily run
 
-Every morning (04:23 UTC: 5:23 Czech time in winter, 6:23 in summer; GitHub may start it some minutes late) the workflow looks at every AddOn. One takes part when its `.toc` has a `## X-Curse-Project-ID:`, it was released before, and it is not [on hold](#holding-an-addon).
+Once a day the workflow looks at every AddOn. It is planned for 04:23 UTC (5:23 Czech time in winter, 6:23 in summer), but [GitHub starts it later](#when-it-really-starts), some days by minutes, some by hours. One takes part when its `.toc` has a `## X-Curse-Project-ID:`, it was released before, and it is not [on hold](#holding-an-addon).
 
 - **A Beta goes out** (tag `<AddOnFolder>-v<version>-beta`) when the version on `master` is newer than everything that is out, its `CHANGELOG.md` sections since then hold at least one line for players, and the `Tests` workflow is green on exactly that commit. When the table says that `Tests` was cancelled or ran out of time there, the run did not get to its end: open that run in the Actions tab, `Re-run all jobs`, and start `Due releases` once it is green (or leave it to the next daily run). Sections with only `Internal:` lines wait and go out with the next real news
 - **A Beta becomes the Release** (tag `<AddOnFolder>-v<version>`) when it was out for 3 days, the last Release is 3 days old too, and no later version [replaces](#a-bad-beta) it. Of several such Betas the newest counts. It is the code of that Beta, built from its commit
   - No second file is uploaded: the Beta's file on CurseForge gets the type Release, the name without `-beta` and the changelog (`update-file` of the upload API). Its file name keeps `-beta.zip`. When CurseForge refuses the change, the same code is uploaded as a Release, with a warning in the run
   - Its tag is made together with the Beta's, on the same commit, because GitHub does not let the workflow's token tag an older commit once a workflow file has changed on `master`. So a tag without `-beta` alone is no Release yet: the Releases page and the run's summary say what is out
-  - The 3 days are `DAYS` in `release_due.py`; 3 hours are forgiven, since the daily run does not start on the minute
+  - The 3 days are `DAYS` in `release_due.py`; 3 hours are forgiven, since the daily run does not start on the minute. After a run that was later than that, a punctual one can come too early for a Beta's third day: the Release then goes out a day later
 
 What the types mean for players: the CurseForge app gives everyone the Releases, and the Betas only to players who chose to receive Beta files.
 
 **The summary** of each run (Actions -> Due releases -> the run) is a table: every AddOn with its version on `master`, its last Beta and Release, and what went out now, is not due and why, is on hold, or failed. The run also warns when a version that went out more than 3 days ago is still not in CurseForge's public file list: then its review hangs, so look at the project's Files tab. That list is not documented; when it cannot be read, nothing fails.
 
 **What still needs you:** a new project and its ID ([Adding an AddOn to CurseForge](#adding-an-addon-to-curseforge)) and the first Release of an AddOn, by a tag ([Releasing a version by hand](#releasing-a-version-by-hand)). After a first Beta by hand, Betas follow by themselves, but the first Release is still your tag. A failed run ([When a run fails](#when-a-run-fails)) mails you: GitHub mails the last person who changed the schedule. GitHub also switches off the schedule of a repository without any activity for 60 days; Actions -> Due releases -> Enable workflow brings it back.
+
+### When it really starts
+
+GitHub does not promise the start of a planned run: it can be delayed when GitHub Actions is busy, and [GitHub says](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) that a run can even be dropped. The first five planned runs, all planned for 04:23 UTC (FRV-1192):
+
+| Day | Started (UTC) | Czech time | Late by |
+| --- | --- | --- | --- |
+| 26 December 2026 | 11:05 | 12:05 | 6 h 42 min |
+| 27 December 2026 | 11:15 | 12:15 | 6 h 52 min |
+| 28 December 2026 | 13:22 | 14:22 | 8 h 59 min |
+| 29 December 2026 | 04:36 | 5:36 | 13 min |
+| 30 December 2026 | 04:28 | 5:28 | 5 min |
+
+So expect it between about 5:30 and 14:30 Czech time in winter. **The run releases what is on `master` when it starts**, not what was there at the planned time: a merge in the morning can still go out the same day, and nobody can count on it. What has to go out now goes out with the button.
 
 ### Right now: the button
 

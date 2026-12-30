@@ -34,7 +34,8 @@ MASTER = "refs/heads/master"
 # The days a version stays a Beta before it becomes the Release, the days between two Releases of an AddOn, and how
 # long a file may wait for CurseForge's review before the daily run warns
 DAYS = 3
-# The daily run starts some minutes earlier or later each day: without this a Beta could miss its day by a minute
+# The daily run starts minutes, some days hours after its planned time (docs/releasing.md, When it really starts):
+# without this a Beta could miss its day by a minute. After a run that was later than this it still can
 SLACK = datetime.timedelta(hours=3)
 
 DUE, NOT_DUE, ON_HOLD, FAILED, OUT = "due", "not due", "on hold", "failed", "out now"

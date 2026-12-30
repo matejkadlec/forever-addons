@@ -8,7 +8,8 @@ name: Due releases
 
 on:
   schedule:
-    # 5:23 in the Czech Republic in winter, 6:23 in summer
+    # Planned for 5:23 in the Czech Republic in winter, 6:23 in summer. GitHub starts it later: the runs of
+    # 26 to 30 December 2026 were 5 minutes to 9 hours late (FRV-1192). It releases what is on master when it starts
     - cron: '23 4 * * *'
   workflow_dispatch:
     inputs:
