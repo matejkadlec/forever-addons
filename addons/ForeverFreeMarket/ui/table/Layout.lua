@@ -89,6 +89,21 @@ local function VisibleRows(v, tab)
     return v.rows - ListShift(v, tab) / ROW_H - ((tab.sell or tab.buy) and 2 or 0)
 end
 
+-- Whether two lists of places (LayoutColumns: false = a column that is not shown) put every cell at the same place
+local function SameColumns(a, b)
+    if not a or #a ~= #b then return false end
+    for i, c in ipairs(a) do
+        local d = b[i]
+        if not (c and d) then
+            if c ~= d then return false end
+        elseif c.x ~= d.x or c.width ~= d.width or c.align ~= d.align or c.status ~= d.status or c.edit ~= d.edit then
+            return false
+        end
+    end
+    return true
+end
+FM.TableSameColumns = SameColumns -- for the tests
+
 local function LayoutColumns(v)
     local f, top = v.frame, v.top
     local tab = CurrentTab(v)
@@ -149,6 +164,7 @@ local function LayoutColumns(v)
         cols[i] = col and { x = ColumnX(columns, i, tab) - 14, width = ShownWidth(tab, i), align = col.align or "RIGHT",
             status = col.status, edit = col.edit } or false
     end
+    if v.iconRoom == iconRoom and SameColumns(v.cols, cols) then return end -- the cells stay where they are (FRV-1219)
     v.cols, v.iconRoom = cols, iconRoom
     v.layoutGen = (v.layoutGen or 0) + 1
 end

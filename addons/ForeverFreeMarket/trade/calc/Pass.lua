@@ -299,7 +299,7 @@ function FM.StartTrade(planOnly)
         if FM.AskHeld then FM.AskHeld(out.rowsOf.held) end
     end
     pass.rowsOf = out.rowsOf
-    TC.reader = { now = now, nowMinutes = nowMinutes, view = view, items = {},
+    TC.reader = { now = now, nowMinutes = nowMinutes, view = view, items = {}, notes = FM.DatabaseNeeds and FM.DatabaseNeeds(),
         hours = tonumber(FM.GetSettings().tableMatRefHours) or 0 }
     local function Sold(key, window)
         local e = Reading(key)

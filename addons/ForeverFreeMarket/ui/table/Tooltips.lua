@@ -1437,7 +1437,7 @@ end
 
 -- the row the pointer rests on: { button, row }, so Shift can draw its tooltip again (FRV-553); upgrade: the Upgrade its
 -- tooltip shows (Upgrades and its Gear views, FRV-961)
-local hover = {}
+local hover = {}; T.rowHover = hover
 
 -- Shift held: the whole text of the row's cells and steps that are cut, under what the tooltip says; with nothing said
 -- there (the row tooltips are off) a tooltip of these texts alone (FRV-793)

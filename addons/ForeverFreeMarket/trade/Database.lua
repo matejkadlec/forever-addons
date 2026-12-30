@@ -7,9 +7,9 @@ local _, FM = ...
 --     type and slot (C_Item.GetItemInfoInstant, no server query), the required level and vendor price once the client
 --     has the item (C_Item.GetItemInfo; the rest is asked for by the pass, LOADS_PER_SLICE per frame)
 --   * the numbers of a row (the cheapest price now, the usual price and its trend over 7 days, On AH, C/8h, C/24h,
---     when it was last seen) parse the item's records once (FM.DetailRecords) and use the functions the other tabs use
---     (FM.FreshUnitPrice, FM.UsualPrice, FM.SoldPer12h): about 3 s for 7,800 items on the maintainer's data of
---     2026-12-10, so they are worked out by a pass of at most SLICE_MS per frame, again for every row when the latest
+--     when it was last seen) come from the trade pass's parse of the item's records when it noted them (FM.NotedNumbers,
+--     FRV-869), else from one parse (FM.DetailRecords) with the functions the other tabs use (FM.FreshUnitPrice,
+--     FM.UsualPrice, FM.SoldPer12h): about 3 s for 7,800 items on the maintainer's data of 2026-12-10, so they are worked out by a pass of at most SLICE_MS per frame, again for every row when the latest
 --     snapshot or the day changes (the pass's sig); a row shown on screen is worked out at once when its numbers are
 --     older than the data (FM.DatabaseFresh), so what you look at is always current
 --   * with a ticked trigger of Auto-refresh (a deep scan, a feed import, the login; FRV-721) the pass runs in the background
@@ -23,21 +23,22 @@ local _, FM = ...
 --     listed in the latest snapshot, so their price and On AH change with every snapshot, and C/8h, C/24h count records
 --     up to now, so every item with a record in the last 3 days changes with time; the rows that could be skipped
 --     exactly took 0.2% of the pass's 3.25 s)
---   * FM.DatabaseVersion() goes up whenever rows or numbers changed, so the tab sorts again only then
+--   * FM.DatabaseVersion() goes up when the rows changed and when the pass has worked out all numbers, so the tab sorts
+--     again only then: while the pass runs the rows in view get their numbers where they stand (FRV-1219)
 
 local type = type
 local ipairs = ipairs
 local pairs = pairs
 local tostring = tostring
 local math_floor = math.floor
+local math_huge = math.huge
 local math_max = math.max
 local string_lower = string.lower
-local string_sub = string.sub
 local string_gmatch = string.gmatch
 
 local SLICE_MS = 6 -- work of the pass per frame (as the Upgrades tab's)
 local LOADS_PER_SLICE = 25 -- items whose data the pass asks the client for per frame (as the Upgrades tab's)
-local REFRESH_SECONDS = 1 -- the table is drawn again at most this often while the pass runs or item data arrives
+local REFRESH_SECONDS = 1 -- the rows in view are drawn again at most this often while the pass runs, the table while item data arrives
 local LOGIN_DELAY = 5 -- seconds after login before the pass may run: the login and its first frames stay its own
 FM.BACKGROUND_DELAY = LOGIN_DELAY -- the session's first pass starts then too (trade/calc/, FRV-569)
 local HOLD_SECONDS = 0.5 -- a held pass looks again this often whether it may go on
@@ -123,7 +124,7 @@ local function ReadInfo(row)
     row.vendor = vendor or row.vendor
     if known then
         row.level, row.info = level, true
-        D.infoVersion = D.infoVersion + 1
+        if worker.running then worker.learned = true else D.infoVersion = D.infoVersion + 1 end -- (at the pass's end: Learned)
     end
     return known
 end
@@ -137,19 +138,10 @@ local function PackSeen(key, best)
     return seen and (not best or seen > best) and seen or best
 end
 
--- The newest time the item was seen listed by others or anyone: its newest record with a price (detail records, AH
--- searches), else the newest daily rollup with one (noon of that day), or the Market Data's later one; nil when nothing in
+-- The newest time the item was seen listed by others or anyone: its newest record with a price (best: the detail records'
+-- one, FM.RecordsSeen; AH searches), else the newest daily rollup with one (noon of that day), or the Market Data's later one; nil when nothing in
 -- 60 days had a price
-local function LastSeen(item, records, key)
-    local best
-    for i = #records, 1, -1 do
-        local f = records[i]
-        local price = FM.Dec(f[2])
-        if price and price > 0 then
-            best = FM.Unstamp(string_sub(f[1], 2))
-            break
-        end
-    end
+local function LastSeen(item, best, key)
     for record in string_gmatch(type(item.s) == "string" and item.s or "", "[^;]+") do
         local stamp, ladder = record:match("^s([^,]*),[^,]*,[^,]*,[^,]*,([^,]*)")
         local t = stamp and ladder and ladder ~= "" and FM.Unstamp(stamp)
@@ -167,8 +159,10 @@ local function LastSeen(item, records, key)
     return PackSeen(key, best)
 end
 
--- The numbers of one item as of now: { price, usual, usualDays, usualThen, trend, qty, own, sold12, soldWide, seen }. One parse
--- of its records; the same functions as the other tabs and the item tooltip. trend = the usual price against the one
+local NONE = {} -- no records: the rollups alone
+
+-- The numbers of one item as of now: { price, usual, usualDays, usualThen, trend, qty, own, sold12, soldWide, seen }: those the
+-- trade pass noted when it parsed the item's records while they hold (FM.NotedNumbers, FRV-869), else one parse; the same functions as the other tabs and the item tooltip. trend = the usual price against the one
 -- of 7 days before, in % (nil without both)
 function FM.DatabaseNumbers(key, now, view)
     now = now or Now()
@@ -178,11 +172,18 @@ function FM.DatabaseNumbers(key, now, view)
         if not (FM.PackItem and FM.PackItem(key)) then return out end
         item = {} -- of the Market Data alone (FRV-817)
     end
-    local records = FM.DetailRecords(item)
-    out.price = FM.FreshUnitPrice and FM.FreshUnitPrice(key, records) or nil
+    local noted = FM.NotedNumbers and FM.NotedNumbers(key, now)
+    local records = not noted and FM.DetailRecords(item) or nil
+    out.price = FM.FreshUnitPrice and FM.FreshUnitPrice(key, records, noted and noted.known) or nil
     if FM.UsualPrice then
         local _
-        out.usual, _, _, out.usualDays = FM.UsualPrice(key, now, records)
+        if noted then
+            out.usual, out.usualDays = noted.usual, noted.usualDays
+            -- the week before: records of the last days say nothing of it (else they are parsed after all)
+            if (noted.firstDay or math_huge) >= FM.UsualDay(now - WEEK) then records = NONE end
+        else
+            out.usual, _, _, out.usualDays = FM.UsualPrice(key, now, records)
+        end
         out.usualThen = FM.UsualPrice(key, now - WEEK, records)
     end
     if out.usual and out.usualThen and out.usualThen > 0 then
@@ -192,7 +193,9 @@ function FM.DatabaseNumbers(key, now, view)
     local p = view and view.Get(key)
     if p then out.qty, out.own = p.qty, p.own else out.qty, out.own = 0, 0 end
     -- C/8h and C/24h: the rate of the last 12 hours, or without enough of them of the last 3 days or the Market Data's (grey)
-    if FM.SoldPer12h then
+    if noted then
+        out.sold12, out.soldWide = noted.sold12, noted.soldWide
+    elseif FM.SoldPer12h then
         local nowMinutes = math_floor((now - (FM.EPOCH or 0)) / 60)
         local rate = FM.SoldPer12h(key, nowMinutes, WINDOW_12H, records)
         if rate then
@@ -204,7 +207,9 @@ function FM.DatabaseNumbers(key, now, view)
             out.sold12, out.soldWide = rate, rate ~= nil
         end
     end
-    out.seen = LastSeen(item, records, key)
+    local seen
+    if noted then seen = noted.seen elseif FM.RecordsSeen then seen = FM.RecordsSeen(records) end
+    out.seen = LastSeen(item, seen, key)
     return out
 end
 
@@ -285,6 +290,12 @@ local function RefreshShownTable()
     if FM.TableTabShown and FM.TableTabShown() == "database" and FM.RefreshTable then FM.RefreshTable() end
 end
 
+-- While the pass runs only the rows in view and the footer follow, once a second: the list is sorted again once, at the end
+-- (FRV-1219: 22 whole lists in one pass, each with the rows at other places)
+local function RefreshShownRows()
+    if FM.TableTabShown and FM.TableTabShown() == "database" and FM.RefreshTableRows then FM.RefreshTableRows() end
+end
+
 local readyAt = 0 -- GetTime() from which the pass may run: LOGIN_DELAY after login
 
 -- Why work nobody waits for holds now, nil when it may go on: combat, the first seconds after login, a deep scan read or
@@ -310,6 +321,13 @@ local function Held()
     return nil
 end
 FM.DatabaseHeld = Held -- for the tests
+
+-- The levels and names that came while the pass ran count from its end on: a list drawn meanwhile keeps its order
+local function Learned()
+    if worker.learned then D.infoVersion = D.infoVersion + 1 end
+    if worker.renamed then D.nameVersion = D.nameVersion + 1 end
+    worker.learned, worker.renamed = nil, nil
+end
 
 -- One frame's work of the pass (direct: the whole pass at once, no timers: nothing waits)
 local Slice
@@ -343,6 +361,8 @@ Slice = function(token, direct)
     local t = GetTime and GetTime() or now
     if worker.index > #rows then
         worker.running = false
+        if FM.DropNotes then FM.DropNotes() end
+        Learned()
         Bump()
         RefreshShownTable()
         FM.TimingDone(timing)
@@ -350,8 +370,7 @@ Slice = function(token, direct)
     end
     if t >= worker.refreshAt then
         worker.refreshAt = t + REFRESH_SECONDS
-        Bump()
-        RefreshShownTable()
+        RefreshShownRows()
     end
     FM.TimingOut(timing)
     if direct then return end
@@ -381,6 +400,12 @@ local function Ensure(now)
         while worker.running and token == worker.token do Slice(token, true) end
     end
     return true
+end
+
+-- Whether the pass has the latest snapshot and day still to read: a trade pass then notes what it reads of the items' records
+-- for it (trade/calc/Reading.lua, FRV-869)
+function FM.DatabaseNeeds()
+    return worker.running or worker.sig ~= PassSig()
 end
 
 -- What the pass has not read yet (FM.TabWaits); the rows on screen are current either way (FM.DatabaseFresh)
@@ -458,13 +483,18 @@ local function Arrived(itemID, success)
     if FM.IsSecret(itemID) or success == false then return end
     local row = D.byKey[tostring(itemID)]
     if not (row and not row.info and ReadInfo(row)) then return end
-    if ReadName(row) then D.nameVersion = D.nameVersion + 1 end -- (one of the Market Data alone has no saved name)
-    Bump()
+    local named = ReadName(row) -- (one of the Market Data alone has no saved name)
+    if worker.running then
+        worker.renamed = worker.renamed or named
+    else
+        if named then D.nameVersion = D.nameVersion + 1 end
+        Bump()
+    end
     if pendingRedraw or not (C_Timer and C_Timer.After) then return end
     pendingRedraw = true
     C_Timer.After(REFRESH_SECONDS, function()
         pendingRedraw = false
-        RefreshShownTable()
+        if worker.running then RefreshShownRows() else RefreshShownTable() end
     end)
 end
 FM.On("GET_ITEM_INFO_RECEIVED", Arrived)

@@ -121,8 +121,8 @@ end
 -- starts again), "Add" alone for a new one (its count starts at 0 anyway)
 local function UpdateAddButton()
     local editing = SW.selected ~= nil and FM.IsSniped(SW.selected)
-    SW.frame.add:SetText(editing and "Update" or "Add")
-    SW.frame.refresh:SetShown(editing)
+    FM.PutText(SW.frame.add, editing and "Update" or "Add")
+    FM.PutShown(SW.frame.refresh, editing)
 end
 
 -- Load an item into the add row (its price, the highest one with picks of several (FRV-927), and number, if it was sniped

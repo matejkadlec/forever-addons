@@ -12,6 +12,7 @@ local table_concat = table.concat
 local ROW_H, COL, PAUSE_TEXTURE, RESUME_TEXTURE, GREY = SW.ROW_H, SW.COL, SW.PAUSE_TEXTURE, SW.RESUME_TEXTURE, SW.GREY
 local WHITE, GREEN, ORANGE, Name, Tooltip = SW.WHITE, SW.GREEN, SW.ORANGE, SW.Name, SW.Tooltip
 local HideTooltip, ItemIcon, QualityName, Message = SW.HideTooltip, SW.ItemIcon, SW.QualityName, SW.Message
+local PutText, PutShown, PutTexture = FM.PutText, FM.PutShown, FM.PutTexture
 local Select, UpdateAddButton, TakeCursorItem = SW.Select, SW.UpdateAddButton, SW.TakeCursorItem
 
 local listSig         -- the sniped keys the list shows, to rebuild its data only when they change
@@ -96,6 +97,8 @@ local function RowTooltip(self)
     GameTooltip:Show()
 end
 
+local TINT_OFFER, TINT_BUYING = { 0.1, 0.6, 0.2 }, { 0.1, 0.35, 0.7 }
+
 -- The state in words and its look: text, color, tint of the row (r, g, b) or nil, dim (greyed out). A done item
 -- says "done" also while it is paused (FRV-101), a paused one "paused" also without max units (FRV-506)
 local function RowState(state)
@@ -103,53 +106,63 @@ local function RowState(state)
     if state.done then return "done", GREY, nil, true end
     if state.paused then return "paused", GREY, nil, true end
     if state.needsUnits then return "set max units", ORANGE, nil, true end -- buys nothing until it has a number (FRV-506)
-    if state.confirm then return "confirm", GREEN, { 0.1, 0.6, 0.2 } end
-    if state.buying then return "buying", "|cFF66CCFF", { 0.1, 0.35, 0.7 } end
-    if state.hit then return "at your price", GREEN, { 0.1, 0.6, 0.2 } end
+    if state.confirm then return "confirm", GREEN, TINT_OFFER end
+    if state.buying then return "buying", "|cFF66CCFF", TINT_BUYING end
+    if state.hit then return "at your price", GREEN, TINT_OFFER end
     if state.budget and state.budget.room <= 0 then return "budget spent", GREY, nil, true end
     if state.seen and state.seen.short then return "over budget", ORANGE end
     return "", WHITE
 end
 
--- One row with today's numbers of its item
+-- One row with today's numbers of its item; its widgets are only told what changed (FRV-1219)
 local function FillRow(row)
     local key = row.key
     if not key then return end
     local state = FM.SnipeItemState(key)
-    row.icon:SetTexture(ItemIcon(key))
-    row.name:SetText(QualityName(key))
-    row.price:SetText(FM.FormatMoney(state.price) .. (state.prices[2] and GREY .. " +|r" or "")) -- + = its picks have several (FRV-927)
+    PutTexture(row.icon, ItemIcon(key))
+    PutText(row.name, QualityName(key))
+    PutText(row.price, FM.FormatMoney(state.price) .. (state.prices[2] and GREY .. " +|r" or "")) -- + = its picks have several (FRV-927)
     local seen = state.seen
     if not seen then
-        row.cheap:SetText(GREY .. "-|r")
+        PutText(row.cheap, GREY .. "-|r")
     elseif not seen.min then
-        row.cheap:SetText(GREY .. "none listed|r")
+        PutText(row.cheap, GREY .. "none listed|r")
     else
-        row.cheap:SetText(FM.FormatMoney(seen.min) .. (seen.units > 0 and (GREEN .. "  (" .. FM.FormatCount(seen.units) .. ")|r") or ""))
+        PutText(row.cheap, FM.FormatMoney(seen.min) .. (seen.units > 0 and (GREEN .. "  (" .. FM.FormatCount(seen.units) .. ")|r") or ""))
     end
     -- bought now: against the limit ("490/600"), without one since the count was last reset ("490"); bought today:
     -- every unit of it the sniper bought today (FRV-128); a 0 in grey
     local now = FM.FormatCount(state.got) .. (state.n and ("/" .. FM.FormatCount(state.n)) or "")
-    row.now:SetText(state.got > 0 and now or (GREY .. now .. "|r"))
-    row.today:SetText(state.units > 0 and FM.FormatCount(state.units) or (GREY .. "0|r"))
+    PutText(row.now, state.got > 0 and now or (GREY .. now .. "|r"))
+    PutText(row.today, state.units > 0 and FM.FormatCount(state.units) or (GREY .. "0|r"))
     local word, color, tint, dim = RowState(state)
-    row.state:SetText(color .. word .. "|r")
-    if tint then
+    PutText(row.state, color .. word .. "|r")
+    if tint and row.tinted ~= tint then
+        row.tinted = tint
         row.tint:SetColorTexture(tint[1], tint[2], tint[3], 0.22)
-        row.tint:Show()
-    else
-        row.tint:Hide()
     end
-    row:SetAlpha(dim and 0.6 or 1)
+    PutShown(row.tint, tint ~= nil)
+    local alpha = dim and 0.6 or 1
+    if row.alphaNow ~= alpha then
+        row.alphaNow = alpha
+        row:SetAlpha(alpha)
+    end
     -- Buy on a row with an offer (Confirm while its quote waits for a second step), unless the game refused them
     local canBuy = (state.hit or state.confirm) and not FM.SnipeButtonsOff()
-    row.buy:SetText(state.confirm and "Confirm" or "Buy")
-    row.buy:SetShown(canBuy and true or false)
-    row.buy:SetEnabled(state.confirm or not state.buying)
+    PutText(row.buy, state.confirm and "Confirm" or "Buy")
+    PutShown(row.buy, canBuy)
+    local enabled = (state.confirm or not state.buying) and true or false
+    if row.buyEnabled ~= enabled then
+        row.buyEnabled = enabled
+        row.buy:SetEnabled(enabled)
+    end
     -- pause shows what a click does: pause while it snipes, resume while it is paused
     local texture = state.paused and RESUME_TEXTURE or PAUSE_TEXTURE
-    row.pause:SetNormalTexture(texture)
-    row.pause:SetPushedTexture(texture)
+    if row.pauseTexture ~= texture then
+        row.pauseTexture = texture
+        row.pause:SetNormalTexture(texture)
+        row.pause:SetPushedTexture(texture)
+    end
 end
 
 -- The pause button's tooltip: what a click does now
@@ -282,6 +295,8 @@ end
 local function UpdateListWheel()
     if not SW.frame then return end
     local wheel = not FM.SnipeWheelBuys()
+    if SW.frame.listWheel == wheel then return end
+    SW.frame.listWheel = wheel
     SW.frame.scrollBox:EnableMouseWheel(wheel)
     SW.frame.scrollBar:EnableMouseWheel(wheel)
 end
@@ -300,10 +315,10 @@ local function RefreshList()
     end
     if #keys == 0 then
         local click = FM.GuideKeys("row.snipe") -- the click in use now, none when it is unbound
-        SW.frame.empty:SetText("No items yet. Add one above, or send a row of the marketplace here (its right-click menu"
+        PutText(SW.frame.empty, "No items yet. Add one above, or send a row of the marketplace here (its right-click menu"
             .. (click and (", or " .. click) or "") .. ").")
     end
-    SW.frame.empty:SetShown(#keys == 0)
+    PutShown(SW.frame.empty, #keys == 0)
     UpdateListWheel()
 end
 

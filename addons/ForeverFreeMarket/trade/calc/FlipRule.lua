@@ -438,7 +438,7 @@ function FM.FlipSignals(key, now, p, records)
     local pack = PackSignals(st, key, now)
     -- the days before today: one whose scans are all in the records by their robust prices, an older one at its average
     local values = {}
-    for roll in string_gmatch(item and item.r or "", "[^;]+") do
+    for roll in string_gmatch(TC.RollupsFrom(item and item.r or "", today - USUAL_DAYS), "[^;]+") do
         local f = FM.Split(roll, ",")
         local utcDay = Dec(string_sub(f[1], 2))
         local count, _, sum = FM.RollupOthers(f)

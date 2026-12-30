@@ -62,12 +62,12 @@ local function CreateRow(f)
 end
 
 -- The texts at the columns of the tab shown, as LayoutRow has them (ui/table/Layout.lua); on Picks two lines high, the
--- second with the steps. Again only once the tab or its columns changed
+-- second with the steps. Again only once the tab, its columns or the list's top changed
 local function Fill(v, tab)
     local f = v.frame
-    if row.tab == tab and row.gen == v.layoutGen then return end
-    row.tab, row.gen = tab, v.layoutGen
     local top = v.top - ListShift(v, tab)
+    if row.tab == tab and row.gen == v.layoutGen and row.top == top then return end
+    row.tab, row.gen, row.top = tab, v.layoutGen, top
     row:ClearAllPoints()
     row:SetPoint("TOPLEFT", f, "TOPLEFT", 14, top)
     row:SetPoint("BOTTOMRIGHT", f, "TOPLEFT", v.w - 14, top - (tab.picks and 2 or 1) * ROW_H)

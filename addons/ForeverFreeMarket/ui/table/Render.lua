@@ -405,12 +405,13 @@ local function Render(v)
         FM.PerfShow(f, false)
     end
     ListShow(v, true)
-    if not v.rowsCache then v.rowsCache = BuildRows(tab, false, v) end
+    local new = not v.rowsCache
+    if new then v.rowsCache = BuildRows(tab, false, v) end
     v.stale = FlipStaleText(tab) -- before the layout: the line moves the header and the list down
     local total = #v.rowsCache
     LayoutColumns(v)
     -- the rows: Blizzard's scroll list, at the tab's place (ui/table/List.lua, FRV-27)
-    ListUpdate(v, tab)
+    ListUpdate(v, tab, new)
     if tab.upgrades then T.RowTipFollow() end -- the tooltip under the pointer says what its row says (FRV-961)
     if market then TAB_STRIP.Select(f) end
     -- what the tab shows above and under its table, everything of the other tabs hidden (FRV-639); after the rows: the
@@ -489,6 +490,15 @@ function FM.RefreshTable(v)
     -- and the sticky row tooltips, as "Auto-refresh" says (ui/StickyTooltip.lua)
     if FM.StickyRefresh then FM.StickyRefresh() end
     if FM.FlipCheckFollow then FM.FlipCheckFollow() end -- the live check of the plan's flips (scan/FlipCheck.lua)
+end
+
+-- The marketplace's rows in view and its footer drawn again, no new rows and no new order (FRV-1219: Items while its numbers
+-- are worked out, trade/Database.lua)
+function FM.RefreshTableRows()
+    local f = view.frame
+    if not (f and f:IsShown() and view.rowsCache) then return end
+    T.ListFill(view)
+    T.ShowFooter(view, FooterText(#view.rowsCache, CurrentTab(view), view))
 end
 
 -- The quality of an item drawn white arrived (FRV-275, core/Store.lua FM.ItemQuality): the shown rows are drawn again

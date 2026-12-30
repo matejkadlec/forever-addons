@@ -206,6 +206,7 @@ local function Frames(env, place)
             -- every element in view unless the list has a height
             f.rows, f.offset = {}, 0
             function f:SetDataProvider(data)
+                self.providers = (self.providers or 0) + 1 -- how often the list was made
                 self.rows, self.extent = {}, 0
                 for i, element in ipairs(data) do
                     local row = Make("Button", nil, self)
@@ -252,8 +253,11 @@ local function Templates(env, place)
     -- the scroll list: a linear view whose initializer fills a row frame per element
     env.CreateScrollBoxListLinearView = function()
         local view = {}
-        function view.SetElementExtent() end
-        function view.SetElementExtentCalculator(_, fn) view.extentOf = fn end
+        -- one height for all counts only without a calculator, as in Blizzard's ScrollBoxListLinearView
+        function view.SetElementExtent(_, extent)
+            if not view.calculated then view.extentOf = function() return extent end end
+        end
+        function view.SetElementExtentCalculator(_, fn) view.extentOf, view.calculated = fn, fn ~= nil end
         function view.SetElementInitializer(_, _, fn) view.initializer = fn end
         function view.SetElementResetter() end
         function view.SetPanExtent() end
