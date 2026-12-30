@@ -1512,7 +1512,7 @@ H.test("Reset to default asks first and resets only the Unsealed Wrath card; Def
     Change()
     Control(env, "ResetUnsealedWrath").scripts.OnClick()
     H.eq(ns.GetDB().wrathHelper.conditions.always, true, "nothing happens before the answer")
-    H.eq(env.popup.text, "Reset the Unsealed Wrath settings of All characters?\n\n4 of 46 differ from the defaults.",
+    H.eq(env.popup.text, "Reset the Unsealed Wrath settings of All characters?\n\n4 of 48 differ from the defaults.",
         "the question")
     env.popup.callback()
     local db = ns.GetDB()
@@ -5465,16 +5465,21 @@ H.test("the totems are read for a bar or the reminder only; the Shaman's tab (FR
 end)
 
 -- The maintainer's Paladin of the ticket (FRV-1066): level 44 with 2495 mana and these costs, a talent included. Holy Light
--- 1026 and 1042 and Consecration 20116 stand for the limits where the mana is hidden: 235 and 275
+-- 1026 and 1042 and Consecration 20116 stand for the limits where the mana is hidden: 235 and 275. The two settings of
+-- FRV-1252 are off, so every text is the one of 2.30.0, unless consumes is true
 local WISDOM_COSTS = { [WISDOM] = 122, [RIGHTEOUSNESS] = 108, [COMMAND] = 126, [FURY] = 108, [26573] = 135, [20116] = 235,
     [1026] = 190, [1042] = 275 }
-local function LoadLowMana(prepare)
+local function LoadLowMana(prepare, consumes)
     local ns, env = Load("PALADIN", nil, function(env)
         env.weapon, env.mana, env.maxMana, env.costs = "Speed 2.80", 2000, 2495, WISDOM_COSTS
         for spellID in pairs(WISDOM_COSTS) do env.known[spellID] = true end
         env.known[TALENT] = true
         if prepare then prepare(env) end
     end)
+    if not consumes then
+        ns.SetOption("wrathHelper.consumeWisdom", false)
+        ns.SetOption("wrathHelper.consumeLight", false)
+    end
     -- the mana changes, and the client says so
     local function Mana(amount)
         env.mana = amount
@@ -5746,7 +5751,7 @@ end
 
 -- The Paladin of the low mana tests with Seal of Light and his health in percent, which only a curve tells
 -- env.curves: how many were made; env.asked: how often the health was looked up; env.health "refused": the call fails
-local function LoadLight(prepare)
+local function LoadLight(prepare, consumes)
     local ns, env, Mana = LoadLowMana(function(env)
         env.known[LIGHT], env.costs = true, setmetatable({ [LIGHT] = 110 }, { __index = WISDOM_COSTS })
         env.health, env.curves, env.asked = 100, 0, 0
@@ -5771,7 +5776,7 @@ local function LoadLight(prepare)
             return Color(1, 1, 1, { hiddenAlpha = alpha })
         end
         if prepare then prepare(env) end
-    end)
+    end, consumes)
     local helper = env.ForeverSpellTimersSealHelper
     for _, holder in ipairs({ helper.holder, helper.lowHealth.holder }) do
         local alpha = holder.alpha
@@ -6049,6 +6054,101 @@ H.test("low health in /fst debug: in use or why not, the limit that counts now, 
     Has(env, { "not used. The Unsealed Wrath text or" }, "off")
     _, env = LoadLight(function(other) other.known[LIGHT] = nil end)
     Has(env, { "not used. Your character has not learned Seal of Light" }, "not learned")
+end)
+
+H.test("3 stacks of Wisdom at low mana: counted in the text, released with the damage seal while there is mana for it (FRV-1252)", function()
+    for _, isHidden in ipairs({ false, true }) do
+        local _, env, Health, Mana = LoadLight(function(env) env.hidesMana = isHidden end, true)
+        Fight(env, true)
+        Mana(231)
+        CastSeal(env, WISDOM)
+        H.eq(FullHelper(env), "Keep hitting for mana 0/3", "it is up")
+        Swing(env, "WOUND")
+        H.eq(FullHelper(env), "Keep hitting for mana 1/3 (15 seconds left)", "the first hit")
+        Swing(env, "WOUND")
+        Swing(env, "DODGE")
+        H.eq(Seen(env), "Keep hitting for mana 2/3", "a dodge adds none")
+        Swing(env, "WOUND")
+        H.eq(Seen(env), R, "3 stacks, the mana is still low")
+        Mana(107)
+        H.eq(Seen(env), "Keep hitting for mana 3/3", "not enough for the damage seal")
+        Mana(231)
+        H.eq(Seen(env), R, "enough")
+        Health(20)
+        H.eq(Seen(env), L, "low health too")
+        Health(90)
+        CastSeal(env, RIGHTEOUSNESS)
+        H.eq(Seen(env), "Keep hitting 0/3", "paid for")
+        for stacks = 1, 2 do
+            Swing(env, "WOUND")
+            H.eq(Seen(env), "Keep hitting " .. stacks .. "/3", "the damage seal's own")
+        end
+        Swing(env, "WOUND")
+        H.eq(Seen(env), "Cast Seal of Wisdom", "still low")
+    end
+end)
+
+H.test("3 stacks of Light at low health: one text, the same seal at any health, Seal of Wisdom at low mana (FRV-1252)", function()
+    local ns, env, Health, Mana = LoadLight(nil, true)
+    Fight(env, true)
+    Health(20)
+    CastSeal(env, LIGHT)
+    Swing(env, "WOUND")
+    Swing(env, "WOUND")
+    H.eq(Seen(env), "Keep hitting for health 2/3", "counted")
+    Swing(env, "WOUND")
+    for _, percent in ipairs({ 20, 54, 55, 90, 20 }) do
+        Health(percent)
+        local text, icon = Seen(env)
+        H.eq(text .. " " .. icon, R .. " icon" .. RIGHTEOUSNESS, percent .. "%")
+    end
+    H.eq(env.ForeverSpellTimersSealHelper.lowHealth.holder:IsShown(), false, "one text")
+    Mana(200)
+    H.eq(Seen(env), "Cast Seal of Wisdom", "low mana too")
+    CastSeal(env, WISDOM)
+    H.eq(Seen(env), "Hit to release 3", "Light's stacks")
+    Mana(2000)
+    CastSeal(env, LIGHT)
+    ns.SetOption("wrathHelper.consumeLight", false)
+    H.eq(Seen(env), "Keep hitting for health", "switched off in the fight")
+end)
+
+H.test("the stacks of Wisdom and Light are read from their Echo buffs where the client shows them (FRV-1252)", function()
+    for seal, echo in pairs({ [WISDOM] = 1328206, [LIGHT] = 1328198 }) do
+        local ns, env = LoadLight(nil, true)
+        local asked = {}
+        env.C_UnitAuras.GetPlayerAuraBySpellID = function(spellID)
+            asked[spellID] = true
+            return spellID == echo and { applications = 2, expirationTime = env.clock + 12 } or nil
+        end
+        env.C_Secrets.ShouldSpellAuraBeSecret = function() return false end
+        env.FireEvent("UNIT_AURA", "player")
+        H.same(ns.GetSealStacks(), { [ns.SealKey(seal)] = 2 }, "seal " .. seal)
+        H.eq(asked[1311704], true, "beside the damage seals'")
+    end
+end)
+
+H.test("Prefer to consume stacks on the settings page: on by default, greyed without the setting above it, reset (FRV-1252)", function()
+    local ns, env = LoadLight(nil, true)
+    local last = nil
+    env.GameTooltip = { SetOwner = function() end, Show = function() end, Hide = function() end, SetText = function() end,
+        AddLine = function(_, text) last = text end }
+    for name, case in pairs({
+        ConsumeWisdom = { "consumeWisdom", "wisdom", "Prefer to consume stacks of Wisdom", "Needs \"Prefer Seal of Wisdom when out of mana\"." },
+        ConsumeLight = { "consumeLight", "light", "Prefer to consume stacks of Light", "Needs \"Prefer Seal of Light at low health\"." }
+    }) do
+        local control = Control(env, name)
+        H.same({ control.checked, control.isOn }, { true, true }, name .. ": on by default")
+        ns.SetOption("wrathHelper." .. case[2], false)
+        H.eq(Control(env, name).isOn, false, name .. ": greyed")
+        control.scripts.OnEnter(control)
+        H.eq(last, case[4], name .. ": why")
+        ns.SetOption("wrathHelper." .. case[2], true)
+        ns.SetOption("wrathHelper." .. case[1], false)
+        H.eq(Control(env, name).checked, false, name .. ": off")
+        ResetCard(env)
+        H.eq(ns.GetDB().wrathHelper[case[1]], true, name .. ": Reset to default")
+    end
 end)
 
 end

@@ -21,7 +21,8 @@ local _, ns = ...
 --   speed           the weapon's base speed
 --   group           true if the player was in a group at any time of the fight
 --   swings          every main-hand swing in order, one text each: "5.8 command landed r3:righteousness h4 cast"
---                     seconds since the fight began; the seal that was up (a key of CYCLE_SEALS, other or none);
+--                     seconds since the fight began; the seal that was up (a key of CYCLE_SEALS or NEED_SEALS, other
+--                     or none; until 2.30.0 Seal of Wisdom and Seal of Light were other too);
 --                     landed, avoided, or untold when nothing the client told says which;
 --                     r<copies>:<seal> the copies it released; h<number> the Holy hits on the target in the swing's
 --                     window (SWING_WINDOW); cast: a cast of the player's own fell into that window; kill: the

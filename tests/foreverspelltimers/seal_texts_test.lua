@@ -288,3 +288,21 @@ H.test("Prefer Seal of Light at low health: on, 35% and 55%, also for saved sett
         H.eq(timeLeft, "", "no time left")
     end
 end)
+
+H.test("Prefer to consume stacks of Wisdom / of Light: on, also for saved settings without them, and the counted texts (FRV-1252)", function()
+    local ns = Load()
+    local function Both(helper) return { helper.consumeWisdom, helper.consumeLight } end
+    H.same(Both(ns.DefaultSealHelper()), { true, true }, "the defaults")
+    H.same(Both(CleanHelper(ns, { lightUnder = 40 })), { true, true }, "2.30's settings")
+    H.same(Both(CleanHelper(ns, { consumeWisdom = false, consumeLight = 1 })), { false, true }, "chosen, broken")
+    for _, case in ipairs({
+        -- the action, the stacks, the seconds left, the text, its look
+        { "mana", 0, nil, "Keep hitting for mana 0/3", "swing" }, { "mana", 1, 15, "Keep hitting for mana 1/3 (15 seconds left)", "swing" },
+        { "health", 2, 9, "Keep hitting for health 2/3 (9 seconds left)", "last" },
+        { "health", 3, 1, "Keep hitting for health 3/3 (1 second left)", "swing" }
+    }) do
+        local text, kind, timeLeft = ns.DescribeSealStep({ action = case[1], stacks = case[2], target = 1, swings = 3 - case[2],
+            secondsLeft = case[3], maximum = 3 }, "Seal of X", true)
+        H.same({ text .. timeLeft, kind }, { case[4], case[5] }, case[1] .. " with " .. case[2])
+    end
+end)

@@ -553,7 +553,7 @@ end)
 -- up ("wisdom", a seal of the cycle, "none"); from: "With the wrong seal up"
 local function LowMana(ns, pair, up, stacks, canCast, from)
     local cycle = Stacked(ns, pair, stacks, 14)
-    local key = up == "wisdom" and "other" or up ~= "none" and up or nil
+    local key = up ~= "none" and up or nil
     local step = ns.NextSealStep(cycle, pair, 3, key, 100.3, nil, from)
     ns.PreferSeal(cycle, step, "wisdom", up == "wisdom", canCast, 100.3)
     return string.format("%s %s %d", step.action, step.seal, step.stacks), step
@@ -609,14 +609,14 @@ H.test("low mana: with Seal of Wisdom up the stacks are released first, whatever
     -- the copy that the releasing seal's own hit left counts too, Seal of Wisdom's own copies do not
     local cycle = ns.NewSealCycle()
     local function Text(now)
-        local step = ns.PreferSeal(cycle, ns.NextSealStep(cycle, pair, 3, "other", now), "wisdom", true, true, now)
+        local step = ns.PreferSeal(cycle, ns.NextSealStep(cycle, pair, 3, "wisdom", now), "wisdom", true, true, now)
         return step.action .. " " .. step.stacks
     end
     Swing(ns, cycle, pair.release, 100, true)
     H.eq(Text(101), "release 1", "one copy of the releasing seal")
-    Swing(ns, cycle, "other", 103, false)
+    Swing(ns, cycle, "wisdom", 103, false)
     H.eq(Text(104), "release 1", "a miss keeps it")
-    Swing(ns, cycle, "other", 106, true)
+    Swing(ns, cycle, "wisdom", 106, true)
     H.eq(Text(107), "mana 0", "released")
 end)
 
@@ -666,11 +666,11 @@ H.test("low mana by spell costs: the two learned spells closest to the limits, d
     H.same({ Pick({}, 249, 499) }, {}, "nothing learned")
 end)
 
-H.test("Seal of Wisdom is a seal of its own for the text and another seal for the cycle (FRV-1066)", function()
+H.test("Seal of Wisdom is a seal of its own for the text and the count, never one of the mana's spells (FRV-1066, FRV-1252)", function()
     local ns = Load()
     for _, spellID in ipairs({ 20166, 20356, 20357 }) do
         H.eq(ns.NeedSealKey(spellID), "wisdom", "rank " .. spellID)
-        H.eq(ns.SealKey(spellID), "other", "in the cycle")
+        H.eq(ns.SealKey(spellID), "wisdom", "in the count")
     end
     H.eq(ns.NeedSealKey(20375) or ns.NeedSealKey(nil), nil, "Seal of Command, no seal")
     H.eq(ns.GetStepSeal("wisdom").name .. ", " .. ns.GetStepSeal("command").name, "Seal of Wisdom, Seal of Command", "names")
@@ -686,7 +686,7 @@ end)
 -- for Seal of Wisdom), "none" (low, not enough for it) or nil
 local function LowHealth(ns, pair, up, stacks, canCast, from, mana)
     local cycle = Stacked(ns, pair, stacks, 14)
-    local key = ns.NEED_SEALS[up] and "other" or up ~= "none" and up or nil
+    local key = up ~= "none" and up or nil
     local step = ns.NextSealStep(cycle, pair, 3, key, 100.3, nil, from)
     if mana then ns.PreferSeal(cycle, step, "wisdom", up == "wisdom", mana == "low", 100.3) end
     ns.PreferSeal(cycle, step, "light", up == "light", canCast, 100.3)
@@ -737,11 +737,214 @@ H.test("low health and low mana: Seal of Light while there is mana for it, else 
     end
 end)
 
-H.test("Seal of Light is a seal of its own for the text and another seal for the cycle (FRV-1206)", function()
+H.test("Seal of Light is a seal of its own for the text and the count (FRV-1206, FRV-1252)", function()
     local ns = Load()
     for _, spellID in ipairs({ 20165, 20347, 20348, 20349 }) do
         H.eq(ns.NeedSealKey(spellID), "light", "rank " .. spellID)
-        H.eq(ns.SealKey(spellID), "other", "in the cycle")
+        H.eq(ns.SealKey(spellID), "light", "in the count")
     end
     H.eq(ns.GetStepSeal("light").name, "Seal of Light", "its name")
+end)
+
+--------------------------------------------------------------------------------
+-- The stacks of Seal of Wisdom and Seal of Light are released (FRV-1252)
+--------------------------------------------------------------------------------
+
+-- A fight with a middle weapon (Righteousness stacks, Command releases), low mana and low health as told by `state`:
+-- lowMana, lowHealth; wisdom, light (false: that option is off); poor: [seal key] = true without the mana for it.
+-- Returns Up(seal), Hit(isAvoided) and Say(), the next step as "start light" or "mana 1/3" at the state's health; each
+-- hit comes 3 s after the last
+local function NewFight(state)
+    local ns = Load()
+    local pair, cycle, up, now = ns.PickSealPair(2.9), ns.NewSealCycle(), nil, 100
+    local poor = state.poor or {}
+    local function CanCast(key) return not poor[key] end
+    local fight = { ns = ns, cycle = cycle, pair = pair }
+    function fight.Up(seal) up = seal end
+    function fight.Wait(seconds) now = now + seconds end
+    function fight.Hit(isAvoided)
+        now = now + 3
+        Swing(ns, cycle, up, now, not isAvoided)
+        now = now + 0.3
+    end
+    function fight.Say()
+        local consumed = { wisdom = state.wisdom ~= false, light = state.light ~= false }
+        local step = ns.NextSealStep(cycle, pair, state.switchAt or 3, up, now)
+        if state.lowMana then
+            ns.PreferSeal(cycle, step, "wisdom", up == "wisdom", CanCast("wisdom"), now, consumed, CanCast)
+        end
+        if state.lowHealth then
+            ns.PreferSeal(cycle, step, "light", up == "light", CanCast("light"), now, consumed, CanCast)
+        end
+        if step.action == "mana" or step.action == "health" then
+            return step.action .. (step.maximum and " " .. step.stacks .. "/" .. step.maximum or ""), step
+        end
+        return step.action .. " " .. (step.action == "release" and step.stacks or step.seal), step
+    end
+    return fight
+end
+
+H.test("low mana, low health: 3 stacks of the seal for it, then 3 of the damage seal, and so on (FRV-1252)", function()
+    for need, state in pairs({ wisdom = { lowMana = true }, light = { lowHealth = true } }) do
+        -- also while the damage seals switch earlier
+        for switchAt = 1, 3 do
+            state.switchAt = switchAt
+            local fight = NewFight(state)
+            local name = need .. ", switch at " .. switchAt
+            local action = fight.ns.NEED_SEALS[need].action
+            H.eq(fight.Say(), "start " .. need, name)
+            fight.Up(need)
+            H.eq(fight.Say(), action .. " 0/3", name)
+            for round = 1, 2 do
+                for stacks = round == 1 and 1 or 2, 2 do
+                    fight.Hit()
+                    local text, step = fight.Say()
+                    H.eq(text, action .. " " .. stacks .. "/3", name)
+                    H.same({ step.swings, step.secondsLeft }, { 3 - stacks, 15 }, name .. ": the hits left, their time")
+                end
+                fight.Hit()
+                H.eq(fight.Say(), "start righteousness", name .. ": 3 stacks")
+                fight.Hit()
+                H.eq(fight.Say(), "start righteousness", name .. ": and until it is cast")
+                fight.Up("righteousness")
+                for _ = 1, switchAt do
+                    H.eq(fight.Say(), "stack righteousness", name .. ": paid for")
+                    fight.Hit()
+                end
+                H.same(fight.ns.GetAllStacks(fight.cycle, 0), { righteousness = switchAt }, name .. ": the first hit released them")
+                H.eq(fight.Say(), "start " .. need, name .. ": still low")
+                fight.Up(need)
+                H.eq(fight.Say(), "release " .. switchAt, name)
+                fight.Hit()
+                H.eq(fight.Say(), action .. " 1/3", name .. ": the releasing hit is the first copy")
+            end
+        end
+    end
+end)
+
+H.test("low mana and low health: 3 stacks of one are released with the other (FRV-1252)", function()
+    -- 3 stacks of Wisdom, collected before the health was low
+    local state = { lowMana = true }
+    local fight = NewFight(state)
+    fight.Up("wisdom")
+    for _ = 1, 3 do fight.Hit() end
+    H.eq(fight.Say(), "start righteousness", "enough health")
+    state.lowHealth = true
+    H.eq(fight.Say(), "start light", "low health")
+    fight.Up("light")
+    H.eq(fight.Say(), "release 3", "Wisdom's stacks")
+    state.lowHealth = false
+    H.eq(fight.Say(), "start righteousness", "enough health again: never the seal whose stacks are released")
+    state.lowHealth = true
+    -- 3 of Light
+    for stacks = 1, 2 do
+        fight.Hit()
+        H.eq(fight.Say(), "health " .. stacks .. "/3", "with Light")
+    end
+    fight.Hit()
+    H.eq(fight.Say(), "start wisdom", "Light's are released with Wisdom")
+    state.lowHealth = false
+    H.eq(fight.Say(), "start wisdom", "the text at enough health names the same seal")
+    state.lowHealth = true
+    fight.Up("wisdom")
+    H.eq(fight.Say(), "release 3", "Light's stacks")
+    fight.Hit()
+    H.eq(fight.Say(), "start light", "released: Seal of Light comes first, as before (FRV-1206)")
+end)
+
+H.test("low health, enough mana: both texts name the same seal at 3 stacks of Light (FRV-1252)", function()
+    for _, seal in ipairs({ "light", "none" }) do
+        local state = { lowHealth = true }
+        local fight = NewFight(state)
+        fight.Up("light")
+        for _ = 1, 3 do fight.Hit() end
+        -- Seal of Light itself can run out before its stacks
+        fight.Up(seal ~= "none" and seal or nil)
+        local low = fight.Say()
+        state.lowHealth = false
+        H.same({ low, (fight.Say()) }, { "start righteousness", "start righteousness" }, seal .. " up")
+    end
+end)
+
+H.test("3 stacks without the mana for the seal that releases them: the hits go on, no cast (FRV-1252)", function()
+    for need, state in pairs({ wisdom = { lowMana = true }, light = { lowHealth = true } }) do
+        state.poor = { righteousness = true }
+        local fight = NewFight(state)
+        fight.Up(need)
+        for _ = 1, 3 do fight.Hit() end
+        local text, step = fight.Say()
+        H.eq(text, fight.ns.NEED_SEALS[need].action .. " 3/3", need)
+        H.eq(step.seal, need, need .. ": its icon")
+        state.poor.righteousness = nil
+        H.eq(fight.Say(), "start righteousness", need .. ": enough")
+    end
+    -- low in both: Light's stacks, enough for the damage seal and not for Wisdom, then for neither
+    local state = { lowMana = true, lowHealth = true, poor = { wisdom = true } }
+    local fight = NewFight(state)
+    fight.Up("light")
+    for _ = 1, 3 do fight.Hit() end
+    H.eq(fight.Say(), "start righteousness", "not Wisdom")
+    state.poor.righteousness = true
+    H.eq(fight.Say(), "health 3/3", "neither")
+end)
+
+H.test("an avoided swing adds no stack of Wisdom or Light, and after 15 s there are none (FRV-1252)", function()
+    for need, state in pairs({ wisdom = { lowMana = true }, light = { lowHealth = true } }) do
+        local fight = NewFight(state)
+        local action = fight.ns.NEED_SEALS[need].action
+        fight.Up(need)
+        fight.Hit()
+        fight.Hit()
+        fight.Hit(true)
+        H.eq(fight.Say(), action .. " 2/3", need .. ": avoided")
+        fight.Hit()
+        H.eq(fight.Say(), "start righteousness", need .. ": the third")
+        fight.Hit(true)
+        H.eq(fight.Say(), "start righteousness", need .. ": an avoided one keeps them")
+        fight.Wait(12)
+        H.eq(fight.Say(), action .. " 0/3", need .. ": ran out")
+    end
+end)
+
+H.test("each option off: that seal's hits have no count and no end, whatever the other one is on (FRV-1252)", function()
+    for need, state in pairs({ wisdom = { lowMana = true, wisdom = false }, light = { lowHealth = true, light = false } }) do
+        local fight = NewFight(state)
+        local action = fight.ns.NEED_SEALS[need].action
+        fight.Up(need)
+        for hits = 0, 5 do
+            local text, step = fight.Say()
+            H.eq(text, action, need .. " after " .. hits .. " hits")
+            H.same({ step.stacks, step.swings, step.secondsLeft }, { 0, 1 }, need .. ": the step as before")
+            fight.Hit()
+        end
+    end
+    -- the stacks of a seal whose option is off are none to release with the other one
+    local state = { lowMana = true, wisdom = false }
+    local fight = NewFight(state)
+    fight.Up("wisdom")
+    for _ = 1, 3 do fight.Hit() end
+    state.lowHealth = true
+    fight.Up("light")
+    H.eq(fight.Say(), "health 0/3", "Wisdom's stacks with Seal of Light up")
+end)
+
+H.test("the stacks of Wisdom are never those of Light, Justice or the Crusader (FRV-1252)", function()
+    local ns = Load()
+    -- Seal of Justice, Seal of the Crusader
+    for _, spellID in ipairs({ 20164, 21082 }) do
+        H.eq(ns.SealKey(spellID), "other", "seal " .. spellID)
+    end
+    H.same(ns.ECHOES, { righteousness = 1311704, command = 1311703, fury = 1311701, wisdom = 1328206, light = 1328198 }, "the Echo buffs")
+    for _, other in ipairs({ "light", "other" }) do
+        local fight = NewFight({ lowMana = true })
+        fight.Up("wisdom")
+        fight.Hit()
+        fight.Hit()
+        fight.Up(other)
+        fight.Hit()
+        H.same(ns.GetAllStacks(fight.cycle, 0), { [other] = 1 }, other .. ": a hit with it uses Wisdom's up")
+        fight.Up("wisdom")
+        fight.Hit()
+        H.eq(fight.Say(), "mana 1/3", "from the start again after " .. other)
+    end
 end)

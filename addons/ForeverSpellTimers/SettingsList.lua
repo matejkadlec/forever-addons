@@ -117,12 +117,14 @@ local function ListSettings()
     Add("wrathHelper.wisdomUnder", "number", helper.wisdomUnder, "Below this much mana", Mana, Percent(ns.MANA_UNDER))
     Add("wrathHelper.wisdomBack", "number", helper.wisdomBack, "Back to the damage seals from", Mana,
         Percent(ns.MANA_BACK))
+    Add("wrathHelper.consumeWisdom", "boolean", helper.consumeWisdom, "Prefer to consume stacks of Wisdom", Helper)
     -- its second limit is called like the mana's
     group = "Unsealed Wrath, low health"
     Add("wrathHelper.light", "boolean", helper.light, "Prefer Seal of Light at low health", Health)
     Add("wrathHelper.lightUnder", "number", helper.lightUnder, "Below this much health", Health, Percent(ns.HEALTH_UNDER))
     Add("wrathHelper.lightBack", "number", helper.lightBack, "Back to the damage seals from", Health,
         Percent(ns.HEALTH_BACK))
+    Add("wrathHelper.consumeLight", "boolean", helper.consumeLight, "Prefer to consume stacks of Light", Helper)
     group = "Unsealed Wrath"
     for _, key in ipairs({ "always", "inCombat", "afterCombat", "stacksLeft", "inGroup", "inDungeon", "inBattleground",
         "enemyTargeted", "hideMounted", "hideResting" }) do

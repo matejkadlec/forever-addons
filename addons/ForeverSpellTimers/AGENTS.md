@@ -20,7 +20,7 @@ Files marked "no game calls" are run by `tests/foreverspelltimers/` outside the 
 | `Core.lua` | The bars' tracking and the default settings, no game calls |
 | `ComboPoints.lua` | How long a finishing move lasts by its combo points and a talent's rank: the rule and the points of a cast without game calls, and their reads (FRV-989) |
 | `Totems.lua`, `TotemReads.lua` | What stands in each totem slot, no game calls; its reads and events (FRV-992) |
-| `SealCycle.lua` | The seal cycle, no game calls: the seal pair, the Echo stacks, the steps, Seal of Wisdom at low mana with its limits (FRV-1066), Seal of Light at low health (FRV-1206) |
+| `SealCycle.lua` | The seal cycle, no game calls: the seal pair, the Echo stacks, the steps, Seal of Wisdom at low mana with its limits (FRV-1066), Seal of Light at low health (FRV-1206), the release of their own stacks (FRV-1252) |
 | `SealTexts.lua` | The helper's three kinds of text (cast, swing, last swing) with their settings, defaults and checks, no game calls |
 | `SealHelper.lua` | The helper's frame and reads: the talent, the weapon's speed from its tooltip, the stacks in a fight, the mana |
 | `SealHealth.lua` | Which of the helper's two texts shows, the step at enough health or the one at low health ([The Unsealed Wrath helper](#the-unsealed-wrath-helper), FRV-1206) |
@@ -64,6 +64,7 @@ For Paladins with that talent (FRV-833, FRV-834): one text with the seal's icon 
 - **The stacks** are counted in combat from `PLAYER_SWING` and the player's `UNIT_AURA` that a landed swing brings (FRV-846)
 - **Low mana** (FRV-1066): Seal of Wisdom takes the place of the next seal. The mana is read, or told by the spell costs where the client hides it
 - **Low health** (FRV-1206): Seal of Light takes the place of the next seal. The client never tells the health, so the helper draws two texts at one place, and the client shows one of them: it looks the health up in a curve whose alpha goes unread into the frame of each text. Which of the two limits counts goes by whether Seal of Light is up
+- **Three stacks of Wisdom or Light** (FRV-1252, `Prefer to consume stacks of Wisdom` / `of Light`): that seal is not preferred while they are up, so the text names the seal it would name without it, if there is mana for that one. Each of the two has its own key in the count (`ns.SealKey`); `other` is only Seal of Justice and Seal of the Crusader, and in fights logged before 2.31.0 also these two
 - **The seal meter** (FRV-848) logs each fight's swings and takes the totals from `C_DamageMeter` after it. `/fst seals` prints it
 
 ## When a text shows

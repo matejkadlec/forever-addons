@@ -64,7 +64,7 @@ local hasTalent = false
 local weaponSpeed = nil
 local weaponUnread = false -- a weapon is there but its speed could not be read yet
 local weaponCheck = 0 -- number of the newest check, older retries stop
-local knownSeals = {} -- [seal key] = true for the seals of the cycle that the character knows (FRV-940)
+local knownSeals = {} -- [seal key] = the highest rank that the character knows, for the seals of the cycle (FRV-940)
 local pair = nil
 local needSeals = {} -- [key of ns.NEED_SEALS] = the highest rank that the character knows
 -- The mana for "Prefer Seal of Wisdom when out of mana" (FRV-1066): maximum (the last one that was plain), low and high
@@ -82,7 +82,8 @@ local conditionState = {}
 local nextStep = {}
 local lowStep = {} -- the next step at low health
 local sampleStep = { action = "start" } -- the sample in Edit Mode
-local STEP_FIELDS = { "action", "seal", "stacks", "target", "swings", "secondsLeft" }
+local STEP_FIELDS = { "action", "seal", "stacks", "target", "swings", "secondsLeft", "maximum" }
+local consumed = {} -- [key of ns.NEED_SEALS] = true while its own stacks are to be released (FRV-1252)
 
 --------------------------------------------------------------------------------
 -- What the client tells
@@ -91,20 +92,6 @@ local STEP_FIELDS = { "action", "seal", "stacks", "target", "swings", "secondsLe
 -- True for a table whose fields the client shows
 local function IsReadableTable(value)
     return not IsSecret(value) and type(value) == "table" and not (issecrettable and issecrettable(value))
-end
-
--- The seals of the cycle that the character knows, in any rank: [seal key] = true
-local function ReadSeals()
-    local seals = {}
-    for key, seal in pairs(ns.CYCLE_SEALS) do
-        for _, spellID in ipairs(seal.spellIDs) do
-            if IsKnown(spellID) then
-                seals[key] = true
-                break
-            end
-        end
-    end
-    return seals
 end
 
 -- The highest rank of a seal that the character knows; the ranks are listed from the lowest up
@@ -116,6 +103,15 @@ local function HighestKnown(spellIDs)
         end
     end
     return highest
+end
+
+-- The seals of the cycle that the character knows: [seal key] = the highest rank
+local function ReadSeals()
+    local seals = {}
+    for key, seal in pairs(ns.CYCLE_SEALS) do
+        seals[key] = HighestKnown(seal.spellIDs)
+    end
+    return seals
 end
 
 -- True if the settings ask for the helper
@@ -184,13 +180,13 @@ local function ReadEchoes()
         return nil
     end
     local echoes = {}
-    for key, seal in pairs(ns.CYCLE_SEALS) do
+    for key, spellID in pairs(ns.ECHOES) do
         -- a hidden buff reads like one that is not there, so ask first
-        local isHidden = C_Secrets.ShouldSpellAuraBeSecret(seal.echo)
+        local isHidden = C_Secrets.ShouldSpellAuraBeSecret(spellID)
         if IsSecret(isHidden) or isHidden then
             return nil
         end
-        local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, seal.echo)
+        local ok, aura = pcall(C_UnitAuras.GetPlayerAuraBySpellID, spellID)
         if not ok then
             return nil
         end
@@ -451,8 +447,7 @@ ns.IsTooDear = IsTooDear
 local function ReadSealCost()
     local cost = 0
     for _, key in ipairs({ pair.stack, pair.release }) do
-        local spellID = HighestKnown(ns.CYCLE_SEALS[key].spellIDs)
-        cost = math_max(cost, spellID and ReadCost(spellID) or 0)
+        cost = math_max(cost, ReadCost(knownSeals[key]) or 0)
     end
     return cost
 end
@@ -557,6 +552,11 @@ local function GetState(now)
     return state
 end
 
+-- True if the mana is enough for a seal the character knows, also when nothing tells
+local function CanCastSeal(key)
+    return IsTooDear(needSeals[key] or knownSeals[key]) ~= true
+end
+
 -- The next step of the cycle, in a fight and out of it. In a fight that looks after the health also the one at low health,
 -- and whether Seal of Light is up
 local function GetSteps(settings, now)
@@ -568,8 +568,10 @@ local function GetSteps(settings, now)
         return step
     end
     local needSeal = ns.NeedSealKey(spellID)
+    consumed.wisdom = settings.wisdom and settings.consumeWisdom
+    consumed.light = settings.light and settings.consumeLight
     if mana.isLow then
-        ns.PreferSeal(cycle, step, "wisdom", needSeal == "wisdom", mana.canCast, now)
+        ns.PreferSeal(cycle, step, "wisdom", needSeal == "wisdom", mana.canCast, now, consumed, CanCastSeal)
     end
     if not ns.IsSealHealthUsed() then
         return step
@@ -578,7 +580,8 @@ local function GetSteps(settings, now)
     for _, field in ipairs(STEP_FIELDS) do
         lowStep[field] = step[field]
     end
-    return step, ns.PreferSeal(cycle, lowStep, "light", isLightUp, ns.CanCastSealOfLight(), now), isLightUp
+    return step, ns.PreferSeal(cycle, lowStep, "light", isLightUp, ns.CanCastSealOfLight(), now, consumed, CanCastSeal),
+        isLightUp
 end
 
 -- The words of a step as ns.DescribeSealStep gives them, made again only when one of the things they tell changed: the

@@ -299,10 +299,35 @@ H.test("swings with Seal of Wisdom or Light are another seal's: they change no c
         H.eq(with.fights, 20, "the fights count")
         H.eq(with.seals.command.chances, 40, "enough of both seals to choose")
         H.same(with.seals, without.seals, "each damage seal's chances and damage")
-        H.eq(with.seals.other, nil, "no value of its own")
+        H.same({ with.landed, with.white, with.fights }, { 180, 10000 / 180, 20 }, "the white hits")
+        H.same({ with.seals.other, with.seals.wisdom, with.seals.light }, {}, "no value of its own")
         for _, current in ipairs({ "righteousness", "command" }) do
             H.eq(ns.PickMeasuredSeal(with, current), "command", "the choice after " .. current)
             H.eq(ns.PickMeasuredSeal(without, current), "command", "the same without them")
         end
     end
+end)
+
+H.test("the averages are the same whether Seal of Wisdom and Light are told apart or logged as another seal (FRV-1252)", function()
+    local ns = Load()
+    -- one fight at low mana and low health; name: how the log calls each seal
+    local function Averages(name)
+        local swings, at = {}, 100
+        for _, entry in ipairs({ { "righteousness", 3, 1 }, { "wisdom", 3, 0 }, { "righteousness", 3, 1 }, { "command", 1, 4 },
+            { "light", 3, 0 }, { "command", 1, 1 }, { "wisdom", 2, 0 } }) do
+            for _ = 1, entry[2] do
+                swings[#swings + 1] = { at, name(entry[1]), true, holy = entry[3] }
+                at = at + 3
+            end
+        end
+        local record = ns.TallyFight(Fight(ns, swings, at + 1), { damage = { [25737] = 300, [20424] = 200, [6603] = 500 } })
+        record.session, record.sessionDur = 1, record.dur
+        return ns.SealAverages(ns.CleanSealLog({ version = 1, fights = { record } }).fights, WEAPON, GetName), record
+    end
+    local apart, record = Averages(function(seal) return seal end)
+    local before = Averages(function(seal) return ns.CYCLE_SEALS[seal] and seal or "other" end)
+    H.same(record.landed, { righteousness = 6, command = 2, wisdom = 5, light = 3 }, "the log tells them apart")
+    H.eq(ns.ParseSwing(record.swings[7]).released.wisdom, 3, "and what a damage seal released")
+    H.same(apart.seals, before.seals, "each damage seal's chances and damage")
+    H.same({ apart.fights, apart.landed, apart.white, apart.others }, { before.fights, before.landed, before.white, before.others }, "the rest")
 end)
