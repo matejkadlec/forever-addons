@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.255.0
+## 1.255.1
 
 - Internal: the measured chance that a listing sells within 2, 8 or 24 hours is worked out, from now on also with each day's buyers and answers to a price; no window shows it yet
 - Internal: your listings that others undercut or you cancelled within 30 minutes are noted, to measure how fast a price is answered

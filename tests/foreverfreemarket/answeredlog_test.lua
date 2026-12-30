@@ -3,6 +3,7 @@
 --   * one line a listing, "t,key,unit,units,minutes,others,sign[,sold,end]": "o" once a view shows more units of others at a
 --     price up to yours than the view before it while yours stands, "c" once you cancel it, both within 30 minutes of its post
 --   * a view tells nothing without one before it, or with one from more than 30 minutes before the post
+--   * of several posts at one price a sign belongs to the one that made the auction, by the auctions' rising numbers
 --   * AUCTION_CANCELED is a cancel until the AH's word makes it a sale or an expiry: then its line goes
 --   * once the listing is over and your auctions were read the line says how many units sold and how it ended
 --   * at most 500 lines of 30 days; no search or scan of its own; no seller in it
@@ -136,6 +137,51 @@ H.test("answered log: a cancel within 30 minutes, with the units of others the n
     w.Run(60)
     Cancel(w, Mine(w)[1])
     H.same(Lines(FM, r)[2], KEY .. " 950 1 1 - c", "the last view is over 90 minutes old: units not known")
+end)
+
+H.test("answered log: of several posts at one price a sign belongs to the one that made the auction", function()
+    -- the older one cancelled after its half hour, while the newer one stands
+    local w, FM, r = Open()
+    Post(w, 1000)
+    w.Run(40 * 60)
+    Post(w, 1000)
+    w.Run(120)
+    Cancel(w, Mine(w)[1])
+    H.same(Lines(FM, r), {}, "42 minutes after its post, whatever the newer one's age")
+    Cancel(w, Mine(w)[1])
+    H.same(Lines(FM, r), { KEY .. " 1000 1 2 0 c" }, "the newer one's own cancel")
+    -- both within the half hour, the older one first
+    w, FM, r = Open()
+    Post(w, 1000)
+    w.Run(10 * 60)
+    Post(w, 1000)
+    w.Run(120)
+    Cancel(w, Mine(w)[1])
+    Cancel(w, Mine(w)[1])
+    H.same(Lines(FM, r), { KEY .. " 1000 1 12 0 c", KEY .. " 1000 1 2 0 c" }, "a line each")
+    -- a post of several auctions has the number of its first; its others are its own, not the newer post's
+    w, FM, r = Open()
+    Post(w, 1000, 3)
+    w.Run(10 * 60)
+    Post(w, 1000, 2)
+    w.Run(120)
+    Cancel(w, Mine(w)[3])
+    H.same(Lines(FM, r), { KEY .. " 1000 3 12 0 c" }, "the third auction of the first post")
+    Cancel(w, Mine(w)[4])
+    H.same(Lines(FM, r)[2], KEY .. " 1000 2 2 0 c", "the second of the second")
+    -- overtaken: the one that sold before is not
+    w, FM, r = Open()
+    w.List(SACK, { { 2000, 1 } })
+    Post(w, 1000)
+    w.Run(60)
+    w.OtherBuys(Mine(w)[1])
+    Search(w)
+    w.Run(5 * 60)
+    Post(w, 1000)
+    w.OtherPosts(SACK, 990, 1)
+    w.Run(60)
+    Search(w)
+    H.same(Lines(FM, r), { KEY .. " 1000 1 1 1 o" }, "the one that stands")
 end)
 
 H.test("answered log: a sale and an expiry leave no line, whichever of the AH's words comes first", function()

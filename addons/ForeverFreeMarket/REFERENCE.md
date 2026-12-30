@@ -8527,7 +8527,8 @@ Picks skip).
   price or cheaper then ("" when no view of the last 90 minutes tells); sign = `o` a complete answer of a search shows more
   units of others at one of the prices up to yours than the one before it (from after the post, or at most 30 minutes before
   it), while yours still stands, or `c` you cancelled it. sold, end = once the listing is over and your auctions and mail
-  told: the units sold and `s` all sold, `c` the rest cancelled, `e` the rest came back. One line a listing, its first sign;
+  told: the units sold and `s` all sold, `c` the rest cancelled, `e` the rest came back. One line a listing, its first sign; of
+  several posts at one price a sign is of the one that made the auction, told by its number (they rise with time);
   a cancel that turns out a sale or an expiry takes its line back; an item with "of the ..." variants has only the `c`. No
   seller is in it, and nothing is asked for it. A stray bucket's lines fold into the realm's, each at its time
 * `hiddenPicks[key] = { t, till }` (1.167, FRV-627, optional, made by the first Hide plan from Picks): a pick you hid,

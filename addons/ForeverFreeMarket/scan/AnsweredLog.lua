@@ -31,14 +31,20 @@ local SETTLE = 5 * 1440      -- the record of your listings holds none older tha
 
 local function Minute(seconds) return math_floor((seconds - FM.EPOCH) / 60) end
 
--- Calls fn(fields, minute) for your item posts of the last QUICK minutes, newest first, until it answers true
-local function EachRecent(r, nowMinutes, fn)
+-- The post of the last QUICK minutes that made an auction of yours (its item, unit price and number), its fields and its
+-- minute; nil when an older one did. A line has the number of the post's first auction, and numbers rise with time: of the
+-- posts of the item at that price it is the newest one whose number is not above the auction's, one of a single auction only
+-- with that very number. One whose number the AH never told is nobody's. aid nil: not known, the newest of them
+local function PostOf(r, nowMinutes, char, key, unit, aid)
     local posts = type(r.posts) == "table" and r.posts or {}
     for i = #posts, 1, -1 do
         local f = FM.Split(posts[i], ",")
         local t = Dec(f[1])
-        if t and nowMinutes - t > QUICK then return end
-        if t and t <= nowMinutes and f[7] == "i" and fn(f, t) then return end
+        if t and nowMinutes - t > QUICK then return nil end
+        if t and t <= nowMinutes and f[7] == "i" and f[2] == char and f[3] == key and Dec(f[5]) == unit then
+            local first = Dec(f[8])
+            if not aid or first and (first == aid or first < aid and (Dec(f[4]) or 1) > 1) then return f, t end
+        end
     end
 end
 
@@ -97,18 +103,16 @@ end
 -- A complete answer of an item came (the live entries of scan/Search.lua): was = the one before it, nil without one
 local function View(key, was, entry)
     if FM.openHouse or not was or entry.kind ~= "i" or was.kind ~= "i" or FM.HasVariants(key) then return end
-    local r, nowMinutes = FM.R(), Minute(entry.t)
-    EachRecent(r, nowMinutes, function(f, posted)
-        local unit = Dec(f[5])
-        if f[3] ~= key or not unit or was.t < FM.EPOCH + posted * 60 - BEFORE then return end
-        local stands = false
-        for _, e in ipairs(entry.list) do
-            if e.own and e.unit == unit then stands = true end
+    local r, nowMinutes, char = FM.R(), Minute(entry.t), FM.PlayerName()
+    for _, e in ipairs(entry.list) do
+        if e.own then
+            -- (a row you share with others has no number, scan/Search.lua)
+            local f, posted = PostOf(r, nowMinutes, char, key, e.unit, e.ownID)
+            if f and was.t >= FM.EPOCH + posted * 60 - BEFORE and Arrived(was.ladder, entry.ladder, e.unit) then
+                Note(r, f, posted, nowMinutes, UpTo(entry.ladder, e.unit), "o")
+            end
         end
-        if stands and Arrived(was.ladder, entry.ladder, unit) then
-            Note(r, f, posted, nowMinutes, UpTo(entry.ladder, unit), "o")
-        end
-    end)
+    end
 end
 
 -- An error here leaves the rest of the search's answer going
@@ -135,15 +139,12 @@ function FM.AnsweredCancel(r, aid, cancel)
     end
     local event = type(r.events) == "table" and FM.Split(r.events[#r.events], ",") or {}
     if r ~= FM.R() or event[3] ~= "ocancel" or event[7] ~= aid then return end
-    local key, unit, now = event[4], event[6], FM.Now()
-    EachRecent(r, Minute(now), function(f, posted)
-        -- (a post of several auctions has the ID of its first)
-        if f[8] ~= aid and not (f[2] == event[2] and f[3] == key and f[5] == unit) then return end
-        local live = not FM.HasVariants(key) and (FM.HomeLive("live") or {})[key]
-        local others = live and now - live.t <= VIEW_AGE and UpTo(live.ladder, Dec(f[5]) or 0) or nil
-        cancelLines[aid] = Note(r, f, posted, Minute(now), others, "c")
-        return true
-    end)
+    local key, unit, now = event[4], Dec(event[6]), FM.Now()
+    local f, posted = PostOf(r, Minute(now), event[2], key, unit, Dec(aid) or 0)
+    if not f then return end
+    local live = not FM.HasVariants(key) and (FM.HomeLive("live") or {})[key]
+    local others = live and now - live.t <= VIEW_AGE and UpTo(live.ladder, unit) or nil
+    cancelLines[aid] = Note(r, f, posted, Minute(now), others, "c")
 end
 
 -- How the listings of the lines ended, from the record of your listings (trade/Listings.lua, whenever it is built)
