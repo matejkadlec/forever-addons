@@ -1654,7 +1654,13 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   the tab at its first row with the bar at its top (1.99.6, FRV-360: `FM.TableFromTop(tab ids)` forgets the place; a
   sort kept the first row in view until then, so "1-22 of 266" became "129-150 of 266"); an item opened from outside scrolls Items
   to it. Rows are filled for the element they show again on every Render, so frames are
-  reused (`BuildRow` once, `FillRow` each time; the cells placed by `LayoutRow` in ui/table/Layout.lua). New rows let
+  reused (`BuildRow` once, `FillRow` each time; the cells placed by `LayoutRow` in ui/table/Layout.lua, again only when a
+  column's place, width, side or kind changed). Since 1.260.3 (FRV-1219) new rows of the same shape (as many elements, the same
+  ones of them two rows high) go into the elements the list has (`KeepElements`): no new data provider, the frames, the scroll
+  position and an Amount being typed stay, and an open row tooltip follows its frame's new row (`FM.TableTipFollow`). While
+  every element is one row high the view has that one height (`SetElementExtent`), so a scroll step no longer adds up the
+  heights of the rows before it; the calculator is there only for two-line picks. A widget of a row is told only what differs from what it was told last (`FM.PutText`,
+  `FM.PutShown`, `FM.PutTexture`, the sniper window's rows too). Rows of another shape let
   every frame go (a new data provider never reuses them): a pick's Amount you are typing in keeps its text and cursor
   in the frame that shows the pick afterwards (`ListUpdate`), and an input scrolled out of view ends without applying
   its number (`ReleaseRow`, the view's element resetter), as when its row showed another pick until 1.97. Not yet
@@ -5551,7 +5557,14 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
 * **One parse per item** (FRV-566): an item's records are one text (`d`, below). The first step that needs a number of them
   splits them and works out every number a pass may ask for (`Reading`: the reference price, the last price, the usual
   price and the price of each day of the last week, the sold rates, the buyers and the units listed, the flip signals); the later steps and the plan find them. The
-  numbers are kept while the pass runs, the split records never (about 7,800 items). Only "Past 3 days" after scans no
+  numbers are kept while the pass runs, the split records never (about 7,800 items). What the Items tab's pass needs of the
+  same records is noted by whoever splits them in a pass (`Note`, 1.260.3, FRV-869: the usual price and its days, the sold rate
+  and until which minute it holds, when the item was last seen, what confirms its price; 14 values an item, about 2 MB) and
+  handed out by `FM.NotedNumbers(key, now)` only while a split at `now` would give the same: the same snapshot, realm, texts
+  of the item, Market Data and day, and no record gone from the rate's window since. A later reader of an item's records
+  between passes asks there first. Noted only while the Items pass has the snapshot still to read (`FM.DatabaseNeeds`),
+  dropped once it is through (`FM.DropNotes`). The daily lines are read from their end (`RollupsFrom`), never the up to 60 days before those
+  asked for. Only "Past 3 days" after scans no
   pass saw (step 4) reads whole records once more. `FM.Split` splits a text of at most 1,000 characters with the client's
   `strsplit`, a longer one (a list that grows with the data) with a loop. Together 38% less work in a first pass on
   the maintainer's data (3.8 to 2.3 s), the same rows and plan.
@@ -6386,8 +6399,9 @@ Overview group; its tooltip says what it holds.
   tooltip sticky; right-click: Add to Favorites, Ignore, Snipe (where Shift+click snipes), Watch item price..., Track, Show
   history
 * **Speed** (the maintainer's data of 2026-12-02: 7,674 items): the rows are made once per data change (21 ms); the
-  numbers of every row parse its records once (`FM.DatabaseNumbers`, the same functions as the other tabs, with the
-  records passed in), about 3 s of work in all, done 6 ms per frame, again whenever the latest snapshot or the day
+  numbers of every row are those the trade pass noted when it split the item's records (`FM.NotedNumbers`, 1.260.3, FRV-869;
+  One parse per item, above), else its records are parsed once (`FM.DatabaseNumbers`, the same functions as the other tabs, with the
+  records passed in; without a trade pass before it about 3 s of work in all), done 6 ms per frame, again whenever the latest snapshot or the day
   changes; a row on screen is worked out at once when its numbers are older than the data. Since 1.138 (FRV-485) the
   pass runs in the background: 5 s after login (`LOGIN_DELAY`) and after every saved deep scan or feed import
   (`FM.DatabaseStartPass` from `FM.OnDeepScanSaved`), each with its trigger of Auto-refresh ticked (1.184, FRV-721), else
@@ -6396,7 +6410,8 @@ Overview group; its tooltip says what it holds.
   runs (the trade pass, after login the session's first one before it, 1.179, FRV-569; Farm's, Pawn's scoring), and not
   at all while the marketplace is off. So the tab opens on
   numbers worked out already, never under the loader; the footer says "prices of n of m items worked out..." while
-  the pass runs. The numbers stay in memory, never in the saved variables. No incremental pass (measured on the
+  the pass runs. Until its end the list keeps its order and only the rows in view and the footer follow, once a second; then it is
+  sorted once (1.260.3, FRV-1219; until then it was made again each second, with the rows at other places). The numbers stay in memory, never in the saved variables. No incremental pass (measured on the
   maintainer's data of 2026-12-10, 7,795 items, 3.25 s a pass: 7,265 items were listed in the latest snapshot, so
   their price and On AH change with each snapshot, and C/8h and C/24h count records up to now, so any item with a
   record in the last 3 days changes with time; the rows that could be skipped exactly took 0.2% of the pass). Sorting

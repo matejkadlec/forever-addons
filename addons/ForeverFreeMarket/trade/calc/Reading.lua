@@ -8,6 +8,8 @@ local type = type
 local ipairs = ipairs
 local math_floor = math.floor
 local math_max = math.max
+local math_min = math.min
+local string_sub = string.sub
 local string_format = string.format
 
 local AH_CUT, Minutes, RefOf, NewestPrice = TC.AH_CUT, TC.Minutes, TC.RefOf, TC.NewestPrice
@@ -19,6 +21,71 @@ local FLIP, DemandOf, FlipItem = TC.FLIP, TC.DemandOf, TC.FlipItem
 -- The pass that runs, for its one parse per item (Reading): { now, nowMinutes, view, hours (tableMatRefHours), items =
 -- [key] = its numbers, key / d / records = the item the flips parsed last }; nil between passes
 TC.reader = nil
+
+---------------------------------------------------------------- what the Items tab's pass needs of the same records (FRV-869)
+-- The Items pass runs after the trade pass and asks the same records for its usual price, its sales rate, when the item was
+-- last seen and what confirms its price. So whoever parses an item's records in a trade pass notes these few numbers, and
+-- FM.NotedNumbers hands them out as long as they are what a parse now would give. It is the place for any later reader of
+-- an item's records between passes. Kept: 14 values an item (about 2 MB for 7,500), until the Items pass is through
+-- (FM.DropNotes) or another snapshot, realm or Market Data comes; nothing while the Items tab has its numbers already
+local notes = { items = {} } -- r, t, pack: the realm's data, its snapshot and the Market Data they are of
+
+-- The first local day a record of these counts on in a usual price, nil without records
+local function FirstDay(records, foldDay)
+    local minutes = records[1] and FM.Dec(string_sub(records[1][1], 2))
+    if not minutes then return nil end
+    local day, foldsTo = TC.ScanDay(minutes, foldDay)
+    return foldsTo and math_min(day, foldsTo) or day
+end
+
+-- When the newest record with a price saw the item, nil without one
+function FM.RecordsSeen(records)
+    for i = #records, 1, -1 do
+        local price = FM.Dec(records[i][2])
+        if price and price > 0 then return FM.Unstamp(string_sub(records[i][1], 2)) end
+    end
+    return nil
+end
+
+-- Notes an item's numbers of the pass that runs; e: Reading's, when it has the usual price and the sales rate
+local function Note(key, item, records, e)
+    local pr = TC.reader
+    if not (pr and pr.notes and item) then return end
+    local r, t = FM.R(), pr.view.t
+    if notes.r ~= r or notes.t ~= t or notes.pack ~= FM.pack then notes = { r = r, t = t, pack = FM.pack, items = {} } end
+    local usual, usualDays, sold12, soldWide, changes
+    if e then
+        usual, usualDays, sold12, soldWide, changes = e.usual, e.usualDays, e.sold12, e.soldWide, e.soldUntil
+    else
+        local _
+        usual, _, _, usualDays = UsualPrice(key, pr.now, records)
+        sold12, soldWide, _, changes = SoldLatest(key, pr.nowMinutes, records)
+    end
+    local min, minT = FM.ConfirmingMin(records, t)
+    local foldDay = TC.FoldDay()
+    notes.items[key] = { item.d or false, item.r or false, DayOf(pr.now), foldDay, pr.nowMinutes, changes, usual or false,
+        usualDays or false, sold12 or false, soldWide, FM.RecordsSeen(records) or false, FirstDay(records, foldDay) or false,
+        min or false, minT or false }
+end
+
+-- The numbers noted of an item, when a parse of its records at now would give the same: { usual, usualDays, sold12,
+-- soldWide (SoldLatest), seen (FM.RecordsSeen), firstDay (the first local day its records count on, nil without any), known
+-- (for FM.FreshUnitPrice) }; nil when they are of another snapshot, day or data, or the sales rate's window has moved on
+-- past a record since
+function FM.NotedNumbers(key, now)
+    local e, r = notes.items[key], FM.R()
+    if not e or notes.r ~= r or notes.t ~= (r.last and r.last.t) or notes.pack ~= FM.pack then return nil end
+    local item, minutes = r.items[key], Minutes(now)
+    if not item or e[1] ~= (item.d or false) or e[2] ~= (item.r or false) then return nil end
+    if e[3] ~= DayOf(now) or e[4] ~= TC.FoldDay() or minutes < e[5] or minutes >= e[6] then return nil end
+    return { usual = e[7] or nil, usualDays = e[8] or nil, sold12 = e[9] or nil, soldWide = e[10], seen = e[11] or nil,
+        firstDay = e[12] or nil, known = { at = notes.t, min = e[13] or nil, t = e[14] or nil } }
+end
+
+-- The Items pass has read every item: nobody needs them any more
+function FM.DropNotes()
+    notes = { items = {} }
+end
 
 -- The signals of the items of one snapshot (review round 1 of PR 102): the trade pass runs again after a post, a bag
 -- change or an AH search, and an item's records change only with a scan or a feed import. So its signals are kept while
@@ -32,7 +99,10 @@ local function FlipSignalsOf(key, t, p, records)
     local e = flipSignals.items[key]
     if e and e.d == d and e.r == rolls then return e.st end
     records = records or FM.DetailRecords(item)
-    if TC.reader then TC.reader.key, TC.reader.d, TC.reader.records = key, d, records end -- a row of it reads them again (Reading)
+    if TC.reader then
+        TC.reader.key, TC.reader.d, TC.reader.records = key, d, records -- a row of it reads them again (Reading)
+        if not TC.reader.items[key] then Note(key, item, records) end
+    end
     local st = FM.FlipSignals(key, t, p, records)
     flipSignals.items[key] = { d = d, r = rolls, st = st }
     return st
@@ -73,12 +143,14 @@ local function Reading(key, endT, hours)
     e.usual, e.usualDays = usual or false, usualDays
     e.days = DayAverages(lows)
     e.history = HistoryOf(e.days, usual, lows.today)
-    e.sold12, e.soldWide = SoldLatest(key, pr.nowMinutes, records)
+    local _
+    e.sold12, e.soldWide, _, e.soldUntil = SoldLatest(key, pr.nowMinutes, records)
     e.demand = DemandOf(records, pr.nowMinutes, key)
     if TC.FlowOf and not (FM.ItemStacks and FM.ItemStacks(key)) then e.flow = { TC.FlowOf(key, records, pr.nowMinutes) } end
+    pr.items[key] = e
+    Note(key, item, records, e)
     local p = pr.view.Get(key)
     if FlipItem(key, p) then FlipSignalsOf(key, pr.view.t, p, records) end
-    pr.items[key] = e
     return e
 end
 

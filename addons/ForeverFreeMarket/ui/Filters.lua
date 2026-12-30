@@ -343,6 +343,18 @@ function FM.TableTipAgain(frame)
     if not TipWanted(tipKind) and GameTooltip:IsOwned(frame) then GameTooltip:Hide() end
 end
 
+-- The element stands for something new under a resting mouse (a row the table's list kept, FRV-1219): the tooltip it shows is
+-- made again, one it does not show stays away
+function FM.TableTipFollow(frame)
+    if not frame or tipOwner ~= frame then return end
+    local owned, shown = GameTooltip:IsOwned(frame), GameTooltip:IsShown()
+    -- a row of the Auction House pages: its tooltip belongs to the window's edge (ui/ah/ItemTip.lua)
+    if not FM.IsSecret(owned) and not owned and FM.AHTipOwned then owned = FM.AHTipOwned(frame) end
+    if FM.IsSecret(owned) or FM.IsSecret(shown) or not (owned and shown) then return end
+    GameTooltip:Hide()
+    TipEnter(frame, tipShow, tipChoice)
+end
+
 -- Shift pressed or released while the mouse rests on an element of the "shift" kind: its tooltip shows or hides at
 -- once. A "hover" element keeps its tooltip (Shift+click on a row or a header must not hide it)
 FM.On("MODIFIER_STATE_CHANGED", function(key)

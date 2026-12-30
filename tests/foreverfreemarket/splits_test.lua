@@ -4,7 +4,11 @@
 --     reference price, the last price, the usual price, the sales rates, the buyers, the flip signals), also for the plan
 --   * those numbers are the ones each function gives on its own, and the rows and the plan are the same with the client's
 --     strsplit and without it
---   * an item whose records change while the pass runs is read again; nothing is kept once the pass ended
+--   * an item whose records change while the pass runs is read again; nothing is kept once the pass ended but the few
+--     numbers the Items tab's pass needs (FRV-869)
+--   * those noted numbers are what a parse of the records gives, at any moment, or none: not of another snapshot, day,
+--     realm, records or Market Data, nor once the sales rate's window left a record behind; dropped once the Items pass is through
+--   * an item's daily lines are read from the end: what lies before the days asked for changes nothing (FRV-869)
 --   * the newest record of an item (FM.LatestRecord) is the last one of FM.DetailRecords, without splitting the others
 --   * the newest record of 24 hours at a price or more (FM.SeenAt) is the one a look at each record finds
 
@@ -171,4 +175,138 @@ H.test("one parse: the newest record of 24 hours at a price or more is the one a
     end
     H.eq(found > 300, true, "records found")
     FM.R().items["77"] = nil
+end)
+
+---------------------------------------------------------------- what the trade pass notes for the Items tab's (FRV-869)
+
+local ITEMS_FILES = {}
+for i, file in ipairs(M.FILES) do ITEMS_FILES[i] = file end
+ITEMS_FILES[#ITEMS_FILES + 1] = "trade/Database.lua"
+local FIELDS = { "price", "usual", "usualDays", "usualThen", "trend", "qty", "own", "sold12", "soldWide", "seen" }
+
+-- Daily rollups of the days from..to before now (oldest first), their cheapest price following the day
+local function Rollups(FM, now, from, to)
+    local lines = {}
+    for ago = from, to, -1 do
+        local day = math.floor((now - ago * 86400 - FM.EPOCH) / 86400)
+        local min = 1000 + (ago * 37) % 90
+        lines[#lines + 1] = table.concat({ "D" .. B(day), B(6), B(6), B(min), B(min * 6), B(600), "0", "0", "0", B(1440) }, ",")
+    end
+    return table.concat(lines, ";")
+end
+
+-- The market with rollups of 40 days, after a trade pass that noted its items' numbers for the Items pass
+local function Noted()
+    local FM, env = M.Load(ITEMS_FILES)
+    for _, item in pairs(FM.R().items) do item.r = Rollups(FM, env.clock, 40, 5) end
+    FM.R().items["901"].s = "s" .. FM.Stamp(env.clock - 3600) .. ",i,5,1," .. B(990) .. ":5" -- an AH search of one of them
+    FM.DatabaseStartPass = function() end
+    FM.RequestPass("refresh")
+    M.Settle(FM, env)
+    return FM, env
+end
+
+-- Every item's numbers for the Items tab with what is noted and by a parse of its records; how many were noted
+local function Compare(FM, now, what)
+    local view, noted, n = FM.FpView(FM.R().last), FM.NotedNumbers, 0
+    for key in pairs(FM.R().items) do
+        if noted(key, now) then n = n + 1 end
+        local with = FM.DatabaseNumbers(key, now, view)
+        FM.NotedNumbers = function() return nil end
+        local without = FM.DatabaseNumbers(key, now, view)
+        FM.NotedNumbers = noted
+        for _, field in ipairs(FIELDS) do H.eq(with[field], without[field], what .. ": " .. key .. "'s " .. field) end
+    end
+    return n
+end
+
+H.test("noted numbers: the Items tab's numbers are those of a parse, at any moment", function()
+    local FM, env = Noted()
+    local start = env.clock
+    local items = 0
+    for _ in pairs(FM.R().items) do items = items + 1 end
+    H.eq(Compare(FM, start, "at once"), items, "every item noted")
+    local Counted = Counter(FM)
+    for key in pairs(FM.R().items) do FM.DatabaseNumbers(key, start, FM.FpView(FM.R().last)) end
+    H.eq(Counted(), 0, "no record is parsed again")
+    -- the records are four hours apart, the last at the snapshot: the oldest of the 12 hours counted leaves after four
+    local held = {}
+    for _, minutes in ipairs({ 1, 239, 240, 241, 480, 1440, 4320, 7 * 1440 }) do
+        env.clock = start + minutes * 60
+        held[minutes] = Compare(FM, env.clock, minutes .. " minutes on")
+    end
+    H.eq(held[1], items, "a minute on: still noted")
+    H.same({ held[240], held[241], held[480], held[1440] }, { 0, 0, 0, 0 }, "a record left the 12 hours: read again")
+    env.clock = start - 60
+    H.eq(Compare(FM, env.clock, "a minute before"), 0, "a clock set back: read again")
+end)
+
+H.test("noted numbers: none of another snapshot, realm, records or Market Data; dropped once the Items pass is through", function()
+    local KEY = M.VEST
+    local function Has(FM, env) return FM.NotedNumbers(KEY, env.clock) ~= nil end
+    for what, change in pairs({
+        ["another snapshot"] = function(FM, env) FM.R().last = { t = env.clock + 60, fp = FM.R().last.fp } end,
+        ["another record"] = function(FM) local item = FM.R().items[KEY] item.d = item.d:match("^(.*);[^;]*$") end,
+        ["another daily line"] = function(FM) local item = FM.R().items[KEY] item.r = item.r:match("^(.*);[^;]*$") end,
+        ["the item gone"] = function(FM) FM.R().items[KEY] = nil end,
+        ["the Market Data"] = function(FM) FM.pack = { t = 1, day = 1, lines = {}, covered = {}, full = 0 } end,
+        ["another realm"] = function(FM) local r = FM.R() FM.R = function() return { last = r.last, items = r.items } end end,
+    }) do
+        local FM, env = Noted()
+        H.eq(Has(FM, env), true, "(noted)")
+        change(FM, env)
+        H.eq(Has(FM, env), false, what)
+    end
+    local FM, env = Noted()
+    -- a newer AH search: its price is judged by the records before it, as the item tooltip's
+    FM.HomeLive("live")[KEY] = { t = env.clock + 30, ladder = { { 4000, 3 } }, qty = 3 }
+    env.clock = env.clock + 60
+    Compare(FM, env.clock, "after an AH search")
+    -- the Items pass reads every item; the trade pass after it notes nothing, its numbers are there
+    H.eq(FM.DatabaseNeeds(), true, "the Items pass is still to come")
+    FM.DatabaseRefresh()
+    for _ = 1, 50 do
+        if not FM.DatabaseBusy() then break end
+        env.FlushTimers()
+    end
+    H.same({ FM.DatabaseBusy(), Has(FM, env), FM.DatabaseNeeds() }, { false, false, false }, "through: dropped")
+    FM.RequestPass("refresh")
+    M.Settle(FM, env)
+    H.eq(Has(FM, env), false, "nobody needs them: not noted")
+end)
+
+H.test("usual price: read from the end of the daily lines, the same as from all of them", function()
+    local FM, env = M.Load()
+    local TC, now = FM.TradeCalc, env.clock
+    local random = math.random
+    math.randomseed(869)
+    local function Reads(key, at)
+        local lows = TC.DayLows(key, at)
+        return { lows.sums, lows.counts, lows.folded, { FM.UsualPrice(key, at) } }
+    end
+    for round = 1, 60 do
+        local lines = {}
+        for ago = 60, 1, -1 do
+            if random(1, 4) > 1 then -- (days without a scan have no line)
+                local day = math.floor((now - ago * 86400 - FM.EPOCH) / 86400)
+                local n = random(0, 9)
+                local long = random(1, 5) == 1 and string.rep("9", random(1, 300)) or ""
+                lines[#lines + 1] = table.concat({ "D" .. B(day), B(9), B(n), B(500), n > 0 and B(n * random(400, 900)) or "", B(600), "0", "0", "0", long }, ",")
+            end
+        end
+        FM.R().items["77"] = { r = table.concat(lines, ";") }
+        for _, at in ipairs({ now, now - 7 * 86400, now - 30 * 86400, now + 5 * 86400 }) do
+            local quick, from = Reads("77", at), TC.DayOf(at) - TC.USUAL_DAYS
+            -- the days asked for alone, each line in an item of its own
+            local kept = {}
+            for _, line in ipairs(lines) do
+                local day = TC.RollupDay(FM.Dec(line:match("^D([^,]*)")))
+                if day >= from and day < from + TC.USUAL_DAYS then kept[#kept + 1] = line end
+            end
+            FM.R().items["78"] = { r = table.concat(kept, ";") }
+            H.same(quick, Reads("78", at), "round " .. round)
+            local rest = TC.RollupsFrom(FM.R().items["77"].r, from)
+            for _, line in ipairs(kept) do H.eq((";" .. rest .. ";"):find(";" .. line .. ";", 1, true) ~= nil, true, "no line of them left out") end
+        end
+    end
 end)

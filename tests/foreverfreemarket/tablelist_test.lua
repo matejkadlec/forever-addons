@@ -3,6 +3,9 @@
 -- Rules:
 --   * the rows are one element each, a row and a section heading one row high; a pick and its steps line under it are
 --     one element two rows high (they never part), a steps line alone is its pick's element too
+--   * new rows of the same shape (as many elements, the same of them two rows high) go into the elements there are, which
+--     keep their places; any other shape changes nothing and makes a new list (FRV-1219)
+--   * the cells are placed again only when a column's place, width, side or kind changed (FRV-1219)
 --   * the footer's range is the elements more than half in view
 --   * each tab keeps its place: after new rows the list starts at the row it showed first, as far into it as before
 --     (never past its end), while that row is still listed; else at the same height; at the top without a place, and
@@ -72,6 +75,68 @@ H.test("list: a pick and its steps line are one element two rows high, a row and
     H.same({ #elements, elements[1].row, elements[1].steps, elements[1].h }, { 1, b, true, 2 * ROW },
         "a steps line without its pick before it: the pick's element")
     H.eq(#FM.TableListElements({}), 0, "no rows: no elements")
+end)
+
+H.test("list: new rows of the same shape go into the elements there are, another shape changes none (FRV-1219)", function()
+    local FM = Load()
+    local ROW = FM.TableUI.ROW_H
+    local function Rows(...)
+        local rows = {}
+        for _, what in ipairs({ ... }) do
+            local name, kind = what:match("^(%a+)(.*)$")
+            if kind == "=" then
+                rows[#rows + 1] = { section = name, sectionText = name .. " text" }
+            else
+                rows[#rows + 1] = { key = name }
+                if kind == "+" then rows[#rows + 1] = { stepsOf = rows[#rows] } end
+            end
+        end
+        return rows
+    end
+    local function Shown(elements)
+        local out = {}
+        for i, e in ipairs(elements) do
+            out[i] = table.concat({ e.index, e.top, e.h, e.section or e.row.key, e.text or "-", e.steps and "steps" or "-" }, " ")
+        end
+        return out
+    end
+    local elements, tall = FM.TableListElements(Rows("good=", "a+", "b", "c+"))
+    H.eq(tall, true, "a pick with its steps: not one height for all")
+    H.eq(select(2, FM.TableListElements(Rows("a", "b"))), false, "rows of one line: one height")
+    local first = { unpack(elements) }
+    local other = Rows("poor=", "x+", "y", "z+")
+    H.eq(FM.TableListKeep(elements, other), true, "the same shape: kept")
+    H.same(Shown(elements), Shown((FM.TableListElements(other))), "as a new list would have them")
+    for i, e in ipairs(elements) do H.eq(e, first[i], "the same element " .. i .. ", which its row frame holds") end
+    H.eq(elements[3].top, 3 * ROW, "at its place")
+    -- a section and a row are one row high each: they may change places
+    H.eq(FM.TableListKeep(elements, Rows("q", "a+", "good=", "c+")), true, "a section for a row: kept")
+    H.same({ elements[1].section, elements[1].text, elements[3].row }, {}, "nothing of the one before is left")
+    local before = Shown(elements)
+    for name, rows in pairs({ longer = Rows("q", "a+", "b", "c+", "d"), shorter = Rows("q", "a+", "b"), none = {},
+        higher = Rows("q+", "a+", "b", "c+"), moved = Rows("q", "a", "b+", "c+") }) do
+        H.eq(FM.TableListKeep(elements, rows), false, name .. ": a new list")
+        H.same(Shown(elements), before, name .. ": the elements as they were")
+    end
+    H.eq(FM.TableListKeep({}, {}), true, "none again")
+end)
+
+H.test("list: the cells are placed again only when a column's place, width, side or kind changed (FRV-1219)", function()
+    local FM = Load()
+    local function Columns(change, value)
+        local cols = { { x = 0, width = 100, align = "LEFT" }, { x = 100, width = 60, align = "RIGHT", status = true }, false }
+        if change then cols[2][change] = value end
+        return cols
+    end
+    H.eq(FM.TableSameColumns(nil, Columns()), false, "never placed")
+    H.eq(FM.TableSameColumns(Columns(), Columns()), true, "the same columns")
+    for change, value in pairs({ x = 90, width = 70, align = "LEFT", status = false, edit = true }) do
+        H.eq(FM.TableSameColumns(Columns(), Columns(change, value)), false, "another " .. change)
+    end
+    local shown = Columns()
+    shown[3] = { x = 160, width = 10, align = "RIGHT" }
+    H.eq(FM.TableSameColumns(Columns(), shown), false, "one more column")
+    H.eq(FM.TableSameColumns(shown, Columns()), false, "one less")
 end)
 
 H.test("list: the footer's range is the elements more than half in view", function()

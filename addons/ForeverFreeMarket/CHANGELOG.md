@@ -1,5 +1,11 @@
 # Changelog: Forever Free Market
 
+## 1.260.3
+
+- **Items:** scrolling through and refreshing the thousands of rows is much faster. The list keeps its order while the prices are being worked out and is sorted once at the end; until now the rows moved to other places every second
+- **Items:** the prices are ready sooner after a scan and need far less memory for it
+- The other tables and the sniper window do far less work each time they refresh
+
 ## 1.260.0
 
 - **Picks:** the Profit % now counts what does not sell. A craft sold per auction is planned at only as many units as are each expected to bring your minimum profit once the unsold ones and their deposits are counted, so a thin profit is no longer planned at a large batch. When not even one unit brings it, it is no pick, and the item's tooltip says so. Stackable items, a number you set and plans you froze or started keep their units

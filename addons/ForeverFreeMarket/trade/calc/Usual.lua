@@ -10,7 +10,9 @@ local ipairs = ipairs
 local math_floor = math.floor
 local string_sub = string.sub
 local string_byte = string.byte
+local string_find = string.find
 local string_gmatch = string.gmatch
+local string_match = string.match
 local string_format = string.format
 local table_sort = table.sort
 
@@ -62,6 +64,19 @@ local function PackFill(key, today, have, fn)
     end)
 end
 
+-- The end of an item's daily rollups (item.r, oldest day first) that holds every line of the local day `from` and later:
+-- found from the end, so the up to 60 lines before the days asked for are not read (FRV-869)
+local function RollupsFrom(rolls, from)
+    local size, back = #rolls, 512 -- (about the 7 days a usual price reads)
+    while back < size do
+        local cut = string_find(rolls, ";", size - back, true)
+        local utcDay = cut and Dec(string_match(rolls, "^D([^,;]*)", cut + 1))
+        if utcDay and RollupDay(utcDay) < from then return string_sub(rolls, cut + 1) end
+        back = back * 2
+    end
+    return rolls
+end
+
 -- What an item's records and rollups say of its cheapest price by local day: { today, ours = { [day] = our scans'
 -- minimums, of the days whose scans are all in the records }, folded = { [day] = true: one with scans in its rollup or
 -- that the fold reaches today }, todays = today's scans' minimums, sums, counts = { [day] = the sum of all its scans'
@@ -99,12 +114,14 @@ local function DayLows(key, now, records)
             end
         end
     end
-    for roll in string_gmatch(item and item.r or "", "[^;]+") do
-        local f = FM.Split(roll, ",")
-        local utcDay, nMin, sumMin = Dec(string_sub(f[1], 2)), Dec(f[3]), Dec(f[5])
-        if utcDay and nMin and nMin > 0 and sumMin then
-            local day = RollupDay(utcDay)
-            if day >= today - USUAL_DAYS and day < today then
+    for roll in string_gmatch(RollupsFrom(item and item.r or "", today - USUAL_DAYS), "[^;]+") do
+        local stamp, count, sum = string_match(roll, "^D([^,]*),[^,]*,([^,]*),[^,]*,([^,]*)")
+        local utcDay = Dec(stamp)
+        local day = utcDay and RollupDay(utcDay)
+        if day and day >= today then break end
+        if day and day >= today - USUAL_DAYS then
+            local nMin, sumMin = Dec(count), Dec(sum)
+            if nMin and nMin > 0 and sumMin then
                 Add(day, sumMin, nMin)
                 folded[day] = true
             end
@@ -212,4 +229,4 @@ end
 -- Handed on to the files after this one
 TC.USUAL_DAYS, TC.USUAL_MIN_DAYS, TC.DayOf, TC.RollupDay = USUAL_DAYS, USUAL_MIN_DAYS, DayOf, RollupDay
 TC.FoldDay, TC.ScanDay, TC.DayLows, TC.DayAverages, TC.UsualOf = FoldDay, ScanDay, DayLows, DayAverages, UsualOf
-TC.UsualPrice, TC.HistoryOf, TC.PackFill = UsualPrice, HistoryOf, PackFill
+TC.UsualPrice, TC.HistoryOf, TC.PackFill, TC.RollupsFrom = UsualPrice, HistoryOf, PackFill, RollupsFrom

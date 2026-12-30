@@ -15,6 +15,9 @@
 --   * Rarities (the tab's own selection) and Level (1 to 60, this session) filter; an item whose quality or level is not
 --     known yet stays listed
 --   * sorted by name by default; typing in the search box filters the sorted list without sorting it again
+--   * while the pass runs only the rows in view and the footer are drawn, once a second; the list is made once, at its end,
+--     with every row at the place its numbers give it. Without a search the tab gets the kept list itself, a new one only
+--     when what it depends on changed (FRV-1219)
 --   * FM.DatabaseFind (the click on an item anywhere, itemclicks_test.lua) finds the item: the Database tab, its name in
 --     the search box, its row lit
 
@@ -405,6 +408,54 @@ H.test("database: Auto-refresh off: the first view works the prices out, then on
         H.eq(FM.DatabaseStartPass(case[2]), true, case[2] .. ": ticked")
         RunPass(FM, env)
     end
+end)
+
+H.test("database: the shown list is made once, at the end of the pass, in the order of the numbers (FRV-1219)", function()
+    local FM, env = Setup()
+    Stepper(env)
+    local tab = FM.TableUI.TAB_BY_ID.database
+    local levels = { { col = 3, desc = true } } -- by Price, the dearest first
+    local function List() return FM.DatabaseTabRows(nil, levels, tab.columns) end
+    local drawn, filled = 0, 0
+    FM.TableTabShown = function() return "database" end
+    FM.RefreshTable = function() drawn = drawn + 1 end
+    FM.RefreshTableRows = function() filled = filled + 1 end
+    local clock = 100
+    env.GetTime = function() return clock end
+    local ms = 0 -- a frame of the pass works out two rows
+    env.debugprofilestop = function()
+        ms = ms + 4
+        return ms
+    end
+    local first = List()
+    H.same(Keys(first), { BOLT, CHEST, PEBBLE, RING, CLOTH }, "no prices yet: by name")
+    for _ = 1, 2 do
+        clock = clock + 2
+        env.Step()
+    end
+    H.same({ FM.DatabaseBusy(), drawn, filled }, { true, 0, 2 }, "at work: the rows in view, no new list")
+    H.eq(List() == first, true, "whoever draws the tab meanwhile gets the same list")
+    clock = clock + 2
+    RunPass(FM, env)
+    H.same({ drawn, filled }, { 1, 2 }, "the end: the list once")
+    local last = List()
+    H.same(Keys(last), { RING, BOLT, CLOTH, PEBBLE, CHEST }, "by price, the one without last")
+    -- the same order as a sort of all rows made from scratch
+    local prices = {}
+    for _, key in ipairs({ CLOTH, BOLT, CHEST, RING, PEBBLE }) do prices[key] = FM.DatabaseNumbers(key).price or -1 end
+    local expected = { CLOTH, BOLT, CHEST, RING, PEBBLE }
+    table.sort(expected, function(a, b) return prices[a] > prices[b] end)
+    H.same(Keys(last), expected, "as sorted from scratch")
+    H.eq(List() == last, true, "nothing new: the kept list itself")
+    local function Search(text) return FM.DatabaseTabRows(text, levels, tab.columns) end
+    local wool = Search("wool")
+    H.eq(wool == last, false, "a search: a list of its own")
+    H.eq(Search("wool") == wool, true, "kept while it stands")
+    H.same({ #Search("e") > #wool, Search("wool") == wool }, { true, false }, "another search: another list")
+    H.eq(#last, 5, "which leaves the kept one whole")
+    FM.SetTableRarity("database", 0, false)
+    H.same({ List() == last, #last, #List() }, { false, 5, 4 }, "a filter: a new list, the old one unchanged")
+    H.eq(#Search("e") < 5, true, "the search follows the filter")
 end)
 
 H.test("database: after login the pass waits a few seconds, then works every price out", function()

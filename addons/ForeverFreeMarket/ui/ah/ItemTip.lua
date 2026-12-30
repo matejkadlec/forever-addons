@@ -21,7 +21,7 @@ end
 
 ---------------------------------------------------------------- where it stands
 
-local edge -- the frame the tooltips belong to
+local edge, edgeRow -- the frame the tooltips belong to, and the row it stands for
 
 -- Returns the frame it belongs to: the row itself while a place is not known
 local function OwnAtEdge(row)
@@ -40,7 +40,14 @@ local function OwnAtEdge(row)
     edge:ClearAllPoints()
     edge:SetPoint("TOPRIGHT", window, "TOPRIGHT", 0, top * scale - windowTop)
     GameTooltip:SetOwner(edge, "ANCHOR_RIGHT")
+    edgeRow = row
     return edge
+end
+
+-- Whether the tooltip at the edge is this row's (FM.TableTipFollow, ui/Filters.lua; the client's answer, which can be secret)
+function FM.AHTipOwned(row)
+    if not edge or edgeRow ~= row then return false end
+    return GameTooltip:IsOwned(edge)
 end
 
 ---------------------------------------------------------------- what it shows

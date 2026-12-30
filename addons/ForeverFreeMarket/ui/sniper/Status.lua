@@ -4,6 +4,7 @@ local _, FM = ...
 -- FM.RefreshSnipe, which brings the whole window up to date
 local SW = FM.SniperWindow
 
+local PutText, PutShown = FM.PutText, FM.PutShown -- (a refresh with nothing new tells the client next to nothing, FRV-1219)
 local tostring = tostring
 local tonumber = tonumber
 local math_min = math.min
@@ -24,14 +25,20 @@ local function RefreshBanner()
     local text, kind = FM.SnipeStatus()
     local style = BANNER[kind] or BANNER.sniping
     local banner = SW.frame.banner
-    banner.bg:SetColorTexture(style.bg[1], style.bg[2], style.bg[3], 1)
-    banner.text:SetFontObject(style.large and "GameFontNormalLarge" or "GameFontHighlight")
-    banner.text:SetTextColor(style.text[1], style.text[2], style.text[3])
-    banner.text:SetText(text or "")
+    if banner.style ~= style then
+        banner.style = style
+        banner.bg:SetColorTexture(style.bg[1], style.bg[2], style.bg[3], 1)
+        banner.text:SetFontObject(style.large and "GameFontNormalLarge" or "GameFontHighlight")
+        banner.text:SetTextColor(style.text[1], style.text[2], style.text[3])
+    end
+    PutText(banner.text, text or "")
     -- "Try again" only where it can start sniping again: at the AH, after sniping stopped itself
     local retry = kind == "stopped" and FM.SnipeHalted() and FM.ahOpen and true or false
-    banner.retry:SetShown(retry)
-    banner.text:SetPoint("RIGHT", banner.light, "LEFT", retry and -110 or -10, 0)
+    if banner.retrying ~= retry then
+        banner.retrying = retry
+        banner.retry:SetShown(retry)
+        banner.text:SetPoint("RIGHT", banner.light, "LEFT", retry and -110 or -10, 0)
+    end
     -- a short pulse when an offer shows up
     if kind == "hit" and text ~= lastHitText then banner.pulse:Play() end
     lastHitText = kind == "hit" and text or nil
@@ -100,6 +107,8 @@ local function UpdateBudgetControls()
     local manual = settings.snipeManual and true or false
     SW.frame.autoCheck:SetChecked(settings.snipeAutoRefresh and true or false)
     SW.frame.manualCheck:SetChecked(manual)
+    if SW.frame.manualNow == manual then return end
+    SW.frame.manualNow = manual
     SW.frame.budgetPct:SetEnabled(not manual)
     SW.frame.budgetPct:SetAlpha(manual and 0.45 or 1)
     SW.frame.pctSign:SetAlpha(manual and 0.45 or 1)
@@ -118,12 +127,12 @@ local function RefreshBudget()
     local info = FM.SnipeBudgetInfo()
     local bar = SW.frame.budgetBar
     if not info then
-        bar:Hide()
-        SW.frame.budgetNote:Show()
+        PutShown(bar, false)
+        PutShown(SW.frame.budgetNote, true)
         return
     end
-    SW.frame.budgetNote:Hide()
-    bar:Show()
+    PutShown(SW.frame.budgetNote, false)
+    PutShown(bar, true)
     local share = info.cap > 0 and math_min(1, info.total / info.cap) or 1
     bar:SetValue(share)
     if info.total >= info.cap then
@@ -133,7 +142,7 @@ local function RefreshBudget()
     else
         bar:SetStatusBarColor(0.15, 0.6, 0.25)
     end
-    bar.text:SetText(FM.FormatMoney(info.total) .. " of " .. FM.FormatMoney(info.cap))
+    PutText(bar.text, FM.FormatMoney(info.total) .. " of " .. FM.FormatMoney(info.cap))
 end
 
 -- Three lines (FRV-94): what the budget is, what the sniper spent today, what is left of the budget
@@ -162,7 +171,7 @@ local function UpdateClearButton()
     if not SW.frame then return end
     local any = #FM.SnipeList() > 0
     if not (any and SW.clearUntil and GetTime() < SW.clearUntil) then SW.clearUntil = nil end
-    SW.frame.clear:SetText(SW.clearUntil and "Confirm" or "Clear all")
+    PutText(SW.frame.clear, SW.clearUntil and "Confirm" or "Clear all")
     SW.frame.clear:SetEnabled(any)
     SW.frame.clearDone:SetEnabled(FM.SnipeClearCount("done") > 0)
     SW.frame.clearPaused:SetEnabled(FM.SnipeClearCount("paused") > 0)

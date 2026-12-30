@@ -582,8 +582,9 @@ end
 local function AmountShow(box, pick)
     if box.editing and not (pick and box.key == pick.key) then box:ClearFocus() end
     box.pick = pick
-    box:SetShown(pick ~= nil and box.editing == true)
-    return pick ~= nil and box.editing == true
+    local open = pick ~= nil and box.editing == true
+    if open ~= (box:IsShown() == true) then box:SetShown(open) end
+    return open
 end
 
 -- Its focus went: Enter (box.apply) makes the pick again for the number typed (FM.SetPickAmount draws the table again),

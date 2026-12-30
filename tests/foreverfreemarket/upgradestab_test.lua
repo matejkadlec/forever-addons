@@ -28,6 +28,10 @@ local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.
     "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/Upgrades.lua", "trade/ItemSetData.lua",
     "trade/UpgradeSets.lua", "ui/Tooltip.lua", "ui/Upgrades.lua", H.MARKET_TABLE } -- Set (FRV-289) checked: none of these items is of a set
 
+local FILES_FILTERS = {}
+for i, file in ipairs(FILES) do FILES_FILTERS[i] = file end
+FILES_FILTERS[#FILES_FILTERS + 1] = "ui/Filters.lua"
+
 local MM, BM, SV = '"Classic":HUNTER2', '"Classic":HUNTER1', '"Classic":HUNTER3'
 local NAMES = { [MM] = "Hunter: Marksmanship", [BM] = "Hunter: Beast Mastery", [SV] = "Hunter: Survival" }
 
@@ -122,9 +126,9 @@ local function StubPawn(FM, env, visible)
     return pawn
 end
 
-local function Load(visible)
-    local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
-    FM.TableTip = function() end -- (ui/Filters.lua)
+local function Load(visible, filters) -- filters: with ui/Filters.lua (who has the tooltip under the pointer)
+    local FM, env = H.LoadAddon("addons/ForeverFreeMarket", filters and FILES_FILTERS or FILES)
+    if not filters then FM.TableTip = function() end end
     FM.InitializeSavedData()
     env.UnitGUID = function() return "Player-1-00000001" end
     FM.R()
@@ -852,8 +856,8 @@ H.test("upgrades tab: the row tooltip's lines and hints, the worn item with Shif
 end)
 
 -- The pointer rests on a row while the client builds its tooltip again (FRV-961); w.button, w.Lines()
-local function Hovering(shift)
-    local FM, env = Load({ [MM] = true })
+local function Hovering(shift, filters)
+    local FM, env = Load({ [MM] = true }, filters)
     local w = { FM = FM, env = env, pawn = true, shift = shift }
     ItemTip.Install(env, w)
     env.IsShiftKeyDown = function() return w.shift end
@@ -926,6 +930,49 @@ H.test("upgrades tab: the tooltip's Upgrade follows the row's while the pointer 
     w.env.FireEvent("MODIFIER_STATE_CHANGED", "LSHIFT", 1)
     Follow()
     H.eq(w.tip.shown, nil, "no row under the pointer: nothing to follow")
+end)
+
+H.test("upgrades tab: a row frame the list keeps gets a new row: its tooltip follows, and Shift finds the row (FRV-1219)", function()
+    local w = Hovering(false, true)
+    local T, tip = w.FM.TableUI, w.env.GameTooltip
+    local box = { ForEachFrame = function(_, fn) fn(w.button) end } -- the list, with the row under the pointer
+    w.FM.TableTip(w.button, T.ShowRowTooltip, "hover")
+    w.button.IsMouseMotionFocus, w.button.IsVisible = function() return true end, function() return true end
+    w.button.scripts.OnEnter(w.button)
+    local asked = w.asked
+    local function NewRow(price) -- as a redraw gives it: another table of the same item
+        local row = {}
+        for k, v in pairs(w.button.row) do row[k] = v end
+        row.price, row.minLevel, row.tooHigh = price, 60, true
+        w.button.row = row
+        T.ListTipFollow(box)
+    end
+    NewRow(12345)
+    H.same({ w.asked, ItemTip.Count(w, "Requires level 60") }, { asked + 1, 1 }, "the same Upgrade: the tooltip has the new row's lines")
+    w.shift = true
+    w.env.FireEvent("MODIFIER_STATE_CHANGED", "LSHIFT", 1)
+    H.eq(ItemTip.Count(w, "RMB for more options"), 1, "Shift draws it in full")
+    -- no tooltip shows (row tooltips off): none comes, but the row is remembered for Shift
+    tip:Hide()
+    asked = w.asked
+    NewRow(23456)
+    H.same({ w.asked, tip:IsShown() or false }, { asked, false }, "nothing shown: nothing drawn")
+    w.env.FireEvent("MODIFIER_STATE_CHANGED", "LSHIFT", 1)
+    H.eq(w.asked, asked + 1, "Shift finds the new row")
+    -- the row's own parts with a tooltip: the Amount, the status icon, the ban icon
+    for _, name in ipairs({ "amountHit", "status", "cancel" }) do
+        local part, text = w.env.CreateFrame("Frame"), "A"
+        w.button[name] = part
+        w.FM.TableTip(part, function(self)
+            tip:SetOwner(self, "ANCHOR_RIGHT")
+            tip:AddLine(name .. " " .. text)
+            tip:Show()
+        end, "hover")
+        part.scripts.OnEnter(part)
+        text = "B"
+        T.ListTipFollow(box)
+        H.same({ ItemTip.Count(w, name .. " B"), ItemTip.Count(w, name .. " A") }, { 1, 0 }, name)
+    end
 end)
 
 H.test("upgrades tab: clicks: the Buy tab, link, buy window, Dressing Room, sticky window, menu; never the sniper", function()

@@ -10,6 +10,7 @@ local type = type
 local pairs = pairs
 local ipairs = ipairs
 local math_floor = math.floor
+local math_huge = math.huge
 local math_max = math.max
 local math_min = math.min
 local string_sub = string.sub
@@ -321,28 +322,33 @@ end
 ---------------------------------------------------------------- sales
 
 -- Units sold per 12h over a window, from the deep scan diffs (sold + half of "sold or expired");
--- only intervals up to 8h count. Returns rate, covered minutes (nil rate below 2h of coverage).
+-- only intervals up to 8h count. Returns rate, covered minutes (nil rate below 2h of coverage) and the minute from which
+-- the same records give another rate: the oldest one counted leaves the window, or one stamped later than now comes in.
 -- records: the item's detail records as FM.DetailRecords expanded them, when the caller has them already (the Database
 -- tab, FRV-77: one parse per item); an unchanged record's gap is its field 9 there and it sold nothing
 local function SoldPer12h(key, nowMinutes, window, records)
     local since = nowMinutes - window
-    local sold, cover = 0, 0
-    for _, f in ipairs(records or FM.DetailRecords(FM.R().items[key])) do
-        if string_byte(f[1], 1) == 114 then -- "r"
-            local minutes = Dec(string_sub(f[1], 2))
-            if minutes and minutes > since and minutes <= nowMinutes then
-                local gap = Dec(f[9])
-                if gap and gap > 0 and gap <= CLEAN_GAP then
-                    cover = cover + gap
-                    if not f.unchanged then
-                        sold = sold + (Dec(f[10]) or 0) + 0.5 * (Dec(f[13]) or 0)
-                    end
+    local sold, cover, oldest, later = 0, 0, math_huge, math_huge
+    records = records or FM.DetailRecords(FM.R().items[key])
+    for i = #records, 1, -1 do -- (the newest last: the window is over at the first record before it)
+        local f = records[i]
+        local minutes = Dec(string_sub(f[1], 2))
+        if minutes and minutes <= since then break end
+        if minutes and string_byte(f[1], 1) == 114 then -- "r"
+            local gap = Dec(f[9])
+            if minutes > nowMinutes then
+                later = minutes
+            elseif gap and gap > 0 and gap <= CLEAN_GAP then
+                cover, oldest = cover + gap, minutes
+                if not f.unchanged then
+                    sold = sold + (Dec(f[10]) or 0) + 0.5 * (Dec(f[13]) or 0)
                 end
             end
         end
     end
-    if cover < MIN_COVER then return nil, cover end
-    return sold * WINDOW_12H / cover, cover
+    local changes = math_min(oldest + window, later)
+    if cover < MIN_COVER then return nil, cover, changes end
+    return sold * WINDOW_12H / cover, cover, changes
 end
 FM.SoldPer12h = SoldPer12h
 
@@ -386,14 +392,14 @@ local function PackPer12h(key)
 end
 
 -- Sold ~12h for the latest numbers: the last 12h, or the last 3 days when 12h has too little coverage, or the Market
--- Data's days when your scans of 3 days have too little
+-- Data's days when your scans of 3 days have too little. The 4th value: until which minute it holds (SoldPer12h)
 local function SoldLatest(key, nowMinutes, records)
     records = records or FM.DetailRecords(FM.R().items[key])
-    local rate, cover = SoldPer12h(key, nowMinutes, WINDOW_12H, records)
-    if rate then return rate, false, cover end
-    rate, cover = SoldPer12h(key, nowMinutes, HISTORY_MIN, records)
+    local rate, cover, changes = SoldPer12h(key, nowMinutes, WINDOW_12H, records)
+    if rate then return rate, false, cover, changes end
+    rate, cover, changes = SoldPer12h(key, nowMinutes, HISTORY_MIN, records)
     rate = rate or PackPer12h(key)
-    return rate, rate ~= nil, cover
+    return rate, rate ~= nil, cover, changes
 end
 
 -- Handed on to the files after this one

@@ -9,6 +9,7 @@
 --   * when the item's data arrives the client draws its own lines anew: Pawn's and ours come again under them, once, for our
 --     tooltips only (FM.ItemTooltip, ui/Tooltip.lua; the Upgrades rows and the buy window: upgradestab_, gearview_, upgradebuy_test)
 --   * the worn item stands beside it when the client compares, asked again once the tooltip has all its lines
+--   * a row frame the list keeps for another row: the tooltip under the pointer is the new row's, also at the edge (FRV-1219)
 --   * the item from your bags the client pairs with a one-hander is hidden in this window, and the worn item takes its place;
 --     never away from the Auction House, for another window's tooltip, for two worn items or on a secret answer
 -- Whether the client draws it there and stays free of taint is in-game QA.
@@ -95,6 +96,40 @@ H.test("item tooltip: the three pages show it alike", function()
     w.Hover("auctions", { id = "a", key = "2318", state = "exp", expiredAt = w.env.clock, total = 1 })
     H.same({ w.tip.item, w.tip.anchor, w.tip.owner ~= w.button }, { "item:2318", "ANCHOR_RIGHT", true }, "auctions")
     H.eq(w.Has("Light Leather"), false, "auctions: the name once")
+end)
+
+H.test("item tooltip: a row frame of a page gets another row under the pointer: its tooltip follows (FRV-1219)", function()
+    local w = World()
+    local T = w.FM.TableUI
+    for _, id in ipairs({ "buy", "sell" }) do
+        local button = w.Hover(id, Leather())
+        local other = w.env.CreateFrame("Button", nil, w.FM.AHPageView(id).frame) -- another row of the list
+        other.tableView, other.row = button.tableView, Leather()
+        local box = { ForEachFrame = function(_, fn) fn(other) fn(button) end }
+        w.FM.TableTip(button, T.ShowRowTooltip, "hover")
+        button.scripts.OnEnter(button)
+        local cloak = Leather()
+        cloak.id, cloak.key, cloak.name = "4999", "4999", "Bandit Cloak"
+        button.row = cloak
+        T.ListTipFollow(box)
+        H.same({ w.tip.item, w.tip.owner ~= button, w.tip.shown }, { "item:4999", true, true }, id .. ": the new row's, still at the edge")
+        w.env.GameTooltip:Hide()
+        button.row = Leather()
+        T.ListTipFollow(box)
+        H.eq(w.tip.shown, nil, id .. ": none shown, none comes")
+        -- a listing's tooltip stands at the edge: it is not the row's
+        w.env.GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
+        w.FM.AHItemTooltip(other, "item:1", function() end)
+        T.ListTipFollow(box)
+        H.eq(w.tip.item, "item:1", id .. ": another frame's tooltip stays")
+    end
+    local a = { id = "a", key = "2318", state = "exp", expiredAt = w.env.clock, total = 1 }
+    local button = w.Hover("auctions", a)
+    w.FM.TableTip(button, T.ShowRowTooltip, "hover")
+    button.scripts.OnEnter(button)
+    button.row = { id = "b", key = "4999", state = "exp", expiredAt = w.env.clock, total = 1 }
+    T.ListTipFollow({ ForEachFrame = function(_, fn) fn(button) end })
+    H.eq(w.tip.item, "item:4999", "Cancelling: the new row's")
 end)
 
 H.test("item tooltip: the item of a row: its link, its variant, the AH's key of a variant, else its ID", function()

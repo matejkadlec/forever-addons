@@ -164,6 +164,7 @@ FM.On("BAG_UPDATE_DELAYED", function() haveVersion = haveVersion + 1 end)
 FM.On("PLAYERBANKSLOTS_CHANGED", function() haveVersion = haveVersion + 1 end)
 
 local cache = {} -- the filtered and sorted rows: { sig, list }
+local search = {} -- those of the search shown last: { needle, of = the cache.list they are from, list }
 
 -- What the kept list depends on: the filters, the item a click outside found, the sort levels and the versions of
 -- what they read
@@ -220,7 +221,8 @@ end
 -- The tab's rows (ui/table/Rows.lua BuildRows): every item with data through Rarities and Level, sorted by levels (the
 -- tab's sort), then those whose name holds needle (lower case, nil = all). lookup (a sticky window, FRV-80): the
 -- filters without the search, the order does not matter. found: the key a click outside found, listed whatever
--- Rarities and Level say
+-- Rarities and Level say. The kept list itself and that of the search shown last (FRV-1219: no copy of 8,000 rows per draw):
+-- never changed after they were made, new ones are made when what they depend on changed
 function FM.DatabaseTabRows(needle, levels, columns, lookup, found)
     local rows = FM.DatabaseRows()
     levels = levels or {}
@@ -233,16 +235,13 @@ function FM.DatabaseTabRows(needle, levels, columns, lookup, found)
         end
         cache.sig, cache.rows, cache.list = sig, rows, Sorted(list, levels, columns)
     end
-    if lookup or not needle then
-        if lookup then return cache.list end
-        local copy = {}
-        for i, row in ipairs(cache.list) do copy[i] = row end
-        return copy
-    end
+    if lookup or not needle then return cache.list end
+    if search.needle == needle and search.of == cache.list then return search.list end
     local out = {}
     for _, row in ipairs(cache.list) do
         if row.lname and string_find(row.lname, needle, 1, true) then out[#out + 1] = row end
     end
+    search.needle, search.of, search.list = needle, cache.list, out
     return out
 end
 

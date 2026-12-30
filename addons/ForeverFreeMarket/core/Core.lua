@@ -130,6 +130,27 @@ function FM.IsSecret(value)
     return issecretvalue ~= nil and issecretvalue(value) and true or false
 end
 
+-- A list's row told only what changed (FRV-1219): a text, a texture or the shown state goes to the client when it is another
+-- one than the last of its kind given here. For widgets of our own whose value nobody else sets
+function FM.PutText(fs, text)
+    if fs.putText == text then return end
+    fs.putText = text
+    fs:SetText(text)
+end
+
+function FM.PutTexture(region, texture)
+    if region.putTexture == texture then return end
+    region.putTexture = texture
+    region:SetTexture(texture)
+end
+
+function FM.PutShown(widget, on)
+    on = on and true or false
+    if widget.putShown == on then return end
+    widget.putShown = on
+    widget:SetShown(on)
+end
+
 -- One of the client's format strings as a Lua pattern, and which argument each capture is: "Requires %s - %s" gives
 -- "^Requires (.+) %- (.+)$", { 1, 2 }; a language can name the positions, "%2$s ... %1$s" gives { 2, 1 } (FRV-909: the German
 -- client's line of a sold auction does). nil for no text and for one without a place for a value
