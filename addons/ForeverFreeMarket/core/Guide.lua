@@ -319,7 +319,7 @@ GUIDE.clicks = {
 
     -- item tooltips and chat
     { id = "item.shift", section = "items", where = "An item's tooltip", keys = "Shift held",
-        text = "Adds the grey detail lines of its cost section, and under Disenchant the materials it can give: hold Shift, then point at the item." },
+        text = "Adds a price to list it at for 2, 8 and 24 hours with its Confidence, the chance that it sells in that time, and under Disenchant the materials it can give: hold Shift, then point at the item." },
     { id = "chat.history", section = "items", where = "A price watch's chat line", keys = "LMB on a price",
         text = "Opens the item's price history." },
     { id = "chat.watchlist", section = "items", where = "A price watch's chat line", keys = "LMB on Watchlist",

@@ -3,7 +3,8 @@ local _, FM = ...
 -- Item tooltip lines: after a blank line, the cost section (FRV-396, FM.CostLines below from trade/Cost.lua's
 -- FM.CostInfo). It answers three questions in this order: what do I have and what did it cost (by origin), what is the
 -- least I should sell it for, what does making one cost now. Every money value names one unit ("each", or a label
--- that names one); totals only with Shift, in grey notes. A herb seed then gets what it is worth sold, planted or
+-- that names one). While Shift is held a price to list it at stands under the least, one for each length of a listing with
+-- its Confidence (FRV-1021; until 1.256 Shift added grey notes instead). A herb seed then gets what it is worth sold, planted or
 -- combined (FRV-528, FM.SeedLines in trade/Seeds.lua), a piece of gear what disenchanting it gives (FRV-550,
 -- FM.DisenchantLine in trade/Disenchant.lua). Lines are added synchronously with AddLine / AddDoubleLine,
 -- so they never fight with other tooltip AddOns.
@@ -14,6 +15,7 @@ local _, FM = ...
 
 local math_floor = math.floor
 local math_ceil = math.ceil
+local math_max = math.max
 local string_format = string.format
 local string_sub = string.sub
 local type = type
@@ -96,18 +98,37 @@ local function Money(v, up)
     return FM.FormatMoney(v)
 end
 
+-- The prices to list the units you hold at (FRV-1021, FM.ConfidencePrices in trade/Confidence.lua), a line for each length:
+-- "8h: 1g 11s 95c (69% Conf.)", grey where the longer listing brings less than a shorter one, "8h: no price that pays" without
+-- one; under them what lowers the 8h one's Confidence the most, when that is under 50% or has no price. info: FM.CostInfo's
+local NO_PRICE = { fair = "no price with a fair chance", pays = "no price that pays" }
+local function PriceLines(key, info, Add)
+    local lines = FM.ConfidencePrices(key, math_max(1, info.held), { cost = info.costUnit, floor = info.floor })
+    if not lines then return end -- nothing is known of its price
+    for _, hours in ipairs(FM.LISTING_LENGTHS) do
+        local line = lines[hours]
+        local text = NO_PRICE[line.why]
+        if not text then
+            text = string_format("%s (%d%% Conf.)%s%s", Money(line.price), math_floor(line.chance * 100 + 0.5),
+                line.little and ", little data" or "", line.late and ", not worth its deposit" or "")
+        end
+        Add("price", string_format("%s%dh: %s", INDENT, hours, text), nil, line.late and NONE or WHITE)
+    end
+    local at8 = lines[8]
+    local why = (at8.why or at8.chance < FM.CONFIDENCE_PRICE.SURE) and FM.ConfidenceReason(at8)
+    if why then Add("note", INDENT .. INDENT .. why) end
+end
+
 -- The cost section's lines (FRV-396), or false for none. A line is { kind, text, value, color }: kind "head" a gold
 -- header ("You have 11"), "row" an indented origin with its value, "top" a gold label with its value ("Sell at
--- least", "Sold in the last 30 days", "Crafting one now costs"), "note" a grey wrapped line under its row (only while Shift is held)
+-- least", "Sold in the last 30 days", "Crafting one now costs"), "price" a line of its own color (with Shift, PriceLines),
+-- "note" a grey wrapped line under its row
 function FM.CostLines(key, shift)
     local info = FM.CostInfo and FM.CostInfo(key)
     if not info then return false end
     local lines = {}
     local function Add(kind, text, value, color)
         lines[#lines + 1] = { kind = kind, text = text, value = value, color = color or WHITE }
-    end
-    local function Note(text)
-        if shift then Add("note", INDENT .. INDENT .. text) end
     end
     local hasVendor, hasCrafted = false, false
     if info.owned then
@@ -127,7 +148,6 @@ function FM.CostLines(key, shift)
                 Add("row", label, NO_COST_TEXT[o.kind])
             else
                 Add("row", label, Money(o.unit) .. " each")
-                Note(Money(o.unit * o.n) .. " in total")
             end
             hasVendor = hasVendor or o.kind == "v"
             hasCrafted = hasCrafted or o.kind == "c"
@@ -143,21 +163,10 @@ function FM.CostLines(key, shift)
                 label = string_format("Sell at least (disenchanting gives about %s)", Money(info.disenchant))
             end
             Add("top", label, Money(least) .. " each", (info.market and info.market < least) and RED or WHITE)
-            if info.floorKind == "vendor" then
-                Note(Money(info.vendorPays) .. " a vendor pays, after the 5% AH cut")
-            elseif info.floorKind == "disenchant" then
-                Note("about " .. Money(info.disenchant) .. " its materials sell for (estimate), after the 5% AH cut")
-            else
-                Note(Money(info.costUnit) .. " cost, after the 5% AH cut")
-            end
         end
-        if info.deposit8 and info.deposit24 then
-            Note(string_format("a listing that does not sell costs its deposit: %s each for 8h, %s for 24h",
-                Money(info.deposit8), Money(info.deposit24)))
-        end
+        if shift then PriceLines(key, info, Add) end
     elseif info.last then
         Add("top", "You last bought it at", Money(info.last.unit) .. " each")
-        Note(string_format("%s bought %s ago", FM.FormatCount(info.last.qty), FM.FormatAge(FM.Now() - info.last.t)))
     end
     -- how many of your units sold, each once (FRV-1010): "Sold in the last 30 days: 9 of 12 (75%)"
     local soldLabel, soldValue
@@ -165,10 +174,9 @@ function FM.CostLines(key, shift)
     if soldLabel then Add("top", soldLabel, soldValue) end
     if info.vendor and not hasVendor then
         Add("top", "A vendor sells it for", Money(info.vendor) .. " each")
-        -- a price another character saw at another standing (FRV-409: with Shift), your Bartering (FRV-411: always)
-        local rep, barter
-        if FM.VendorPriceNotes then rep, barter = FM.VendorPriceNotes(info.vendorOffer) end
-        if rep then Note(rep) end
+        -- your Bartering in that price (FRV-411)
+        local _, barter
+        if FM.VendorPriceNotes then _, barter = FM.VendorPriceNotes(info.vendorOffer) end
         if barter then Add("note", INDENT .. INDENT .. barter) end
     end
     -- the materials of one craft at today's prices: for crafted units you have, an item you do not have, or with Shift
@@ -180,7 +188,7 @@ function FM.CostLines(key, shift)
     return #lines > 0 and lines or false
 end
 
--- The section of an item, cached per Shift state (its notes show only with Shift)
+-- The section of an item, cached per Shift state (its prices to list at show only with Shift)
 local function CostLines(key)
     local shift = (IsShiftKeyDown and IsShiftKeyDown()) and true or false -- guide: item.shift
     local id = key .. (shift and "+" or "")
@@ -268,6 +276,8 @@ local function OnItemTooltip(tooltip, data)
                 tooltip:AddLine(line.text, NONE[1], NONE[2], NONE[3], true)
             elseif line.kind == "head" then
                 tooltip:AddLine(line.text, LABEL[1], LABEL[2], LABEL[3])
+            elseif line.kind == "price" then
+                tooltip:AddLine(line.text, c[1], c[2], c[3], true)
             else
                 local l = line.kind == "top" and LABEL or ROW
                 tooltip:AddDoubleLine(line.text, line.value, l[1], l[2], l[3], c[1], c[2], c[3])

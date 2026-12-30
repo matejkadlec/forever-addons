@@ -303,20 +303,30 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
       (3/5): 1.3 per craft on average" (1.128, FRV-412: Legacy perks below)
     * **A vendor sells it for** "7s 20c each" when a vendor sells the item without limit, unless your units are from
       a vendor: the price for the logged-in character (1.116, FRV-409, FRV-411: Legacy perks below). Under it, with
-      your Legacy perk Bartering, "With your Legacy perk Bartering (2/2): 10% off vendor prices", and with Shift
-      the grey note when another character's visit changed it, "seen by Bankalt at Honored: 10% more for you"
+      your Legacy perk Bartering, "With your Legacy perk Bartering (2/2): 10% off vendor prices"
     * Until the character's pool has started (the first seconds of its first session) every item is one you do not
       have
   * **An item you do not have** (nothing in bags, bank or on the AH): only the rows that apply, each one line:
     **You last bought it at** "4s 89c each" (the newest purchase of this character in the last 30 days,
-    `FM.LastBought`; with Shift how many and when, "10 bought 3d ago"), **Sold in the last 30 days** "20 of 20
+    `FM.LastBought`), **Sold in the last 30 days** "20 of 20
     (100%)", **A vendor sells it for** "7s 20c each",
     **Crafting one now costs (materials)**. None of them: no section; an item that can never go to the AH
     (`FM.NeverSellable`) has none either
-  * **Hold Shift** for grey notes under their rows: the total of an origin that cost gold ("3g 1s 95c in total"),
-    what the floor is ("33s 55c cost, after the 5% AH cut", "5s 0c a vendor pays, after the 5% AH cut") and what a
-    listing that does not sell costs ("a listing that does not sell costs its deposit: 2s 0c each for 8h, 6s 0c for
-    24h"; left out while the deposit is not known)
+  * **Hold Shift** (1.257, FRV-1021) for the prices to list what you hold at, one line per length of a listing under "Sell at
+    least", each with its Confidence, the real chance that a unit sells in that time (both under The Confidence and The price
+    rule below): "2h: 1g 11s 95c (55% Conf.)", "8h: 1g 11s 95c (69% Conf.)", "24h: 1g 11s 95c (76% Conf.)". They are for the
+    units in your bags and bank (at least 1); what you have on the AH counts as listed beside them
+    * "8h: no price with a fair chance": no price above "Sell at least" reaches 15%. "8h: no price that pays": the market
+      stands under "Sell at least", or the lost deposits would eat the profit
+    * a grey line that ends with ", not worth its deposit": the longer listing brings less than a shorter one
+    * ", little data": its buyers are not known yet
+    * one grey line under the three, only while the 8h line is under 50% or has no price: what lowers its Confidence the most
+      (`FM.ConfidenceReason`): "few buyers: about 4 a day for your 3 units", "sellers answer faster than buyers come: 13
+      answers and 4 buyers a day", "above the usual price (55g 46s)", "2 of your listings at this price did not sell in the
+      last 3 days", "9 units of others are cheaper", "a profit of 8g 00s a unit seldom lasts: others go under it", "its buyers
+      are not known yet"
+    * no lines for an item of which neither a price of others nor a usual price is known
+    * until 1.256 Shift added grey notes under the rows instead (totals, what the floor is, the deposits, when you bought it)
   * **Today's prices of the materials** (Crafting one now costs): priced the way the marketplace prices them
       (`FM.MaterialUnit`: the vendor or the AH ladder for that many crafts, at least at the material's 8 hour
       average unless 3 times as many are listed for less (`FM.BatchRef`, see Marketplace, Material prices), whichever is cheaper, or both where the AH has
@@ -750,7 +760,7 @@ The Legacy system's Professions tree has four perks that change what ForeverFree
   Where a vendor price shows, one line says so: the item tooltip under "A vendor sells it for", a Vendor flip's
   row tooltip, a craft's materials from a vendor and Learn's recipe from a vendor, "With your Legacy perk Bartering
   (2/2): 10% off vendor prices", once per tooltip; where another character's visit changed the price, a grey line
-  names it too ("seen by Bankalt at Honored: 10% more for you"; on a craft's materials with the material's name
+  names it too, but not on the item tooltip ("seen by Bankalt at Honored: 10% more for you"; on a craft's materials with the material's name
   first, once). Trainer prices and the open merchant's own prices are not converted. A Picks step that buys at a
   vendor at a price your Bartering lowered names the discount (1.135, FRV-477): the grey note of a craft's material in the
   tooltip "3 per craft, vendor, -10% at the vendor" (until 1.251 the craft's buy step too), a vendor resell's step, learning a vendor's pattern "learn at ... (90s, -10%)" and a Blueprint bought at a vendor; nothing at rank 0
@@ -4377,7 +4387,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     item's vendor price in lost deposits. It stays a choice by hand (the bar's Length, "Selling tab length")
 * **The Confidence** (1.255, FRV-1020, `FM.Confidence` in trade/Confidence.lua; measured in FRV-1015 on every closed listing of
   the maintainer's data): the real chance that a unit listed at a price for 2, 8 or 24 hours sells, kept within 1% and 99%.
-  **No tab shows it and no plan uses it yet** (FRV-1021, FRV-1022 and FRV-1025 will); the share above stays what Picks counts with.
+  The item tooltip shows it with Shift (1.257, FRV-1021); the plan still counts with the share above.
   The chance of 8 hours is a sum on the scale logit(p) = ln(p / (1 - p)); its terms are the parts a caller gets, so it can
   name what lowers the chance most. A term whose input is not known counts nothing
   * An item sold per auction: 1.438 - 0.566 x ln(units / buyers of 8 hours) + 0.661 x race - 3.092 x over - 0.408 x ln(1 +
@@ -4396,6 +4406,18 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   * A commodity: -0.709 - 0.535 x ln(units / buyers of 8 hours) - 2.013 x (price / median - 1) above the median of the last 7
     days' average prices. 2 hours: -0.563 + 0.891 x that; 24 hours: + 0.325 (an item's: too few 24h posts of commodities). No
     buyers known: 79%
+* **The price rule** (1.257, FRV-1021, `FM.ConfidencePrices` and `FM.ConfidencePrice` in trade/Confidence.lua): the price to list
+  units at for 2, 8 or 24 hours. Of the candidates it takes the one with the most gain x Confidence, gain = units x (Confidence
+  x (95% of the price - cost) - (1 - Confidence) x the deposit of the length); a cost that is not known counts as 0
+  * Candidates of an item sold per auction: "Sell at least", every 2.5% above it, one copper under each price of others and
+    the usual price; none over 1.5 x the dearer of the usual price and the cheapest price of others. Your own auctions are no
+    price to go under. Of a commodity: "Sell at least", one copper under the cheapest price of others and, when that is lower,
+    the median of its last 7 days' average prices
+  * Prices of others: the view of the Confidence, else the last ones seen, however old (the Market Data's estimates too); an
+    old one gives prices to go under, not the Confidence's term for a view
+  * Left out: a price with more units of others under it than buyers come in the hours of the listing (at least 1), one whose
+    Confidence is lower than the one the shorter length shows, one under 15%, and one without a gain
+  * No buyers known: every price has the same Confidence, so nothing above one copper under others (without any: the usual price)
 * **C/8h** and **C/24h** (1.16, until then one "Circ. 12h" column) come from the deep scan diffs (intervals up to
   8h, at least 2h covered): units that left the AH before their time ran out, bought or taken down (Forever hides
   sellers, so both look the same). One measured rate shown over both listing durations, so a row says straight away

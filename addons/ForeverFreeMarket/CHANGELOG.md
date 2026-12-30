@@ -1,5 +1,9 @@
 # Changelog: Forever Free Market
 
+## 1.258.0
+
+- **Item tooltips:** hold Shift to see at which price to list what you hold, one line each for 2, 8 and 24 hours with its Confidence, the real chance that it sells in that time ("8h: 1g 11s 95c (69% Conf.)"). It never goes under "Sell at least", and it says so when the market leaves no price that pays or none with a fair chance. While 8 hours are under 50%, a grey line says what lowers the Confidence the most, like few buyers or sellers who answer faster than buyers come. A grey price line means the longer listing is not worth its deposit. These lines take the place of the grey explanations Shift showed before
+
 ## 1.257.0
 
 - **Buying, Selling:** a click on a row shows its listings and price almost at once. Forever Free Market used to wait nearly a second after the Auction House had answered

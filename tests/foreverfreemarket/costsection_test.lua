@@ -1,35 +1,40 @@
 -- ForeverFreeMarket ui/Tooltip.lua FM.CostLines over trade/Cost.lua FM.CostInfo: the item tooltip's cost section (FRV-396).
 -- Rules:
 --   * it answers three questions in this order: what you have and what it cost, the least to sell one for, what
---     making one costs now. Every money value names one unit ("each", or a label that names one); totals only with
---     Shift, in notes
+--     making one costs now. Every money value names one unit ("each", or a label that names one)
 --   * an item you have (bags and bank, plus your units on the AH): "You have N" ("(M on the AH)" when some are
 --     posted), one row per origin of your pool (trade/Pool.lua: bought, crafted, from a vendor, from earlier, held
 --     before Forever Free Market, looted) with its average each, looted units "no cost", units held before the pool
 --     started "cost not known" (FRV-423); whole counts that add up to N (largest remainder)
 --   * "Sell at least" is the bare floor, no deposit and the same for any listing length: what the units that cost gold
 --     cost / 0.95, or what a vendor pays / 0.95 when that is more; rounded up, red when the AH price is under it; no
---     row when neither exists. With Shift the notes say what it is and what a listing that does not sell costs
+--     row when neither exists
+--   * with Shift (FRV-1021) a price to list what you hold at stands under it for 2, 8 and 24 hours with its Confidence
+--     (trade/Confidence.lua, confidenceprice_test.lua), "no price ..." where there is none, grey where a longer listing brings
+--     less than a shorter one; under them one note, what lowers the 8h one the most, when that is under 50% or has no price.
+--     Without Shift nothing of it; an item whose prices nobody has seen has no such lines
 --   * "Crafting one now costs (materials)": for crafted units you have, an item you do not have, or with Shift
 --   * an item you do not have: only "You last bought it at" (this character, 30 days), "A vendor sells it for" and
 --     "Crafting one now costs"; none of them, or an item that can never be sold: no section
 --   * until the character's pool has started, every item is one you do not have
 -- Until 1.104 the section was "Material cost" or "Cost" for "N pcs" with "today's prices", "you paid" and an 8h and 24h
--- "Sell at least" that held one lost deposit (and an AH price for looted units).
+-- "Sell at least" that held one lost deposit (and an AH price for looted units). Until 1.256 Shift added grey notes: totals,
+-- what the floor is, the deposits, when you bought an item.
 
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/Listings.lua", "trade/Crafts.lua", "trade/Cost.lua",
-    "trade/Pool.lua", "ui/Tooltip.lua" }
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/sources/", "trade/Places.lua", "trade/calc/", "trade/Listings.lua",
+    "trade/Confidence.lua", "trade/Crafts.lua", "trade/Cost.lua", "trade/Pool.lua", "ui/Tooltip.lua" }
 local NOW = 1800000000
 
 -- A session of "Ada" whose pool has started (unless started is false). state.units[key] = her sellable units in bags
 -- and bank, state.ah[key] = the AH price, state.vendor[key] = what a vendor asks (without limit), state.mat[key] = a
--- material's price today, state.recipes[key] = a recipe of the item, state.bound[key] = it can never be sold. What a
+-- material's price today, state.recipes[key] = a recipe of the item, state.bound[key] = it can never be sold,
+-- state.market[key] = what is known of its market (FM.ConfidenceMarket's; without one: no price seen). What a
 -- vendor pays and the stack size are the saved item facts (R.facts "sell:stack"): Pays(key, copper, stack)
 local function Session(started)
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
-    local state = { units = { ["6948"] = 1 }, ah = {}, vendor = {}, mat = {}, recipes = {}, bound = {} }
+    local state = { units = { ["6948"] = 1 }, ah = {}, vendor = {}, mat = {}, recipes = {}, bound = {}, market = {} }
     env.clock = NOW
     env.UnitName = function() return "Ada" end
     env.UnitNameUnmodified = function() return "Ada" end
@@ -50,6 +55,9 @@ local function Session(started)
     FM.RecipeOf = function(key) return state.recipes[key] end
     FM.NeverSellable = function(key) return state.bound[key] or false end
     FM.LatestRecord = function() return nil end
+    FM.ConfidenceMarket = function(key)
+        return state.market[key] or { key = key, now = NOW, commodity = FM.ItemStacks(key) == true, listed = 0, listings = {} }
+    end
     function state.Pays(key, copper, stack)
         r.facts = r.facts or {}
         r.facts[key] = tostring(copper) .. ":" .. tostring(stack or 20)
@@ -101,12 +109,9 @@ H.test("cost section: bought units (case 1): what they cost each, the floor from
     H.same(Lines(FM, "1001", true), {
         "You have 120",
         "120 bought | 4s 20c each",
-        "> 5g 4s 0c in total",
         "Sell at least (your cost + AH cut) | 4s 43c each (red)",
-        "> 4s 20c cost, after the 5% AH cut",
-        "> a listing that does not sell costs its deposit: 30c each for 8h, 90c for 24h",
         "Crafting one now costs (materials) | 10s 23c",
-    }, "with Shift: the total, what the floor is, the deposits, the recipe")
+    }, "with Shift: the recipe, no grey explanation; no price seen: none to list it at")
 end)
 
 H.test("cost section: looted units (case 2) cost nothing; the floor is what a vendor pays, none without one", function()
@@ -123,9 +128,7 @@ H.test("cost section: looted units (case 2) cost nothing; the floor is what a ve
         "You have 12",
         "12 looted or gathered | no cost",
         "Sell at least (a vendor pays 5s 0c) | 5s 27c each",
-        "> 5s 0c a vendor pays, after the 5% AH cut",
-        "> a listing that does not sell costs its deposit: 1s 0c each for 8h, 3s 0c for 24h",
-    }, "with Shift: no total for units that cost nothing")
+    }, "the same with Shift")
     Holds(r, state, "2003", 12, "12|0|l:" .. NOW .. ":12:0")
     H.same(Lines(FM, "2003"), { "You have 12", "12 looted or gathered | no cost" }, "no vendor price: no Sell at least")
 end)
@@ -192,7 +195,7 @@ H.test("cost section: bought and looted units (case 5): a row each, the floor fr
         "Sell at least (your cost + AH cut) | 35s 32c each (red)",
     }
     H.same(Lines(FM, "5005"), expected, "case 5")
-    H.eq(Lines(FM, "5005", true)[3], "> 3g 1s 95c in total", "with Shift: the bought ones' total")
+    H.same(Lines(FM, "5005", true), expected, "with Shift: no total")
     -- shares of units: 9.107 bought and 1.895 looted show 9 and 2
     Holds(r, state, "5005", 11, "11.002|30195|b:" .. NOW .. ":9.107:30195;l:" .. NOW .. ":1.895:0")
     local lines = Lines(FM, "5005")
@@ -231,7 +234,7 @@ H.test("cost section: an item you do not have (case 7): only the rows that apply
     H.same(Lines(FM, "7001"), { "Crafting one now costs (materials) | 95s 8c" }, "a recipe")
     r.buys = { (NOW - 3 * 86400) .. ",7002,10,4890,Ada", (NOW - 86400) .. ",7002,5,9999,Bee" }
     H.same(Lines(FM, "7002"), { "You last bought it at | 4s 89c each" }, "bought 3 days ago, not another character's")
-    H.same(Lines(FM, "7002", true), { "You last bought it at | 4s 89c each", "> 10 bought 3d ago" }, "with Shift")
+    H.same(Lines(FM, "7002", true), { "You last bought it at | 4s 89c each" }, "with Shift")
     r.buys = { (NOW - 31 * 86400) .. ",7002,10,4890,Ada" }
     H.eq(Lines(FM, "7002"), false, "a purchase older than 30 days: no section")
     state.vendor["7003"] = 720
@@ -254,7 +257,7 @@ H.test("cost section: the vendor's floor wins when it is higher (case 8)", funct
     }, "10s 53c, not the cost floor's 7s 93c")
 end)
 
-H.test("cost section: the floor is the same for any listing length (case 9), only the Shift note names both", function()
+H.test("cost section: the floor is the same for any listing length (case 9)", function()
     local FM, _, state, r = Session()
     Holds(r, state, "1001", 120, "120|50400|b:" .. NOW .. ":120:50400")
     state.Pays("1001", 150, 200)
@@ -262,7 +265,67 @@ H.test("cost section: the floor is the same for any listing length (case 9), onl
     local at8 = Lines(FM, "1001", true)
     FM.SellDuration = function() return 3 end
     H.same(Lines(FM, "1001", true), at8, "the same rows")
-    H.eq(at8[#at8], "> a listing that does not sell costs its deposit: 30c each for 8h, 90c for 24h", "both deposits")
+end)
+
+---------------------------------------------------------------- the prices to list it at (Shift, FRV-1021)
+
+-- An item (no commodity) you hold n of at 1g each, a vendor pays 10s, so its 8h deposit is 2s; its market as given
+local function Listed(n, market)
+    local FM, _, state, r = Session()
+    Holds(r, state, "3003", n, n .. "|" .. n * 10000 .. "|c:" .. NOW .. ":" .. n .. ":" .. n * 10000)
+    state.Pays("3003", 1000, 1)
+    local m = { key = "3003", now = NOW, listed = 0, listings = {}, bought = market.perDay, answers = 1 }
+    for k, v in pairs(market) do m[k] = v end
+    m.known = m.ladder
+    state.market["3003"] = m
+    return FM, m
+end
+-- The lines between "Sell at least" and the end
+local function Prices(FM, key)
+    local lines, out = Lines(FM, key, true), {}
+    for i, line in ipairs(lines) do
+        if i > 3 then out[#out + 1] = line end
+    end
+    return out
+end
+
+H.test("cost section: with Shift a price for 2, 8 and 24 hours with its Confidence, by the price rule for what you hold", function()
+    local FM, market = Listed(2, { perDay = 40, usual = 20000, ladder = { { 20000, 1 } } })
+    local prices = FM.ConfidencePrices("3003", 2, { market = market, cost = 10000, floor = 10000 / 0.95 })
+    local expected = {}
+    for i, hours in ipairs({ 2, 8, 24 }) do
+        local line = prices[hours]
+        expected[i] = string.format("%dh: %s (%d%% Conf.)%s", hours, (FM.FormatMoney(line.price):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")), math.floor(line.chance * 100 + 0.5),
+            line.late and ", not worth its deposit" or "")
+    end
+    H.same(Prices(FM, "3003"), expected, "three lines, no note while 8 hours are over 50%")
+    H.eq(prices[8].chance > 0.5, true, "(they are)")
+    H.eq(#Lines(FM, "3003"), 3, "nothing of it without Shift")
+end)
+
+H.test("cost section: the price lines say what is missing, and why the Confidence is low", function()
+    local FM = Listed(2, { perDay = 2, usual = 8000, ladder = { { 8000, 9 } } })
+    H.same(Prices(FM, "3003"), { "2h: no price that pays", "8h: no price that pays", "24h: no price that pays", "> above the usual price (80s 0c)" },
+        "the market is under your Sell at least")
+    FM = Listed(1, { perDay = 3, answers = 60, usual = 30000, ladder = { { 30000, 1 } } })
+    local lines = Prices(FM, "3003")
+    H.eq(lines[4], "> sellers answer faster than buyers come: 60 answers and 3 buyers a day", "8 hours are under 50%")
+    FM = Listed(40, { perDay = 1, answers = 40, usual = 30000, ladder = { { 30000, 1 } } })
+    lines = Prices(FM, "3003")
+    H.same({ lines[1], lines[2], lines[3] }, { "2h: no price with a fair chance", "8h: no price with a fair chance", "24h: no price with a fair chance" },
+        "40 units for a buyer a day")
+    FM = Listed(1, { usual = 30000, ladder = { { 30000, 1 } } })
+    lines = Prices(FM, "3003")
+    H.eq(lines[2], "8h: 2g 99s 99c (46% Conf.), little data", "its buyers are not known")
+    H.eq(lines[4], "> its buyers are not known yet", "which the note says too")
+end)
+
+H.test("cost section: a longer listing that brings less than a shorter one is grey and says so", function()
+    local FM = Listed(1, { perDay = 60, usual = 11500, ladder = { { 11500, 1 } } })
+    FM.Deposit = function(_, _, duration) return ({ 10, 40, 5000 })[duration] end
+    local lines = FM.CostLines("3003", true)
+    H.eq(lines[6].text:find("^%s+24h: .* Conf%.%), not worth its deposit$") ~= nil, true, "24h: " .. lines[6].text)
+    H.eq(lines[6].color[1] < 1 and lines[5].color[1] == 1, true, "grey, the 8h line is not")
 end)
 
 H.test("cost section: until the pool has started every item is one you do not have", function()
