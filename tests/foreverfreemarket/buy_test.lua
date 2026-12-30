@@ -27,6 +27,7 @@
 
 local H = require("harness")
 local AH = require("test_ah")
+local Sc = require("ah_scene")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "scan/ItemList.lua", "scan/Diff.lua",
     "scan/Auctionator.lua", "scan/Search.lua", "scan/SearchQueue.lua", "trade/sources/", "trade/Places.lua", "trade/calc/",
@@ -586,4 +587,79 @@ H.test("the row tooltip: what no column shows, no Need, Up to or Listed line (FR
             p = { ladder = { { 100, 10 }, { 130, 20 } }, own = 0, partial = true, upTo = 130 } })
         H.eq(table.concat(lines, "\n"):find("At or under Up to:  " .. units, 1, true) ~= nil, true, "Up to " .. upTo .. ": " .. units)
     end
+end)
+
+---------------------------------------------------------------- from an answer to the screen (FRV-1223), the whole AddOn
+
+local FRAME = 0.05
+
+-- Buying open at the test AH with these goods, the first one selected and priced; w.drawn: the times of its draws since,
+-- w.came: when the last results event came
+local function Tab(again)
+    local w = AH.New({ seed = 7, frame = FRAME, settings = { undercutOnOpen = false }, again = again })
+    w.OtherPosts(2589, 100, 30, "Seller1")
+    w.OtherPosts(9001, 300, 50, "Seller2")
+    w.drawn = {}
+    w.Open("buy")
+    w.Run(3)
+    local Draw, page = w.FM.RefreshTable, w.FM.AHPageView("buy")
+    w.FM.RefreshTable = function(v)
+        if v == page then w.drawn[#w.drawn + 1] = w.Now() end
+        return Draw(v)
+    end
+    w.FM.On("COMMODITY_SEARCH_RESULTS_UPDATED", function() w.came, w.events = w.Now(), (w.events or 0) + 1 end)
+    -- the frames from the results event to the first draw after it
+    function w.Frames()
+        w.drawn = {}
+        local n = w.events or 0
+        H.eq(w.Until(function() return (w.events or 0) > n end, 5), true, "(answered)")
+        for i = #w.drawn, 1, -1 do
+            if w.drawn[i] < w.came then table.remove(w.drawn, i) end
+        end
+        H.eq(w.Until(function() return #w.drawn > 0 end, 3), true, "(drawn)")
+        return math.floor((w.drawn[1] - w.came) / FRAME + 0.5)
+    end
+    return w
+end
+
+H.test("Buying: the selected row's answer is on screen two frames after its event at most, once (FRV-1223)", function()
+    local w = Tab({ 0.3, 0.9 })
+    w.FM.BuyShowSelection("Goods", { { key = "2589", need = 40, upTo = 120 }, { key = "9001", need = 5, upTo = 400 } })
+    local frames = w.Frames()
+    H.eq(frames <= 2, true, frames .. " frames")
+    local shown = Sc.Buy(w)
+    H.same({ shown.row.key, shown.row.live, shown.row.cheapest, #Sc.BuyLines(w), shown.text }, { "2589", true, 100, 1, "Buy 30" }, "the row, its listings and the bar")
+    local n = #w.drawn
+    w.Run(2)
+    H.same({ w.events, #w.drawn }, { 3, n }, "the same answer's two later events draw nothing")
+    -- another row's answer keeps its 0.25 s: Check all's answers come one by one
+    w.FM.SearchRequest("9001", "c", "flips")
+    frames = w.Frames()
+    H.eq(frames >= 5 and frames <= 6, true, "another row: " .. frames .. " frames")
+end)
+
+H.test("Buying: a draw for the selected row takes the place of one that is due for another (FRV-1223)", function()
+    local w = Tab()
+    w.FM.BuyShowSelection("Goods", { { key = "2589", need = 40, upTo = 120 }, { key = "9001", need = 5, upTo = 400 } })
+    w.Run(3)
+    w.drawn = {}
+    w.FM.BuySearched("9001") -- (as the capture tells of an answer)
+    w.Run(0.1)
+    H.eq(#w.drawn, 0, "the other row's waits")
+    w.FM.BuySearched("2589")
+    w.Run(FRAME)
+    H.eq(#w.drawn, 1, "the selected one's is drawn")
+    w.Run(0.3)
+    H.eq(#w.drawn, 1, "for both")
+end)
+
+H.test("Buying: its clock runs while the AH is open, also with the tab hidden, and not after it (FRV-1223)", function()
+    local w = Tab()
+    w.Hold(true) -- (the AH stays busy: the row's check waits in the queue)
+    w.FM.BuyShowSelection("Goods", { { key = "2589", need = 40, upTo = 120 } })
+    w.Run(1)
+    H.eq(w.FM.SearchRequestState("2589", "buy"), "queued", "the check waits")
+    w.Page("sell")
+    w.Run(0.7)
+    H.eq(w.FM.SearchRequestState("2589", "buy"), nil, "the tab hidden: its request leaves the queue")
 end)

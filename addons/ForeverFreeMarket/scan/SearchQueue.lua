@@ -16,7 +16,7 @@ local _, FM = ...
 --     asked: somebody waits for this price (a row selected on Buying or Selling, Refresh). Asked requests go
 --     first, the newest of them first; an asker's newer one replaces its older one that has not gone out. Background: the
 --     rest, first in first out (the Buy tab's Check all, Undercut scan of ui/AuctionsCancel.lua, the flip check of
---     scan/Search.lua), only while no asked one waits and, for the clicks on Cancelling, no cancel is on its way
+--     scan/FlipCheck.lua), only while no asked one waits and, for the clicks on Cancelling, no cancel is on its way
 --     (FM.AuctionsCancelling, FRV-1007)
 --   * Blizzard's pages: a background search waits while Blizzard shows a commodity's Sell page or Buy page, one of an
 --     item sold per auction also while it shows an item's: their lists follow every search result
@@ -74,8 +74,7 @@ local TICK = 0.2
 local MAX_REQUESTS = 8    -- the list takes no more background requests than this (the Buy tab keeps at most a few in it)
 local KIND_WAIT = 2       -- a request of an item whose kind is not known waits this long for the item's data
 local TRIES = 2           -- the searches of one request: the second one when the first brought no answer
-local READ_WAIT = 2       -- an answer whose rows could not be read in this time counts as none (scan/Search.lua reads
-                          -- them 0.6 s after the event)
+local READ_WAIT = 2       -- an answer whose rows were not read in this time (scan/Search.lua: 0.6 s at most) counts as none
 local DROPS = 5           -- how often a search the client dropped goes out again before it counts as one without an answer
 local LATE_WAIT = 30      -- an answer this long after the request's end is still logged as its own
 local LOG_MAX = 100       -- R.searchLog keeps this many lines
@@ -157,7 +156,7 @@ local function Id(key, bonus)
 end
 
 -- One line of R.searchLog per search of a request: "<minute>,<key>,<asker>,<kind>,<told>,<call>,<end>,<rows>,<ms>,
--- <traffic>" (the requests of anybody since it went out and the AH's throttle events, scan/AHTraffic.lua)
+-- <traffic>,<events>,<whole>" (<traffic>: scan/AHTraffic.lua, what anybody asked since; the last two: FM.SearchLogLine)
 local function Log(r, how, rows, full)
     if r.turn and not r.log then return end -- (a watched item's first check of the visit only: it is checked all the time)
     local data = FM.R and FM.R()
@@ -165,9 +164,9 @@ local function Log(r, how, rows, full)
     if type(data.searchLog) ~= "table" then data.searchLog = {} end
     local log = data.searchLog
     local ms = r.answeredAt and r.sentAt and tostring(math_floor((r.answeredAt - r.sentAt) * 1000 + 0.5)) or ""
-    log[#log + 1] = table_concat({ FM.Enc(math_floor((FM.Now() - FM.EPOCH) / 60)), r.key, r.who, r.unsure and "?" or r.call,
+    log[#log + 1] = FM.SearchLogLine(log, r.sentAt, table_concat({ FM.Enc(math_floor((FM.Now() - FM.EPOCH) / 60)), r.key, r.who, r.unsure and "?" or r.call,
         r.told or "", r.form or (r.call == "i" and "item" or "plain"), how, rows and (rows .. (full and "" or "+")) or "", ms,
-        r.mark and FM.AHTrafficRequests(r.mark) .. " " .. FM.AHTrafficEvents(r.mark) or "" }, ",")
+        r.mark and FM.AHTrafficRequests(r.mark) .. " " .. FM.AHTrafficEvents(r.mark) or "" }, ","))
     while #log > LOG_MAX do table_remove(log, 1) end
 end
 FM.SearchLog = Log -- a click's search in Blizzard's window (ui/AHButton.lua, FRV-762)
@@ -601,6 +600,9 @@ function FM.SearchEmpty(itemID, kind)
     if r.call == "c" and (kind == "c" or r.itemEmpty) then return "both" end
     return "hold"
 end
+
+-- Whether the rows of an answer to the queue's own search are still to be read: they are never a repeat (scan/Search.lua)
+function FM.SearchAwaits(item) return Q.reading[Sig(item)] ~= nil or Q.lone[Sig(item)] ~= nil end
 
 -- Whether an answer of this variant's key is one the queue asked for, and the bonus it asked for when the key is that
 -- variant's (scan/Search.lua, before it keeps the answer)
@@ -1126,7 +1128,7 @@ function FM.SearchRequestText(key, who, bonus)
 end
 
 -- Whether the search of the item on its way, or its answer read now, is for who alone (the flip check's answers are
--- logged less often, scan/Search.lua)
+-- logged less often, scan/FlipCheck.lua)
 function FM.SearchOnlyFor(key, who)
     local r = Running(key)
     return r ~= nil and r.askers[who] ~= nil and next(r.askers, next(r.askers)) == nil

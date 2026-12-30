@@ -1,5 +1,11 @@
 # Changelog: Forever Free Market
 
+## 1.257.0
+
+- **Buying, Selling:** a click on a row shows its listings and price almost at once. Forever Free Market used to wait nearly a second after the Auction House had answered
+- **Cancelling:** the Undercut scan is a little faster too
+- Internal: two clocks no longer run while nothing needs them, and the check of the plan's flips has a file of its own
+
 ## 1.256.1
 
 - **Item tooltips:** green, blue and epic weapons and armor show what disenchanting gives, "Disenchant: about 7s 40c (estimate)", once one of your characters is an enchanter. Soulbound pieces and quest rewards have the line too, so you can choose between a vendor and disenchanting. It is green when disenchanting gives more than the piece brings otherwise. Hold Shift to see which materials it can give. The chances are those of Classic, nobody has measured them on Forever yet

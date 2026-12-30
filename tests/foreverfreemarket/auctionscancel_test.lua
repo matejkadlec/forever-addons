@@ -1211,7 +1211,7 @@ H.test("undercut scan: its result names the items whose answer was only a first 
         "and the one without an answer")
 end)
 
--- Review round 1 of PR 132: the queue's wait ends at the answer's event, scan/Search.lua stores the answer 0.6 s later;
+-- Review round 1 of PR 132: the queue's wait ends at the answer's event, scan/Search.lua stores the answer up to 0.6 s later;
 -- the scan ended in between and named its last item as not answered
 H.test("undercut scan: its end waits for the last answer to be stored, so a fresh answer is not named missing", function()
     local FM, env, r, w = Load()
@@ -1227,7 +1227,7 @@ H.test("undercut scan: its end waits for the last answer to be stored, so a fres
     FM.AuctionsCancelTick()
     H.eq(S.scan ~= nil, true, "the scan waits for the answer to be stored")
     H.eq(bar.scan:GetText(), "Undercut scan 1/1", "its progress stays on the button")
-    -- 0.6 s later scan/Search.lua stores it
+    -- scan/Search.lua stores it
     w.Run(0.4)
     FM.live = { [LEATHER] = { t = FM.Now(), ladder = { { 60, 5 } }, qty = 5, kind = "c" } }
     FM.AuctionsCancelTick()

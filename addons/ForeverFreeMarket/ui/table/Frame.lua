@@ -742,6 +742,7 @@ local function CreateTable()
         FM.TableEnsure()
         view.rowsCache = nil
         Render()
+        if FM.FlipCheckFollow then FM.FlipCheckFollow() end -- the live check of the plan's flips (scan/FlipCheck.lua)
     end)
     f:Hide()
     -- after its own OnShow / OnHide: the layer of "Marketplace window priority", raised when clicked (FRV-219)

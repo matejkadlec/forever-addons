@@ -1053,7 +1053,7 @@ H.test("a watched item: a variant's answer that comes late, before the search go
     w.Sends(2)
     w.Wait(3.5) -- (the AH's throttle keeps the next search back)
     H.same({ w.FM.searchQueue.watch.ready, w.FM.searchQueue.watch.tries }, { true, 1 }, "given up, it waits to go out again")
-    w.Wait(1.5)
+    H.eq(w.Until(function() return w.FM.live[tostring(SWORD)].ladder[1][1] ~= 5100 end, 2), true, "(the answer is read)")
     H.same({ w.seen, w.Watch().pr }, { { 5100 }, 5100 }, "the answer alone tells the watch nothing")
     w.Wait(8)
     H.eq(w.Sent(), "browse Gladius, plain 2488:61, plain 2488:60", "no second search of it")

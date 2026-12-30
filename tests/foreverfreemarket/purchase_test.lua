@@ -89,7 +89,7 @@ local function Load(options)
         for i, unit in ipairs({ ... }) do ids[i] = w.OtherPosts(SWORD, unit).id end
         return unpack(ids)
     end
-    -- the item is searched now and its answer read (scan/Search.lua, 0.6 s after its event); w.info is what the tab shows
+    -- the item is searched now and its answer read (scan/Search.lua); w.info is what the tab shows
     function w.Look(item)
         H.eq(w.Search(item or SWORD), true, "(the search is answered)")
         w.Run(0.625)

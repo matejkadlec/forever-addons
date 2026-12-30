@@ -488,6 +488,7 @@ function FM.RefreshTable(v)
     if FM.RecipeLineUpdate then FM.RecipeLineUpdate() end -- the profession window's line (FRV-499)
     -- and the sticky row tooltips, as "Auto-refresh" says (ui/StickyTooltip.lua)
     if FM.StickyRefresh then FM.StickyRefresh() end
+    if FM.FlipCheckFollow then FM.FlipCheckFollow() end -- the live check of the plan's flips (scan/FlipCheck.lua)
 end
 
 -- The quality of an item drawn white arrived (FRV-275, core/Store.lua FM.ItemQuality): the shown rows are drawn again

@@ -24,7 +24,7 @@ local function Fixed(seconds) return { seconds, seconds, seconds } end
 ---------------------------------------------------------------- Buying
 
 -- 60 Linen Cloth of others, 30 at 1s and 30 at 1s 50c, the row of Need 40 at most 1s 20c selected and priced: Buy 30; a fast AH, so a purchase ends
--- within the 0.6 s between a search's answer and its read
+-- within half a second
 local function Cloth(r, seed, prepare)
     local w = r.World(AH.New({ seed = seed, throttleWait = { 0.01, 0.02 },
         delay = { search = Fixed(0.1), quote = Fixed(0.1), confirm = Fixed(0.1) } }))
@@ -49,6 +49,11 @@ end
 for _, case in ipairs({
     { "another asker's search", 41, function(w) w.FM.SearchRequest(tostring(CLOTH), "c", "flips") end },
     { "your Refresh", 42, function(w) w.Click(Sc.Buy(w).refresh, "Refresh") end },
+    -- (its results event comes twice more, during the purchase and after it, FRV-1223)
+    { "your Refresh, three results events", 42, function(w)
+        w.o.again = { 0.3, 0.9 }
+        w.Click(Sc.Buy(w).refresh, "Refresh")
+    end },
 }) do
     Sc.Scene("FRV-1040: a list asked for before a purchase (" .. case[1] .. ") never brings the bought units back", function(r)
         local w = Cloth(r, case[2])
@@ -60,7 +65,7 @@ for _, case in ipairs({
         r.Rule(w.Until(function() return Sc.Bought(w, CLOTH) == 30 end, 5), "the 30 cheapest are bought", w.Said())
         local boughtAt = w.Now()
         w.Until(function() return w.FM.PurchasePending() == nil end, 2)
-        r.Rule(w.Now() - boughtAt < 0.5, "(within the search's read)", string.format("%.2f s", w.Now() - boughtAt))
+        r.Rule(w.Now() - boughtAt < 0.5, "(within half a second)", string.format("%.2f s", w.Now() - boughtAt))
         local most, paleAt, freshAt = 0, nil, nil
         for _ = 1, 100 do
             local listed, pale = Listed(w)
@@ -114,10 +119,15 @@ end)
 Sc.Scene("FRV-1040: nothing is read from the client after the AH closed, nor stored on the next visit", function(r)
     local w = Cloth(r, 44)
     local key = tostring(CLOTH)
+    local held, closed = w.FM.live[key], false
+    -- the AH closes in the frame the answer comes in: its rows would be read in the next one
+    w.FM.On("COMMODITY_SEARCH_RESULTS_UPDATED", function()
+        if closed then return end
+        closed = true
+        w.Close()
+    end)
     w.FM.SearchRequest(key, "c", "flips")
-    w.Run(0.2) -- the answer is here, its rows are read 0.6 s after it
-    local held = w.FM.live[key]
-    w.Close()
+    r.Rule(w.Until(function() return closed end, 1), "the search is answered")
     w.Run(1)
     r.Rule(w.FM.live[key] == held and held.qty == 60, "the last list stays the one read at the open AH")
     w.Open("buy")
@@ -145,6 +155,8 @@ Sc.Scene("FRV-1040: two checks of one item, the second one's answer before the f
     local delay = Fixed(0.3)
     local w = r.World(AH.New({ seed = 46, throttleWait = { 0.2, 0.2 }, delay = { search = delay } }))
     w.OtherPosts(HERB, 300, 50, "Seller1")
+    w.OtherPosts(HERB, 310, 50, "Seller2")
+    w.o.batch.commodity = 1 -- (a first batch is read 0.6 s after its event, a whole answer at once, FRV-1223)
     w.Open("buy")
     w.Run(3)
     local key, calls = tostring(HERB), #w.calls

@@ -1,20 +1,23 @@
 local _, FM = ...
 
--- When a search went out, for the answer it brings (FRV-1040). An answer's rows are read 0.6 s after its event, and the
--- event comes a moment after the search: what you bought, posted or cancelled in between is not in it. So every list
--- carries the time its search was sent, as "checked" on screen and in every "is it newer than ...":
+-- When a search went out, for the answer it brings (FRV-1040). An answer comes a moment after its search and is read after
+-- its event: what you bought, posted or cancelled in between is not in it. So every list carries the time its search was
+-- sent, as "checked" on screen and in every "is it newer than ...":
 --   * GetTime() of the send (entry.sent, entry.bonusSent[bonus] of a variant searched alone) tells to the frame whether a
 --     list is newer than a purchase, a post or a cancel (FM.AnswerSent)
 --   * FM.Now() of the send (entry.t, entry.bonusAt[bonus]) is the age on screen and what a snapshot's time is held against
 --     (FM.SearchTime)
 -- Also which items' lists are from before something you did to them (FM.ListingsTouched, FM.ListingsOld): Buying and Selling
 -- draw such a list pale and ask for a new one.
+-- And what the results events of one search brought (FRV-1223; seen in game: one to three of them, up to a second apart): how
+-- many came, whether the answer was complete at the first, and whether a later one tells anything new.
 -- Loaded before scan/Search.lua, which hooks the searches and stores the answers.
 
 local type = type
 local ipairs = ipairs
 local pairs = pairs
 local tostring = tostring
+local table_concat = table.concat
 local table_remove = table.remove
 
 local ASKED_WAIT = 10  -- a search answered within this long is that search's answer
@@ -23,9 +26,11 @@ local AGAIN_WAIT = 10  -- seconds between two searches of an item whose list is 
 local AGAIN_MAX = 3    -- ... and how many of them at most: then only you ask
 
 -- stamps[GetTime() of a send] = FM.Now() then, of this AH visit; asks[itemID] = the searches without an answer yet, oldest
--- first, each { at = GetTime(), sig = its key }; newest = the last of them, { list, ask }; answerOf[KeySig] = when the search
--- of that key's newest answer went out
-local stamps, asks, newest, answerOf = {}, {}, nil, {}
+-- first, each { at = GetTime(), sig = its key }; newest = the last of them, { list, ask }; came[KeySig] = that key's newest
+-- answer: { at = when its search went out, events = its results events so far, whole = complete at the first of them (nil: the
+-- client did not say), rows = its complete list as read last (FM.SearchRepeats), log, base, line = its line of R.searchLog
+-- without and with the two (FM.SearchLogLine) }
+local stamps, asks, newest, came = {}, {}, nil, {}
 -- touched[key] = { at = GetTime() of what you did last to the item's listings, why = "purchase", "post" or "cancel", n = the
 -- searches FM.TouchedDue let go since, askedAt = when the last one went }
 local touched = {}
@@ -58,23 +63,79 @@ function FM.SearchAsked(itemKey)
     while #list > ASKED_MAX do table_remove(list, 1) end
 end
 
--- An answer came in: the answers come in the order of their searches, and none names its own. The oldest search of its key
--- that still waits (else of the item: the AH may name another item level) was its search. One that waits longer than
--- ASKED_WAIT got none, unless it is the only one. An answer nobody asked for (Blizzard's list changed by itself) is as old as
--- the one before it
-function FM.SearchAnswerCame(itemKey)
+-- A line of R.searchLog with what its search's results events told so far
+local function WithEvents(c)
+    c.line = c.base .. "," .. c.events .. "," .. (c.whole == nil and "" or c.whole and "1" or "0")
+    return c.line
+end
+
+-- The line of the search that went out at sentAt as R.searchLog (log) keeps it: base, how many results events came and
+-- whether the answer was complete at the first (1 or 0), both empty without an answer. An event after this is counted too
+function FM.SearchLogLine(log, sentAt, base)
+    for _, c in pairs(came) do
+        if c.at == sentAt then
+            c.log, c.base = log, base
+            return WithEvents(c)
+        end
+    end
+    return base .. ",,"
+end
+
+-- A results event came in (whole: the client holds the complete answer now). The answers come in the order of their searches,
+-- and none names its own: the oldest search of its key that still waits (else of the item: the AH may name another item level)
+-- was its search. One that waits longer than ASKED_WAIT got none, unless it is the only one. An event nobody asked for (a later
+-- one of the same answer, Blizzard's list changed by itself) is as old as the one before it
+function FM.SearchAnswerCame(itemKey, whole)
     local list, sig = asks[itemKey.itemID] or {}, KeySig(itemKey)
     while #list > 1 and GetTime() - list[1].at >= ASKED_WAIT do table_remove(list, 1) end
     local at = list[1] and 1 or nil
     for i = #list, 1, -1 do
         if list[i].sig == sig then at = i end
     end
-    if at then answerOf[sig] = table_remove(list, at).at end
+    local c = came[sig]
+    if at then
+        came[sig] = { at = table_remove(list, at).at, events = 1, whole = whole }
+    elseif c then
+        c.events = c.events + 1
+        for i = c.log and #c.log or 0, 1, -1 do
+            if c.log[i] == c.line then
+                c.log[i] = WithEvents(c)
+                break
+            end
+        end
+    end
 end
 
 -- When the search of the newest answer of an item key (or { itemID = id }) went out (GetTime), nil when nobody saw it
 function FM.SearchSentAt(itemKey)
-    return answerOf[KeySig(itemKey)]
+    local c = came[KeySig(itemKey)]
+    return c and c.at
+end
+
+-- The parts of a listing that make a list another one: its auction, units, price, whose it is, and gear's "of the ..."
+local PARTS = { "aid", "auctionID", "ownID", "qty", "buyout", "minBid", "myBid", "othersQty", "own", "bonus" }
+
+local function RowsText(rows)
+    local out = {}
+    for _, row in ipairs(rows) do
+        for _, part in ipairs(PARTS) do
+            local v = row[part]
+            if FM.IsSecret(v) then return nil end
+            out[#out + 1] = tostring(v)
+        end
+        out[#out + 1] = tostring(row.owner == "@")
+    end
+    return table_concat(out, ":")
+end
+
+-- An answer's list is read (rows: every listing of it, nil when it is not complete or a row did not tell its price): whether
+-- the same search brought these very rows before, so there is nothing to save or draw
+function FM.SearchRepeats(itemKey, rows)
+    local c = came[KeySig(itemKey)]
+    if not c then return false end
+    local before = c.rows
+    c.rows = rows and RowsText(rows) or nil
+    return before ~= nil and before == c.rows
 end
 
 -- The client dropped the last message it was given: when that was a search, no answer of it comes
@@ -86,9 +147,9 @@ FM.On("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", function()
     newest = nil
 end)
 
-local function Forget() stamps, asks, newest, answerOf = {}, {}, nil, {} end
+local function Forget() stamps, asks, newest, came = {}, {}, nil, {} end
 FM.On("AUCTION_HOUSE_SHOW", Forget)
-FM.On("AUCTION_HOUSE_CLOSED", function() asks, newest, answerOf = {}, nil, {} end) -- (an answer read a moment ago is still timed)
+FM.On("AUCTION_HOUSE_CLOSED", function() asks, newest, came = {}, nil, {} end) -- (an answer read a moment ago is still timed)
 
 ---------------------------------------------------------------- lists from before what you did
 
