@@ -4350,6 +4350,27 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   * No price, no buyers known (and no listings of yours that tell the share) or no deposit: 8h
   * 24h never comes out: of what 24h posts sold, 83% sold within 8 hours, and each further sale costs about 2.2 times the
     item's vendor price in lost deposits. It stays a choice by hand (the bar's Length, "Selling tab length")
+* **The Confidence** (1.255, FRV-1020, `FM.Confidence` in trade/Confidence.lua; measured in FRV-1015 on every closed listing of
+  the maintainer's data): the real chance that a unit listed at a price for 2, 8 or 24 hours sells, kept within 1% and 99%.
+  **No tab shows it and no plan uses it yet** (FRV-1021, FRV-1022 and FRV-1025 will); the share above stays what Picks counts with.
+  The chance of 8 hours is a sum on the scale logit(p) = ln(p / (1 - p)); its terms are the parts a caller gets, so it can
+  name what lowers the chance most. A term whose input is not known counts nothing
+  * An item sold per auction: 1.438 - 0.566 x ln(units / buyers of 8 hours) + 0.661 x race - 3.092 x over - 0.408 x ln(1 +
+    unsold) - 1.159 x ln(1 + gain in gold), - 0.640 when the price after the cut is under the cost, - 0.555 when the cost is
+    not known (looted units, held before), and with a view + 0.370 - 0.296 x ln(1 + units of others cheaper + half of those at the
+    price). 2 hours: -0.567 + 0.945 x that; 24 hours: + 0.325
+  * units = the listing's and yours already on the AH; buyers of 8 hours = Picks' Demand a day / 3 + 0.1. No buyers known: 46%
+  * race = ln((buyers + 0.5) / (buyers + answers + 1)), both a day over 7 days: the last 72 hours' records and the daily lines
+    that hold them (Data format, `items[key].r`), under 2 hours of scans not known. Many answers and few buyers: whatever you
+    list is undercut before somebody comes
+  * over = ln(price / usual price) above the usual price, at most 1.5; gain = 95% of the price less the cost
+  * unsold = your listings of it of the last 3 days at that price, up to 1% dearer, or cheaper that did not sell out: with a
+    cancelled auction from the cancel on, else once they stood 30 minutes
+  * a view = your last complete search of the item, also as it was saved before a reload, else the latest scan, at most 90
+    minutes old; the Market Data's estimated prices are none
+  * A commodity: -0.709 - 0.535 x ln(units / buyers of 8 hours) - 2.013 x (price / median - 1) above the median of the last 7
+    days' average prices. 2 hours: -0.563 + 0.891 x that; 24 hours: + 0.325 (an item's: too few 24h posts of commodities). No
+    buyers known: 79%
 * **C/8h** and **C/24h** (1.16, until then one "Circ. 12h" column) come from the deep scan diffs (intervals up to
   8h, at least 2h covered): units that left the AH before their time ran out, bought or taken down (Forever hides
   sellers, so both look the same). One measured rate shown over both listing durations, so a row says straight away
@@ -7997,9 +8018,15 @@ Picks skip).
   "Cheapest now"'s scan before); the price history and the rebuild take those scans from the scan log, the own deep
   scans right before its stamp (`FM.HeldScans`), so a feed import just before its first scan changes nothing. Only the AddOn merges: the feed writes and
   imports hourly records, which are never within the limit. Records written before 1.137 are not rewritten
-* `items[key].r` daily rollups `D<day>,n,nMin,minMin,sumMin,sumQty,sold,soldVal,amb,gap[,nOth,minOth,sumOth]`
+* `items[key].r` daily rollups `D<day>,n,nMin,minMin,sumMin,sumQty,sold,soldVal,amb,gap[,nOth,minOth,sumOth[,buyers[,answers]]]`
   (older than 72h, kept 60 days); nOth, minOth, sumOth (1.26) = others' cheapest per record (your auctions left out),
-  written only on a day where yours made them differ from nMin, minMin, sumMin; without them those count
+  written only on a day where yours made them differ from nMin, minMin, sumMin; without them (absent or empty) those count.
+  buyers, answers (1.255, FRV-1020) = the units bought at the cheapest price (the records' soldLow) and the answers to a
+  price over the day's gap (field 10): an answer = a record whose new auctions' cheapest (newMin) is at or under the
+  cheapest price of the record before it, unless a post of yours of the time between them is at exactly that price. It is
+  counted on the day of the record it answers, when that one is folded. No answers field = none. A line with a gap and
+  without buyers was begun by an older version: the two are not known for that day, also not for what is folded into it
+  later. No migration: nothing saved before is rewritten, and an older version drops the two from a day it goes on with
 * `items[key].m` monthly rollups `M<month>,days,sumDay,low,scans,n,sumQty[,sold,soldVal,soldDays]` (1.26): the daily
   rollups older than 60 days of one month (month = months since January 2026, UTC): days with a price of others, the
   sum of those days' average price of others, their lowest, the records with a price of others, all records and their
@@ -8493,6 +8520,17 @@ Picks skip).
   dungeon's name, `t` its start (epoch seconds), `left` when you left it as a ghost (absent inside), `c` copper, `d` =
   `{ [itemKey] = units }`; absent without one. `done` = the finished runs per dungeon, `s` their seconds, newest last, 20 at
   most. `/ffm forget` removes a character's
+* `answered` `t,key,unit,units,minutes,others,sign[,sold,end]` (1.255, FRV-1020, optional, made by the first line; scan/AnsweredLog.lua):
+  your listings of items sold per auction whose price was answered within 30 minutes of the post, newest last, at most 500
+  lines (`FM.LIMITS.answeredMax`) of 30 days (`answeredDays`); numbers in base 36. t = the minute it was noticed (since
+  `FM.EPOCH`); unit = your price, units = the units posted; minutes = from the post to t; others = the units of others at that
+  price or cheaper then ("" when no view of the last 90 minutes tells); sign = `o` a complete answer of a search shows more
+  units of others at one of the prices up to yours than the one before it (from after the post, or at most 30 minutes before
+  it), while yours still stands, or `c` you cancelled it. sold, end = once the listing is over and your auctions and mail
+  told: the units sold and `s` all sold, `c` the rest cancelled, `e` the rest came back. One line a listing, its first sign; of
+  several posts at one price a sign is of the one that made the auction, told by its number (they rise with time);
+  a cancel that turns out a sale or an expiry takes its line back; an item with "of the ..." variants has only the `c`. No
+  seller is in it, and nothing is asked for it. A stray bucket's lines fold into the realm's, each at its time
 * `hiddenPicks[key] = { t, till }` (1.167, FRV-627, optional, made by the first Hide plan from Picks): a pick you hid,
   when and until when (epoch seconds); dropped once its time is over; a click on the Picks footer's "n hidden" drops them
   all, the Ignored list's "Show this pick again" one (FRV-218). An entry of 1.51 to 1.166 (FRV-193: `{ t, top, levels }`, a

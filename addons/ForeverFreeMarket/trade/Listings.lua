@@ -680,6 +680,7 @@ function FM.ListingsRecord(now, fill)
 
     if not (fill and fill.noBatches) then RecordBatches(book, r, fill) end
     if not fill then
+        if FM.AnsweredSettle then FM.AnsweredSettle(book, r) end -- how those answered within minutes ended (FRV-1020)
         FM.kept.book = { now = now, posts = postLines, sales = saleLines, events = eventLines, lists = ListsRead(r),
             names = NamesRead(byKey), book = book }
     end

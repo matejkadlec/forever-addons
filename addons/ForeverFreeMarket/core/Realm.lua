@@ -106,7 +106,7 @@ local REALM_TABLES = { "scans", "items", "names", "quality", "depth", "posts", "
 
 -- What a stray bucket must not hold to be dropped: market data and logs that nothing else can bring back
 local STRAY_MARKET = { "items", "scans", "posts", "events", "eventsKept", "invoices", "owned", "sent", "mailed", "crafts", "buys",
-    "deposits", "track", "depth", "mailSeen", "watchlist", "vendor", "gather", "seeds", "runs" }
+    "deposits", "track", "depth", "mailSeen", "watchlist", "vendor", "gather", "seeds", "runs", "answered" }
 
 local function HoldsMarketData(stray)
     for _, name in ipairs(STRAY_MARKET) do
@@ -150,6 +150,7 @@ local STRAY_LOGS = {
     vendor = function(line) return tonumber(line:match("^(%d+),")) end, -- FRV-469 (scan/Vendor.lua)
     gather = function(line) return tonumber(line:match("^(%d+),")) end, -- FRV-524 (scan/GatherLog.lua)
     seeds = function(line) return tonumber(line:match("^%a,(%d+),")) end, -- FRV-526 (scan/SeedLog.lua)
+    answered = function(line) return FM.Unstamp(line:match("^(%w+),")) end, -- FRV-1020 (scan/AnsweredLog.lua)
 }
 
 -- The logs of a stray bucket into the realm's, each line at its moment (a line the realm's log holds already is not

@@ -350,6 +350,7 @@ local function Live(key, rows, full, kind, bids, upTo, sent)
         return
     end
     FM.livePartial[key], FM.liveVariant[key] = nil, nil
+    if FM.AnsweredView then FM.AnsweredView(key, FM.live[key], entry) end -- a listing of yours overtaken (FRV-1020)
     FM.live[key] = entry
     -- the item's price watch (FRV-145, trade/Watch.lua) on the ladder of others of every full search, also the sniper's
     -- searches that are logged only once per 10 minutes (FRV-149); a partial one may lack the cheapest units

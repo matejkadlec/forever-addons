@@ -1,5 +1,11 @@
 # Changelog: Forever Free Market
 
+## 1.255.1
+
+- Internal: the measured chance that a listing sells within 2, 8 or 24 hours is worked out, from now on also with each day's buyers and answers to a price; no window shows it yet
+- Internal: your listings that others undercut or you cancelled within 30 minutes are noted, to measure how fast a price is answered
+- Internal: the code of the daily and monthly price history lines has a file of its own
+
 ## 1.254.0
 
 - **Profession window:** "To Craft" shows for every recipe as soon as you open the window, enchants and recipes you just learned included, without opening the marketplace first. "no price yet" is gone: a material without a price is named ("no price for Strange Dust")

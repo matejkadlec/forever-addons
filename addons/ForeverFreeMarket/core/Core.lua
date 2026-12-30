@@ -62,6 +62,8 @@ FM.LIMITS = {
     gatherMax = 3000, -- the gather log (scan/GatherLog.lua, FRV-524): lines kept ...
     gatherDays = 180, -- ... and for how long
     seedMax = 1000, -- the seed log (scan/SeedLog.lua, FRV-526): lines kept
+    answeredMax = 500, -- the log of your listings answered within minutes (scan/AnsweredLog.lua, FRV-1020): lines kept ...
+    answeredDays = 30, -- ... and for how long
     replicateCooldown = 15 * 60,
     ladderLevels = 12 -- price levels stored for items with full depth (R.depth, FRV-144)
 }
