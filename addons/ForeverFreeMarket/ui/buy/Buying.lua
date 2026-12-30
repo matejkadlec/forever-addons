@@ -21,8 +21,18 @@ local InCombat, FirstCheck, UpTo, SelectedRow = BP.InCombat, BP.FirstCheck, BP.U
 local Touch, Recheck, KeepList = BP.Touch, BP.Recheck, BP.KeepList
 
 local WORD_SHOWN = 3 -- seconds the bar tells why a click did nothing
+local WHITE, YELLOW = BP.WHITE, BP.HEAD -- (the game's own yellow, as the column headings)
 
 ---------------------------------------------------------------- buying (FRV-496, trade/Purchase.lua)
+
+-- The reasons below come with their color in the bar (FRV-1257): white for what is over in a moment, nil (yellow) for what
+-- you can do something about.
+-- What the check of a row waits for, or that it failed; without one of both: other, in color
+local function CheckWhy(row, other, color)
+    local text = CheckText(row.key, row.bonus)
+    if not text then return other, color end
+    return text, text ~= FailedText(row.key, row.bonus) and WHITE or nil
+end
 
 -- Why nothing can be bought or bid on now with prices of time at (nil: no live ones), nil when it can
 local function NotNow(row, at)
@@ -31,17 +41,19 @@ local function NotNow(row, at)
     if FM.PurchaseBlocked() then
         return "The game did not let the AddOn buy. Buy works again after /reload; until then \"Open in the AH\" lists the item on the Auction House's own Buy page."
     end
-    if InCombat() then return "Not in combat: buy once the fight is over." end
+    if InCombat() then return "Not in combat: buy once the fight is over.", WHITE end
     local held = FM.PurchaseHeld()
-    if held then return "Buy waits: " .. held .. "." end
+    if held then return "Buy waits: " .. held .. ".", WHITE end
     if FM.PurchaseDeaf(row.key) then
         return "The AH did not take two clicks in a row for this item: \"Open in the AH\" lists it on the Auction House's own Buy page. Refresh tries it here again."
     end
     if FM.PurchaseUndecided(row.key) then
-        return FailedText(row.key, row.bonus) or "Buy waits: the list is checked for what the last click did."
+        local failed = FailedText(row.key, row.bonus)
+        if failed then return failed end
+        return "Buy waits: the list is checked for what the last click did.", WHITE
     end
-    if FirstCheck(row, at) then return CheckText(row.key, row.bonus) or "Checking the price at the AH..." end
-    if not at then return CheckText(row.key, row.bonus) or "Not checked live yet: Refresh checks the price." end
+    if FirstCheck(row, at) then return CheckWhy(row, "Checking the price at the AH...", WHITE) end
+    if not at then return CheckWhy(row, "Not checked live yet: Refresh checks the price.") end
     return nil
 end
 
@@ -50,7 +62,7 @@ end
 local function NotListed(row, auction)
     if FM.ListShows(row.key, auction.bonus) then return nil end
     if FM.ListHeldBy() ~= "buy" then return "Another item was searched at the AH since: Check looks this one up again, then Buy is on." end
-    return CheckText(row.key, row.bonus) or FailedText(row.key, row.bonus) or "Checking the listing at the AH..."
+    return CheckWhy(row, "Checking the listing at the AH...", WHITE)
 end
 
 -- The auctions selected by hand, from the prices shown: those to buy, cheapest first, each { e (its listing), n (units to
@@ -175,10 +187,11 @@ end
 
 -- What a click on Buy buys of the selected row, from the prices the bar shows (p: the price info, at: its time, raw: the
 -- answer as it came): { kind "c", units, shown (their total), take } or { kind "i", auction (its listing), units (how many
--- clicks are left) }; nil and why when it buys nothing; third the auction it would buy with the client's list (NotListed)
+-- clicks are left) }; nil and why when it buys nothing; third the auction it would buy with the client's list (NotListed),
+-- fourth the why's color
 local function Offer(row, form, p, at, raw)
-    local no = NotNow(row, at)
-    if no then return nil, no end
+    local no, color = NotNow(row, at)
+    if no then return nil, no, nil, color end
     local units, upTo, gold = form.units or 0, UpTo(form), FM.PlayerGold()
     local buys, bids = Picked(p, row.bonus)
     if buys then
@@ -198,8 +211,8 @@ local function Offer(row, form, p, at, raw)
                 or "Nothing selected: click an auction on the right."
         end
         if gold and first.unit > gold then return nil, "Your gold does not pay this auction." end
-        no = NotListed(row, first)
-        if no then return nil, no, first end
+        no, color = NotListed(row, first)
+        if no then return nil, no, first, color end
         return { kind = "i", id = row.id, key = row.key, bonus = row.bonus, auction = first, units = n }
     end
     if units < 1 then
@@ -219,8 +232,8 @@ local function Offer(row, form, p, at, raw)
             return nil, none
         end
         if gold and auction.unit > gold then return nil, "Your gold does not pay this auction." end
-        no = NotListed(row, auction)
-        if no then return nil, no, auction end
+        no, color = NotListed(row, auction)
+        if no then return nil, no, auction, color end
         return { kind = "i", id = row.id, key = row.key, bonus = row.bonus, auction = auction, units = units }
     end
     local ladder = Ladder(p, row.bonus)
@@ -245,7 +258,7 @@ local function BidForm(auction)
     return U.bid
 end
 
--- What a click on Bid does: { id, key, auction, bid, at }; nil and why not, third as Offer's
+-- What a click on Bid does: { id, key, auction, bid, at }; nil and why not, third and fourth as Offer's
 local function BidOffer(row, auction, at)
     local form = U.bid
     if not (row and auction and form) or NotNow(row, at) then return nil end -- (Buy's line says the rest)
@@ -254,8 +267,8 @@ local function BidOffer(row, auction, at)
     if auction.unit and form.copper >= auction.unit then return nil, "Use Buy: the bid reaches the buyout." end
     local gold = FM.PlayerGold()
     if gold and form.copper > gold then return nil, "Your gold does not pay this bid." end
-    local no = NotListed(row, auction)
-    if no then return nil, no, auction end
+    local no, color = NotListed(row, auction)
+    if no then return nil, no, auction, color end
     return { id = row.id, key = row.key, bonus = row.bonus, auction = auction, bid = form.copper, at = at }
 end
 
@@ -480,8 +493,8 @@ end
 
 -- The bar's second line: the purchase on its way, what the last one did (until your next click), what the next click buys or
 -- why there is none
--- waits: Units is locked for the auctions you selected (PickedWait)
-local function StatusText(offer, why, at, bidWhy, waits)
+-- waits: Units is locked for the auctions you selected (PickedWait); color: that of why, bidColor: of bidWhy (yellow without)
+local function StatusText(offer, why, at, bidWhy, waits, color, bidColor)
     if U.word and GetTime() < U.word.till then return ORANGE .. U.word.text .. "|r" end
     local pending = FM.PurchasePending()
     if pending and pending.owner == "buy" then
@@ -489,16 +502,16 @@ local function StatusText(offer, why, at, bidWhy, waits)
             return ORANGE .. "The AH asks " .. "|r" .. Each(pending.quote, pending.units) .. ORANGE .. " now, not|r "
                 .. Money(pending.shown) .. ORANGE .. ": Confirm buys at it.|r"
         end
-        return GREY .. (pending.bid and "Bidding on " or "Buying ") .. What(pending) .. GREY .. "...|r"
+        return WHITE .. (pending.bid and "Bidding on " or "Buying ") .. What(pending) .. WHITE .. "...|r"
     end
     local parts = {}
     local alone = U.said ~= nil and GetTime() - U.said.t < SAID_KEEP
     if U.said and (alone or U.said.stays) then parts[1] = U.said.text end
     if bidWhy then
-        if not alone then parts[#parts + 1] = GREY .. bidWhy .. "|r" end -- why Bid is off, for the auction you clicked
+        if not alone then parts[#parts + 1] = FM.InColor(bidColor or YELLOW, bidWhy) end -- why Bid is off, for the auction you clicked
     elseif why then
         -- what the last purchase did says more than that the next price is being checked
-        if not (alone and FM.ahOpen) or FM.PurchaseBlocked() or U.lost or waits then parts[#parts + 1] = GREY .. why .. "|r" end
+        if not (alone and FM.ahOpen) or FM.PurchaseBlocked() or U.lost or waits then parts[#parts + 1] = FM.InColor(color or YELLOW, why) end
     elseif FailedText(offer.key, offer.bonus) then
         parts[#parts + 1] = ORANGE .. "The AH did not answer: these prices are " .. FM.FormatAge(FM.Now() - at) .. " old.|r"
     elseif offer.kind == "i" then

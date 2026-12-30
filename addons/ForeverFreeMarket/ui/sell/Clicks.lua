@@ -16,9 +16,9 @@ local Hours, RowOf, Holds, MaxUnits, TakesBid, StartCheck, Note = SP.Hours, SP.R
 local ConfirmStillHolds, PostState, PriceUnder, UpdateBar = SP.ConfirmStillHolds, SP.PostState, SP.PriceUnder, SP.UpdateBar
 local BUSY, Turn = SP.BUSY, SP.Turn
 
--- Why the click that just came did nothing: the bar says it before anything else, for a moment
-local function Word(text)
-    S.word = text and { text = text, at = GetTime() } or nil
+-- Why the click that just came did nothing: the bar says it before anything else, for a moment. color: orange without one
+local function Word(text, color)
+    S.word = text and { text = text, color = color, at = GetTime() } or nil
     if text then UpdateBar() end
 end
 
@@ -224,9 +224,9 @@ local SendPost
 -- The button's click (a hardware event: PostCommodity / PostItem and their confirms are HasRestrictions)
 local function PostClicked()
     Clicked()
-    local kind, _, why = PostState()
+    local kind, _, why, color = PostState()
     -- the button looked enabled, or it changed under the pointer: said, never nothing
-    if kind == "off" then return Word(why:find(BUSY, 1, true) and FM.AH_BUSY_CLICK or why) end
+    if kind == "off" then return Word(why:find(BUSY, 1, true) and FM.AH_BUSY_CLICK or why, color) end
     if kind == "check" then return Word("Not posted: change the price, or right-click Check price.") end
     S.word = nil
     local id = S.selected

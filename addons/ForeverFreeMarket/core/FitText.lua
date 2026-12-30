@@ -15,6 +15,7 @@ local math_min = math.min
 local string_format = string.format
 
 local EDGE = 4 -- px of a window's border: a text ends before it
+local LARGER = 1 -- points FM.LargerText adds to a line's font
 
 local whole = setmetatable({}, { __mode = "k" }) -- what each font string was given: { its whole text, what it shows }
 
@@ -48,6 +49,34 @@ function FM.FitText(fs, text, maxWidth, short)
     local given = text == "" and 1 or width and math_min(math_ceil(width) + 2, maxWidth) or maxWidth
     fs:SetWidth(given)
     return given
+end
+
+-- A text in one color to its end: the colors inside it (a price's g, s and c) end it, so it starts again after each
+function FM.InColor(color, text)
+    return color .. text:gsub("|r", "|r" .. color) .. "|r"
+end
+
+local fonts = setmetatable({}, { __mode = "k" }) -- what FM.LargerText found on a font string: { file, size, flags, now }
+
+-- Fills the one line under a page's list (Selling, Buying, Cancelling; FRV-1257): LARGER points above its own font, but in
+-- its own size when only that shows the whole text in room px. A text too long for both is large, and cut
+function FM.LargerText(fs, text, room)
+    fs:SetText(text)
+    local font = fonts[fs]
+    if not font then
+        local file, size, flags = fs:GetFont()
+        font = { file = file, size = Number(size), flags = flags }
+        fonts[fs] = font
+    end
+    if not (font.file and font.size) then return end
+    local function Size(size)
+        if font.now ~= size then fs:SetFont(font.file, size, font.flags) end
+        font.now = size
+    end
+    Size(font.size + LARGER)
+    if (TextWidth(fs) or 0) + 2 <= room then return end
+    Size(font.size)
+    if (TextWidth(fs) or 0) > room then Size(font.size + LARGER) end
 end
 
 -- The whole text of a font string that shows less of it (cut with "...", or its short form), nil when all of it is shown
