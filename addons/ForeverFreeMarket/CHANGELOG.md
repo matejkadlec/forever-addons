@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.259.3
+## 1.259.4
 
 - Internal: the analysis script outside the game can measure how often listings sold against what "Conf." said
 

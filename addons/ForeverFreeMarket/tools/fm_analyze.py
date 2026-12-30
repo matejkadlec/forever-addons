@@ -7235,8 +7235,9 @@ class ConfidenceData:
     """what the file and its older copies tell of the items you listed, joined (a record or a day of a newer copy wins):
     recs = {key: records, oldest first}, rolls = {key: whole_rolls' days}, flows = {key: {UTC day: (buyers, answers,
     minutes, from)}}: the daily lines that hold both (FRV-1020) and tell what no record does; from = the first record after
-    the scans the line holds, None for a day without records. looks = {key: the complete searches, oldest first}. spans = {key: [(from, to)]}: the times a copy or a
-    daily line tells the item's market of, with or without auctions"""
+    the scans the line holds, None for a day without records. looks = {key: the complete searches, oldest first}. spans =
+    {key: [(from, to, of a daily line)]}: the times a copy or a daily line tells the item's market of, with or without
+    auctions"""
 
     def __init__(self, m, older=()):
         self.copies, self.posts, self.spans = 0, {}, {}
@@ -7251,6 +7252,7 @@ class ConfidenceData:
         recs.update((key, {}) for key in mats)
         for c in saved_copies(m, older):
             self.copies += 1
+            until = self._until(c)
             for key in mats:
                 for rec in c.records(key):
                     if rec['t']:
@@ -7265,7 +7267,7 @@ class ConfidenceData:
                 first = min((rec['t'] for rec in own if rec['kind'] == 'r'), default=None)
                 # a save has every record of its last 72 hours, some items' longer: none in there is a word too
                 begin = min((rec['t'] - (rec.get('gap') or 0) * 60 for rec in own if rec['kind'] == 'r'), default=math.inf)
-                self.spans.setdefault(key, []).append((min(begin, c.saved_at - CONF_BUYERS * 60), c.saved_at))
+                self.spans.setdefault(key, []).append((min(begin, until - CONF_BUYERS * 60), until, False))
                 for roll in had:
                     if roll['bought'] is not None:
                         lines[key].setdefault(roll['day'], []).append((roll['gap'], roll['bought'], roll['answers'], first))
@@ -7278,7 +7280,15 @@ class ConfidenceData:
         self.looks = {key: [got[at] for at in sorted(got)] for key, got in looks.items()}
         self.flows = {key: self._flows(key, got) for key, got in lines.items()}
         for key, days in self.flows.items():
-            self.spans[key] += [(EPOCH + day * 86400, line[3] or EPOCH + (day + 1) * 86400) for day, line in days.items()]
+            self.spans[key] += [(EPOCH + day * 86400, line[3] or EPOCH + (day + 1) * 86400, True) for day, line in days.items()]
+
+    @staticmethod
+    def _until(c):
+        """when a copy's data ends: its last scan or look at your auctions. The file can be younger, when it was copied"""
+        stamps = [t for t in (stamp_to_epoch(s[0][1:]) for s in c.scans) if t]
+        stamps += [snap['t'] for snap in (c.r.get('owned') or {}).values()
+                   if isinstance(snap, dict) and isinstance(snap.get('t'), (int, float))]
+        return min(c.saved_at, max(stamps)) if stamps else c.saved_at
 
     def records(self, key):
         """as Market.records: _listing_rows reads the joined records as those of one older copy"""
@@ -7304,10 +7314,11 @@ class ConfidenceData:
         return out
 
     def reach(self, key, t):
-        """the moment from which on the saved data tells the item's market up to t without a hole; t itself inside one"""
+        """the moment from which on the saved data tells the item's market up to t without a hole; t itself inside one. The line
+        of t's own day tells nothing: it holds what came after t too (as in flow)"""
         start = t
-        for since, until in sorted(self.spans.get(key, ()), key=lambda span: -span[1]):
-            if since < start <= until:
+        for since, until, line in sorted(self.spans.get(key, ()), key=lambda span: -span[1]):
+            if since < start <= until and not (line and until > t):
                 start = since
         return start
 

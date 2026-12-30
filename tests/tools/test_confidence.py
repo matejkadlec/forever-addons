@@ -240,8 +240,23 @@ class InputsTest(SaveTest):
             return NOW - (data.reach("100", fa.EPOCH + (NOW - ago) * 60) - fa.EPOCH) / 60
         self.assertEqual([reach(60 * h) / 60 for h in (0, 71, 72, 90, 101, 180)], [72, 72, 72, 90, 172, 180])
         # a daily line tells its day: here the one the hole begins in, up to the records of the newer copy
-        data.spans["100"].append((fa.EPOCH + (NOW - 110 * 60) * 60, fa.EPOCH + (NOW - 72 * 60) * 60))
-        self.assertEqual([reach(60 * h) / 60 for h in (0, 90)], [172, 172])
+        data.spans["100"].append((fa.EPOCH + (NOW - 110 * 60) * 60, fa.EPOCH + (NOW - 72 * 60) * 60, True))
+        self.assertEqual([reach(60 * h) / 60 for h in (0, 90)], [172, 90])   # (nothing of a post in that day)
+        # a file copied later than its data ends tells nothing of the hours between
+        old = realm(items={}, scans=["r" + b36(NOW - 100 * 60)], owned={"Tester": {"t": fa.EPOCH + (NOW - 99 * 60) * 60, "list": ""}})
+        data = fa.ConfidenceData(fa.Market(self.save(r)), [self.save(old, "copied.lua", 80 * 60)])
+        self.assertEqual([reach(60 * h) / 60 for h in (0, 90, 99)], [72, 90, 171])
+
+    def test_a_post_on_a_day_only_its_own_line_tells_is_left_out(self):
+        day = NOW // DAY - 5   # five days ago; posts at 15:00 of that day and 11:00 of the next, no records of either
+        line = ",".join(["D" + b36(day), "1", "1", "1", "1", "1", "0", "0", "0", b36(DAY), "", "", "", b36(48), b36(24)])
+        posts = [post(NOW - (day * DAY + at), "100", 1, 1000, "i") for at in (15 * 60, DAY + 5)]
+        rows, every, early, untold = self.rows_of(realm(items={"100": {"r": line}}, posts=posts))
+        self.assertEqual((len(rows), early), (0, 2))   # the second one 5 minutes into a day nothing tells
+        line = line + ";" + line.replace("D" + b36(day), "D" + b36(day + 1), 1)
+        rows, every, early, untold = self.rows_of(realm(items={"100": {"d": deep(60, 1000), "r": line}},
+                                                        posts=[post(NOW - (day + 2) * DAY, "100", 1, 1000, "i")]))
+        self.assertEqual((len(rows), early, rows[0]["i"]["perDay"]), (1, 0, 48))
 
     def test_daily_lines_fill_the_days_without_records(self):
         day, midnight = NOW // DAY, 11 * 60   # minutes since the UTC day began

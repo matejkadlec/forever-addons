@@ -8843,7 +8843,7 @@ several paths; a ladder in several copies counts once). Each Dip is bought with 
 On FRV-832's own ladders with the rule of its day the section finds the same 1,055 Dips; the usual price changed since
 (FRV-781, FRV-886), so a run today finds a few more on the same days.
 
-`confidence` (1.259.3, FRV-1026) holds the Confidence (FRV-1020) against your closed listings: what it said at each post,
+`confidence` (1.259.4, FRV-1026) holds the Confidence (FRV-1020) against your closed listings: what it said at each post,
 worked out again from the records, your other listings and the views of that moment, and the share of the units that sold
 within the listing's hours. Its tables:
 - said against sold in steps of 10%, for items and commodities and for 2h, 8h and 24h, with the mean gap of the steps
