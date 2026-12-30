@@ -100,7 +100,7 @@ end
 H.test("search queue: a Sell request goes at once, one search at a time, 0.65 s apart", function()
     local FM, env, w = Load()
     w.o.frame, w.o.throttleWait = 0.05, { 0.32, 0.32 } -- (the next message may go well before the rows are read)
-    env.C_AuctionHouse.HasFullCommoditySearchResults = nil -- (they are read 0.6 s after the answer: it may not be complete)
+    w.Lacks("HasFullCommoditySearchResults") -- (they are read 0.6 s after the answer: it may not be complete)
     w.nextLate.search = 1.1
     FM.SearchRequest("2318", "c")
     H.same(w.Sent(), { { "search", 2318, false } }, "a commodity: SendSearchQuery, at once")
@@ -954,7 +954,7 @@ H.test("reading an answer: a complete one in the next frame, its rows those of 0
     -- a client that does not say whether a list is complete: 0.6 s, the same rows
     local other, _, v = Reads()
     v.List(2318, { { 90, 40 }, { 95, 10 }, { 120, 5 } })
-    v.env.C_AuctionHouse.HasFullCommoditySearchResults = nil
+    v.Lacks("HasFullCommoditySearchResults")
     v.Answer("2318")
     v.Run(0.5)
     H.eq(v.drawn, 0, "0.5 s after its event: not read")
