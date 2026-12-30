@@ -517,23 +517,20 @@ local function CreateList(v)
     end)
 end
 
--- Whether a row frame's tooltip is an Upgrades or Gear view row's that the frame still shows (T.rowHover: ui/table/Tooltips.lua):
--- T.RowTipFollow says when that one is drawn again
-local function RowTipStays(button)
-    local hover = T.rowHover
-    return button == hover.button and hover.upgrade ~= nil and button.row ~= nil and button.row.id == hover.row.id
-end
-
--- The tooltip under the pointer follows the row that stays there with other content (a new data provider let every frame go:
--- the client told the row under the pointer again)
+-- The tooltip under the pointer follows the row that stays there with other content, as when a new data provider let every
+-- frame go and the client told the row under the pointer again: the row's, its Amount's, its status icon's and its ban
+-- icon's. Without one the row is remembered anew, so Shift finds it (T.rowHover: ui/table/Tooltips.lua)
 local function TipFollow(box)
     if not FM.TableTipFollow then return end -- (a test without the table's filters)
     box:ForEachFrame(function(frame)
-        if not RowTipStays(frame) then FM.TableTipFollow(frame) end
-        FM.TableTipFollow(frame.amountHit)
-        FM.TableTipFollow(frame.status)
+        for _, part in ipairs({ frame, frame.amountHit or false, frame.status or false, frame.cancel or false }) do
+            FM.TableTipFollow(part)
+        end
+        local hover = T.rowHover
+        if hover.button == frame and frame.row then hover.row = frame.row end
     end)
 end
+T.ListTipFollow = TipFollow -- for the tests
 
 -- From Render: the list where the tab's rows go, its rows (new ones at the tab's place), the frames in view filled
 -- again (new: the rows were made for this draw). The rows run from under the header (Picks: under its budget row and

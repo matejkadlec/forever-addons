@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.260.1
+## 1.260.2
 
 - **Items:** scrolling through and refreshing the thousands of rows is much faster. The list keeps its order while the prices are being worked out and is sorted once at the end; until now the rows moved to other places every second
 - **Items:** the prices are ready sooner after a scan and need far less memory for it
