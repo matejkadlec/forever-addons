@@ -2,8 +2,10 @@
 """The readers of ForeverFreeMarket's plan log (R.plans) in addons/ForeverFreeMarket/tools/fm_analyze.py against the lines of
 every format: since 1.103 (FRV-368) a line names the plan's Picks formula as its 12th field (the 11th, a flip's
 strategy, left empty for any other pick); a line before it has 10 or 11 fields and was ordered by score per gold
-(Maximize PPG, "ppg"); since 1.220 (FRV-830) a pick listed for 2h has a 13th field, "2". The plans report (_plans) and the flips report's reader (_plan_flips) read both. Standard library
-only; run from the repository root (tests/run.sh).
+(Maximize PPG, "ppg"); since 1.220 (FRV-830) a pick listed for 2h has a 13th field, "2"; since 1.259 (FRV-1022) every line
+has 15: the 13th empty for 8h, the planned price in copper and the Confidence of the listing at it in percent. The plans
+report (_plans) and the flips report's reader (_plan_flips) read all of them. Standard library only; run from the
+repository root (tests/run.sh).
 """
 import contextlib
 import importlib.util
@@ -51,6 +53,12 @@ LINES = [
 HOURS = [
     ",".join([T1, "Ada", "300", "craft", "10", "9000", "2000", "80", "1", "", "", "ppg"]),
     ",".join([T3, "Ada", "300", "craft", "10", "9000", "1500", "80", "1", "", "", "ppg", "2"]),
+]
+# 1.259: the planned price and its Confidence as the 14th and 15th; the 13th is empty for 8h
+PRICED = [
+    ",".join([T1, "Ada", "300", "craft", "10", "9000", "2000", "75", "1", "", "", "ppg", "", "11095", "75"]),
+    ",".join([T1, "Ada", "810", "flip", "13", "83000", "23600", "51", "2", "", "dip", "ppg", "", "20000", "83"]),
+    ",".join([T3, "Ada", "300", "craft", "10", "9000", "1500", "60", "1", "", "", "ppg", "2", "10995", "60"]),
 ]
 
 
@@ -119,6 +127,24 @@ class PlanLogTest(unittest.TestCase):
                           ["ppg", "craft", "8h", "plan", "1", "1", "10", "10", "8", "80%"]])
         last = [r for r in rows if len(r) > 2 and r[2] == "ppg"]
         self.assertEqual([[x for x in r if x in ("2h", "8h")] for r in last], [["8h"], ["2h"]], "each pick's length")
+
+    def test_price_and_confidence_fields(self):
+        """old lines have neither; the other fields stay where they were"""
+        self.assertEqual([fa.plan_price(line.split(",")) for line in LINES + HOURS], [(None, None)] * 8)
+        self.assertEqual([fa.plan_price(line.split(",")) for line in PRICED], [(11095, 75), (20000, 83), (10995, 60)])
+        self.assertEqual([fa.plan_hours(line.split(",")) for line in PRICED], [8, 8, 2])
+        self.assertEqual([fa.plan_formula(line.split(",")) for line in PRICED], ["ppg"] * 3)
+        self.assertEqual([(f["key"], f["strategy"]) for f in fa._plan_flips(Realm(PRICED), Book())], [("810", "dip")])
+
+    def test_plans_report_with_prices(self):
+        """a line with a price shows it and its Confidence, one before it neither"""
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            fa._plans(Realm(HOURS[:1] + PRICED[2:]), Book(), 5)
+        last = [line for line in out.getvalue().splitlines() if " ppg " in line and "item 300" in line]
+        self.assertEqual(len(last), 2, out.getvalue())
+        self.assertNotIn("60%", last[0])
+        self.assertIn("60%", last[1])
 
     def test_empty_log(self):
         out = io.StringIO()

@@ -44,6 +44,7 @@ end
 local function World(budget)
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
     FM.InitializeSavedData()
+    H.ListsAtRow(FM) -- (how a plan is made, not the price rule: FRV-1022)
     env.clock = FM.EPOCH + NOW_MINUTES * 60
     env.GetMoney = function() return 500 * G end
     FM.Owned = function() return 0, 0, 0 end

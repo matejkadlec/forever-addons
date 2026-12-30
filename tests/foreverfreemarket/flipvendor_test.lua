@@ -217,6 +217,7 @@ H.test("flip vendor rule: a Flip pick of an item with limited vendor stock buys 
         local FM, env = PickSetup(false)
         env.GetMoney = function() return 40000 end -- 4g: gold for all four units, and a pick's profit is worth it
         FM.R().items["302"] = { d = Records(27) }
+        H.ListsAtRow(FM) -- (the flip rule's plan, not the price rule: FRV-1022)
         FM.GetSettings().tableInvestPicks = 1
         -- the flip row as FM.FlipOf makes it with the vendor (the 40s level, listed under 80s) and without (both levels)
         local row = under and { key = "302", kind = "under", sell = 7999, usual = 10000, top = 4000, units = 2, support = 18,

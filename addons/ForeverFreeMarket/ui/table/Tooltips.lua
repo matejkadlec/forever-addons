@@ -245,7 +245,7 @@ local function FlipTooltip(row, onList)
     end
 end
 
--- A pick's Confidence section with nothing to say (FRV-547): 100% and no note under it, so it is left out. reasons[i]
+-- The Confidence section of a pick frozen before 1.259 with nothing to say (FRV-547): 100%, no note under it: left out. reasons[i]
 -- is its heading
 local function ConfQuiet(pick, reasons, i)
     if math_floor((pick.conf or 0) * 100 + 0.5) < 100 then return false end
@@ -261,8 +261,8 @@ end
 -- next heading or shared section belong to it), { "l", label, value } line, { "n", text, color } note, { "w" } the vendor
 -- a vendor flip buys at, written now (the nearest one as of the last plan pass, FRV-650), { "p", label }
 -- the Make line of a craft pick, written now from what you crafted since its plan (FRV-104: "20 / 51"; FRV-547: only
--- once some are crafted), { "c", expected } the Confidence line, written from pick.conf (FRV-547: "85% of the expected
--- 69s 85c = 59s 37c"; the section is left out at 100% without a note), { "t", n } the Station line of pick.stations[n],
+-- once some are crafted), { "c", expected } the Confidence line of a pick frozen before 1.259 (FRV-547: "85% of the expected
+-- 69s 85c = 59s 37c"; its section is left out at 100% without a note), { "t", n } the Station line of pick.stations[n],
 -- written from what became of it (FRV-740, trade/Stations.lua), { "s", id } a section every row tooltip shares
 -- (FRV-68, ui/RowTips.lua: recipe, materials, result, sell, market; each sets its own section), from the pick's row
 -- and the data its plan handed over

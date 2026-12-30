@@ -69,9 +69,15 @@ do
 
     -- What an item (sk, as noted in P.asked) answers now, in one text: your units and where they are, what the plan so far
     -- took of them and of its listings; the item itself also what you list of it, sold, paid and pay as deposit. The first
-    -- part is the same for the whole plan (P.answers). A table: the vendor a step names (FM.PicksAtVendor)
+    -- part is the same for the whole plan (P.answers). A table: the vendor a step names (FM.PicksAtVendor); "market <item>":
+    -- what its Confidence goes by (FRV-1022, FM.PickLength)
     local function Answer(sk)
         if type(sk) == "table" then return FM.AtVendor(unpack(sk, 1, 5)) end
+        local market = sk:match("^market (.*)$")
+        if market then
+            PP.P.answers[sk] = PP.P.answers[sk] or FM.ConfidenceMark(market, PP.P.now)
+            return PP.P.answers[sk]
+        end
         local at = sk:find("@", 1, true)
         local key, holder = at and sk:sub(1, at - 1) or sk, at and sk:sub(at + 1) or nil
         local still = PP.P.answers[sk]
@@ -291,7 +297,7 @@ FM.PickKind = PlanKind
 
 -- The plan log (FRV-103): every plan's picks, so the order by score per gold and the plan can be measured against
 -- what sold later (FRV-125: the listings report of tools/fm_analyze.py). R.plans, one line per pick:
--- "t,char,key,kind,batch,invest,expected,conf,rank,x" (t = FM.Stamp; kind: craft (Craft and sell), wait (Craft and
+-- "t,char,key,kind,batch,invest,expected,conf,rank,x,s,f,h,price,listing" (t = FM.Stamp; kind: craft (Craft and sell), wait (Craft and
 -- wait), stock, swait (Stock, wait), learn, vendor, flip; batch = the units of its listing; invest and expected in
 -- copper; conf in %; x = "x" for a pick outside the plan, "also good"; FRV-188 adds to it "e" for a pick whose amount
 -- you set and "r" for a pick planned around your amounts (a plan with set picks in it, or made again after an edit:
@@ -299,7 +305,10 @@ FM.PickKind = PlanKind
 -- "e" too, and the picks of a plan with one are "r"); FRV-135 adds ",s" to a flip:
 -- its strategy, "under", "buyout" (FRV-279) or "dip"; FRV-368 adds ",f" to every line: the plan's Picks formula, "ppg",
 -- "optimized" or "pph", its 11th field then empty when the pick is no flip; a line without it is of a plan before
--- 1.103, ordered by score per gold; FRV-830 adds ",2" to a pick listed for 2h, a line without it is of an 8h listing).
+-- 1.103, ordered by score per gold; FRV-830 adds ",2" to a pick listed for 2h, a line without it is of an 8h listing;
+-- FRV-1022 adds the planned price per unit in copper and the Confidence of the listing at it in %, the 13th field then
+-- empty for 8h: conf is the same, a wait's times the chance that its price comes back. A line without them is of a plan
+-- before 1.259 or a pick frozen then, whose conf was how far its numbers could be trusted).
 -- A plan with the same formula, picks,
 -- kinds, batches, lengths and marks as the one its character logged last is logged again only after an hour, also in another
 -- session (FRV-891: R.planLast = { [character] = { sig, at } }, an entry for its hour); lines older than 14 days go.
@@ -348,6 +357,9 @@ local function LogPlan(all, around, one)
         fields[11] = p.kind == "flip" and p.flipKind or ""
         fields[12] = formula
         if p.listHours == 2 then fields[13] = "2" end
+        if p.brings and p.listAt then -- (only a pick of FRV-1022 has brings)
+            fields[13], fields[14], fields[15] = fields[13] or "", tostring(math_floor(p.listAt + 0.5)), tostring(Pct(p.listConf or p.conf or 0))
+        end
         r.plans[#r.plans + 1] = table_concat(fields, ",")
     end
     -- the oldest lines first: drop what is older than 14 days, then cap the count

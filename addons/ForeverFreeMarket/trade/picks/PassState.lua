@@ -215,20 +215,11 @@ local function Deposit8(key, price)
     return DepositPerItem(key, price) * LISTING_HOURS / LIST_HOURS
 end
 
--- One listing of n units at margin m per unit sold: the share q that sells (Share) earns m, the rest loses its
--- deposit dep. Returns the profit and the units that sell
+-- One listing of n units at margin m per unit sold: the share q that sells (its Confidence, FRV-1022) earns m, the rest
+-- loses its deposit dep. Returns the profit and the units that sell
 local function ListingExpected(n, m, dep, q)
     local sold = q * n
     return sold * m - (n - sold) * dep, sold
-end
-
--- The share q of one 8h listing of n units of row's item listed at price that sells (FM.SellShare, FRV-441; in a risen
--- market the price it is listed at, not the lower one its units count at, FRV-783): with your listed
--- units of it (Batch's b.listed) against its buyers a day (Demand's d.perDay, trusted or not) and the price against
--- row.usual, an item's corrected by its own listings (FM.OwnShareCorrection, FRV-444). Returns q and how it came about
--- (FM.SellShareText). A pick that is no flip only: flips keep FLIP's shares
-local function Share(row, d, n, listed, price)
-    return FM.SellShare(n, listed, d.perDay, d.commodity, price, row.usual, row.key)
 end
 
 -- Buyers of an item from the deep scan records of the last 3 days (FM.Buyers in trade/calc/FlipRule.lua: one copy for Picks
@@ -266,37 +257,81 @@ local function Factor(x)
     return text
 end
 
--- How long a listing of n units of row's item at price runs by the length rule (FRV-830, FM.ListingLength): 2 or 8 hours.
--- m = what a unit that sells earns after the cut: its cost is the price after the cut less m (in a risen market a unit
--- counts at less than it lists at). Returns { hours, q (the share of it that sells), q8, info (the same of 8h and how it
--- came about, Share), dep (the deposit of one unit for those hours), dep8, commodity }; the 2h deposit is a quarter of the 8h one
--- where nothing tells it
-function FM.PickLength(row, d, n, listed, price, m, hours)
-    local q, info = Share(row, d, n, listed, price)
-    local duration, why = FM.ListingLength(row.key, { n = n, price = price, cost = price * (1 - AH_CUT) - m,
-        commodity = d.commodity, share = q, info = info })
-    hours = hours or duration == 1 and 2 or LISTING_HOURS
-    local dep = Deposit8(row.key, price)
-    return { hours = hours, q = FM.LengthShare(q, hours, d.commodity), q8 = q, info = info, dep8 = dep,
-        dep = hours == 2 and (why.d2 or dep / 4) or dep, commodity = d.commodity }
+-- The listing of n units of row's item that cost `cost` each (FRV-1022): its length, its price and its Confidence, the chance
+-- that a unit of it sells in that time. listed = your units of it on the AH already. o:
+--   hours   its length, 2 or 8; nil: the one that brings more, 8 when both bring the same
+--   at      its price, for one that is no price of the rule: a wait's target
+--   later   it goes up later, so nobody's auctions of now count
+--   ladder  the auctions of others it will stand among (a flip's: those that stay after its buy); nil: the ones known now
+-- The price is the price rule's for that length (FM.ConfidencePrices, trade/Confidence.lua: never under what a unit cost). The
+-- rule has none: L.why = "fair" (no price has a chance of 15%) or "pays" (the market stands under the cost, or the deposits
+-- eat the profit); the price is then the one that came closest.
+-- Returns L = { hours, price, q (the Confidence), dep (the deposit of one unit for those hours), dep8, line (the rule's, for
+-- FM.ConfidenceReason), why }. The 2h deposit is a quarter of the 8h one where nothing tells it. What the rule finds is kept
+-- for the plan (P.listed)
+function FM.PickLength(row, n, listed, cost, o)
+    local key, at = row.key, o.at
+    local dep8 = Deposit8(key, at or row.sell)
+    local id = not o.ladder and table_concat({ key, n, listed, math_floor(cost * 100 + 0.5), at or "-", o.later and "later" or "" }, " ")
+    PP.P.listed, PP.P.markets = PP.P.listed or {}, PP.P.markets or {}
+    if PP.P.asked then PP.P.asked["market " .. key] = true end -- (what a kept look of its candidate goes by, FRV-770)
+    local lines = id and PP.P.listed[id]
+    if not lines then
+        local market = PP.P.markets[key] or FM.ConfidenceMarket(key, PP.P.now)
+        PP.P.markets[key] = market
+        -- (what the plan's row knows of its usual price, where the item's records tell none)
+        if market.commodity then market.median = market.median or row.usual else market.usual = market.usual or row.usual end
+        local short = FM.Deposit and FM.Deposit(key, n, 1)
+        local deposits = { [2] = type(short) == "number" and short / n or dep8 / 4, [8] = dep8 }
+        local opts = { market = market, listed = listed, cost = cost, floor = cost / (1 - AH_CUT), deposits = deposits, ladder = o.ladder }
+        if o.later then opts.ladder = false end
+        lines = not at and FM.ConfidencePrices(key, n, opts, 8)
+        if not lines then
+            lines, at = {}, at or row.listAt or row.sell
+            for hours, dep in pairs(deposits) do
+                local q, parts, i = FM.Confidence(key, at, n, hours, opts)
+                lines[hours] = { hours = hours, price = at, chance = q, parts = parts, i = i,
+                    gain = (ListingExpected(n, at * (1 - AH_CUT) - cost, dep, q)) }
+            end
+        end
+        lines.deposits = deposits
+        if id then PP.P.listed[id] = lines end
+    end
+    local two, eight = lines[2], lines[8]
+    local line = o.hours == 2 and two or eight
+    if o.hours and not line.price then line = line == two and eight or two end
+    if not o.hours and two.price and (not eight.price or two.gain > eight.gain) then line = two end
+    if not line.price then line = o.hours == 2 and two or eight end
+    return { hours = line.hours, price = line.price or line.i.price, q = line.chance, dep = lines.deposits[line.hours], dep8 = dep8,
+        line = line, why = line.why }
 end
 
--- The listing of a pick that is no flip (FRV-830), FM.PickLength's for its n units (b = Batch's). c: its candidate; a pick
+-- The listing of a pick that is no flip, FM.PickLength's for its n units (b = Batch's) that cost `cost` each on average, what
+-- you hold at what it cost you. c: its candidate; at: a wait's target. A pick
 -- that is kept keeps its length: one of a plan that is held (set.was, c.hours a Stock pick's) or with a number of yours
 -- (set.hours, "Keep edits"). A batch that is whole because it goes up for 2h (b.halved: what half of it would be) goes up
 -- for 2h, unless the pick has no more units than half of it, or its units earn the 8h deposit together: Batch asks what one
--- more unit earns, m is the average with what you hold at what it cost you, and cheap ones lift it over that deposit.
--- They go up for 8h then, but a new one still does not earn that (new: what one the pick makes or buys earns; nil or false:
+-- more unit earns, their average counts what you hold too, and cheap ones lift it over that deposit.
+-- They go up for 8h then, but a new one still does not earn that (new: what one the pick makes or buys costs; nil or false:
 -- it makes none, or its number stands): L.half = b.halved, and the pick is judged again with new ones only up to that many
 -- units in all (b.toHalf, FRV-873)
-function FM.PickListing(c, row, d, b, n, price, m, new)
+-- your: your own number is a pick at any chance, so where the rule has no price it lists at the row's (FRV-188). So does a
+-- pick the market does not pay for (L.why stays "pays"): why it is none is then said of that price
+function FM.PickListing(c, row, b, n, cost, new, at, your)
     local set = c.set or EMPTY
     local keep = c.hours or set.hours or set.was and set.was.listHours
-    local L = FM.PickLength(row, d, n, b.listed, price, m, keep)
-    if not keep and L.hours ~= 2 and b.halved and n > b.halved then
-        if m < b.dep8 then
-            L = FM.PickLength(row, d, n, b.listed, price, m, 2)
-        elseif new and new < b.dep8 and not b.toHalf then
+    local L = FM.PickLength(row, n, b.listed, cost, { hours = keep, at = at, later = at ~= nil })
+    if L.why == "pays" or L.why and your then
+        local why = not your and L.why or nil
+        L = FM.PickLength(row, n, b.listed, cost, { hours = keep, at = row.listAt or row.sell })
+        L.why = why
+    end
+    local net = L.price * (1 - AH_CUT)
+    if not (keep or L.why) and L.hours ~= 2 and b.halved and n > b.halved then
+        if net - cost < b.dep8 then
+            local short = FM.PickLength(row, n, b.listed, cost, { hours = 2, at = at, later = at ~= nil })
+            if short.hours == 2 and not short.why then L = short end
+        elseif new and net - new < b.dep8 and not b.toHalf then
             L.half = b.halved
         end
     end
@@ -314,11 +349,12 @@ end
 -- buyers of 8h), firstBy (an item's first batch: which bound set it, "most" | "buyers" | "one" | "flip", FRV-956), faster (a proven
 -- item's that ran out, when more than x GROW: "twice" | "half" of its buyers of 8h, FRV-956), m, dep,
 -- dep8, commodity, key }, or nil and why the item is no pick. any: an amount you set (FRV-188, review round 3 of PR 90):
--- without sales known a batch of none (source "none"), so your number does not end there. price: what the pick lists at
--- (FRV-830; none for a flip, which lists for 8h): dep is then the deposit of the length the whole batch would go up for,
+-- without sales known a batch of none (source "none"), so your number does not end there. cost, at: what a unit costs and a
+-- wait's target (FRV-830; none for a flip, which lists for 8h): dep is then the deposit of the length the whole batch would go
+-- up for (FM.PickLength),
 -- and halved the batch half of it would be, when only the 2h deposit is under the margin. flip: units of a flip, sized as
 -- the flip rule sizes its one listing (FLIP.BATCH: half an item's buyers of 8h), not as a first batch, a test of the item
-local function Batch(row, d, m, dep, room, any, price, flip)
+local function Batch(row, d, m, dep, room, any, cost, at, flip)
     local own = OwnRecord(row.key)
     local B = (d.perDay and d.trusted) and d.perDay or nil
     local b = { own = own, b8 = B and B * LISTING_HOURS / 24, m = m, dep = dep, dep8 = dep, commodity = d.commodity, key = row.key }
@@ -362,7 +398,7 @@ local function Batch(row, d, m, dep, room, any, price, flip)
         if b.most < cap then cap, limit = b.most, "most" end
         return math_max(0, math_floor(cap - b.listed + 1e-9)), cap, limit
     end
-    if price then b.dep = FM.PickLength(row, d, math_max(1, (Units(1))), b.listed, price, m).dep end
+    if cost then b.dep = FM.PickLength(row, math_max(1, (Units(1))), b.listed, cost, { at = at, later = at ~= nil }).dep end
     b.eco = 1
     if m < b.dep then
         b.eco = ECO_HALF

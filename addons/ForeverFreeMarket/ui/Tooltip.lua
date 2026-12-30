@@ -4,7 +4,7 @@ local _, FM = ...
 -- FM.CostInfo). It answers three questions in this order: what do I have and what did it cost (by origin), what is the
 -- least I should sell it for, what does making one cost now. Every money value names one unit ("each", or a label
 -- that names one). While Shift is held a price to list it at stands under the least, one for each length of a listing with
--- its Confidence (FRV-1021; until 1.256 Shift added grey notes instead). A herb seed then gets what it is worth sold, planted or
+-- its Confidence (FRV-1021; until 1.257 Shift added grey notes instead). A herb seed then gets what it is worth sold, planted or
 -- combined (FRV-528, FM.SeedLines in trade/Seeds.lua), a piece of gear what disenchanting it gives (FRV-550,
 -- FM.DisenchantLine in trade/Disenchant.lua). Lines are added synchronously with AddLine / AddDoubleLine,
 -- so they never fight with other tooltip AddOns.

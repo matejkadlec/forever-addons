@@ -1,6 +1,6 @@
 local _, FM = ...
 
--- What a craft's materials and tools cost and where they come from (all picks share the supply), and a pick's confidence
+-- What a craft's materials and tools cost and where they come from (all picks share the supply)
 local PP = FM.PicksPlan
 
 local type = type
@@ -10,12 +10,10 @@ local math_floor = math.floor
 local math_max = math.max
 local math_min = math.min
 local string_format = string.format
-local table_sort = table.sort
-local table_concat = table.concat
 
-local AH_CUT, FIRST_ITEM, FEW_AT_PRICE, STOCK_DAYS = PP.AH_CUT, PP.FIRST_ITEM, PP.FEW_AT_PRICE, PP.STOCK_DAYS
+local AH_CUT = PP.AH_CUT
 local EMPTY, M, Name, ORANGE = PP.EMPTY, PP.M, PP.Name, PP.ORANGE
-local ItemCount, Ladder, NearMin, Yours, OwnedOf = PP.ItemCount, PP.Ladder, PP.NearMin, PP.Yours, PP.OwnedOf
+local ItemCount, Ladder, Yours, OwnedOf = PP.ItemCount, PP.Ladder, PP.Yours, PP.OwnedOf
 local StockOf = PP.StockOf
 
 ---------------------------------------------------------------- material supply (shared by all picks)
@@ -427,11 +425,10 @@ end
 -- FM.CRAFT_TOOL; the tool they belong to is the one trade/sources/CraftStations.lua FM.CraftRequirements named, craft.toolItems) is
 -- checked by those items, not by its name among the items on the AH: any of them you hold (a Mithril Blacksmith Hammer
 -- is a Blacksmith Hammer), no line. None: one that can never be bought (crafted: a Philosopher's Stone, bound on
--- pickup, made by a recipe) gets a red line "Needs a Philosopher's Stone: craft it once." and the confidence of a
--- station you lack with none on the AH; another is bought into the plan at the cheapest vendor price of its items
+-- pickup, made by a recipe) gets a red line "Needs a Philosopher's Stone: craft it once."; another is bought into the plan at the cheapest vendor price of its items
 -- (FM.VendorUnit: ForeverArtisan's contacts, a merchant seen; else a vendor QuestieDB names at the client's buy price,
 -- FM.CRAFT_TOOL_PRICE), else at the AH's lowest. A spell focus that stands in one place (craft.focusPlaces: the Black
--- Anvil) gets the orange line "Only at the Black Anvil (Blackrock Depths)." and that confidence; nothing is bought.
+-- Anvil) gets the orange line "Only at the Black Anvil (Blackrock Depths)."; nothing is bought.
 -- FRV-740: a station is used up when it is placed, so a learned Blueprint alone gives none: without one of yours (held, or
 -- placed and still standing) the plan gets one, from the AH or crafted by its learned recipe, whichever is cheaper
 -- (FM.PicksStationPrice), paid as above. Each station is an entry of st.list (trade/Stations.lua: pick.stations), and its
@@ -439,11 +436,11 @@ end
 -- FRV-1003: the camp stations the materials it crafts itself need (camp.list, FM.CampMats) come after its own, each entry
 -- with mat; one it gets costs the pick as its own does, and st.try = { [name] = why not } has it judged without it too
 -- (EvaluateKind). A station another pick gets serves the material as well, without tying the picks together (st.matRide).
--- Returns their cost, a confidence factor, the names of the tools the plan buys and st = { cost, ride, price, name,
+-- Returns their cost, the names of the tools the plan buys and st = { cost, ride, price, name,
 -- blueprint, list, tools = the bought ones that are no station, made = the stations it crafts, mats = the names of those
 -- for its materials that it buys or crafts }
 local function Tools(craft, reasons, c, camp)
-    local cost, conf, bought, st = 0, 1, {}, { cost = 0, list = {}, tools = {}, made = {} }
+    local cost, bought, st = 0, {}, { cost = 0, list = {}, tools = {}, made = {} }
     local stations = {}
     for _, s in ipairs(FM.CraftStations and FM.CraftStations(craft, PP.P.toolsBought, not PP.P.ownStock) or EMPTY) do stations[s.name] = s end
     -- another character's recipe (FRV-892) uses the tools that character holds, yours only while everyone's stock counts;
@@ -519,12 +516,10 @@ local function Tools(craft, reasons, c, camp)
             end
         end
         if place then
-            conf = conf * 0.8
             reasons[#reasons + 1] = { "n", place ~= "" and string_format("Only at the %s (%s).", name, place)
                 or string_format("Only at %s.", text), ORANGE }
         elseif items and items.crafted then
             if not held then
-                conf = conf * 0.8
                 reasons[#reasons + 1] = { "n", string_format("Needs %s: craft it once.", text), "|cFFFF5555" }
             end
         elseif items and (held or ToolBought(name)) then
@@ -535,7 +530,6 @@ local function Tools(craft, reasons, c, camp)
             reasons[#reasons + 1] = { "n", string_format("Needs %s: you have none, one is in the plan (%s%s).", text,
                 M(buyAt), atVendor and " at a vendor" or ""), ORANGE }
         elseif items then
-            conf = conf * 0.8
             reasons[#reasons + 1] = { "n", string_format("Needs %s: you have none, and none is on the AH or at a vendor now.",
                 text), "|cFFFF5555" }
         elseif s and s.have and (s.own > 0 or s.placed) then
@@ -571,7 +565,6 @@ local function Tools(craft, reasons, c, camp)
             elseif s.learned then
                 Station(s, "make")
             else
-                conf = conf * 0.8
                 Station(s, "none")
             end
         elseif ToolBought(name) or (key and Has(key)) then
@@ -581,7 +574,6 @@ local function Tools(craft, reasons, c, camp)
             bought[#bought + 1], st.tools[#st.tools + 1] = name, name
             reasons[#reasons + 1] = { "n", string_format("Needs %s: you have none, one is in the plan (%s).", text, M(top[1])), ORANGE }
         else
-            conf = conf * 0.8
             reasons[#reasons + 1] = { "n", "Needs " .. name .. " (could not check if you have one).", ORANGE }
         end
     end
@@ -608,70 +600,11 @@ local function Tools(craft, reasons, c, camp)
                 e.price, e.ah, e.paid = price, how == "craft" and ahPrice or nil, true
                 e.parts = Parts(s, how, m.craft, ahPrice)
             end
-            if not price and not s.learned then conf = conf * 0.8 end
             Station(s, price and how or s.learned and "make" or "none", e)
         end
     end
-    return cost, conf, bought, st
-end
-
----------------------------------------------------------------- confidence
-
--- How far a pick's numbers can be trusted (FRV-103): an item's first batch x 0.9 (FRV-956), buyers estimated from older
--- records behind a first batch x 0.6, little price history x 0.7, listings over 125% of usual ("maybe cornered") x 0.6, estimated prices x 0.8, stock
--- listed by others over 4 days of buyers x 0.85, a material of the plan with under 10 units within 5% of its
--- cheapest price x 0.9 (trial: the plan's purchases), a learned craft it makes (trial) in profit on under 80% of its
--- weighted week x 0.85 (FRV-750; without a week nothing). A price swing over 30% is a note, no factor: the share that
--- sells in Expected and the batch carry what your own record says. sell: what its units count at
-local function Confidence(row, d, b, saturation, notes, trial, sell)
-    local c = 1
-    if b.source == "first" and not d.commodity then
-        c = c * FIRST_ITEM.CONF
-        notes[#notes + 1] = "not sold by you yet"
-    end
-    if b.source == "first" and d.source == "estimated" then
-        c = c * 0.6
-        notes[#notes + 1] = "buyers estimated from older records"
-    end
-    local base = row.usual or row.sell
-    if (row.avgN or 0) >= 3 and row.rawMin and row.rawMax and base and base > 0 then
-        local vol = (row.rawMax - row.rawMin) / base
-        if vol > 0.3 then notes[#notes + 1] = string_format("price swung %d%% in 3 days", math_floor(vol * 100 + 0.5)) end
-    else
-        c = c * 0.7
-        notes[#notes + 1] = "little price history"
-    end
-    if row.capped and row.usual and row.capped > FM.WEEK.CORNERED * row.usual then
-        c = c * 0.6
-        notes[#notes + 1] = string_format("listings now at %s+, usual %s: maybe cornered, counted at %s", M(row.capped),
-            M(row.usual), M(sell or row.sell))
-    end
-    if saturation > STOCK_DAYS then
-        c = c * 0.85
-        notes[#notes + 1] = string_format("%.0f days of stock listed", saturation)
-    end
-    if row.approx then
-        c = c * 0.8
-        notes[#notes + 1] = "some prices estimated"
-    end
-    if trial then
-        local few = {}
-        for key, n in pairs(trial.used) do
-            if n > 0 and NearMin(key) < FEW_AT_PRICE then few[#few + 1] = Name(key) end
-        end
-        if few[1] then
-            table_sort(few)
-            c = c * 0.9
-            notes[#notes + 1] = string_format("few %s at this price", table_concat(few, ", "))
-        end
-        local short = row.learned and FM.RecipeWeek and FM.WeekShort(FM.RecipeWeek(row))
-        if short then
-            c = c * FM.WEEK.CONF
-            notes[#notes + 1] = short
-        end
-    end
-    return c
+    return cost, bought, st
 end
 
 -- Handed on to the files after this one
-PP.NewTrial, PP.PlanCraft, PP.KeyOfName, PP.Tools, PP.Confidence = NewTrial, PlanCraft, KeyOfName, Tools, Confidence
+PP.NewTrial, PP.PlanCraft, PP.KeyOfName, PP.Tools = NewTrial, PlanCraft, KeyOfName, Tools

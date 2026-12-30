@@ -73,7 +73,8 @@ end
 -- the append-only logs (core/Logs.lua, FRV-926) follow the store and the gold log (scan/GoldLog.lua, FRV-913) the ledger, out of whose files they came;
 -- when what you hold is read (scan/WorthTimes.lua, FRV-1217) follows the reading (scan/Worth.lua), and what your AH logs say
 -- since a moment (trade/Intake.lua, FRV-1217) the Profit tab's numbers, out of whose files they came; how gear ranks for its
--- price (trade/CostBenefit.lua, FRV-1208) follows the scoring (trade/Upgrades.lua), out of whose file it came
+-- price (trade/CostBenefit.lua, FRV-1208) follows the scoring (trade/Upgrades.lua), out of whose file it came; the Confidence
+-- of a listing and the price rule (trade/Confidence.lua, FRV-1022) follow the Picks plan's first file, and every pick asks them
 local FOLLOWS = { ["addons/ForeverFreeMarket"] = { ["core/Core.lua"] = "core/Defaults.lua",
     ["core/Defaults.lua"] = "core/TabFilters.lua",
     ["trade/Upgrades.lua"] = "trade/CostBenefit.lua",
@@ -107,6 +108,7 @@ local FOLLOWS = { ["addons/ForeverFreeMarket"] = { ["core/Core.lua"] = "core/Def
     ["ui/MaterialTips.lua"] = "ui/PickTips.lua",
     ["trade/Cost.lua"] = "trade/PurchaseMail.lua",
     ["trade/Performance.lua"] = "trade/Intake.lua",
+    ["trade/picks/Base.lua"] = "trade/Confidence.lua",
     ["trade/Pool.lua"] = "trade/Units.lua",
     ["ui/table/Frame.lua"] = "ui/RowTips.lua", ["trade/picks/Remake.lua"] = "trade/PickLinks.lua",
     ["trade/PickLinks.lua"] = "trade/PickState.lua",
@@ -220,7 +222,7 @@ end
 
 -- Every item that sells per auction has a sales record of yours: 3 quarters of it, what the next listing plans when units
 -- were left, are half its buyers of 8 hours, at least 10 but never more than its buyers of a day, and at least 1 unit. For
--- the tests of something else that need more units than a first batch has (at most 10, and its confidence x 0.9, FRV-956).
+-- the tests of something else that need more units than a first batch has (at most 10, FRV-956).
 -- An item with a record of its own keeps it; one with too few scans with buyers, and a commodity, has none
 function H.SoldBefore(FM)
     local Record = FM.ListingsRecord
@@ -235,6 +237,28 @@ function H.SoldBefore(FM)
             return setmetatable({ proven = batch / 0.75, ranOut = false }, { __index = own })
         end
         return setmetatable({ Proven = Proven }, { __index = book })
+    end
+end
+
+-- Every pick lists at the price its row gives (a wait at its target, a flip under what stays after its buy) and sells the
+-- share FM.SellShare measures of it, for 2h or 8h by the length rule: as until 1.257. For the tests of how a plan is made
+-- (its gold, places, batches, materials, steps), whose markets are not about the price rule and its Confidence (FRV-1022):
+-- those are in picksconfidence_test.lua. share: this share of every 8h listing in place of the measured one
+function H.ListsAtRow(FM, share)
+    local PP = FM.PicksPlan
+    function FM.PickLength(row, n, listed, cost, o)
+        local price = o.at or row.listAt or row.sell
+        if o.ladder and o.ladder[1] then price = math.min(price, o.ladder[1][1] - 1) end
+        local perDay = FM.ItemDemand(row.key, PP.P.nowMinutes).buyers.perDay
+        local commodity = (FM.ItemStacks and FM.ItemStacks(row.key)) and true or false
+        local q, info = FM.SellShare(n, listed, perDay, commodity, price, row.usual, row.key)
+        q = share or q
+        local duration, why = FM.ListingLength(row.key, { n = n, price = price, cost = cost, commodity = commodity, share = q, info = info })
+        local hours = o.hours or duration == 1 and 2 or 8
+        local dep8 = PP.Deposit8(row.key, price)
+        local i = { price = price, units = n, listed = listed, perDay = perDay, commodity = commodity }
+        return { hours = hours, price = price, q = FM.LengthShare(q, hours, commodity), dep8 = dep8,
+            dep = hours == 2 and (why.d2 or dep8 / 4) or dep8, line = { hours = hours, parts = {}, i = i } }
     end
 end
 

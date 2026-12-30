@@ -73,6 +73,7 @@ end
 local function Setup()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
     FM.InitializeSavedData()
+    H.ListsAtRow(FM) -- (how a plan is made, not the price rule: FRV-1022)
     H.AutoRefresh(FM, true) -- Auto-refresh on, where an edit plans nothing either (FRV-673)
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)

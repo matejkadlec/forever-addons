@@ -29,9 +29,7 @@ FM.WEEK = {
     RECENT = 100,
     OLDER = 50,
     MIN_DAYS = 3, -- fewer days that count: no week
-    SHARE = 0.8,
-    CONF = 0.85, -- Picks' confidence in a learned craft in profit on less than SHARE (FRV-750, measured in FRV-724: 18%
-    -- of such recipe-days sold under cost, 3% of the others)
+    SHARE = 0.8, -- (FRV-750, measured in FRV-724: 18% of the recipe-days in profit on less sold under cost, 3% of the others)
     DAY_CLIP = 1.25, -- the product's price of a day: at most this much of its usual price,
     DAY_FLOOR = 0.5, -- and at least this much
     COST_CLIP = 2, -- a material's price of a day: at most this much of its usual price (FRV-885: on the maintainer's data
@@ -42,10 +40,7 @@ FM.WEEK = {
     CAP = 1.5, -- at most this much of the history, whatever is asked now
     GUARD = { { 30, 1 }, { 10, 0.7 }, { 5, 0.4 }, { 2, 0.2 } }, -- { the buyers of the last 8 hours per unit judged
     -- (FM.Buyers' last8), at least; the part of NOW that counts }; with fewer none of the rise
-    CORNERED = 1.25, -- listings now over this much of the usual price: Picks trusts the pick less ("maybe cornered")
     TRIES = { 3, 1 }, -- a pick into a risen market that is none at the plan's batch: the units it is judged at next (FRV-784)
-    RISEN_CONF = { { 1, 0.35 }, { 3, 0.6 }, { 10, 0.75 }, { 50, 0.9 } }, -- { under this many buyers of the last 8 hours,
-    -- the most such a pick's confidence is }; from the last on no cap
 }
 local WEEK = FM.WEEK
 
@@ -266,14 +261,6 @@ function FM.CountAt(row, units)
     return (FM.JudgedPrice(row.capped, row.history, row.buyers8, units, row.floor))
 end
 
--- The most the confidence of a pick into a risen market is, by the units bought in the last 8 hours; 1: no cap
-function FM.RisenConf(buyers)
-    for _, step in ipairs(WEEK.RISEN_CONF) do
-        if (buyers or 0) < step[1] then return step[2] end
-    end
-    return 1
-end
-
 -- "1 buyer in 8 hours", "9 buyers in 8 hours"
 local function BuyersText(buyers)
     local n = math_floor((buyers or 0) + 0.5)
@@ -283,16 +270,11 @@ end
 -- Where a list price over the item's last days comes from, for the tooltips, behind that price: "(cheapest now 7g 29s,
 -- its week 5g 22s, 1 buyer in 8 hours)"; countAt = what a unit counts at, when that is less: "(cheapest now 7g 29s, its
 -- week 5g 22s); counted at 5g 22s: 1 buyer in 8 hours". days = how many of the 7 have a price ("its week 5g 22s from 5
--- days"); unlisted = nobody lists it, now is the last price seen. units: Picks' line of a pick of that many, without the
--- list price: "counted at 5g 22s for 3 units (cheapest now 7g 29s, its week 5g 22s, 9 buyers in 8 hours)"
-function FM.RisenText(now, history, buyers, days, unlisted, countAt, units)
+-- days"); unlisted = nobody lists it, now is the last price seen
+function FM.RisenText(now, history, buyers, days, unlisted, countAt)
     local M = FM.MoneyShort or FM.FormatMoney -- as the tooltips write their prices (ui/table/Base.lua)
     local facts = string_format(unlisted and "last seen at %s, none listed now, its week %s%s" or "cheapest now %s, its week %s%s",
         M(now), M(history), days and days < WEEK.DAYS and string_format(" from %d days", days) or "")
-    if units then
-        return string_format("counted at %s for %s (%s, %s)", M(countAt),
-            FM.FormatCount(units) .. (units == 1 and " unit" or " units"), facts, BuyersText(buyers))
-    end
     if not countAt then return string_format("(%s, %s)", facts, BuyersText(buyers)) end
     return string_format("(%s); counted at %s: %s", facts, M(countAt), BuyersText(buyers))
 end

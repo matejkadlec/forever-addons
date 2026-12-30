@@ -43,6 +43,7 @@ local function World()
     FM.Owned = function() return 0, 0, 0 end
     FM.VendorUnit = function() return nil end
     FM.SuffixUnknown = function() return false end
+    H.ListsAtRow(FM) -- (how a plan is made, not the price rule: FRV-1022)
     local s = FM.GetSettings()
     s.tablePicksDynamic, s.tableInvestPicks = false, 1
     local w = { FM = FM, env = env, rows = {} }

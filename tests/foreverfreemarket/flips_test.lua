@@ -602,6 +602,7 @@ local function PickPass(row, ladder, t, held, minPrice, dips)
     -- the Dip picks these tests plan: Exclude dip flips (FRV-259, on by default) off; its own test turns it on
     FM.FilterSet("picks").noDip = dips == "excluded"
     FM.R().items[row.key] = { d = Buyers(minPrice) }
+    H.ListsAtRow(FM) -- (the flip rule's plan, not the price rule: FRV-1022)
     local qty = 0
     for _, level in ipairs(ladder) do qty = qty + level[2] end
     local view = { t = t or env.clock - 60, Get = function(key)
@@ -639,21 +640,22 @@ H.test("flip picks: a Dip buys its batch and waits for the price, its score coun
     H.eq(pick.steps[2], "wait until the price is " .. PFM.FormatMoney(9500) .. " (estimated 6h, 85% within a day; 25 of others under it)",
         "its wait step")
     H.eq(pick.steps[3] ~= nil and pick.steps[3]:find("^list ") ~= nil, true, "then the listing: " .. tostring(pick.steps[3]))
-    -- the score: the expected profit at its confidence for 8 of the 14 hours its gold is tied up
-    H.eq(math.abs(pick.score - pick.expected * 8 / 14) < 1e-6, true, "score = expected x 8 / (8 + 6)")
+    -- the score: the expected profit for 8 of the 14 hours its gold is tied up, x its Confidence (FRV-1022)
+    H.eq(math.abs(pick.score - pick.expected * 8 / 14 * pick.conf) < 1e-6, true, "score = expected x 8 / (8 + 6) x Confidence")
+    H.eq(math.abs(pick.conf - 0.95 * pick.listConf) < 1e-9, true, "its Confidence: 95% that the price comes back x its listing's")
     H.eq(pick.waitHours, 6, "the hours of the wait")
     local sells, size
     for _, r in ipairs(pick.reasons) do
-        if r[2] == "Sells" then sells = r[3] end
+        if r[2] == "Price back" then sells = r[3] end
         if r[1] == "n" and r[2]:find("^The buy is ") then size = r[2] end
     end
-    H.eq(sells, "back within 8h about 70%, a day 85%, 2 days 95%|cFF9D9D9D (measured on the author's realm)|r; 25 of others"
-        .. " under it (about 6h of buyers)", "its Sells line, its chances marked as the author's realm's (FRV-428)")
+    H.eq(sells, "within 8h about 70%, a day 85%, 2 days 95%|cFF9D9D9D (measured on the author's realm)|r; 25 of others"
+        .. " under it (about 6h of buyers)", "its Price back line, its chances marked as the author's realm's (FRV-428)")
     H.eq(size, "The buy is 18, one batch: half of the buyers of 8h (108 a day). Under your price stay 25 of others: about 6h of buyers",
         "its Size line, which names the rule (FRV-853)")
     -- the plan log names the strategy (FRV-139 reads it)
     local plans = PFM.R().plans or {}
-    H.eq(plans[#plans] ~= nil and plans[#plans]:match(",dip,ppg$") ~= nil, true, "the plan's line ends with it and the formula: " .. tostring(plans[#plans]))
+    H.eq(plans[#plans] ~= nil and plans[#plans]:match(",dip,ppg,") ~= nil, true, "the plan's line has it and the formula: " .. tostring(plans[#plans]))
 end)
 
 H.test("flip picks: a row with old prices is no pick, the reason says how old", function()

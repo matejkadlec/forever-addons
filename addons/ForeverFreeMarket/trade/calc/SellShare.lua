@@ -9,13 +9,13 @@ local math_floor = math.floor
 local math_max = math.max
 local math_min = math.min
 local string_format = string.format
-local table_concat = table.concat
 
 local AH_CUT, Minutes, SellPrice = TC.AH_CUT, TC.Minutes, TC.SellPrice
 local SoldLatest = TC.SoldLatest
 local JudgedBy = TC.JudgedBy
 
--- The share of one 8h listing that sells, for Picks' Expected (FRV-441; the flat 75% of an item's and 40% of a
+-- The share of one 8h listing that sells, for the Profit tab's Expected result, the length rule and what a batch records (for
+-- Picks' Expected until 1.257: the Confidence of its price since, trade/Confidence.lua, FRV-1022; FRV-441; the flat 75% of an item's and 40% of a
 -- commodity's until 1.123). Measured in FRV-371 on his own listings (15.11. to 7.12.2026: 755 item batches of 264 items,
 -- 305 commodity batches of 112 items, a batch = his 8h posts of one item within 60 minutes): what a listing sells
 -- depends on its load, its units and yours of the item already listed against the item's buyers of 8 hours, and on its
@@ -36,8 +36,7 @@ FM.SELL_SHARE = {
                           -- whose buyers are not known
     HOURS = 8,            -- the load counts the buyers of one 8h listing: a day's / 3
     OWN_PRIOR = 8,        -- FRV-444 (FRV-399): an item's own miss is drawn to zero by 8 batches: sum / (n + 8)
-    OWN_LEAST = 0.03,     -- FRV-444: the corrected share at least 3% (a rule's share under it is not raised)...
-    OWN_SHOW = 2,         -- ...and the Sells line names the correction from 2 points on
+    OWN_LEAST = 0.03,     -- FRV-444: the corrected share at least 3% (a rule's share under it is not raised)
 }
 
 -- The share of one 8h listing of n units that sells (FRV-441). listed = your units of the item already listed, perDay =
@@ -133,67 +132,6 @@ function FM.LengthWhy(duration, why)
     return string_format("the margin of %s%s is %s " .. (why.factor < 1 and "%.2f" or why.factor < 100 and "%.1f" or "%.0f")
         .. " x the 8h deposit of %s", FM.FormatMoney(why.margin), why.vendor and " over the vendor's price" or "",
         duration == 1 and "under" or "at least", why.factor, why.d8 < 0.95 and "under 1c" or FM.FormatMoney(why.d8))
-end
-
--- A part of a whole in words, "4 of 5" for 0.8, "3 of 4" for 0.75; "82%" where no small numbers say it
-local function PartOf(x)
-    for of = 2, 6 do
-        local n = math_floor(x * of + 0.5)
-        if math.abs(n / of - x) < 0.005 then return string_format("%d of %d", n, of) end
-    end
-    return string_format("%d%%", math_floor(x * 100 + 0.5))
-end
-
--- Why a pick's listing goes up for 2h (FRV-830): d2, d8 = the deposit of one unit for 2h and for 8h. "2h: an unsold unit
--- loses 10c in place of 40c, and 4 of 5 sales of a listing come in its first 2 hours"
-function FM.ShortLengthText(d2, d8, commodity)
-    local function Money(x) return x < 0.95 and "under 1c" or FM.FormatMoney(x) end
-    local part = PartOf(FM.LengthShare(1, 2, commodity))
-    return string_format("2h: an unsold unit loses %s in place of %s, and %s sales of a listing come in its first 2 hours",
-        Money(d2), Money(d8), part:find("%", 1, true) and part .. " of the" or part)
-end
-
--- The Sells line of a pick listed for 2h: "44% in 2h, 4 of 5 of what 8h would sell: 55% of one listing (...)", q8 and info
--- = FM.SellShare's of the 8h listing
-function FM.ShortSellsText(q8, info, commodity)
-    return string_format("%d%% in 2h, %s of what 8h would sell: %s", math_floor(FM.LengthShare(q8, 2, commodity) * 100 + 0.5),
-        PartOf(FM.LengthShare(1, 2, commodity)), FM.SellShareText(q8, info))
-end
-
--- The pick tooltip's Sells line (FRV-441): "58% of one listing (22 units for 30 buyers in 8h, listed 12% over its
--- usual price)", "... (17 units and your 5 already listed for 30 buyers in 8h)"; a part that does not apply is left
--- out; "50% of one listing (its buyers are not known yet)". The item's own listings, where they moved it by 2 points
--- or more (FRV-444): "63% of one listing (22 units ..., listed 12% over its usual price; your last 7 listings of it
--- sold better than that: +5%)"
-function FM.SellShareText(q, info)
-    local pct = math_floor((tonumber(q) or 0) * 100 + 0.5)
-    if type(info) ~= "table" then return string_format("%d%% of one listing", pct) end
-    -- the correction by the item's own listings, nil under 2 points
-    local own
-    local diff = info.own and math_floor(math.abs(info.ownDiff or 0) * 100 + 0.5) or 0
-    if diff >= FM.SELL_SHARE.OWN_SHOW then
-        own = string_format("%s of it sold %s than that: %s%d%%", info.own == 1 and "your last listing"
-            or string_format("your last %d listings", info.own), info.ownDiff > 0 and "better" or "worse",
-            info.ownDiff > 0 and "+" or "-", diff)
-    end
-    if info.noBuyers then
-        return string_format("%d%% of one listing (its buyers are not known yet%s)", pct, own and "; " .. own or "")
-    end
-    local function Count(x)
-        if x > 0 and x < 1 then return "<1" end
-        return FM.FormatCount(math_floor(x + 0.5))
-    end
-    local n = math_floor(info.units - info.listed + 1e-9)
-    local b8 = math_floor(info.b8 + 0.5)
-    local buyers = info.b8 < 1 and "under 1 buyer" or string_format("%s buyer%s", Count(info.b8), b8 == 1 and "" or "s")
-    local parts = { string_format("%s unit%s%s for %s in 8h", Count(n), n == 1 and "" or "s",
-        info.listed >= 0.5 and string_format(" and your %s already listed", Count(info.listed)) or "", buyers) }
-    if info.over then
-        local over = math_floor(math.abs(info.over) * 100 + 0.5)
-        parts[2] = over == 0 and "listed at its usual price"
-            or string_format("listed %d%% %s its usual price", over, info.over > 0 and "over" or "under")
-    end
-    return string_format("%d%% of one listing (%s%s)", pct, table_concat(parts, ", "), own and "; " .. own or "")
 end
 
 ---------------------------------------------------------------- the Sell tab (FRV-50, ui/sell/)

@@ -344,6 +344,7 @@ local function SetupPicks()
     H.SoldBefore(FM) -- batches larger than a first one (FRV-956)
     loaded = FM
     FM.InitializeSavedData()
+    H.ListsAtRow(FM) -- (how a plan is made, not the price rule: FRV-1022)
     local held = Stub(FM, env)
     FM.GetSettings().tablePicksDynamic = false
     FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
@@ -434,10 +435,11 @@ H.test("crafting stations: Picks buys a Sewing Machine on the AH with every opti
     H.eq(text, "Sewing Machine, buy one on the AH up to 4g 69s 0c", "its line")
     H.eq(color, ORANGE, "in orange: an extra purchase")
     Near(pick.expected, free.expected - 46900, "Expected after the station's price")
-    Near(pick.score, free.score - 46900, "and its score")
+    Near(pick.brings, free.brings - 46900, "and what counts of it for the plan")
+    Near(pick.score, pick.brings * pick.conf, "its place in the order x its Confidence")
     H.eq(pick.onlyWith, nil, "it pays for the station alone: no Only do with")
     -- a station that costs more than the craft earns: no pick, the reason says so
-    pick, out = Plan(FM, env, Station("Sewing Machine", SEWING, false, 300), math.floor(free.score) + 1000)
+    pick, out = Plan(FM, env, Station("Sewing Machine", SEWING, false, 300), math.floor(free.brings) + 1000)
     H.eq(pick, nil, "a dearer station: no pick")
     H.eq((Plain(out.pickWhy["811"]):gsub(" %(.-%)", "")), "the Sewing Machine does not pay off with this recipe, alone or with other picks",
         "the reason")
@@ -564,7 +566,7 @@ end
 local function FreeScores(FM, env)
     local rows = { SewRow(FM, "811", 10000, false), SewRow(FM, "812", 10000, false), SewRow(FM, "813", 16000, false) }
     local by, out = PlanRows(FM, env, rows, 46900)
-    return by["811"].score, by["812"].score, by["813"].score, math.max(200, 0.01 * out.pickBudget / out.pickSlots)
+    return by["811"].brings, by["812"].brings, by["813"].brings, math.max(200, 0.01 * out.pickBudget / out.pickSlots)
 end
 
 H.test("crafting stations: two picks that pay off only together share one Sewing Machine, each Only do with the other (FRV-407)", function()

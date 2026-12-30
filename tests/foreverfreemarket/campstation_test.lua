@@ -56,6 +56,7 @@ local function Setup(dynamic)
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
     H.SoldBefore(FM) -- batches larger than a first one (FRV-956)
     FM.InitializeSavedData()
+    H.ListsAtRow(FM) -- (how a plan is made, not the price rule: FRV-1022)
     H.AutoRefresh(FM, true)
     FM.GetSettings().tablePicksDynamic = dynamic or false
     env.clock = FM.EPOCH + NOW_MINUTES * 60
@@ -236,7 +237,7 @@ H.test("camp station: what a station costs counts once against its picks, one yo
     local rows = { Craft(FM, "811", SEWING, 12000), Craft(FM, "812", TANNING, 11000) }
     local by, out = Plan(FM, env, rows, 2000)
     H.eq(In(out), "811", "the same price: the better craft")
-    local gap = by["811"].score - by["812"].score
+    local gap = by["811"].brings - by["812"].brings
     H.eq(gap > 0, true, "(it brings more)")
     by, out = Plan(FM, env, rows, { [SEWING] = 2000 + math.ceil(gap) + 500, [TANNING] = 2000 })
     H.eq(In(out), "812", "its station dearer than that: the other")
@@ -672,11 +673,11 @@ H.test("material's station: it is in the pick's steps, tooltip and costs", funct
         H.eq(Bought(out), "Tanning Rack", "bought by the plan")
         H.eq(Plain(FM.PickStationStep(p)), "buy a Tanning Rack up to 20s 0c and use it for Cured Hide", "its step")
         H.eq(Plain(FM.PickStationText(p, p.stations[1])), "Tanning Rack, buy one on the AH up to 20s 0c (for Cured Hide)", "its tooltip line")
-        local invest, score = p.invest, p.score
+        local invest, brings = p.invest, p.brings
         held[TANNING] = 1
         p = Plan(FM, env, { row })["811"]
         H.eq(Stations(p), "Tanning Rack held for 901", "one you hold")
-        H.same({ invest - p.invest, math.floor(p.score - score + 0.5) }, { 2000, 2000 }, "costs nothing: the price was in Invest and in what it earns")
+        H.same({ invest - p.invest, math.floor(p.brings - brings + 0.5) }, { 2000, 2000 }, "costs nothing: the price was in Invest and in what it earns")
     end
 end)
 
@@ -826,7 +827,7 @@ end)
 
 H.test("station time: picks that only together pay for a station: as many as its time holds, not none of them", function()
     -- { sells at, how many recipes, the crafts of the plan }: 15 crafts of 25 s each, the rack (3g) is more than one of them brings
-    for _, case in ipairs({ { 4000, 1, 0 }, { 4000, 2, 30 }, { 4000, 3, 30 }, { 4000, 4, 30 }, { 4000, 5, 30 },
+    for _, case in ipairs({ { 3000, 1, 0 }, { 3000, 2, 30 }, { 3000, 3, 30 }, { 3000, 4, 30 }, { 3000, 5, 30 },
         { 5000, 3, 33 }, { 5000, 4, 33 }, { 5000, 5, 33 } }) do -- (at 5000 a third one's 3 crafts pay their part of it)
         local sell, n, crafts = case[1], case[2], case[3]
         local FM, env = Setup(true)
@@ -858,7 +859,7 @@ local function Shared(list, price)
     local _, out = Plan(FM, env, rows, price)
     local runs, sum, low = 0, 0, 0
     for _, p in ipairs(out.picks) do
-        if not p.extra then runs, sum, low = runs + p.runs, sum + p.score, math.min(low, p.score) end
+        if not p.extra then runs, sum, low = runs + p.runs, sum + p.brings, math.min(low, p.brings) end
     end
     H.eq(Secs(out, "Tanning Rack") <= 14 * 60, true, "(within the time)")
     return runs, sum, low, In(out), out
@@ -887,12 +888,12 @@ end)
 
 H.test("station time: with a pick that pays for the station with the crafts it got the others need only that one (FRV-1049)", function()
     -- two of 15 crafts of 10.5 s, neither enough for the station, and 15 of 40 s of which 13 fit after them, enough alone
-    local _, _, _, keys, out = Shared({ { 4800, 10 }, { 6000, 39.5 }, { 4800, 10 } }, 30000)
+    local _, _, _, keys, out = Shared({ { 4800, 10 }, { 6000, 39.5 }, { 4800, 10 } }, 43000)
     H.eq(keys, "811 812 813", "the three")
     local with, at = {}, {}
     for _, p in ipairs(out.picks) do
         at[p.key], with[p.key] = p, p.stationWith or {}
-        H.eq(p.score + p.stationCost >= 30000, p.key == "812", p.key .. " and the station's price: " .. p.score + p.stationCost)
+        H.eq(p.brings + p.stationCost >= 43000, p.key == "812", p.key .. " and the station's price: " .. p.brings + p.stationCost)
     end
     H.eq(at["812"].runs < 15, true, "with fewer crafts than it would make")
     H.same(with, { ["811"] = { "812" }, ["812"] = {}, ["813"] = { "812" } }, "the others name that one alone")
@@ -933,7 +934,7 @@ H.test("station time: a material crafted there counts too", function()
     H.same({ by["811"].runs, Secs(out, "Tanning Rack") }, { 7, 7 * 9 * CAST }, "7 units of 9 casts")
     H.eq(#Lines(by["811"], "Stops there: the Tanning Rack stands 15 minutes: no more Cured Hide can be crafted there, and none is for sale."), 1, "the reason")
     -- for sale a little dearer: bought, so the station's time is the craft's own
-    by, out = Plan(FM, env, { Cured(FM, Craft(FM, "811", TANNING, 26000), TANNING, 8, 1900) })
+    by, out = Plan(FM, env, { Cured(FM, Craft(FM, "811", TANNING, 26000), TANNING, 8, 1700) })
     H.eq(by["811"].runs > 7, true, "more units: " .. by["811"].runs)
     H.eq(Secs(out, "Tanning Rack") <= 14 * 60, true, "within the time")
     H.eq(WhyBought(by["811"]), "the Tanning Rack stands 15 minutes: no more crafts fit", "why it buys the hides")
@@ -1440,14 +1441,16 @@ H.test("material's station, a held plan: the vest gets the rack for its leather,
     H.same(Vest().toolsToBuy, { "Tanning Rack" }, "and buys the rack")
     H.eq(Step(), "buy a Tanning Rack up to 5s 0c and use it for Cured Leather", "its step")
     local at = FM.trade.pickAt
-    W.Buy(w, M.LEATHER, 80, 100)
+    W.Buy(w, M.LEATHER, 90, 100)
     W.Mailbox(w)
     W.TakeMail(w)
     Placed(FM, FM.PlayerName(), TANNING, 0)
     env.clock = env.clock + 60
     H.eq(W.Craft(w, M.CURED, 40), 40, "(40 cured)")
     H.eq(Step(), "use the Tanning Rack you placed for Cured Leather", "placed, 50 to go")
-    H.eq(W.Craft(w, M.CURED, 50), 50, "(the rest)")
+    local sold = 0 -- (cured to be sold on its own, a pick of its own)
+    for _, p in ipairs(FM.trade.picks) do if p.key == M.CURED and not p.extra then sold = p.runs end end
+    H.eq(W.Craft(w, M.CURED, 50 + sold), 50 + sold, "(the rest)")
     H.eq(FM.PickStationStep(Vest()), nil, "all cured: it needs no station")
     H.eq(Plain(FM.PickStationText(Vest(), Vest().stations[1])), "Tanning Rack, needed no more (for Cured Leather)", "says its tooltip")
     env.clock = env.clock + 1200

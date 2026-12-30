@@ -1124,7 +1124,7 @@ local function Listed(pick, links)
 end
 
 -- A pick's Expected: the units it keeps for other picks count at what those would have paid for them, less what they cost
--- (no listing, so no share that sells and no confidence); the rest as one listing
+-- (no listing, so no Confidence); the rest as one listing
 function FM.PickExpected(pick, links)
     local expected = FM.FlipCounts(pick, "expected")
     if not expected then return nil end
@@ -1135,8 +1135,8 @@ function FM.PickExpected(pick, links)
     local net, unit = (tonumber(pick.countAt) or tonumber(pick.listAt) or 0) * (1 - AH_CUT), tonumber(pick.unitProfit) or 0
     -- what its listing brings: Expected before a recipe's or a station's price, which stays whole
     local listing = expected
-    if pick.wait then
-        listing = tonumber(pick.waitListing) or expected -- (a recipe to learn may wait too, FRV-748)
+    if pick.waitListing or pick.wait then
+        listing = tonumber(pick.waitListing) or expected -- (below: a pick frozen before FRV-1022, whose Expected had two shares)
     elseif pick.kind == "learn" or pick.stationCost then
         local q = tonumber(pick.sellShare) or 0
         listing = (tonumber(pick.conf) or 1) * (q * units * unit - (1 - q) * (tonumber(pick.deposit) or 0))

@@ -50,6 +50,7 @@ local function Setup(records, stack)
         money = 1000000, frame = 0.1, wholeSeconds = true })
     local FM, env = w.FM, w.env
     FM.InitializeSavedData()
+    H.ListsAtRow(FM) -- (how a plan is made, not the price rule: FRV-1022)
     FM.GetSettings().tablePicksDynamic = false -- these plans are about the count set by hand (FRV-268)
     FM.GetSettings().tablePicksFormula = "ppg" -- and ordered by score per gold, the plan of 1.102 (FRV-368)
     env.clock = FM.EPOCH + NOW_MINUTES * 60
@@ -119,29 +120,31 @@ local function Plain(text)
     return (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
 end
 
-H.test("flip check: a flip from the snapshot alone is not confirmed: at most 85% of its confidence, never 100%", function()
+-- The tooltip's Confidence line
+local function ConfLine(pick) return Note(pick, "% at ") end
+
+H.test("flip check: a flip from the snapshot alone is not confirmed and says so, its Confidence is its listing's all the same", function()
     local FM, w = Setup()
     local pick = PlanOn(w)
     H.eq(pick and pick.kind, "flip", "a flip pick")
-    H.eq(pick.unconfirmed, true, "not confirmed")
-    H.eq(pick.conf <= 0.85, true, "at most 85%: " .. tostring(pick.conf))
+    H.eq(FM.FlipLiveState(pick), nil, "not confirmed")
     H.eq(FM.FlipBuyNote(pick), " (not confirmed yet)", "its buy step says so")
     H.eq(Plain(FM.PickStepsText(pick)):find("Next: buy 5 up to 60s 00c on the AH (not confirmed yet)", 1, true) ~= nil, true,
         "the steps line: " .. Plain(FM.PickStepsText(pick)))
     H.eq(Note(pick, "Seen in the deep scan of") ~= nil, true, "the tooltip names the scan")
     H.eq(Note(pick, "Cheap listings go fast: the AH search shows") , nil, "the old note is gone")
-    -- the same flip confirmed: the unconfirmed one has 85% of its confidence
+    -- the same flip confirmed: until 1.257 the unconfirmed one had 85% of its confidence (FRV-1022)
     Search(w, LADDER)
     local confirmed = PlanOn(w)
-    H.eq(confirmed.unconfirmed, nil, "confirmed by the search")
-    H.eq(math.abs(pick.conf - confirmed.conf * 0.85) < 1e-9, true, "85% of the confirmed confidence")
+    H.eq(FM.FlipLiveState(confirmed), "confirmed", "confirmed by the search")
+    H.eq(pick.conf, confirmed.conf, "the same Confidence")
 end)
 
 H.test("flip check: a newer search with its cheap units confirms it, one without them makes it gone", function()
     local FM, w = Setup()
     local at = Search(w, LADDER)
     local pick = PlanOn(w)
-    H.eq(pick and pick.unconfirmed, nil, "confirmed")
+    H.eq(FM.FlipLiveState(pick), "confirmed", "confirmed")
     H.eq(FM.FlipBuyNote(pick), " (confirmed " .. os.date("%H:%M", at) .. ")", "the buy step says when")
     H.eq(Note(pick, "Confirmed by the AH search at") ~= nil, true, "and the tooltip")
     H.eq(pick.listAt, 9999, "it lists under the 1g that stays")
@@ -164,7 +167,7 @@ H.test("flip check: a search older than the snapshot counts for nothing", functi
     w.Run(SNAPSHOT_AGE + 60)
     local pick = PlanOn(w)
     H.eq(pick and pick.kind, "flip", "the snapshot's flip")
-    H.eq(pick.unconfirmed, true, "not confirmed by the older search")
+    H.eq(FM.FlipLiveState(pick), nil, "not confirmed by the older search")
 end)
 
 -- With Auto-refresh on too the answer shows in place: a search is no new data that plans again by itself (FRV-673)
@@ -182,19 +185,13 @@ H.test("flip check: the plan shows the answer in place, held or with Auto-refres
     H.eq(planned, 0, "a locked plan is not made again")
     H.eq(Plain(FM.PickStepsText(pick)):find("Gone: an AH search at", 1, true) == 1, true, "the steps line says so")
     H.eq(Note(pick, "Gone: the AH search at") ~= nil, true, "the tooltip too")
-    -- listed again: confirmed, the confidence back
+    -- listed again: confirmed
     w.Run(10)
     Search(w, LADDER)
     H.eq(pick.gone, nil, "no longer gone")
-    H.eq(pick.unconfirmed, nil, "confirmed")
-    H.eq(math.abs(pick.conf - conf / 0.85) < 1e-9, true, "its confidence back from the cut")
+    H.same({ FM.FlipLiveState(pick), pick.conf }, { "confirmed", conf }, "confirmed, the same Confidence")
     H.eq(Note(pick, "Confirmed by the AH search at") ~= nil, true, "the tooltip says so")
-    -- the tooltip's Confidence line is written from pick.conf (FRV-547: { "c", expected }, PickTooltip)
-    local confLine
-    for _, r in ipairs(pick.reasons) do
-        if r[1] == "c" then confLine = r end
-    end
-    H.eq(confLine ~= nil, true, "the tooltip's Confidence line reads the confidence back")
+    H.eq(ConfLine(pick) ~= nil, true, "the tooltip's Confidence line stays")
     H.eq(math.abs(FM.trade.pickExpected - pick.expected) < 1e-6, true, "and the plan's expected")
     -- a search of another item changes nothing
     w.List(900, { { 100, 1 } })
@@ -272,8 +269,8 @@ H.test("flip check: today's price is the median of today's scans' cheapest, the 
     -- the pick: 2 at 40s and 3 at 60s, then 55 at 2g; today's price 1g 50s lifts nothing (FRV-135)
     local pick = PlanOn(w, { { 4000, 2 }, { 6000, 3 }, { 20000, 55 } })
     H.eq(pick and pick.kind, "flip", "a flip pick")
-    H.eq(pick.listAt, 11000, "at most 110% of the usual 1g, under the 2g that stays (1.56 to 1.72: 1g 65s, 110% of today's)")
-    H.eq(Note(pick, "a flip lists at most 110% of the usual price") ~= nil, true, "the tooltip says why")
+    -- (the flip rule's own list price, which decides what it buys; the pick lists at the price rule's: FRV-1022)
+    H.eq(pick.wall, 11000, "at most 110% of the usual 1g, under the 2g that stays (1.56 to 1.72: 1g 65s, 110% of today's)")
 end)
 
 H.test("flip check: at the AH the flip picks are searched one by one, never while something else uses the AH", function()
@@ -377,12 +374,12 @@ H.test("flip check: a confirmation older than 5 minutes no longer counts as one"
     local snapshotT = FM.Now() - SNAPSHOT_AGE
     local at = Search(w, LADDER)
     local fresh = PlanOn(w, nil, snapshotT)
-    H.eq(fresh.unconfirmed, nil, "confirmed just now")
+    H.eq(fresh.liveState, "confirmed", "confirmed just now")
     w.Run(at + 301.05 - w.env.clock)
     H.eq(FM.FlipBuyNote(fresh), " (not confirmed since " .. os.date("%H:%M", at) .. ")", "the buy step says since when")
     local old = PlanOn(w, nil, snapshotT)
-    H.eq(old and old.unconfirmed, true, "the next plan: not confirmed, the confidence cut again")
-    H.eq(math.abs(old.conf - fresh.conf * 0.85) < 1e-9, true, "85% of the confirmed one")
+    H.eq(old ~= nil and old.liveState, nil, "the next plan: not confirmed")
+    H.eq(old.conf, fresh.conf, "the same Confidence")
 end)
 
 H.test("flip check: an out of scope flip's live note is found by its mark, not its place", function()
@@ -401,11 +398,7 @@ H.test("flip check: an out of scope flip's live note is found by its mark, not i
     H.eq(Note(pick, "Gone: the AH search at") ~= nil, true, "the live note says gone")
     H.eq(Note(pick, "Seen in the deep scan of"), nil, "the old live note is replaced")
     H.eq(Note(pick, "Out of scope: pick #1") ~= nil, true, "the out of scope line stays")
-    local confLine
-    for _, r in ipairs(pick.reasons) do
-        if r[1] == "c" then confLine = r end
-    end
-    H.eq(confLine ~= nil, true, "the Confidence line stays")
+    H.eq(ConfLine(pick) ~= nil, true, "the Confidence line stays")
 end)
 
 H.test("flip check: your buyout of an item sold per auction counts as the flip's own", function()
@@ -531,7 +524,7 @@ H.test("flip check: a frozen flip shows gone and confirmed, its numbers stay as 
     -- listed again: confirmed, its confidence and Expected as frozen
     w.Run(10)
     Search(w, LADDER)
-    H.same({ pick.gone, pick.liveState, pick.conf, pick.expected, pick.unconfirmed }, { nil, "confirmed", conf, expected, true },
+    H.same({ pick.gone, pick.liveState, pick.conf, pick.expected }, { nil, "confirmed", conf, expected },
         "confirmed, its numbers as frozen")
 end)
 

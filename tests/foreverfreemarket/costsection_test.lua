@@ -18,7 +18,7 @@
 --     "Crafting one now costs"; none of them, or an item that can never be sold: no section
 --   * until the character's pool has started, every item is one you do not have
 -- Until 1.104 the section was "Material cost" or "Cost" for "N pcs" with "today's prices", "you paid" and an 8h and 24h
--- "Sell at least" that held one lost deposit (and an AH price for looted units). Until 1.256 Shift added grey notes: totals,
+-- "Sell at least" that held one lost deposit (and an AH price for looted units). Until 1.257 Shift added grey notes: totals,
 -- what the floor is, the deposits, when you bought an item.
 
 local H = require("harness")

@@ -2655,6 +2655,15 @@ def plan_hours(f):
     return 2 if len(f) > 12 and f[12] == '2' else 8
 
 
+def plan_price(f):
+    """the price per unit in copper a plan log line (split on commas) planned its listing at, and the Confidence of the
+    listing at it in % (FRV-1022, 1.259): its 14th and 15th field; (None, None) for every line before it, whose conf was a
+    product of factors for how far the numbers could be trusted"""
+    if len(f) > 14 and f[13] and f[14]:
+        return int(f[13]), int(f[14])
+    return None, None
+
+
 def _plan_flips(m, book):
     """the flip picks of the plan log against what you bought of the item within 12h (R.buys), listed within 12h
     and what those listings sold within 8h"""
@@ -4303,7 +4312,8 @@ def _plans(m, book, last):
                                                     'invest': int(f[5] or 0), 'expected': int(f[6] or 0),
                                                     'conf': int(f[7] or 0), 'rank': int(f[8] or 0),
                                                     'extra': len(f) > 9 and f[9] == 'x', 'formula': plan_formula(f),
-                                                    'hours': plan_hours(f)})
+                                                    'hours': plan_hours(f), 'price': plan_price(f)[0],
+                                                    'listing': plan_price(f)[1]})
     if not plans:
         print('\nThe plan log is empty: Picks logs every plan since 1.40 (FRV-103).')
         return
@@ -4333,12 +4343,14 @@ def _plans(m, book, last):
           ['formula', 'kind', 'for', 'part', 'picks', 'listed', 'batches', 'units listed', 'sold in time',
            'sold of listed'])
     shown = [p for p in rows if p['t'] in sorted(plans)[-last:]]
-    print('  the last %d plans:' % min(last, len(plans)))
+    print('  the last %d plans (list at and its Confidence: the listing as planned, from 1.259 on; conf of a plan before '
+          'it: how far its numbers could be trusted):' % min(last, len(plans)))
     table([[when(epoch_of(p['t'])), p['formula'], p['rank'], ('(also) ' if p['extra'] else '') + m.name(p['key'])[:26],
-            p['kind'], '%dh' % p['hours'], p['batch'], money(p['invest']), money(p['expected']), '%d%%' % p['conf'], p['listed'],
+            p['kind'], '%dh' % p['hours'], p['batch'], money(p['invest']), money(p['expected']), '%d%%' % p['conf'],
+            money(p['price']) if p['price'] else '-', '%d%%' % p['listing'] if p['price'] else '-', p['listed'],
             '%.0f' % p['sold'], money(p['value'])]
            for p in shown],
-          ['planned', 'formula', '#', 'item', 'kind', 'for', 'batch', 'invest', 'expected', 'conf', 'listed',
+          ['planned', 'formula', '#', 'item', 'kind', 'for', 'batch', 'invest', 'expected', 'conf', 'list at', 'at it', 'listed',
            'sold in time', 'sold value'])
 
 

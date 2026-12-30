@@ -151,7 +151,7 @@ local function CutFlip(shown, have, need)
         p.invest, p.frozenNeed = (tonumber(p.invest) or 0) - off, p.frozenNeed and math_max(0, p.frozenNeed - off)
         p.amount, p.listUnits, p.batch = target, math_max(0, was - cut), math_max(0, (tonumber(p.batch) or was) - cut)
         if p.amountSet then p.amountWant, p.amountNote, p.amountWhy = target, nil, nil end
-        for _, field in ipairs({ "expected", "deposit", "worst", "score" }) do
+        for _, field in ipairs({ "expected", "deposit", "worst", "score", "brings" }) do
             if type(p[field]) == "number" then p[field] = p[field] * share end
         end
         -- (what a Dip was planned with: a later count of its depth starts from it, FRV-831)

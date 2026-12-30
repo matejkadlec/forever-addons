@@ -9,6 +9,7 @@ local _, FM = ...
 --   FM.ConfidencePrices(key, units, opts)          the price to list at for 2, 8 and 24 hours with its Confidence (FRV-1021)
 --   FM.ConfidencePrice(key, units, hours, opts)    the same for one length
 --   FM.ConfidenceReason(line)                      what lowers a price's Confidence the most, in words
+--   FM.ConfidenceMark(key, now)                    what it reads besides the item's records, to tell whether it changed
 -- The chance of 8 hours is a sum on the logit scale, ln(p / (1 - p)); 2 and 24 hours are made of it. A term whose input is
 -- not known counts nothing
 local TC = FM.TradeCalc
@@ -25,6 +26,7 @@ local string_sub = string.sub
 local string_byte = string.byte
 local string_format = string.format
 local table_sort = table.sort
+local table_concat = table.concat
 
 local Dec = FM.Dec
 local AH_CUT, CLEAN_GAP, MIN_COVER, Minutes = TC.AH_CUT, TC.CLEAN_GAP, TC.MIN_COVER, TC.Minutes
@@ -164,6 +166,7 @@ local function FlowOf(key, records, nowMinutes)
     if cover < MIN_COVER then return nil end
     return bought / cover * 1440, answers / cover * 1440
 end
+TC.FlowOf = FlowOf -- (for the pass's one parse, trade/calc/Reading.lua)
 
 -- The middle of a set of prices, the mean of the two middle ones of an even count; nil without any
 local function Median(prices)
@@ -214,23 +217,17 @@ end
 -- What is known of an item at now (time()), the same for every price: { key, now, commodity, perDay, listed, listings (yours
 -- of the last days, FM.ListingsRecord), bought, answers, usual, median, ladder (the newest view, at most 90 minutes old as
 -- FRV-1015 measured it; an item's alone counts in its Confidence), known (that view, else the prices last seen, however old: what
--- the price rule asks) }. Its records are read once. In a pass its
--- one parse per item (Reading, trade/calc/Reading.lua) has told all but the buyers and answers of 7 days: those read the
--- records of an item, unless they are at hand, once a pass and only for an item a Confidence is asked for
+-- the price rule asks) }. Its records are read once: in a pass its one parse per item (Reading, trade/calc/Reading.lua) has
+-- told all of them (an item the client knew to stack only since then, an item's own once more)
 function FM.ConfidenceMarket(key, now)
     local nowMinutes = Minutes(now)
-    local commodity = FM.ItemStacks(key) and true or false
+    local commodity = FM.ItemStacks and FM.ItemStacks(key) and true or false
     local item = FM.R().items[key]
     local book = FM.ListingsRecord(nowMinutes)
     local m = { key = key, now = now, commodity = commodity, listed = book.Listed(key, nowMinutes) }
     local pr = TC.reader
     local e = pr and pr.now == now and TC.Reading(key) or nil
-    local records
-    if not e then
-        records = FM.DetailRecords(item)
-    elseif not (commodity or e.flow) then
-        records = pr.key == key and pr.d == e.d and pr.records or FM.DetailRecords(item)
-    end
+    local records = not (e and (commodity or e.flow)) and FM.DetailRecords(item) or nil
     m.perDay = (e and e.demand.buyers or FM.Buyers(records, nowMinutes, key)).perDay
     m.ladder = LadderSince(key, now - VIEW_AGE)
     local last = FM.R().last
@@ -239,15 +236,36 @@ function FM.ConfidenceMarket(key, now)
         m.median = Median(e and e.days or TC.DayAverages(TC.DayLows(key, now, records)))
         return m
     end
-    local flow = e and e.flow
-    if not flow then
-        flow = { FlowOf(key, records, nowMinutes) }
-        if e then e.flow = flow end
-    end
+    local flow = e and e.flow or { FlowOf(key, records, nowMinutes) }
     m.bought, m.answers = flow[1], flow[2]
     if e then m.usual = e.usual or nil else m.usual = TC.UsualPrice(key, now, records) end
     m.listings = book.byKey[key] or {}
     return m
+end
+
+-- What an item's market (FM.ConfidenceMarket) reads besides its records, in one text: which view of its auctions counts and
+-- your listings of the last 3 days. While the text, the records and your units on the AH are the same, so is every Confidence
+-- of it (Picks keeps what it judged by that)
+function FM.ConfidenceMark(key, now)
+    local r, since, nowMinutes = FM.R(), now - VIEW_AGE, Minutes(now)
+    local scan = type(r.last) == "table" and tonumber(r.last.t) or 0
+    local list = { scan >= since and "scan" or "old" }
+    local live = FM.FlipLive(key, math_min(since, scan))
+    if live then
+        list[#list + 1] = "live " .. live.t .. (live.t > since and "" or " old")
+        for _, level in ipairs(live.ladder or {}) do list[#list + 1] = level[1] .. "x" .. level[2] end
+    end
+    local item = r.items[key]
+    local saved = item and type(item.a) == "string" and item.a or ""
+    local t = FM.Unstamp(saved:match("^([^|]*)|1|") or "")
+    if t and t >= math_min(since, scan) then list[#list + 1] = "saved " .. (t >= since and "" or "old ") .. saved end
+    for _, L in ipairs(FM.ListingsRecord(nowMinutes).byKey[key] or {}) do
+        local age = nowMinutes - L.t
+        if age <= UNSOLD_DAYS then
+            list[#list + 1] = L.unit .. ":" .. L.n .. ":" .. L.sold .. ":" .. L.cancelled .. (age >= STOOD and ":stood" or "")
+        end
+    end
+    return table_concat(list, " ")
 end
 
 ---------------------------------------------------------------- the Confidence of a listing
@@ -280,7 +298,8 @@ end
 --   now     the time (time()), else now
 --   market  FM.ConfidenceMarket's, for a caller that asks for several prices or lengths of one item
 --   listed  your units already on the AH, when the listing asked about is one of them
---   ladder  the auctions of others in place of the newest view's, { { unit price, units } } (one "of the ..." variant's)
+--   ladder  the auctions of others in place of the newest view's, { { unit price, units } } (one "of the ..." variant's);
+--           false: none counts, for a listing that goes up later
 -- Returns the chance, its parts (Sum) and the numbers they come from (FM.ConfidenceOf's i)
 local function Inputs(m, price, units, opts)
     local i = { commodity = m.commodity, price = price, units = units, listed = opts.listed or m.listed, perDay = m.perDay }
@@ -289,7 +308,8 @@ local function Inputs(m, price, units, opts)
     else
         i.bought, i.answers, i.usual, i.cost = m.bought, m.answers, m.usual, opts.cost
         i.unsold = Unsold(m.listings, price, Minutes(m.now))
-        local ladder = opts.ladder or m.ladder
+        local ladder = opts.ladder
+        if ladder == nil then ladder = m.ladder end
         if ladder then i.under, i.at = Ahead(ladder, price) end
     end
     return i
@@ -375,7 +395,7 @@ function FM.ConfidencePrices(key, units, opts, last)
     opts = opts or {}
     local m = opts.market or FM.ConfidenceMarket(key, opts.now or FM.Now())
     local others = opts.ladder or m.known or {}
-    local least = FM.MinListPrice(key)
+    local least = FM.MinListPrice and FM.MinListPrice(key) or 1
     local bottom = opts.floor and math_max(least, math.ceil(opts.floor - 0.001)) or least
     local list = Candidates(m, others, bottom, opts.floor ~= nil)
     if not list then return nil end

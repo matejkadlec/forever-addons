@@ -1,13 +1,14 @@
 -- ForeverFreeMarket trade/picks/, trade/calc/: how long a pick's listing runs (FRV-830).
 -- Rules:
---   * a pick that sells on the AH and is no flip (a craft, a vendor resell, what you hold) lists for 2 or 8 hours by the
---     length rule (FM.ListingLength, FRV-828), never 24: by its share that sells, its margin after the cut and its deposit
+--   * a pick that sells on the AH and is no flip (a craft, a vendor resell, what you hold) lists for 2 or 8 hours, whichever
+--     brings more, never 24. Since 1.259 at the price rule's price of that length (FM.PickLength, FRV-1022: picksconfidence_test.lua);
+--     here at the price of the row, by the length rule of the Sell tab (FM.ListingLength, FRV-828), H.ListsAtRow
 --   * a 2h listing sells 0.8 of what an 8h one does (a commodity 0.75), the rest loses the 2h deposit; its Expected, its
 --     Deposit line and the plan's deposits count that
 --   * a margin under the 8h deposit halves the batch only when it is under the deposit of the pick's own length too; a batch
 --     that is whole that way goes up for 2h, unless its own units (what you hold at what it cost you) earn the 8h deposit:
 --     then it goes up for 8h, makes or buys new units only up to half the batch, and still lists every unit you hold (FRV-873)
---   * the action, the Sells lines and one line that says why name the length; an 8h pick's numbers and texts stay as before
+--   * the action, the Deposit line and the Confidence line name the length
 --   * a flip pick (Underpriced, Buy-out, Dip) lists for 8h, and so do a Dip's units that wait
 --   * a plan that is held and "Keep edits" keep a pick's length; a new plan chooses again
 --   * the plan log marks a 2h pick; the Sell tab starts an item with its pick's length
@@ -43,6 +44,7 @@ local function Setup(deposits, settings, gold)
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
     H.SoldBefore(FM) -- batches larger than a first one (FRV-956)
     FM.InitializeSavedData()
+    H.ListsAtRow(FM) -- (the length of a listing at a price and share given, not the price rule: FRV-1022)
     local s = FM.GetSettings()
     s.tablePicksDynamic, s.tablePicksFormula = false, "ppg"
     env.clock = FM.EPOCH + NOW_MINUTES * 60
@@ -112,8 +114,8 @@ end
 
 local function LastStep(pick) return Plain(pick.steps[#pick.steps]) end
 
--- A pick's Expected before its confidence
-local function Raw(pick) return math.floor(pick.expected / pick.conf + 0.5) end
+-- A pick's Expected in whole copper
+local function Raw(pick) return math.floor(pick.expected + 0.5) end
 
 -- What a listing of n units earns: the share q sells at m each, the rest loses the deposit d
 local function Listing(n, q, m, d) return math.floor(n * (q * m - (1 - q) * d) + 0.5) end
@@ -126,25 +128,21 @@ H.test("pick length: a craft the rule gives 2h: its Expected, its deposit, its w
     local picks, out = Plan(FM, env, { crafts = { Craft("301", 8000) } })
     local p = picks["301"]
     H.same({ p.listHours, p.listUnits, p.deposit, out.pickDeposits }, { 2, 18, 18 * 500, 18 * 500 }, "2h, all 18, 90s of deposits")
-    H.eq(math.abs(p.sellShare - 0.75 * 0.8) < 1e-9, true, "60% sells: " .. p.sellShare)
+    H.eq(math.abs(p.conf - 0.75 * 0.8) < 1e-9, true, "a Confidence of 60%: " .. p.conf)
     H.same({ Raw(p), Listing(18, 0.6, 1500, 500) }, { 12600, 12600 }, "Expected: 10.8 x 15s less 7.2 x 5s")
     H.eq(LastStep(p), "list at 1g 00s for 2h", "the action")
     H.same(Lines(p, "Deposit"), { "90s 00c  for 2h" }, "the Deposit line")
-    H.same(Lines(p, "Sells"), { "about 60% in 2h", "60% in 2h, 4 of 5 of what 8h would sell: 75% of one listing (18 units for 36 "
-        .. "buyers in 8h, listed at its usual price)" }, "the Sells lines, short and under Market")
-    H.eq(HasNote(p, "2h: "), "2h: an unsold unit loses " .. Plain(FM.FormatMoney(500)) .. " in place of " .. Plain(FM.FormatMoney(2000))
-        .. ", and 4 of 5 sales of a listing come in its first 2 hours", "why")
+    H.eq(HasNote(p, "% at "), "60% at 1g 00s for 2h", "the Confidence line")
     H.eq(HasNote(p, ": half"), nil, "the 8h deposit halves nothing")
 end)
 
-H.test("pick length: a craft the rule gives 8h: the numbers and texts of before", function()
+H.test("pick length: a craft the rule gives 8h: its numbers and texts", function()
     local FM, env = Setup()
     local p = Plan(FM, env, { crafts = { Craft("301", 5000) } })["301"]
-    H.same({ p.listHours, p.listUnits, p.deposit, p.sellShare }, { 8, 18, 18 * 2000, 0.75 }, "8h, 18, 3g 60s of deposits, 75%")
+    H.same({ p.listHours, p.listUnits, p.deposit, p.conf }, { 8, 18, 18 * 2000, 0.75 }, "8h, 18, 3g 60s of deposits, 75%")
     H.eq(Raw(p), Listing(18, 0.75, 4500, 2000), "Expected: 13.5 x 45s less 4.5 x 20s")
     H.eq(LastStep(p), "list at 1g 00s for 8h", "the action")
-    H.same(Lines(p, "Sells"), { "about 75% in 8h", "75% of one listing (18 units for 36 buyers in 8h, listed at its usual price)" },
-        "the Sells lines")
+    H.eq(HasNote(p, "% at "), "75% at 1g 00s for 8h", "the Confidence line")
     H.eq(HasNote(p, "2h"), nil, "no line names 2h")
 end)
 
@@ -306,10 +304,8 @@ H.test("pick length: a commodity sells 3 of 4 of its 8h share in 2h", function()
     H.eq(p ~= nil, true, "a pick, not " .. Plain(out.pickWhy["304"]))
     local q8 = FM.SellShare(28, 0, 1440, true, 10000, 10000, "304")
     H.same({ p.listHours, p.listUnits, p.deposit }, { 2, 28, 28 * 400 }, "2h, all 28 and their deposit")
-    H.eq(math.abs(p.sellShare - q8 * 0.75) < 1e-9, true, "0.75 of " .. q8)
+    H.eq(math.abs(p.conf - q8 * 0.75) < 1e-9, true, "0.75 of " .. q8)
     H.eq(Raw(p), Listing(28, q8 * 0.75, 1500, 400), "Expected")
-    H.eq(HasNote(p, "3 of 4 sales of a listing come in its first 2 hours") ~= nil, true, "why, with its own part")
-    H.eq(Lines(p, "Sells")[2]:find("in 2h, 3 of 4 of what 8h would sell: ", 1, true) ~= nil, true, Lines(p, "Sells")[2])
 end)
 
 H.test("pick length: what you hold and a vendor resell follow the rule too", function()
@@ -324,7 +320,6 @@ H.test("pick length: what you hold and a vendor resell follow the rule too", fun
     for _, p in ipairs({ stock, resell }) do
         H.same({ p.listHours, p.listUnits, p.deposit, Raw(p) }, { 2, 18, 9000, 12600 }, p.kind .. ": 18 for 2h, 90s, 1g 26s")
         H.same(Lines(p, "Deposit"), { "90s 00c  for 2h" }, p.kind .. ": the Deposit line")
-        H.eq(HasNote(p, "2h: an unsold unit loses ") ~= nil, true, p.kind .. ": why")
     end
     H.eq(LastStep(stock), "list your 18 at 1g 00s for 2h", "the Stock pick's action")
     H.eq(LastStep(resell), "list at 1g 00s for 2h", "the resell's action")
@@ -352,7 +347,7 @@ H.test("pick length: a pick that waits lists for the length of its target price"
     H.eq((FM.ListingLength("301", { n = 20, price = p.listAt, cost = 8000, perDay = 120, usual = 13157 })), 1, "the rule at the target")
     H.eq(LastStep(p):match("^list 20 at .- for 2h") ~= nil, true, LastStep(p))
     -- 8 of 10 of the 8h share at the target, 84% of them at that price
-    H.eq(math.abs(p.sellShare - 0.8 * FM.SellShare(20, 0, 120, false, p.listAt, 13157, "301")) < 1e-9, true, "the share of 2h")
+    H.eq(math.abs(p.conf - 0.84 * 0.8 * FM.SellShare(20, 0, 120, false, p.listAt, 13157, "301")) < 1e-9, true, "the share of 2h")
 end)
 
 H.test("pick length: a flip pick lists for 8h where the rule gives a listing like it 2h", function()
@@ -505,11 +500,11 @@ H.test("pick length: the plan log marks a 2h pick, and a plan that only changed 
     row.sold12 = 20 -- 40 a day: 10 units whatever the deposit
     Plan(FM, env, { crafts = { row } })
     local f = FM.Split(r.plans[1], ",")
-    H.same({ #r.plans, #f, f[5], f[12], f[13] }, { 1, 13, "10", "ppg", "2" }, "one line, its 13th field 2")
+    H.same({ #r.plans, #f, f[5], f[12], f[13] }, { 1, 15, "10", "ppg", "2" }, "one line, its 13th field 2")
     deposits["301"] = 100
     Plan(FM, env, { crafts = { row } })
     f = FM.Split(r.plans[2] or "", ",")
-    H.same({ #r.plans, #f, f[5] }, { 2, 12, "10" }, "the same pick for 8h: a line as before")
+    H.same({ #r.plans, #f, f[5], f[13] }, { 2, 15, "10", "" }, "the same pick for 8h: an empty one")
     Plan(FM, env, { crafts = { row } })
     H.eq(#r.plans, 2, "the same plan again: not logged")
 end)
@@ -541,14 +536,4 @@ H.test("pick length: the Sell tab starts an item with its pick's length", functi
     FM.trade = nil
     FM.GetSettings().tableSellLength = "auto"
     H.eq((FM.SellLength("301", good)), 2, "no table: the rule")
-end)
-
-H.test("pick length: the parts of a listing in words", function()
-    local FM = Setup()
-    H.eq(Plain(FM.ShortLengthText(10, 40, false)), "2h: an unsold unit loses 10c in place of 40c, and 4 of 5 sales of a listing "
-        .. "come in its first 2 hours", "an item")
-    H.eq(Plain(FM.ShortLengthText(0.25, 1, true)), "2h: an unsold unit loses under 1c in place of 1c, and 3 of 4 sales of a listing "
-        .. "come in its first 2 hours", "a commodity of a few copper")
-    FM.SELL_2H.ITEM = 0.82
-    H.eq(Plain(FM.ShortLengthText(10, 40, false)):match("and (.-) sales"), "82% of the", "a part that no small numbers say")
 end)

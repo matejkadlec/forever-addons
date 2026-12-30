@@ -824,6 +824,9 @@ function FM.PickSeconds(pick, c)
     return fixed, math_max(0, tonumber(pick.runs) or 0) * cast + mails
 end
 
+-- The lines of One listing that say what a pick earns
+local EARNS = { ["Price back"] = true, ["Profit per item"] = true, ["Worst case per item"] = true, ["Worst case"] = true }
+
 -- One candidate judged in the plan's state now. The minimum profit is the Picks row's Profit (FRV-126,
 -- Earns in each evaluator); the settings panel's "Market table: minimum profit per item" no longer applies here.
 -- P.tried: what a craft or a flip would buy, kept for a candidate that drops out (FRV-133). P.underMin: the smallest score
@@ -874,11 +877,11 @@ local function Evaluate(c)
     pick.commodity = Demand(pick.key).commodity
     pick.secsFixed, pick.secsGrow = FM.PickSeconds(pick, c)
     pick.secs = math_max(1, pick.secsFixed + pick.secsGrow)
-    -- its tooltip names the deposit in One listing, before its Sells line (FRV-547), else at the end of its lines
+    -- its tooltip names the deposit in One listing, before what it earns (FRV-547), else at the end of its lines
     if dep > 0 and type(pick.reasons) == "table" then
         local at, inside
         for i, line in ipairs(pick.reasons) do
-            if inside and ((line[1] == "l" and line[2] == "Sells") or line[1] == "h" or line[1] == "s") then at = i break end
+            if inside and (line[1] == "l" and EARNS[line[2]] or line[1] == "h" or line[1] == "s") then at = i break end
             if line[1] == "h" and line[3] == "listing" then inside = true end
         end
         table.insert(pick.reasons, at or (#pick.reasons + 1), { "l", "Deposit", M(dep) .. GREY .. string_format("  for %dh|r",
