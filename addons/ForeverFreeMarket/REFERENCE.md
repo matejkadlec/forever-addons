@@ -3925,7 +3925,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     confirmed yet)" and its tooltip "Seen in the deep scan of 18:51, not confirmed yet". While the marketplace shows at
     the AH (1.188, FRV-729; until then while the AH was open) and Settings > General > "Check the plan's flips at the AH"
     is on, ForeverFreeMarket searches the first 6 flip picks of the plan shown itself, plan first, one at a time and each again
-    after 2 minutes (`FM.FlipCheckTick` in `scan/Search.lua`; since 1.186, FRV-728, as background work of the search
+    after 2 minutes (`FM.FlipCheckTick` in `scan/FlipCheck.lua`; since 1.186, FRV-728, as background work of the search
     queue, see Buy tab, so a row you look at always goes first; until 1.185 its own searches, one every 3 seconds);
     its answers update the live listings every time but go into the item's search log at most
     once per 10 minutes, so they do not push out older records), never while the sniper searches, a deep scan or a pass runs, the AH waits for an answer,

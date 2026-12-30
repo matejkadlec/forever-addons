@@ -16,7 +16,7 @@ local _, FM = ...
 --     asked: somebody waits for this price (a row selected on Buying or Selling, Refresh). Asked requests go
 --     first, the newest of them first; an asker's newer one replaces its older one that has not gone out. Background: the
 --     rest, first in first out (the Buy tab's Check all, Undercut scan of ui/AuctionsCancel.lua, the flip check of
---     scan/Search.lua), only while no asked one waits and, for the clicks on Cancelling, no cancel is on its way
+--     scan/FlipCheck.lua), only while no asked one waits and, for the clicks on Cancelling, no cancel is on its way
 --     (FM.AuctionsCancelling, FRV-1007)
 --   * Blizzard's pages: a background search waits while Blizzard shows a commodity's Sell page or Buy page, one of an
 --     item sold per auction also while it shows an item's: their lists follow every search result
@@ -1126,7 +1126,7 @@ function FM.SearchRequestText(key, who, bonus)
 end
 
 -- Whether the search of the item on its way, or its answer read now, is for who alone (the flip check's answers are
--- logged less often, scan/Search.lua)
+-- logged less often, scan/FlipCheck.lua)
 function FM.SearchOnlyFor(key, who)
     local r = Running(key)
     return r ~= nil and r.askers[who] ~= nil and next(r.askers, next(r.askers)) == nil
