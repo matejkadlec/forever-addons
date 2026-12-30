@@ -348,6 +348,8 @@ end
 function FM.TableTipFollow(frame)
     if not frame or tipOwner ~= frame then return end
     local owned, shown = GameTooltip:IsOwned(frame), GameTooltip:IsShown()
+    -- a row of the Auction House pages: its tooltip belongs to the window's edge (ui/ah/ItemTip.lua)
+    if not FM.IsSecret(owned) and not owned and FM.AHTipOwned then owned = FM.AHTipOwned(frame) end
     if FM.IsSecret(owned) or FM.IsSecret(shown) or not (owned and shown) then return end
     GameTooltip:Hide()
     TipEnter(frame, tipShow, tipChoice)
