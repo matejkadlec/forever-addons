@@ -56,6 +56,7 @@ L.QUALITIES = {
 
 -- An item whose name the game has not loaded, by its ID
 L.ITEM_UNNAMED = "item %d"
+L.ITEM_LOADING = "Loading..."
 
 -- Chat
 L.FAILED_TO = "Failed to"

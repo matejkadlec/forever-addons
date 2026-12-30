@@ -186,6 +186,8 @@ local function ValueOf(item, weights, ranged)
         return nil
     elseif link == id then
         link = full
+        -- a plan with every value has every name too
+        ns.ReadItem(id)
     end
     local stats, value = ns.Ask(C_Item.GetItemStats, (link:gsub("(item:%d+:)%d*", "%1", 1))), 0
     if type(stats) ~= "table" then
@@ -767,8 +769,8 @@ local function FindReward(text, char, picks)
     end
     local found, count = nil, 0
     for reward in pairs(rewards) do
-        local name = ns.Ask(C_Item and C_Item.GetItemInfo, reward)
-        name = type(name) == "string" and name:lower() or ""
+        local item = ns.KnownItem(reward)
+        local name = item and item.name:lower() or ""
         if name == text then
             return reward
         elseif name:find(text, 1, true) then

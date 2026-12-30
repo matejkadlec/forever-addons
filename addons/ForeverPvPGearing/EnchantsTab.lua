@@ -37,7 +37,7 @@ local function LinkMaterials(spell)
     if not (spell and IsModifiedClick("CHATLINK")) then
         return false
     end
-    local text = ns.MaterialsText(spell, function(item) return Plain(ns.MaterialName(item)) end)
+    local text = ns.MaterialsText(spell, function(item) return Plain(ns.ItemName(item)) end)
     local box = ChatFrameUtil and ChatFrameUtil.GetActiveWindow and ChatFrameUtil.GetActiveWindow()
     if text == "" then
         ns.Print(L.ENCHANT_NO_MATERIALS)
@@ -95,7 +95,7 @@ local function SetMaterials(block, reagents, top, width)
             block.materials[i] = material
         end
         material.item = reagent[1]
-        material.text:SetText(string_format(L.ENCHANT_MATERIAL, reagent[2], ns.MaterialName(reagent[1]))
+        material.text:SetText(string_format(L.ENCHANT_MATERIAL, reagent[2], ns.ItemName(reagent[1]))
             .. (i < #reagents and "," or ""))
         local wide = material.text:GetStringWidth()
         if x > 0 and x + wide > width then
@@ -129,7 +129,7 @@ local function SetBlock(block, index, spell, width)
     Put(block.name, string_format(L.ENCHANT_TITLE, index, enchant.name, enchant.text))
     y = y + SetMaterials(block, enchant.reagents or {}, y, width)
     local cost, makers = ns.EnchantCost(spell, ns.MaterialPrice), ns.MakersOf(spell)
-    Put(block.cost, cost and string_format(L.ENCHANT_COST, ns.CostText(cost, ns.MaterialName)) or nil)
+    Put(block.cost, cost and string_format(L.ENCHANT_COST, ns.CostText(cost, ns.ItemName)) or nil)
     -- green when one of the player's characters can make it
     Put(block.who, ns.MakersText(spell, makers), #makers > 0 and COLORS.GREEN or COLORS.GREY)
     block:SetHeight(y)
@@ -292,7 +292,7 @@ end
 local function SetRow(row, piece, open)
     row.piece = piece
     ns.SetItemIcon(row.icon, piece.item)
-    row.name:SetText(ns.MaterialName(piece.item))
+    row.name:SetText(ns.ItemName(piece.item))
     local now, color = NowText(piece)
     row.now:SetText(now)
     SetColor(row.now, color)
@@ -330,7 +330,7 @@ function ns.RefreshEnchantsTab(tab, shown)
         return
     end
     local side = tab.side
-    side.name:SetText(ns.MaterialName(piece.item))
+    side.name:SetText(ns.ItemName(piece.item))
     local now, color = NowText(piece)
     local y = side.name:GetStringHeight() + 4
     side.now:SetText(string_format(L.ENCHANT_NOW, L.SLOTS[piece.slot], now))

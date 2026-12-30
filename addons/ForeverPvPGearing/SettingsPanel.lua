@@ -59,8 +59,6 @@ local currentTab = 1
 local controls = {}
 -- True while the saved values are put into the controls
 local refreshing = false
--- True while a pinned or skipped item's name is still to come from the game
-local namesMissing = false
 
 -- Open a settings category (not possible in combat)
 local function OpenCategory(id, scrollTo)
@@ -549,7 +547,6 @@ local function BuildItems(tab)
         why = WhyNotMine,
         Show = function()
             local list = ns.PinsAndSkips()
-            namesMissing = false
             card.y = first
             for index = 1, math_max(#list, #rows) do
                 local item = list[index]
@@ -561,7 +558,6 @@ local function BuildItems(tab)
                     row:SetPoint("TOPLEFT", card.box, "TOPLEFT", 0, card.y)
                     row.name:SetText(ns.ItemName(item.id))
                     row.kind:SetText(item.pinned and L.ITEM_PINNED or L.ITEM_SKIPPED)
-                    namesMissing = namesMissing or ns.ItemName(item.id) == string_format(L.ITEM_UNNAMED, item.id)
                     card.y = card.y - ITEM_ROW
                 end
             end
@@ -843,14 +839,15 @@ local function RegisterSettingsPanel()
     page.OnRefresh = ns.RefreshSettingsPanel
     page.OnDefault = function() ns.settings:OnGameDefaults() end
     page:SetScript("OnShow", RefreshLater)
-    -- the window's key was changed, an item's name has come
-    page:RegisterEvent("UPDATE_BINDINGS")
-    page:RegisterEvent("GET_ITEM_INFO_RECEIVED")
-    page:SetScript("OnEvent", function(_, event)
-        if page:IsVisible() and (event == "UPDATE_BINDINGS" or namesMissing) then
+    local function RefreshShown()
+        if page:IsVisible() then
             ns.RefreshSettingsPanel()
         end
-    end)
+    end
+    -- the window's key was changed, an item's name has come
+    page:RegisterEvent("UPDATE_BINDINGS")
+    page:SetScript("OnEvent", RefreshShown)
+    ns.OnNames(RefreshShown)
 
     local parentPanel = EnsureForeverAddOnsCategory()
     category = Settings.RegisterCanvasLayoutSubcategory(parentPanel.foreverCategory, page, L.SETTINGS_NAME)

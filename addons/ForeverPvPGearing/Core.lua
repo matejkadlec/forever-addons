@@ -132,6 +132,22 @@ function ns.CleanDB(saved)
     return saved
 end
 
+-- The items' names kept in the saved data (Names.lua): { [item] = { name, quality, link } }. They are in one language of the
+-- client, another one starts anew
+function ns.SavedNames(store, locale)
+    local names = store.names
+    if type(names) ~= "table" or type(names.items) ~= "table" or names.locale ~= locale then
+        names = { locale = locale, items = {} }
+        store.names = names
+    end
+    for id, item in pairs(names.items) do
+        if type(item) ~= "table" or type(item.name) ~= "string" then
+            names.items[id] = nil
+        end
+    end
+    return names.items
+end
+
 -- A character's key: the realm, as the server's number in the character's GUID (GetRealmName() is empty on
 -- Forever), and the name with its surname; nil while either is not known
 function ns.CharacterKey(guid, name)

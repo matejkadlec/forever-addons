@@ -193,32 +193,8 @@ function ns.EnchantableGear(char)
 end
 
 --------------------------------------------------------------------------------
--- The materials' names
+-- When it reads
 --------------------------------------------------------------------------------
-
--- [item] = true: asked of the game for the window
-local awaited = {}
-
--- An item's name in its color; one that is not loaded is asked for and the window drawn again when it is there
-function ns.MaterialName(item)
-    local ok, name = pcall(C_Item and C_Item.GetItemInfo, item)
-    if ok and not IsSecret(name) and name == nil and awaited[item] == nil then
-        awaited[item] = true
-        ns.Ask(C_Item.RequestLoadItemDataByID, item)
-    end
-    return ns.ItemName(item)
-end
-
-local drawing = false
-local function DrawSoon()
-    if not drawing then
-        drawing = true
-        C_Timer.After(0.2, function()
-            drawing = false
-            ns.RefreshWindow()
-        end)
-    end
-end
 
 local HANDLERS = {
     TRADE_SKILL_SHOW = WindowShown,
@@ -229,13 +205,6 @@ local HANDLERS = {
         local char = ns.GetDB().enabled and ns.GetCharacter()
         if char and Learn(char, recipe) then
             ns.RefreshWindow()
-        end
-    end,
-    ITEM_DATA_LOAD_RESULT = function(item)
-        if not IsSecret(item) and awaited[item] then
-            -- not asked for again: the next names come from the game's cache
-            awaited[item] = false
-            DrawSoon()
         end
     end,
     PLAYER_LOGIN = HookWindow,

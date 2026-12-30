@@ -11,6 +11,7 @@ local addonName, ns = ...
 -- are the window's Battlegrounds tab, Tracker.lua the small frame on the screen; EnchantAdvice.lua, Recipes.lua and
 -- EnchantsTab.lua are the enchants with their materials, cost and makers; Weekly.lua and TurnIns.lua are the weekly Field
 -- of Honor quests and the marks to hand in; Characters.lua and CharactersTab.lua are the window's Characters tab.
+-- Names.lua keeps the items' names, the one place every text gets them from.
 
 local L = ns.L
 local COLOR = ns.COLOR

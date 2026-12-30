@@ -1,5 +1,11 @@
 # Changelog: Forever PvP Gearing
 
+## 1.6.3
+
+- Fixed: the window showed "item 272712" and other numbers in place of the rewards' names after a login, until you clicked one, and sometimes again when you opened it the next time. The names now come by themselves, and once known they stay, also for your next login. Until a name is there you see "Loading..."
+- The tracker, the alerts and the settings page show names the same way. An alert waits a moment for the name of its item
+- `/fpg pin` and `/fpg skip` find an item by its name also when the game has just dropped it from its memory
+
 ## 1.6.2
 
 - Internal: a note for the developers, nothing changes in the game
