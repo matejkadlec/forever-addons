@@ -10,6 +10,7 @@ FM.AHPage({ id = "auctions", tabId = "ForeverMarket_Auctions", text = "Cancellin
     instead = "AuctionatorTabs_Cancelling",
     Make = function(ah)
         local v, geo = T.CreatePage(ah, "auctions", true)
+        v.footerLarger = true
         FM.AuctionsCreateBar(v.frame, { x = 14, y = geo.lineY, w = geo.w, totalY = geo.searchY, totalFrom = geo.searchEnd })
         return v
     end })

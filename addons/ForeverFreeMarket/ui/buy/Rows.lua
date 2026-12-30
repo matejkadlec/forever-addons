@@ -532,7 +532,7 @@ function FM.BuyTabRows(levels, columns, lookup)
 end
 
 -- Handed on to the files after this one
-BP.GREY, BP.ORANGE, BP.GREEN, BP.LABEL, BP.HEAD, BP.QUEUE_KEEP = GREY, ORANGE, GREEN, LABEL, HEAD, QUEUE_KEEP
+BP.GREY, BP.ORANGE, BP.GREEN, BP.LABEL, BP.HEAD, BP.WHITE, BP.QUEUE_KEEP = GREY, ORANGE, GREEN, LABEL, HEAD, WHITE, QUEUE_KEEP
 BP.BOUGHT_AGAIN, BP.SAID_KEEP, BP.RECHECK, BP.UPTO_NAME = BOUGHT_AGAIN, SAID_KEEP, RECHECK, UPTO_NAME
 BP.BID_NAME, BP.U, BP.IsNumber, BP.Money, BP.Count, BP.Name = BID_NAME, U, IsNumber, Money, Count, Name
 BP.QualityName, BP.Settings, BP.ListId, BP.SearchText = QualityName, Settings, ListId, SearchText

@@ -13,6 +13,7 @@ local string_format = string.format
 local SP = FM.SellParts
 local ORANGE, CUT, ARM_WAIT, LOW_SHARE, SINGLE_FLOOR, MOVED_WAIT, S = SP.ORANGE, SP.CUT, SP.ARM_WAIT, SP.LOW_SHARE, SP.SINGLE_FLOOR, SP.MOVED_WAIT, SP.S
 local IsNumber, VendorPays, Gold, Holdings, Held, Stack, Location = SP.IsNumber, SP.VendorPays, SP.Gold, SP.Holdings, SP.Held, SP.Stack, SP.Location
+local WHITE, YELLOW = SP.WHITE, SP.HEAD -- (the game's own yellow, as the column headings)
 local Kind, AskedSince, Deposit, ProfitOf, Row, HouseOwn, EstimateWhy = SP.Kind, SP.AskedSince, SP.Deposit, SP.ProfitOf, SP.Row, SP.HouseOwn, SP.EstimateWhy
 
 ---------------------------------------------------------------- the post bar
@@ -232,21 +233,22 @@ end
 
 -- What the button does now and why: kind = "post", "confirm", "armed" (the second click of a low price), "check" (only a
 -- right-click asks to post at this price: Doubt), "off"; text = its label; why = the line under it, nil: how old the price is;
--- color = that line's, grey without one; doubt = Doubt's texts for "check"
+-- doubt = Doubt's texts for "check"; color = that line's by what it means (FRV-1257): yellow why the button is off and you can
+-- do something about it, white what is over in a moment, orange a warning, nil (grey) without a why
 local function PostState()
     Holdings() -- (the selected row's id follows a new reading of the bags)
     local id = S.selected
     local row = RowOf(id)
-    if not row then return "off", "Post", "Select a row to post it." end
+    if not row then return "off", "Post", "Select a row to post it.", YELLOW end
     local key = row.key
-    if not FM.ahOpen then return "off", "Post", "Open the Auction House to post." end
+    if not FM.ahOpen then return "off", "Post", "Open the Auction House to post.", YELLOW end
     local fighting = InCombatLockdown and InCombatLockdown()
     if not fighting and S.confirm and S.confirm.id == id then
         if Busy() then return "off", "Confirm", BUSY .. " " .. ConfirmText(), ORANGE end
         return Turned() and "off" or "confirm", "Confirm", ConfirmText(), ORANGE
     end
     local pause = FM.SellPostPause(S.sentAt)
-    if pause then return "off", "Post", pause end
+    if pause then return "off", "Post", pause, WHITE end
     local form = FillForm(row)
     local check = OpenCheck()
     -- a late answer changed the price or the length the button offered: a click meant for the old one posts nothing
@@ -260,34 +262,34 @@ local function PostState()
     -- the one check of this row's price
     if check and not check.over then
         return "off", "Post", not check.page and FM.SearchRequestText and FM.SearchRequestText(key, "sell", check.bonus)
-            or "Checking the price at the AH..."
+            or "Checking the price at the AH...", WHITE
     end
-    if fighting then return "off", "Post", "Not in combat: posting waits for its end." end
-    if Busy() then return "off", "Post", BUSY end
-    if S.moved and Turned() then return "off", "Post", "The " .. S.moved .. " just changed: look at it." end
+    if fighting then return "off", "Post", "Not in combat: posting waits for its end.", WHITE end
+    if Busy() then return "off", "Post", BUSY, WHITE end
+    if S.moved and Turned() then return "off", "Post", "The " .. S.moved .. " just changed: look at it.", WHITE end
     local units, price, duration = form.units or 0, form.price or 0, form.duration
     local loc = Location(id)
     local kind = Kind(key, loc)
-    if not kind then return "off", "Post", "The item's data is not loaded yet: a moment." end
+    if not kind then return "off", "Post", "The item's data is not loaded yet: a moment.", WHITE end
     local max = MaxUnits(id, loc)
-    if max < 1 and FM.SellOnWay(id) > 0 then return "off", "Post", "Its units are on their way to the AH." end
-    if units < 1 or units > max then return "off", "Post", string_format("Units: 1 to %s.", FM.FormatCount(max)) end
+    if max < 1 and FM.SellOnWay(id) > 0 then return "off", "Post", "Its units are on their way to the AH.", WHITE end
+    if units < 1 or units > max then return "off", "Post", string_format("Units: 1 to %s.", FM.FormatCount(max)), YELLOW end
     if price < 1 then
-        return "off", "Post", check and "The AH did not answer: type a price." or "Type a price."
+        return "off", "Post", check and "The AH did not answer: type a price." or "Type a price.", YELLOW
     end
     if kind == "i" and price < SINGLE_FLOOR then
-        return "off", "Post", "An item that does not stack needs at least 1s: the AH drops a cheaper post."
+        return "off", "Post", "An item that does not stack needs at least 1s: the AH drops a cheaper post.", YELLOW
     end
     local bid = TakesBid(kind) and form.bid or nil
-    if bid and bid < 1 then return "off", "Post", "Bid: at least 1c, or empty." end
-    if bid and bid >= price then return "off", "Post", "Bid: less than the price." end
+    if bid and bid < 1 then return "off", "Post", "Bid: at least 1c, or empty.", YELLOW end
+    if bid and bid >= price then return "off", "Post", "Bid: less than the price.", YELLOW end
     local vendor = VendorPays(key)
     if vendor and price * (1 - CUT) < vendor then
-        return "off", "Post", "A vendor pays more: " .. FM.FormatMoney(vendor) .. " per unit after the 5% cut."
+        return "off", "Post", "A vendor pays more: " .. FM.FormatMoney(vendor) .. " per unit after the 5% cut.", YELLOW
     end
     local deposit = Deposit(key, units, duration, kind, loc)
     local gold = Gold()
-    if deposit and gold and deposit > gold then return "off", "Post", "Not enough gold for the deposit (" .. FM.FormatMoney(deposit) .. ")." end
+    if deposit and gold and deposit > gold then return "off", "Post", "Not enough gold for the deposit (" .. FM.FormatMoney(deposit) .. ").", YELLOW end
     local doubt = Doubt(row, form)
     if doubt then return "check", "Check price", doubt.line, ORANGE, doubt end
     local cheapest = row.cheapest
@@ -296,16 +298,16 @@ local function PostState()
         and GetTime() - armed.at < ARM_WAIT
     if IsNumber(cheapest) and price < LOW_SHARE * cheapest then
         if armed then
-            return Turned() and "off" or "post", "Post at " .. FM.FormatMoney(price) .. "?", "Under half the cheapest listing (" .. FM.FormatMoney(cheapest) .. "): click again to post."
+            return Turned() and "off" or "post", "Post at " .. FM.FormatMoney(price) .. "?", "Under half the cheapest listing (" .. FM.FormatMoney(cheapest) .. "): click again to post.", ORANGE
         end
-        return "armed", "Post", "Under half the cheapest listing (" .. FM.FormatMoney(cheapest) .. "): Post asks once more."
+        return "armed", "Post", "Under half the cheapest listing (" .. FM.FormatMoney(cheapest) .. "): Post asks once more.", ORANGE
     end
     if form.estimate and not form.priceSet then
         -- a guess is not posted by one click (review round 1 of PR 279); a price you typed is yours
         if armed then
-            return Turned() and "off" or "post", "Post at " .. FM.FormatMoney(price) .. "?", "An estimate from the other variants: click again to post."
+            return Turned() and "off" or "post", "Post at " .. FM.FormatMoney(price) .. "?", "An estimate from the other variants: click again to post.", ORANGE
         end
-        return "armed", "Post", form.estimate .. ": an estimate, Post asks once more."
+        return "armed", "Post", form.estimate .. ": an estimate, Post asks once more.", ORANGE
     end
     if check then
         local old = PriceAge(form)

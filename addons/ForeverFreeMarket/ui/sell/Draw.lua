@@ -12,7 +12,7 @@ local math_max = math.max
 local SP = FM.SellParts
 local GREY, RED, GREEN, ORANGE, SINGLE_FLOOR, BID_LINE_X, S, IsNumber = SP.GREY, SP.RED, SP.GREEN, SP.ORANGE, SP.SINGLE_FLOOR, SP.BID_LINE_X, SP.S, SP.IsNumber
 local Money, QualityName, Holdings, Location, Kind, AskedSince, RowOf = SP.Money, SP.QualityName, SP.Holdings, SP.Location, SP.Kind, SP.AskedSince, SP.RowOf
-local TakesBid, FillForm, PriceAge, PostState, BarNumbers = SP.TakesBid, SP.FillForm, SP.PriceAge, SP.PostState, SP.BarNumbers
+local TakesBid, FillForm, PriceAge, PostState, BarNumbers, WHITE = SP.TakesBid, SP.FillForm, SP.PriceAge, SP.PostState, SP.BarNumbers, SP.WHITE
 
 local WORD_SHOWN = 3 -- seconds the bar tells why a click did nothing
 
@@ -172,7 +172,8 @@ local function UpdateBar()
     bar.bidLabel:SetShown(takesBid)
     bar.bid:SetShown(takesBid)
     if takesBid then FM.MoneyInput.Enabled(bar.bid, open) end
-    bar.line:SetPoint("LEFT", bar, "TOPLEFT", takesBid and BID_LINE_X or 4, -33) -- (right of the Bid box)
+    local lineX = takesBid and BID_LINE_X or 4 -- (right of the Bid box)
+    bar.line:SetPoint("LEFT", bar, "TOPLEFT", lineX, -33)
     if bar.length.GenerateMenu then bar.length:GenerateMenu() end
     local kind, label, why, color, doubt = PostState()
     FM.SellAskFollow(kind, why, doubt)
@@ -187,17 +188,18 @@ local function UpdateBar()
     if S.word and GetTime() - S.word.at >= WORD_SHOWN then S.word = nil end
     local several = not S.confirm and FM.PostingSeveral() and FM.SellPostPause() -- (Post waits for it: why and how long)
     local note = not (S.word or several) and FM.SellNoteShown(S.confirm ~= nil)
+    local text
     if S.word then
-        bar.line:SetText(ORANGE .. S.word.text .. "|r") -- (your click just now: before what an earlier one did)
+        text, color = S.word.text, S.word.color or ORANGE -- (your click just now: before what an earlier one did)
     elseif several then
-        bar.line:SetText(ORANGE .. several .. "|r")
+        text, color = several, WHITE
     elseif note then
-        bar.line:SetText(note.color .. note.text .. "|r")
+        text, color = note.text, note.color
     else
         local old = form and not why and PriceAge(form)
-        why = why or old and (form.at and "Price checked " or "Price of the last scan, ") .. old .. " ago."
-        bar.line:SetText((color or GREY) .. (why or "") .. "|r")
+        text = why or old and (form.at and "Price checked " or "Price of the last scan, ") .. old .. " ago." or ""
     end
+    FM.LargerText(bar.line, FM.InColor(color or GREY, text), bar.lineEnd - lineX)
 end
 FM.SellUpdateBar = UpdateBar
 

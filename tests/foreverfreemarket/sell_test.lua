@@ -179,6 +179,9 @@ local BAGS = function()
         { id = SWORD, n = 1 } }
 end
 
+-- what the line under Selling's bar means (FRV-1257)
+local YELLOW, WHITE, ORANGE = "|cFFFFD100", "|cFFFFFFFF", "|cFFFF9933"
+
 H.test("sell tab: the sellable items of your bags with List at, Length, Deposit and You get", function()
     local FM = Load(BAGS())
     Snapshot(FM, LEATHER, { { 205, 100 }, { 230, 40 } })
@@ -299,7 +302,7 @@ H.test("sell tab: at the AH a row is searched, Post waits for the answer and pos
     FM.ahOpen = true
     FM.SellSelect(tostring(LEATHER))
     H.eq(#w.Calls("SendSearchQuery"), 1, "selecting it at the AH searches the commodity")
-    H.same({ FM.SellPostState() }, { "off", "Post", "Checking the price at the AH..." }, "Post waits for the answer")
+    H.same({ FM.SellPostState() }, { "off", "Post", "Checking the price at the AH...", WHITE }, "Post waits for the answer")
     Click(w)
     H.eq(#w.Calls("PostCommodity"), 0, "a click meanwhile does nothing")
     Answer(w, LEATHER, { { 205, 100 } })
@@ -309,7 +312,7 @@ H.test("sell tab: at the AH a row is searched, Post waits for the answer and pos
     H.eq(#post, 1, "one post")
     H.same({ post[1].post.slot, post[1].args }, { 1, { LEATHER, 2, 25, 204 } },
         "its first stack, 8h, all 25 units, List at per unit")
-    H.same({ FM.SellPostState() }, { "off", "Post", "Sent. The next post in a moment." }, "no second click in the same moment")
+    H.same({ FM.SellPostState() }, { "off", "Post", "Sent. The next post in a moment.", WHITE }, "no second click in the same moment")
     H.eq(Plain(FM.sellState.note.text), "Sent: 25 Light Leather at 2s 4c for 8h.", "the bar says what was sent")
     -- the next row is selected, and searched as soon as the AH takes the next message
     H.eq(FM.sellState.selected, tostring(SWORD), "the next row is selected")
@@ -423,7 +426,7 @@ H.test("sell tab: a check without an answer: after 8 s Post goes on with the las
     Lists(ow, LINEN, { { 50, 100 } })
     Unanswered(ow, function() other.SellSelect(tostring(LINEN)) end, 5)
     ow.Run(8)
-    H.same({ other.SellPostState() }, { "off", "Post", "The AH did not answer: type a price." }, "without any price")
+    H.same({ other.SellPostState() }, { "off", "Post", "The AH did not answer: type a price.", YELLOW }, "without any price")
     ow.Run(4)
     H.same({ (other.SellPostState()), other.sellState.form.price }, { "post", 49 }, "the late answer prices it")
 end)
@@ -552,7 +555,7 @@ H.test("sell tab: a check that moves the length moves the bar's until you choose
     FM.SellUpdateBar()
     H.eq((FM.SellPostState()), "post", "offered for 2h at 2s 30c")
     Late(250)
-    H.same({ FM.SellPostState() }, { "off", "Post", "The length just changed: look at it." }, "8h again")
+    H.same({ FM.SellPostState() }, { "off", "Post", "The length just changed: look at it.", WHITE }, "8h again")
     FM.sellState.movedAt = nil
     -- chosen by hand: it stays, whatever the price does, and Post does not wait
     choose["24 hours"]()
@@ -641,6 +644,57 @@ H.test("sell tab: the guards stop the post and say why", function()
     H.eq(#w.Calls("PostItem"), 0, "and nothing was posted")
 end)
 
+H.test("sell tab: the bar's line is yellow for what you can do something about, white for a moment, orange for a warning (FRV-1257)", function()
+    local FM, w = Load(BAGS())
+    FM.ahOpen = true
+    FM.SellSelect(tostring(SWORD))
+    Answer(w, SWORD, { { 5000, 1 } })
+    FM.SellPostState()
+    local form = FM.sellState.form
+    form.priceSet = true
+    -- the color of the line that starts with text
+    local function Color(text, price, units)
+        form.price, form.units = price or 4999, units or 1
+        local _, _, why, color = FM.SellPostState()
+        H.eq(Plain(why or ""):sub(1, #text), text, "(the line)")
+        return color
+    end
+    H.eq(Color("A vendor pays more: 3s 0c per unit", 310), YELLOW, "a vendor")
+    H.eq(Color("Type a price.", 0), YELLOW, "no price")
+    H.eq(Color("An item that does not stack needs at least 1s", 90), YELLOW, "the floor")
+    H.eq(Color("Units: 1 to 1.", nil, 0), YELLOW, "no units")
+    w.money = 50
+    H.eq(Color("Not enough gold for the deposit"), YELLOW, "gold")
+    w.money = 1000000
+    FM.GetSettings().tableSellBid = true
+    form.bid = 4999
+    H.eq(Color("Bid: less than the price."), YELLOW, "the bid")
+    form.bid = 0
+    H.eq(Color("Bid: at least 1c, or empty."), YELLOW, "a bid of nothing")
+    form.bid = nil
+    H.eq(Color("Under half the cheapest listing", 2400), ORANGE, "a warning")
+    w.Hold(true)
+    H.eq(Color("The AH is busy"), WHITE, "the throttle")
+    -- the click on the grey button (its key) says it again in the same color
+    FM.SellPostClicked()
+    H.eq(FM.sellState.word.color, WHITE, "a click meanwhile")
+    w.Hold(false)
+    form.price = 310
+    FM.SellPostClicked()
+    H.eq(FM.sellState.word.color, YELLOW, "a click under a vendor's price")
+    H.eq(Color(""), nil, "Post is on: how old the price is, in grey")
+    -- on the bar
+    FM.SellCreateBar(w.env.CreateFrame("Frame"), { x = 14, y = -532, w = 932 })
+    FM.sellState.bar.IsVisible = function() return true end
+    FM.SellShowBar()
+    FM.sellState.word = nil
+    form = FM.sellState.form
+    form.price, form.priceSet = 310, true
+    FM.SellUpdateBar()
+    H.eq(FM.sellState.bar.line:GetText(), YELLOW .. "A vendor pays more: 3|cFFC7C7CFs|r" .. YELLOW .. " 0|cFFEDA55Fc|r" .. YELLOW
+        .. " per unit after the 5% cut.|r", "yellow to its end, also after the price in it")
+end)
+
 H.test("sell tab: while Confirm waits the bar's inputs are locked (review round 1)", function()
     local FM, w = Load(BAGS())
     FM.ahOpen = true
@@ -684,11 +738,11 @@ H.test("sell tab: the bar names its own check and what it waits for, never anoth
     w.combat = true
     w.Run(61)
     FM.SellSelect(key)
-    H.same({ FM.SellPostState() }, { "off", "Post", "In combat: the check waits." }, "a click asks, the bar says what it waits for")
+    H.same({ FM.SellPostState() }, { "off", "Post", "In combat: the check waits.", WHITE }, "a click asks, the bar says what it waits for")
     w.Run(60)
     H.eq(FM.SellPostState(), "off", "a long fight: the check still waits, it did not fail")
     Searched(w, LEATHER) -- (another AddOn's search)
-    H.same({ FM.SellPostState() }, { "off", "Post", "Not in combat: posting waits for its end." }, "checked: combat holds the post")
+    H.same({ FM.SellPostState() }, { "off", "Post", "Not in combat: posting waits for its end.", WHITE }, "checked: combat holds the post")
     w.combat = false
     H.same({ FM.SellPostState() }, { "post", "Post" }, "after the fight")
 end)
