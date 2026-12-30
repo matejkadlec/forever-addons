@@ -145,7 +145,23 @@ H.test("the fastest way to Honor: the same sentence for the plan and the Battleg
     H.eq(ns.FastestLine(play, nil, { {} }), nil, "no aim")
     -- a rank: turn-ins bring none of its points
     local waits = Step({ BOW }, 2100, nil, { rank = 14, wait = 5, earn = 2, games = { [2] = 5 } })
-    H.eq(ns.FastestText(play, waits), best .. ". Handing in marks brings no Rank Points")
+    local note = "Handing in marks brings no Rank Points"
+    H.eq(ns.FastestLine(play, waits, {}), best .. ". " .. note)
+    -- the Battlegrounds tab says it after what it adds of the week and the Call to Arms
+    local week, call = { number = 4, battleground = 2, state = "on" }, { battleground = 2, ends = 0 }
+    H.eq(ns.QueueAdvice(waits, ns.AllRates({}), nil, nil, call, play), best .. ", and it is this week's Call to Arms. " .. note)
+    H.eq(ns.QueueAdvice(waits, ns.AllRates({}), nil, week, nil, play), best .. ", and it counts for Field of Honor week 4. "
+        .. note)
+    -- marks to hand in without a way that names them: no battleground known yet, or the plan keeps its games' marks
+    local unknown = { best = "any", own = 0, any = Way() }
+    H.eq(ns.FastestLine(unknown, waits, { {} }), note, "no battleground known")
+    H.eq(ns.FastestLine(unknown, waits, {}), nil, "and none to hand in")
+    Has(ns.QueueAdvice(waits, ns.AllRates({}), nil, nil, nil, unknown, { {} }), "below the Honor cap. " .. note)
+    local kept = { best = 2, own = 2, [2] = { hours = 0.25, honor = 300, marks = 2, own = own } }
+    local plain = "Fastest Honor for you: Warsong Gulch (about 1,200 an hour)"
+    H.eq(ns.FastestLine(kept, waits, { {} }), plain .. ". " .. note, "the marks kept")
+    H.eq(ns.FastestLine(kept, waits, {}), plain)
+    H.eq(ns.FastestLine(kept, step, { {} }), plain, "no rank to wait for")
     waits.missing.honor = 0
     H.eq(ns.FastestLine(play, waits, { {} }), "Handing in marks brings no Rank Points", "beside marks to hand in")
     H.eq(ns.FastestLine(play, waits, {}), nil, "none to hand in")
@@ -158,7 +174,7 @@ H.test("the fastest way to Honor: the same sentence for the plan and the Battleg
         .. "3 marks of each pay you best (about 1,070 an hour), about 1 h 25 min (an estimate)")
     play.rankBest = 3
     waits.missing.honor = 2100
-    H.eq(ns.FastestText(play, waits), "Fastest Honor with Rank Points for you: Arathi Basin, and hand in every 3 marks (about "
+    H.eq(ns.FastestLine(play, waits, {}), "Fastest Honor with Rank Points for you: Arathi Basin, and hand in every 3 marks (about "
         .. "1,310 an hour). Handing in marks brings no Rank Points", "one of the four gives no Rank Points")
     H.eq(ns.FastestText({ best = "any", own = 0, any = Way() }, step), nil, "nothing known yet")
 end)

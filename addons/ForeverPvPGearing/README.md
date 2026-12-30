@@ -16,7 +16,7 @@ One line says it for your aim, in the window and with `/fpg plan`:
 | What is missing | What it says, for example |
 | --- | --- |
 | Marks | "Premier Chainmail Pauldrons: 3,350 Honor and 6 Arathi Basin marks to go, about 4 Arathi Basin games (about 1 h 10 min at your rates)" |
-| Only Honor | "Insignia of the Alliance: 2,100 Honor to go: Warsong Gulch pays you best (about 1,530 an hour), about 1 h 20 min". While you have played only one battleground: "about 1,050 Honor an hour in Arathi Basin, the only one I know yet" |
+| Only Honor | "Insignia of the Alliance: 2,100 Honor to go: Warsong Gulch pays you best (about 1,585 an hour with its marks handed in), about 1 h 20 min". While you have played only one battleground: "about 1,050 Honor an hour in Arathi Basin, the only one I know yet" |
 | Gold | "Insignia of the Alliance: 50s to go", when that is all you lack for a reward that costs gold too |
 | A rank | "Premier Emboldened Feet Seal for your Premier Chainmail Boots needs Rank 9. You are Rank 7 with 2,850 Rank Points to go; this week's cap allows Rank 8: about 2 weeks" |
 | Nothing | That you can buy it now, from whom and where they stand |

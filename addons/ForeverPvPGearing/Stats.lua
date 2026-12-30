@@ -280,9 +280,10 @@ end
 -- Rank Points (said too when the marks come from one without), else that none is known yet; and at the week's cap of
 -- Rank Points, that more games give none. The open Field of Honor week (ns.OpenWeek, nil: none) is named with its
 -- battleground, and so is this week's Call to Arms (call: ns.CallToArms), which does not change the advice. rates:
--- ns.AllRates, rank: the character's, nil when it is not told, play: what the plan goes by (nil: ns.PlayRates of these)
-function ns.QueueAdvice(aim, rates, rank, week, call, play)
-    local L, text, capped = ns.L, nil, ns.AtWeekCap(rank)
+-- ns.AllRates, rank: the character's, nil when it is not told, play: what the plan goes by (nil: ns.PlayRates of these),
+-- offers: the marks to hand in named below it (nil: none)
+function ns.QueueAdvice(aim, rates, rank, week, call, play, offers)
+    local L, text, handing, capped = ns.L, nil, false, ns.AtWeekCap(rank)
     play = play or ns.PlayRates(rates, rank)
     local best = ns.PlayFor(play, aim)
     local lacked = LackedMarks(aim, rates, play)
@@ -298,11 +299,15 @@ function ns.QueueAdvice(aim, rates, rank, week, call, play)
     elseif best == "any" then
         text = string_format(L.ADVICE_RANK_ANY, L.BATTLEGROUNDS[play.best])
     else
-        text = ns.FastestText(play, aim)
+        text, handing = ns.FastestText(play, aim)
     end
     local advised = lacked and lacked.battleground or best
     local weekText = ns.WeekAdvice(week, advised)
     text = text .. weekText .. CallAdvice(call, advised, weekText, capped)
+    local note = ns.NoRankNote(aim, offers, handing)
+    if note then
+        text = text .. ". " .. note
+    end
     if capped then
         text = text .. ". " .. L.ADVICE_CAP
     end

@@ -230,13 +230,13 @@ end
 
 -- How to get Honor fastest for a step (nil: no aim is left), the sentence of the Plan tab, the Battlegrounds tab and /fpg
 -- plan: "Fastest Honor for you: Warsong Gulch, and hand in every 3 marks (about 1,585 an hour)". For a step that waits for
--- its rank it is the best way with Rank Points, and it says that turn-ins bring none. nil while no battleground is known,
--- or none with Rank Points. play: ns.PlayRates
+-- its rank it is the best way with Rank Points. nil while no battleground is known, or none with Rank Points. Also given:
+-- whether it says to hand in marks. play: ns.PlayRates
 function ns.FastestText(play, step)
     local L, way = ns.L, ns.PlayFor(play, step)
     local one = play[way]
     if way == "any" or not one then
-        return nil
+        return nil, false
     end
     local name = L.BATTLEGROUNDS[way]
     if way == "all" then
@@ -244,20 +244,25 @@ function ns.FastestText(play, step)
     elseif one.gain then
         name = string_format(L.FASTEST_MARKS, name, ns.TURN_IN_MARKS)
     end
-    local text = string_format(way ~= play.best and L.FASTEST_RANK or play.own > 1 and L.FASTEST or L.FASTEST_ONLY, name,
-        PaysText(one)) .. (IsEstimate(one) and L.ADVICE_ESTIMATE or "")
-    return one.gain and ns.WaitsForRank(step) and text .. ". " .. L.FASTEST_NO_RANK or text
+    return string_format(way ~= play.best and L.FASTEST_RANK or play.own > 1 and L.FASTEST or L.FASTEST_ONLY, name,
+        PaysText(one)) .. (IsEstimate(one) and L.ADVICE_ESTIMATE or ""), one.gain ~= nil
 end
 
--- The line below what to do for the step to work for (nil: none): how to get its Honor fastest once it lacks no marks, or
--- beside marks to hand in (offers: ns.MarkOffers) that they do not help while it waits for its rank. nil: nothing to say
+-- "Handing in marks brings no Rank Points", for a step that waits for its rank beside a text that says to hand some in
+-- (handing) or marks to hand in now (offers: ns.MarkOffers); nil otherwise
+function ns.NoRankNote(step, offers, handing)
+    return ns.WaitsForRank(step) and (handing or offers and #offers > 0) and ns.L.FASTEST_NO_RANK or nil
+end
+
+-- The line below what to do for the step to work for (nil: none): how to get its Honor fastest once it lacks no marks, and
+-- the note above. offers: ns.MarkOffers. nil: nothing to say
 function ns.FastestLine(play, step, offers)
-    if not step then
-        return nil
-    elseif step.missing.honor > 0 and not next(step.missing.marks) then
-        return ns.FastestText(play, step)
+    local text, handing
+    if step and step.missing.honor > 0 and not next(step.missing.marks) then
+        text, handing = ns.FastestText(play, step)
     end
-    return #offers > 0 and ns.WaitsForRank(step) and ns.L.FASTEST_NO_RANK or nil
+    local note = ns.NoRankNote(step, offers, handing)
+    return text and note and text .. ". " .. note or text or note
 end
 
 -- The ways to play for Honor compared, the best first, as lines of a tooltip; {} while fewer than two battlegrounds are

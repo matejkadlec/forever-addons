@@ -1,6 +1,6 @@
 # Changelog: Forever PvP Gearing
 
-## 1.8.0
+## 1.8.1
 
 - Handing in marks is now a part of the plan. Below your aim you see your fastest way to Honor, such as "Fastest Honor for you: Warsong Gulch, and hand in every 3 marks (about 1,585 an hour)". It compares each battleground, its marks counted, with playing all four for 3 marks of each, by your own games. Point at the line to see them side by side
 - Below it stands which marks to hand in now, for how much Honor and where. Click it for the way. Marks for a later purchase are offered too when your games until then bring them back anyway. The marks your aim needs are never offered, and no purchase of your plan comes later by it

@@ -55,6 +55,19 @@ H.test("marks to hand in: threes of what neither the aim nor a later step needs"
         .. GENERAL }, "what is above it")
 end)
 
+H.test("an aim out of sight behind another purchase: its marks are kept once", function()
+    local ns = Load()
+    local function Bow() return { items = { 272841 }, price = { marks = { [DARKSPEAR] = 10 } }, missing = {} } end
+    local plan = { aim = Bow(), steps = { { items = { 272698 }, at = 0, price = { marks = {} } }, Bow() },
+        Times = function() return { 0, false } end }
+    local status = { honor = 0, honorCap = 25000, marks = { { item = DARKSPEAR, battleground = 1157, held = 22 } } }
+    local offers = ns.MarkOffers(plan, status, { faction = "Alliance", level = 60 })
+    H.eq(offers[1] and offers[1].marks, 12, "22 held, 10 for the bow")
+    -- another step out of sight keeps its own beside them
+    plan.steps[3] = { items = { 272773 }, price = { marks = { [DARKSPEAR] = 10 } } }
+    H.eq(#ns.MarkOffers(plan, status, { faction = "Alliance", level = 60 }), 0)
+end)
+
 H.test("several kinds: the most Honor first, and the quest that takes all four before them", function()
     local ns = Load()
     H.same(Texts(ns, { [WARSONG] = 3, [ALTERAC] = 12 }), {

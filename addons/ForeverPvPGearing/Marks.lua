@@ -76,8 +76,10 @@ ns.MARKS_NEAR_FULL = ns.MAX_MARKS - 3
 -- The marks that are never handed in: { [item] = how many the step to work for and the aim take }, and with them those
 -- of the steps nobody knows the time of
 local function KeptMarks(plan)
-    local aim, all = {}, {}
+    local aim, all, counted = {}, {}, {}
     for _, step in pairs({ aim = plan.aim, todo = ns.StepToDo(plan) }) do
+        -- the aim can be a table of its own beside its later step in plan.steps
+        counted[ns.StepKey(step)] = true
         for item, count in pairs(step.price.marks) do
             aim[item] = math_max(aim[item] or 0, count)
         end
@@ -86,7 +88,7 @@ local function KeptMarks(plan)
         all[item] = count
     end
     for _, step in ipairs(plan.steps) do
-        if not step.at and step ~= plan.aim then
+        if not step.at and not counted[ns.StepKey(step)] then
             for item, count in pairs(step.price.marks) do
                 all[item] = (all[item] or 0) + count
             end
