@@ -154,12 +154,13 @@ local CONDITIONS_MOVE = 1
 -- switchAt and wrongSeal are kept and not used), switchAt ("Switch seals at"), wrongSeal ("With the wrong seal up"),
 -- wisdom ("Prefer Seal of Wisdom when out of mana") with wisdomUnder and wisdomBack, its two limits in percent,
 -- light ("Prefer Seal of Light at low health") with lightUnder and lightBack, the same for the health,
+-- consumeWisdom and consumeLight ("Prefer to consume stacks of Wisdom" / "of Light", FRV-1252),
 -- conditions ("Enable conditions", Conditions.lua) with the mark of their move, showIcon ("Enable seal icon"), withBar
 -- ("Move with the seal bar"), meter ("Seal meter") and the look of each kind of text; x and y, its own place as an
 -- offset from the screen center, are only there once it stood apart from the bar
 function ns.DefaultSealHelper()
     local helper = { dynamic = true, switchAt = 3, wrongSeal = 1, wisdom = true, wisdomUnder = 10, wisdomBack = 20,
-        light = true, lightUnder = 35, lightBack = 55,
+        light = true, lightUnder = 35, lightBack = 55, consumeWisdom = true, consumeLight = true,
         conditions = ns.DefaultConditions(), conditionsMove = CONDITIONS_MOVE, showIcon = true, withBar = true, meter = true }
     for _, kind in ipairs(ns.TEXT_KINDS) do
         helper[kind.key] = ns.DefaultTextStyle("White")
@@ -235,15 +236,25 @@ function ns.DescribeTimeLeft(seconds)
     return string_format(seconds == 1 and " (%d second left)" or " (%d seconds left)", seconds)
 end
 
+-- The text of the hits with Seal of Wisdom or Seal of Light up, with the seal's own stacks while they are counted
+-- (step.maximum, FRV-1252); the kind and the end as ns.DescribeSealStep's
+local function DescribeNeedHits(step, text)
+    if not step.maximum then
+        return text, "swing", ""
+    end
+    return string_format("%s %d/%d", text, step.stacks, step.maximum), step.swings == 1 and "last" or "swing",
+        ns.DescribeTimeLeft(step.secondsLeft)
+end
+
 -- The text of a step (ns.NextSealStep), its kind and the end that tells the stacks' time left ("" without one: it
 -- changes every second, the text does not); sealName: the seal's name in the client's language
 function ns.DescribeSealStep(step, sealName, inFight)
     if step.action == "start" or step.action == "switch" then
         return (inFight and "Cast " or "Pre-cast ") .. sealName, "cast", ""
     elseif step.action == "mana" then
-        return "Keep hitting for mana", "swing", ""
+        return DescribeNeedHits(step, "Keep hitting for mana")
     elseif step.action == "health" then
-        return "Keep hitting for health", "swing", ""
+        return DescribeNeedHits(step, "Keep hitting for health")
     end
     local timeLeft = ns.DescribeTimeLeft(step.secondsLeft)
     if step.action == "release" then

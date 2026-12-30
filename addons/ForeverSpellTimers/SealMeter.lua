@@ -223,7 +223,7 @@ end
 
 -- A seal's name in the client's language
 local function SealName(key)
-    local seal = ns.CYCLE_SEALS[key]
+    local seal = ns.GetStepSeal(key)
     return seal and (ns.GetSpellName(seal.spellIDs[1]) or seal.name) or "another seal"
 end
 

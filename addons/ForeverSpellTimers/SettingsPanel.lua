@@ -503,6 +503,13 @@ local function BuildSealHelper(tab)
         Get = function() return ns.ManaBack(Shown().wrathHelper) end
     })
     Check(card, {
+        name = "ConsumeWisdom", path = "wrathHelper.consumeWisdom", why = WhyManaOff, indent = 20,
+        tip = "With 3 Echo stacks of Seal of Wisdom the text tells you to cast another seal, whose first hit releases them, "
+            .. "also while your mana is still low. After that seal's stacks it is Seal of Wisdom's turn again. Without "
+            .. "enough mana for the other seal it stays at \"Keep hitting for mana\".\n\nUnchecked: you keep Seal of Wisdom "
+            .. "until your mana is back."
+    })
+    Check(card, {
         name = "Light", path = "wrathHelper.light", why = WhyLightOff,
         tip = "In a fight, while your health is low: where the text would name the next damage seal it says \"Cast Seal of "
             .. "Light\", and while that is up \"Keep hitting for health\". A seal you have already cast is finished first, "
@@ -519,6 +526,13 @@ local function BuildSealHelper(tab)
         tip = "While Seal of Light is up, the text names damage seals again from this part of your maximum on. It is always "
             .. "above \"Below this much health\", so the text does not jump back and forth.",
         Get = function() return ns.HealthBack(Shown().wrathHelper) end
+    })
+    Check(card, {
+        name = "ConsumeLight", path = "wrathHelper.consumeLight", why = WhyHealthOff, indent = 20,
+        tip = "With 3 Echo stacks of Seal of Light the text tells you to cast another seal, whose first hit releases them, "
+            .. "also while your health is still low. After that seal's stacks it is Seal of Light's turn again. Without "
+            .. "enough mana for the other seal it stays at \"Keep hitting for health\".\n\nUnchecked: you keep Seal of Light "
+            .. "until your health is back."
     })
     BuildConditions(card, HELPER)
     Check(card, {

@@ -1,5 +1,12 @@
 # Changelog: Forever Spell Timers
 
+## 2.31.0
+
+- Paladins with Unsealed Wrath: with 3 stacks of Seal of Wisdom or Seal of Light the text now tells you to cast another seal, whose first hit releases them, also while your mana or health is still low. Then it goes on in turns: 3 hits with the damage seal, 3 with Seal of Wisdom or Seal of Light
+- The text counts these stacks: `Keep hitting for mana 1/3`, `Keep hitting for health 2/3`
+- `Prefer to consume stacks of Wisdom` and `Prefer to consume stacks of Light` on the Paladin tab switch it off, each for its seal
+- `/fst seals` names Seal of Wisdom and Seal of Light where it said "another seal"
+
 ## 2.30.0
 
 - Holy and Retribution Paladins: `Turn off Righteous Fury` shows only while somebody else in your party or raid tanks: a member with the Tank role, or in a dungeon or raid a Warrior, Druid or Paladin without a role. Alone, or with a Mage, there is no line any more
