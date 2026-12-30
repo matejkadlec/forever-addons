@@ -84,11 +84,11 @@ function ns.WeekTask(week)
     return ns.L.WEEKLY_NAME .. " " .. string_format(ns.L.WEEKLY_TASKS[week.state], week.number)
 end
 
--- The lines of the week's tooltip on the Plan tab. rewards: ForeverPvPGearingDB.rewards
-function ns.WeekTip(week, rewards, faction, name)
+-- The lines of the week's tooltip on the Plan tab. rewards: ForeverPvPGearingDB.rewards, perk: char.honorPerk
+function ns.WeekTip(week, rewards, faction, name, perk)
     local L = ns.L
     local lines = { string_format(L.WEEKLY_TITLE, week.number), string_format(L.REWARD, ns.RewardText(
-        ns.QuestReward(week.reward, rewards and rewards[week.quest]), faction, name)) }
+        ns.QuestReward(week.reward, rewards and rewards[week.quest], perk), faction, name)) }
     if week.kind then
         lines[#lines + 1] = ns.WeekObjective(week)
     end
@@ -116,8 +116,8 @@ function ns.WeekSuffix(week, battlegrounds, only)
         or ns.L.BATTLEGROUNDS[week.battleground]))
 end
 
--- What the Battlegrounds tab adds to its advice for one battleground (nil: it names none to queue for): ", and it counts
--- for Field of Honor week 4", or in a sentence of its own the battleground that does
+-- What the Battlegrounds tab adds to its advice for one battleground (nil, "any" or "all": it names no single one): ", and
+-- it counts for Field of Honor week 4", or in a sentence of its own the battleground that does
 function ns.WeekAdvice(week, battleground)
     if not (week and week.battleground) or week.state == "ready" then
         return ""

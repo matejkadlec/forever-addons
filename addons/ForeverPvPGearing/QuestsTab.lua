@@ -128,7 +128,7 @@ local function Input(shown)
     local char, weekEnd = shown.char, ns.WeekEnd()
     local rewards = ns.GetStore().rewards
     return { char = char, weekEnd = weekEnd, season = ns.SeasonWeek(weekEnd), rewards = type(rewards) == "table"
-        and rewards or {}, held = ns.GameReading(char).marks, needs = shown.plan.total.marks, State = ns.QuestState,
+        and rewards or {}, held = ns.GameReading(char).marks, needs = shown.offers.kept or {}, State = ns.QuestState,
         Done = ns.IsQuestDone, Progress = ns.QuestProgress, Standing = ns.StandingWith }
 end
 

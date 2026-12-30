@@ -167,10 +167,10 @@ local TELL = {
         local real = ns.StatusOf(ns.GetCharacter(), ns.GetDB()).real
         ns.Print(string_format(L.ALERT_REAL, real.amount, real.cap), ns.PickLine(due.pick, Item, ns.ToDo))
     end,
-    marks = function(due, plan, _, offers)
+    marks = function(due, _, _, offers)
         ns.Print(string_format(L.ALERT_MARKS, L.BATTLEGROUNDS[due.mark.battleground]),
             string_format(L.ALERT_MARKS_VALUE, due.mark.held, ns.MAX_MARKS,
-                ns.FullMarkText(plan, due.mark, offers, ns.GetCharacter())))
+                ns.FullMarkText(due.mark, offers, ns.GetCharacter())))
     end,
     rank = function(_, _, state)
         ns.Print(L.ALERT_RANK, string_format(L.ALERT_RANK_VALUE, state.rank.level))

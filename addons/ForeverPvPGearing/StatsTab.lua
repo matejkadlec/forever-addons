@@ -323,20 +323,23 @@ local function RefreshGames(tab, games)
     tab.empty:SetShown(#last == 0)
 end
 
--- The marks the plan does not need, while the aim still lacks Honor (FRV-1167): at most two lines below the advice, the
--- rest in the last one's tooltip; the Rank Points' line follows them
-local function RefreshOffers(tab, shown)
+-- The marks to hand in that the tab names: those of the plan while the aim still lacks Honor (FRV-1167), else none
+local function OffersOf(shown)
     local aim = ns.StepToDo(shown.plan)
     -- while items load the plan does not know yet which marks it needs
-    local wanted = aim and (aim.missing.honor or 0) > 0 and shown.info.loading == 0
+    return aim and (aim.missing.honor or 0) > 0 and shown.info.loading == 0 and shown.offers or {}
+end
+
+-- They stand below the advice on at most two lines, the rest in the last one's tooltip; the Rank Points' line follows
+local function RefreshOffers(tab, shown, offers)
     local above = tab.advice
     for i, row in ipairs(tab.offers) do
-        local offer = wanted and shown.offers[i] or nil
+        local offer = offers[i]
         row.offer, row.others = offer, nil
         row:SetShown(offer ~= nil)
         if offer then
             if i == #tab.offers then
-                row.others = { unpack(shown.offers, i + 1) }
+                row.others = { unpack(offers, i + 1) }
             end
             row.context = shown
             row.text:SetText(ns.OfferText(offer, shown.char.faction))
@@ -370,10 +373,11 @@ function ns.RefreshStatsTab(tab, shown)
     tab.controls.queue:SetChecked(ns.GetDB().queueTime)
     tab.controls.reset:SetEnabled(#games > 0)
     tab.call = ns.CallToArms()
+    local offers = OffersOf(shown)
     tab.advice:SetText(ns.QueueAdvice(ns.StepToDo(shown.plan), shown.info.rates, shown.char.rank, shown.info.week,
-        tab.call))
+        tab.call, shown.info.state.play, offers))
     tab.pace:SetText(ns.PaceLine(shown.plan, shown.char.weeks, ns.WeekEnd(), ns.LineContext(shown.info, ns.ItemName)))
-    RefreshOffers(tab, shown)
+    RefreshOffers(tab, shown, offers)
     PlaceBody(tab)
     RefreshTable(tab, games)
     RefreshGames(tab, games)

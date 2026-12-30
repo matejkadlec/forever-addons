@@ -16,6 +16,7 @@ local math_floor = math.floor
 local math_max = math.max
 local string_format = string.format
 local table_concat = table.concat
+local table_sort = table.sort
 
 --------------------------------------------------------------------------------
 -- The status bar
@@ -215,8 +216,98 @@ local function NeedsGames(step)
     return step.missing.honor > 0 or next(step.missing.marks) ~= nil
 end
 
+-- What a way (an entry of ns.PlayRates) pays an hour by the player's own games: "1,530", with the marks handed in or by
+-- fewer than three games to five Honor, since those are no exact numbers: "1,585"
+local function PaysText(one, pays)
+    pays = pays or ns.WayPays(one)
+    return ns.Thousands((one.gain or one.estimate) and math_floor(pays / 5 + 0.5) * 5 or pays)
+end
+
+-- Whether fewer than three games of its own tell what a way pays; those at the Honor cap do not
+local function IsEstimate(one)
+    return one.estimate or (one.own and one.own.games or ns.RATE_KNOWN) < ns.RATE_KNOWN
+end
+
+-- How to get Honor fastest for a step (nil: no aim is left), the sentence of the Plan tab, the Battlegrounds tab and /fpg
+-- plan: "Fastest Honor for you: Warsong Gulch, and hand in every 3 marks (about 1,585 an hour)". For a step that waits for
+-- its rank it is the best way with Rank Points. nil while no battleground is known, or none with Rank Points. Also given:
+-- whether it says to hand in marks. play: ns.PlayRates
+function ns.FastestText(play, step)
+    local L, way = ns.L, ns.PlayFor(play, step)
+    local one = play[way]
+    if way == "any" or not one then
+        return nil, false
+    end
+    local name = L.BATTLEGROUNDS[way]
+    if way == "all" then
+        name = string_format(L.FASTEST_ALL, ns.TURN_IN_MARKS)
+    elseif one.gain then
+        name = string_format(L.FASTEST_MARKS, name, ns.TURN_IN_MARKS)
+    end
+    return string_format(way ~= play.best and L.FASTEST_RANK or play.own > 1 and L.FASTEST or L.FASTEST_ONLY, name,
+        PaysText(one)) .. (IsEstimate(one) and L.ADVICE_ESTIMATE or ""), one.gain ~= nil
+end
+
+-- "Handing in marks brings no Rank Points", for a step that waits for its rank beside a text that says to hand some in
+-- (handing) or marks to hand in now (offers: ns.MarkOffers); nil otherwise
+function ns.NoRankNote(step, offers, handing)
+    return ns.WaitsForRank(step) and (handing or offers and #offers > 0) and ns.L.FASTEST_NO_RANK or nil
+end
+
+-- The line below what to do for the step to work for (nil: none): how to get its Honor fastest once it lacks no marks, and
+-- the note above. offers: ns.MarkOffers. nil: nothing to say
+function ns.FastestLine(play, step, offers)
+    local text, handing
+    if step and step.missing.honor > 0 and not next(step.missing.marks) then
+        text, handing = ns.FastestText(play, step)
+    end
+    local note = ns.NoRankNote(step, offers, handing)
+    return text and note and text .. ". " .. note or text or note
+end
+
+-- The ways to play for Honor compared, the best first, as lines of a tooltip; {} while fewer than two battlegrounds are
+-- known. By the player's own games, so one with few of them can be above the one the plan goes by
+function ns.WaysTip(play)
+    local L, ways, lines, few = ns.L, {}, {}, false
+    if not play or play.own < 2 then
+        return lines
+    end
+    for place, mark in ipairs(ns.MARKS) do
+        local one = play[mark.battleground]
+        if one.own and one.own.games > 0 then
+            ways[#ways + 1] = { place = place, one = one, pays = ns.WayPays(one), name = L.BATTLEGROUNDS[mark.battleground] }
+        end
+    end
+    if play.all then
+        ways[#ways + 1] = { place = 0, one = play.all, pays = ns.WayPays(play.all),
+            name = string_format(L.WAYS_ALL, ns.TURN_IN_MARKS) }
+    end
+    table_sort(ways, function(a, b)
+        if a.pays ~= b.pays then
+            return a.pays > b.pays
+        end
+        return a.place < b.place
+    end)
+    lines[1] = L.WAYS_HEADER
+    for _, way in ipairs(ways) do
+        local one, estimate = way.one, IsEstimate(way.one)
+        few = few or estimate
+        local function About(pays)
+            local text = PaysText(one, pays)
+            return estimate and string_format(L.WAYS_ABOUT, text) or text
+        end
+        local own = one.own
+        lines[#lines + 1] = own and one.gain and string_format(L.WAYS_KEPT, way.name, About(way.pays),
+            About(own.honor / own.hours)) or string_format(L.WAYS_LINE, way.name, About(way.pays))
+    end
+    if few then
+        lines[#lines + 1] = string_format(L.WAYS_FEW, ns.RATE_KNOWN)
+    end
+    return lines
+end
+
 -- What is missing to pay for a step and how long that takes, nil when nothing is. "Pays you best" only when more than one
--- battleground is known by its own games
+-- battleground is known by its own games, and what it pays an hour only by at least three: the time counts more than those
 local function PayText(step, context)
     local L, missing, play = ns.L, ns.MissingText(step.missing), context.play
     if not missing then
@@ -227,19 +318,26 @@ local function PayText(step, context)
         return string_format(L.SHORT_TO_GO, missing)
     end
     if not next(step.missing.marks) then
-        local battleground, time = ns.PlayFor(play, step), ns.TimeText(step.earn)
+        local way, time = ns.PlayFor(play, step), ns.TimeText(step.earn)
         -- the one that pays best gives no Rank Points, and the step waits for its rank
-        local passed = battleground ~= play.best and L.BATTLEGROUNDS[play.best]
-        if battleground == "any" then
-            return passed and string_format(L.LINE_HONOR_RANK_ANY, missing, passed, time)
+        local passed = way ~= play.best
+        if way == "any" then
+            return passed and string_format(L.LINE_HONOR_RANK_ANY, missing, L.BATTLEGROUNDS[play.best], time)
                 or string_format(L.LINE_HONOR_ANY, missing, time)
         end
-        local best = play[battleground]
-        local name, pays = L.BATTLEGROUNDS[battleground], ns.Thousands(best.honor / best.hours)
-        local text = play.own > 1 and string_format(passed and L.LINE_HONOR_RANK or L.LINE_HONOR, missing, name, pays, time)
-            or string_format(L.LINE_HONOR_ONLY, missing, pays, name, time)
+        local best = play[way]
+        local pays, marks = PaysText(best), best.gain and L.LINE_WITH_MARKS or ""
+        local text
+        if way == "all" then
+            text = string_format(L.LINE_HONOR_ALL, missing, ns.TURN_IN_MARKS, pays, time)
+        elseif play.own > 1 then
+            text = string_format(passed and L.LINE_HONOR_RANK or L.LINE_HONOR, missing, L.BATTLEGROUNDS[way], pays,
+                marks, time)
+        else
+            text = string_format(L.LINE_HONOR_ONLY, missing, pays, L.BATTLEGROUNDS[way], marks, time)
+        end
         return text .. (best.estimate and L.LINE_ESTIMATE or "")
-            .. ns.WeekSuffix(context.week, { [battleground] = true }, true)
+            .. ns.WeekSuffix(context.week, best.games or { [way] = true }, way ~= "all")
     end
     local estimate = false
     for battleground in pairs(step.games) do

@@ -919,7 +919,7 @@ H.test("FRV-1255: what is bought before an aim that waits for its rank is paid w
         for key, value in pairs(over or {}) do state[key] = value end
         return ns.MakePlan(Hunter(ns, state))
     end
-    local other = "Warsong Gulch pays you best of those with Rank Points: 1,200 Honor an hour over your last 3 games"
+    local other = "Fastest Honor with Rank Points for you: Warsong Gulch (about 1,200 an hour)"
     -- the blue helm needs no rank, its seal Rank 13
     local plan = Plan()
     local step = ns.StepToDo(plan)
@@ -939,6 +939,52 @@ H.test("FRV-1255: what is bought before an aim that waits for its rank is paid w
     -- at the week's cap it makes no difference
     plan = Plan(nil, { total = 5, weekCap = 5 })
     H.eq(ns.StepToDo(plan).games[2], nil, "at the week's cap")
+end)
+
+-- Arathi Basin: 500 Honor and a mark in 10 minutes, the others 200 in 30
+local WORTH = { [WARSONG] = 100, [ARATHI] = 100, [ALTERAC] = 75, [DARKSPEAR] = 100, all = 500 }
+local function RichPlay(ns)
+    local list = {}
+    for i = 1, 3 do
+        list[#list + 1] = { 3, "loss", 10, 500, nil, { marks = { [ARATHI] = 1 } } }
+        list[#list + 1] = { 2, "loss", 30, 200, 1 }
+    end
+    return ns.PlayRates(ns.AllRates(Games(list)), nil, WORTH)
+end
+
+H.test("the marks of the games for Honor are handed in: fewer hours, and none of those marks is left (FRV-1254)", function()
+    local ns = Load()
+    local play = RichPlay(ns)
+    H.eq(play.best .. " " .. string.format("%.2f", play[3].gain), "3 533.33", "a mark is a third of a turn-in")
+    H.eq(play.keep.best .. " " .. tostring(play.keep[3].gain), "3 nil", "and without them")
+    local function Plan(over)
+        local state = { play = play, trinketFirst = false, pin = B_HANDS, values = { [B_HANDS] = 100 } }
+        for key, value in pairs(over) do state[key] = value end
+        return ns.MakePlan(Hunter(ns, state))
+    end
+    -- 7,500 Honor and no mark missing
+    local marks = { [WARSONG] = 10 }
+    local step = Plan({ marks = marks }).steps[1]
+    H.eq(string.format("%.2f %.3f", step.games[3], step.hours), "14.06 2.344", "with their marks")
+    step = Plan({ marks = marks, play = play.keep }).steps[1]
+    H.eq(string.format("%.3f %.3f", step.games[3], step.hours), "15.000 2.500", "all marks kept")
+end)
+
+H.test("marks that a later step would miss are kept: the plan goes without turn-ins (FRV-1254)", function()
+    local ns = Load()
+    local play = RichPlay(ns)
+    -- the chest's 1,850 Honor beyond its 15 marks' games bring marks the cloak needs, whose own games bring more Honor
+    -- than it costs
+    local state = Hunter(ns, { play = play, trinketFirst = false, pin = B_CHEST, values = { [B_CHEST] = 100, [CLOAK] = 30 } })
+    local plan = ns.MakePlan(state)
+    H.same({ plan.steps[1].items[1], plan.steps[2].items[1] }, { B_CHEST, CLOAK })
+    H.eq(plan.play, play.keep, "handing in would delay the cloak")
+    H.eq(state.play, play.keep, "and the texts go by the same")
+    local handing = plan.Times(0, {}, play)
+    local keeping = plan.Times(0, {})
+    H.eq(handing[1] < keeping[1] and handing[2] > keeping[2], true, "the chest earlier, the cloak later")
+    H.eq(ns.NoneLater(keeping, handing), false)
+    H.eq(ns.NoneLater({ 1, false, 3 }, { 1, 2, 3 }), true, "one out of sight does not count")
 end)
 
 H.test("the built-in weights: every class has a profile, every profile a name, ratings per percent", function()

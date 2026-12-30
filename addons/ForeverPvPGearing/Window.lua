@@ -86,7 +86,7 @@ local function CreateStatus(f)
             local full = shown.status and shown.status.marks[i].full
             local text = full and string_format(L.WINDOW_MARKS_FULL, ns.MAX_MARKS)
             if full and shown.plan and shown.info.loading == 0 then
-                return text .. ". " .. ns.FullMarkText(shown.plan, shown.status.marks[i], shown.offers, shown.char)
+                return text .. ". " .. ns.FullMarkText(shown.status.marks[i], shown.offers, shown.char)
             end
             return text
         end)
@@ -143,17 +143,6 @@ local function ListLines()
             Add({ id = id, step = step, part = step.each[i], first = i == 1, number = number })
         end
     end
-    if plan.aim then
-        Add({ header = char.pin and plan.aim.why == "pinned" and L.WINDOW_AIM_PINNED or ns.AimHeader(plan.aim) })
-        AddStep(plan.aim)
-        Add({ text = ns.StepLine(ns.StepToDo(plan), ns.LineContext(shown.info, ns.ItemName)) })
-    else
-        Add({ header = L.WINDOW_AIM })
-        Add({ text = L.WINDOW_ALL_OWNED })
-    end
-    if shown.info.loading > 0 then
-        Add({ text = string_format(L.WINDOW_LOADING, shown.info.loading), color = GREY })
-    end
     -- the ways and the Quests tab are for the character that is played; the last line of tip says what a click does
     local function AddTask(line, tip)
         if shown.other then
@@ -163,28 +152,51 @@ local function ListLines()
         line.tip = tip
         Add(line)
     end
-    local week = shown.info.week
-    local marks = ns.MarkTasks(plan, shown.status, shown.offers, char)
     -- while items load the plan does not know yet which marks it needs
-    if shown.info.loading > 0 then
-        marks = {}
-    end
-    if week or #marks > 0 then
-        Add({ header = L.WINDOW_TASKS })
-        if week then
-            AddTask({ text = ns.WeekTask(week), quests = true }, ns.WeekTip(week, ns.GetStore().rewards, char.faction,
-                ns.ItemName))
-        end
-        for _, task in ipairs(marks) do
+    local play, offers = shown.info.state.play, shown.info.loading == 0 and shown.offers or {}
+    local marks, others = shown.info.loading == 0 and ns.MarkTasks(shown.status, offers, char) or {}, {}
+    -- the marks to hand in now are told below the aim, what is left without an offer or an aim further down
+    local function AddMarks(list)
+        for _, task in ipairs(list) do
             local line = { text = task.text, color = task.full and ORANGE or nil }
             if task.offer then
                 line.way = ns.TURN_IN_GIVERS[char.faction]
-                AddTask(line, ns.OfferTip(task.offer, char, shown.info.state.play, ns.ItemName,
-                    ns.QuestTitle(task.offer.quest)))
+                AddTask(line, ns.OfferTip(task.offer, char, play, ns.ItemName, ns.QuestTitle(task.offer.quest)))
             else
                 Add(line)
             end
         end
+    end
+    if plan.aim then
+        local now, step = {}, ns.StepToDo(plan)
+        for _, task in ipairs(marks) do
+            local list = task.offer and now or others
+            list[#list + 1] = task
+        end
+        Add({ header = char.pin and plan.aim.why == "pinned" and L.WINDOW_AIM_PINNED or ns.AimHeader(plan.aim) })
+        AddStep(plan.aim)
+        Add({ text = ns.StepLine(step, ns.LineContext(shown.info, ns.ItemName)) })
+        local fastest, tip = ns.FastestLine(play, step, offers), ns.WaysTip(play)
+        if fastest then
+            Add({ text = fastest, tip = #tip > 0 and tip or nil })
+        end
+        AddMarks(now)
+    else
+        others = marks
+        Add({ header = L.WINDOW_AIM })
+        Add({ text = L.WINDOW_ALL_OWNED })
+    end
+    if shown.info.loading > 0 then
+        Add({ text = string_format(L.WINDOW_LOADING, shown.info.loading), color = GREY })
+    end
+    local week = shown.info.week
+    if week or #others > 0 then
+        Add({ header = L.WINDOW_TASKS })
+        if week then
+            AddTask({ text = ns.WeekTask(week), quests = true }, ns.WeekTip(week, ns.GetStore().rewards, char.faction,
+                ns.ItemName, char.honorPerk))
+        end
+        AddMarks(others)
     end
     -- the first step is the aim unless something is bought before it
     local from = plan.steps[1] and plan.steps[1].aim and 2 or 1

@@ -424,7 +424,8 @@ local function State(char, other)
     local state = { class = char.class, faction = char.faction, values = {}, owned = owned, seals = {},
         honor = reading.honor, honorCap = reading.honorCap, marks = reading.marks, money = ns.Number(char.money),
         pace = info.pace,
-        weekHours = info.weekHours, weekLeft = 1, play = ns.PlayRates(rates, rank), prices = ns.GetStore().prices,
+        weekHours = info.weekHours, weekLeft = 1, prices = ns.GetStore().prices,
+        play = ns.PlayRates(rates, rank, ns.MarkWorth(char, ns.GetStore().rewards, not other and ns.IsQuestDone or nil)),
         trinketFirst = db.trinketFirst, noEpics = not db.aimEpics, pin = pin, skip = char.skip }
     if other then
         state.dual = ns.HoldsTwoWeapons(char)
@@ -666,7 +667,20 @@ local function PrintAim(plan, info, level)
     local aim = plan.aim
     ns.Print(L.PLAN_AIM, ns.ItemsText(aim, Item))
     Line(L.PLAN_WORTH, Points(aim.gain), AmountText(aim.price))
-    Line("%s", ns.StepLine(ns.StepToDo(plan), ns.LineContext(info, Item, ns.ToDo)))
+    local step, offers = ns.StepToDo(plan), {}
+    Line("%s", ns.StepLine(step, ns.LineContext(info, Item, ns.ToDo)))
+    -- while items load the plan does not know yet which marks it needs
+    if info.loading == 0 then
+        local char = ns.GetCharacter()
+        offers = ns.MarkOffers(plan, ns.StatusOf(char, ns.GetDB()), char, ns.GetStore().rewards, ns.IsQuestDone)
+    end
+    local fastest = ns.FastestLine(info.state.play, step, offers)
+    if fastest then
+        Line("%s", fastest)
+    end
+    for _, offer in ipairs(offers) do
+        Line("%s", ns.OfferText(offer, info.state.faction))
+    end
     local reason = ns.StepReason(aim, level, ns.ToDo)
     if reason then
         Line(L.PLAN_REASON, reason)
