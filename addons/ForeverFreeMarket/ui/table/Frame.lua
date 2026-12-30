@@ -529,7 +529,7 @@ local function CreateTable()
         pctMin = 0, PctMax = function() return 999 end, amountKey = "tableProfitAmount", moneyName = "ForeverMarketPicksProfit",
         goldDigits = 3, Tip = ProfitTip,
         pctTitle = "Profit: % of a unit's cost",
-        pctTip = "A pick must earn at least this much on each unit it sells (after the AH cut): this % of what the unit costs you, 0 to 999 (default 10, checked)." .. PROFIT_BOTH .. " Enter or click elsewhere to apply.",
+        pctTip = "A pick must earn at least this much on each unit it sells (after the AH cut): this % of what the unit costs you, 0 to 999 (default 10, checked). A craft sold per auction makes only as many units as are each expected to bring it, the unsold ones and their deposits counted." .. PROFIT_BOTH .. " Enter or click elsewhere to apply.",
         manualTitle = "Profit: amount per pick",
         manualTip = "A pick must earn at least this much in total, all its units together, after the AH cut (default 1g, unchecked)." .. PROFIT_BOTH .. " Enter or click elsewhere to apply, Esc keeps the saved amount." })
     -- the budget row's inputs, from Picks to Profit's last checkbox: the guided tour's picks-budget step outlines them

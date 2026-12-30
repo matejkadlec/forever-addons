@@ -122,6 +122,7 @@ class ConstantsTest(unittest.TestCase):
         self.assertIsNotNone(C)
         self.assertEqual(C["VIEW_AGE"], 90 * 60)
         self.assertEqual(C["UNSOLD_DAYS"], 3 * DAY)
+        self.assertEqual((C["NEAR"], C["MARK_FULL"], C["MARK_GONE"]), (1.02, 24, 72))
         with open(os.path.join(ADDON, "trade", "Confidence.lua"), encoding="utf-8") as fh:
             text = fh.read()
         # every constant of the two tables is one the port reads: a new term cannot come in unnoticed
@@ -135,9 +136,19 @@ class ConstantsTest(unittest.TestCase):
     def test_a_missing_file_or_constant_reads_as_none(self):
         with open(os.path.join(ADDON, "trade", "Confidence.lua"), encoding="utf-8") as fh:
             text = fh.read()
+        with open(os.path.join(ADDON, "scan", "AnsweredLog.lua"), encoding="utf-8") as fh:
+            log = fh.read()
         with tempfile.TemporaryDirectory() as addon:
             self.assertIsNone(fa.confidence_constants(addon))
             os.mkdir(os.path.join(addon, "trade"))
+            os.mkdir(os.path.join(addon, "scan"))
+            for name, content in (("trade/Confidence.lua", text), ("scan/AnsweredLog.lua", log.replace("MARK_GONE =", "GONE ="))):
+                self.assertIsNone(fa.confidence_constants(addon))   # (a file still missing)
+                with open(os.path.join(addon, name), "w", encoding="utf-8") as fh:
+                    fh.write(content)
+            self.assertIsNone(fa.confidence_constants(addon))
+            with open(os.path.join(addon, "scan", "AnsweredLog.lua"), "w", encoding="utf-8") as fh:
+                fh.write(log)
             for old, new in (("", ""), ("FLOW_DAYS =", "FLOW ="), ("race =", "raced ="), ("local LEAST, MOST", "local LOW, HIGH")):
                 self.assertTrue(old in text, old)
                 with open(os.path.join(addon, "trade", "Confidence.lua"), "w", encoding="utf-8") as fh:
@@ -193,6 +204,25 @@ class InputsTest(SaveTest):
         posts = [post(ran_out + 480, "100", 1, 20000, "i"), post(ran_out - 10, "100", 1, 20000, "i")]
         first, second = self.rows_of(realm(posts=posts, invoices=[]))[0]
         self.assertEqual((first["i"]["at"], second["i"]["at"], second["i"]["listed"]), (3, 2, 0))
+
+    def test_an_item_answered_within_minutes_counts_others_near_the_cheapest_as_under(self):
+        # 3 units of others at 2g, 7 at 2g 20s; a post 30:30 hours ago at 2g, or at 1g 99s, 2g 1s, 2g 10s
+        def under(ago, price=20000, key="100"):
+            sign = ",".join([b36(NOW - ago), key, b36(20000), "1", "5", "", "c"])
+            rows = self.rows_of(realm(posts=[post(30 * 60 + 30, "100", 1, price, "i")], invoices=[], answered=[sign]))[0]
+            return rows[0]["i"]["under"], rows[0]["i"]["at"], rows[0]["said"]
+        post_ago = 30 * 60 + 30
+        plain = under(post_ago - 1)   # (a sign after the post)
+        self.assertEqual(plain[:2], (0, 3))
+        self.assertEqual(under(post_ago + 1, key="101"), plain)
+        whole = under(post_ago + 24 * 60)
+        self.assertEqual(whole[:2], (3, 0))
+        self.assertLess(whole[2], plain[2])
+        self.assertEqual(under(post_ago + 48 * 60)[:2], (1.5, 1.5))
+        self.assertEqual(under(post_ago + 72 * 60), plain)
+        self.assertEqual(under(post_ago + 60, 19900)[:2], (3, 0))   # one step under them is answered as well
+        self.assertEqual(under(post_ago + 60, 20100)[:2], (3, 0))   # they are cheaper anyway
+        self.assertEqual(under(post_ago + 60, 21000)[:2], (3, 0))   # those at 2g 20s are not near the cheapest
 
     def test_a_listing_counts_once_its_character_has_looked_since(self):
         seen = {"Tester": {"t": fa.EPOCH + (NOW - 35 * 60) * 60, "list": "", "v": 2}}

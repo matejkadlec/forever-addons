@@ -9,6 +9,7 @@ local _, FM = ...
 --   FM.ConfidencePrices(key, units, opts)          the price to list at for 2, 8 and 24 hours with its Confidence (FRV-1021)
 --   FM.ConfidencePrice(key, units, hours, opts)    the same for one length
 --   FM.ConfidenceReason(line)                      what lowers a price's Confidence the most, in words
+--   FM.ConfidenceWhy(line, chance)                 that reason where a text under a Confidence says it
 --   FM.ConfidenceMark(key, now)                    what it reads besides the item's records, to tell whether it changed
 -- The chance of 8 hours is a sum on the logit scale, ln(p / (1 - p)); 2 and 24 hours are made of it. A term whose input is
 -- not known counts nothing
@@ -66,6 +67,7 @@ local VIEW_AGE = 90 * 60    -- a view of the item's auctions counts this long (s
 local UNSOLD_DAYS = 3 * 1440 -- your listings of this long that did not sell out
 local STOOD = 30            -- minutes a listing has to stand to count as one, unless it was cancelled
 local SAME_PRICE = 1.01     -- a listing up to 1% dearer than the price asked is one at that price
+local NEAR = 1.02           -- others up to 2% above their cheapest price follow yours on a marked item (FRV-1023)
 local FLOW_DAYS = 7         -- buyers and answers a day are counted over this many days
 
 -- The price rule (FRV-1021): its candidates and what makes one a price
@@ -74,7 +76,7 @@ local PRICE = {
     STEPS = 80,    -- ... at most so many (they reach 7 times the floor)
     MOST = 1.5,    -- none above this much of the dearer of the usual price and the cheapest of others
     LEAST = 0.15,  -- a price under this Confidence is none: of his units first listed under it 4 of 5 were listed for a loss
-    SURE = 0.5,    -- an 8h line under it says why
+    SURE = 0.5,    -- a Confidence under it says why (FM.ConfidenceWhy)
     PULL = -0.1,   -- a part of the sum (Sum) is a reason from here down: two points at 50%
 }
 FM.CONFIDENCE_PRICE = PRICE
@@ -217,7 +219,7 @@ end
 -- What is known of an item at now (time()), the same for every price: { key, now, commodity, perDay, listed, listings (yours
 -- of the last days, FM.ListingsRecord), bought, answers, usual, median, ladder (the newest view, at most 90 minutes old as
 -- FRV-1015 measured it; an item's alone counts in its Confidence), known (that view, else the prices last seen, however old: what
--- the price rule asks) }. Its records are read once: in a pass its one parse per item (Reading, trade/calc/Reading.lua) has
+-- the price rule asks), mark (an item answered within minutes, FM.AnsweredMark) }. Its records are read once: in a pass its one parse per item (Reading, trade/calc/Reading.lua) has
 -- told all of them (an item the client knew to stack only since then, an item's own once more)
 function FM.ConfidenceMarket(key, now)
     local nowMinutes = Minutes(now)
@@ -240,11 +242,12 @@ function FM.ConfidenceMarket(key, now)
     m.bought, m.answers = flow[1], flow[2]
     if e then m.usual = e.usual or nil else m.usual = TC.UsualPrice(key, now, records) end
     m.listings = book.byKey[key] or {}
+    m.mark = FM.AnsweredMark and FM.AnsweredMark(key, now)
     return m
 end
 
--- What an item's market (FM.ConfidenceMarket) reads besides its records, in one text: which view of its auctions counts and
--- your listings of the last 3 days. While the text, the records and your units on the AH are the same, so is every Confidence
+-- What an item's market (FM.ConfidenceMarket) reads besides its records, in one text: which view of its auctions counts, your
+-- listings of the last 3 days and its mark. While the text, the records and your units on the AH are the same, so is every Confidence
 -- of it (Picks keeps what it judged by that)
 function FM.ConfidenceMark(key, now)
     local r, since, nowMinutes = FM.R(), now - VIEW_AGE, Minutes(now)
@@ -265,6 +268,8 @@ function FM.ConfidenceMark(key, now)
             list[#list + 1] = L.unit .. ":" .. L.n .. ":" .. L.sold .. ":" .. L.cancelled .. (age >= STOOD and ":stood" or "")
         end
     end
+    local mark = FM.AnsweredMark and FM.AnsweredMark(key, now)
+    if mark then list[#list + 1] = "mark " .. mark.t .. " " .. mark.hours end
     return table_concat(list, " ")
 end
 
@@ -284,11 +289,26 @@ local function Unsold(listings, price, nowMinutes)
     return n
 end
 
--- Units of others cheaper than a price, and at it
-local function Ahead(ladder, price)
-    local under, at = 0, 0
+-- Units of others cheaper than a price, and at it. mark: the item's, whose sellers go under your price within minutes
+-- (FRV-1023): of the units up to 2% above their cheapest price that are not cheaper yet, so many as it weighs count as
+-- cheaper
+local function Ahead(ladder, price, mark)
+    local under, at, near = 0, 0, 0
+    if mark and ladder[1] then
+        near = math.huge
+        for _, level in ipairs(ladder) do near = math_min(near, level[1] * NEAR) end
+    end
     for _, level in ipairs(ladder) do
-        if level[1] < price then under = under + level[2] elseif level[1] == price then at = at + level[2] end
+        local units = level[2]
+        if level[1] < price then
+            under = under + units
+        else
+            if level[1] <= near then
+                under = under + units * mark.weight
+                units = units * (1 - mark.weight)
+            end
+            if level[1] == price then at = at + units end
+        end
     end
     return under, at
 end
@@ -300,7 +320,8 @@ end
 --   listed  your units already on the AH, when the listing asked about is one of them
 --   ladder  the auctions of others in place of the newest view's, { { unit price, units } } (one "of the ..." variant's);
 --           false: none counts, for a listing that goes up later
--- Returns the chance, its parts (Sum) and the numbers they come from (FM.ConfidenceOf's i)
+-- Returns the chance, its parts (Sum) and the numbers they come from (FM.ConfidenceOf's i; its mark: the item's, while others list
+-- it)
 local function Inputs(m, price, units, opts)
     local i = { commodity = m.commodity, price = price, units = units, listed = opts.listed or m.listed, perDay = m.perDay }
     if m.commodity then
@@ -310,7 +331,10 @@ local function Inputs(m, price, units, opts)
         i.unsold = Unsold(m.listings, price, Minutes(m.now))
         local ladder = opts.ladder
         if ladder == nil then ladder = m.ladder end
-        if ladder then i.under, i.at = Ahead(ladder, price) end
+        if ladder then
+            i.under, i.at = Ahead(ladder, price, m.mark)
+            i.mark = ladder[1] and m.mark
+        end
     end
     return i
 end
@@ -379,7 +403,8 @@ local function Candidates(m, others, bottom, floor)
 end
 
 -- The price to list `units` of an item at, for 2, 8 and 24 hours, each with its Confidence. Of the candidates (Candidates) a
--- length leaves out a price with more units of others under it than buyers come in its hours (at least 1), one whose
+-- length leaves out a price with more units of others under it (on a marked item also those near their cheapest price, Ahead)
+-- than buyers come in its hours (at least 1), one whose
 -- Confidence is under what the shorter length's line shows, and one under 15% or without a gain; of the rest it takes the
 -- one with the most gain x Confidence. The gain is what the listing is expected to bring:
 --   units x (Confidence x (95% of the price - cost) - (1 - Confidence) x the deposit of its length)
@@ -402,7 +427,8 @@ function FM.ConfidencePrices(key, units, opts, last)
     for _, row in ipairs(list) do
         row.i = Inputs(m, row.price, units, opts)
         row.z, row.parts, row.C = Sum(row.i)
-        row.under = Ahead(others, row.price)
+        row.under = Ahead(others, row.price, m.mark)
+        row.i.mark = others[1] and m.mark -- (the auctions known may be older than the view a Confidence counts)
     end
     local deposits = opts.deposits or FM.ListingDeposits(key, units)
     local buyers = m.perDay or 0
@@ -481,8 +507,9 @@ local REASON = {
 
 -- What lowers the Confidence of a price the most, in plain words (line: FM.ConfidencePrices', or anything with its parts and
 -- i); nil when nothing of the market does (PRICE.PULL). A view counts from what it is with nobody cheaper, and answers only where more of
--- them come than buyers
+-- them come than buyers. The mark of an item answered within minutes says so before anything else: you can drop it
 function FM.ConfidenceReason(line)
+    if line and line.i and line.i.mark then return FM.AnsweredText(line.i.mark) end
     local worst, name
     for part, term in pairs(line and line.parts or {}) do
         if part == "view" then term = term - ITEM.view end
@@ -492,4 +519,12 @@ function FM.ConfidenceReason(line)
         end
     end
     return name and REASON[name](line.i)
+end
+
+-- The reason a text under a Confidence gives (the item tooltip's, a pick's): where the chance (nil: the line's) is under 50%,
+-- where there is no price, and while the item is marked: its price goes by that too
+function FM.ConfidenceWhy(line, chance)
+    chance = chance or line.chance
+    if not (line.why or line.i and line.i.mark or chance and chance < PRICE.SURE) then return nil end
+    return FM.ConfidenceReason(line)
 end

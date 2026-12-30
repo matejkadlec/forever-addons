@@ -65,8 +65,8 @@ local function DepositsEat(q)
 end
 
 -- The Confidence section of a pick's tooltip (FRV-1022): the chance, the price and the length it stands for ("75% at 1g 10s 95c
--- for 8h"), a wait's with the chance that its price comes back; under 50% what lowers its listing the most; of a 2h listing
--- why it is one. L = its listing (FM.PickLength), conf = its Confidence, w = its wait
+-- for 8h"), a wait's with the chance that its price comes back; under 50%, or while others answer it within minutes, what
+-- lowers its listing the most (FM.ConfidenceWhy); of a 2h listing why it is one. L = its listing (FM.PickLength), conf = its Confidence, w = its wait
 -- (dip, of: FM.SetPickDepth writes a Dip pick's line again)
 local function WaitConfidence(conf, back, of)
     return string_format("%d%%: %d%% that the price comes back, then %s", Pct(conf), Pct(back), of)
@@ -75,7 +75,7 @@ local function ConfidenceLines(list, L, conf, w)
     list[#list + 1] = { "h", "Confidence", "conf" }
     local of = string_format("%d%% at %s for %dh", Pct(L.q), M(L.price), L.hours)
     list[#list + 1] = { "n", w and WaitConfidence(conf, w.P48, of) or of, WHITE, dip = w and "conf" or nil, of = w and of or nil }
-    local reason = L.q < FM.CONFIDENCE_PRICE.SURE and FM.ConfidenceReason(L.line)
+    local reason = FM.ConfidenceWhy(L.line, L.q)
     if reason then list[#list + 1] = { "n", reason:gsub("^%l", string.upper), GREY } end
     if L.hours == 2 then
         local function Money(x) return x < 0.95 and "under 1c" or M(x) end
@@ -173,6 +173,54 @@ local function SellAtLeastNote(list, key, n, heldUnit, known, listAt, char)
         earn >= 0 and string_format("each one that sells still earns %s, Expected counts the deposits of those that do not.", M(earn))
             or string_format("each one sells at a loss of %s; the pick is chosen for its new units, Expected counts that loss.", M(-earn))),
         ORANGE }
+end
+
+-- The Profit's % of a craft of an item holds for what a new unit of its listing is expected to bring (FRV-957), not only for
+-- its margin: Confidence x margin less (1 - Confidence) x deposit, the units that do not sell counted. Under it the pick makes
+-- fewer crafts, for fewer units sell more surely; each size has its own cost, price, length and Confidence (FM.PickListing). It is
+-- looked for by halves (about 7 listings for 100 crafts, not 100), one craft first. Where one of the % and the amount is
+-- enough, a pick whose amount holds is not asked. L, items: the whole pick's listing; held, gone, new: as EvaluateCraft's.
+-- Returns nil when it holds; else fewer = { runs, units (listed, yours too), whole (of the whole batch), needs, brings (a unit), pct },
+-- the most crafts it holds for, or false and why not even one craft does
+-- was: the fewer of a pick judged again
+local function FewerCrafts(c, b, plan, L, items, held, gone, waiting, new, was)
+    local rule, row = PP.P.profit, c.row
+    if not rule.pct or b.commodity then return nil end
+    local either = rule.amount and rule.logic ~= "both"
+    local sure, char = row.craft.makes or 1, FM.CraftOtherChar(row.craft)
+    local extra = FM.CraftYield(row.craft) - sure -- what a craft makes more on average (FRV-477)
+    local function Judge(runs, of)
+        local made = runs * sure + math_max(0, math_floor(runs * extra + 1e-9))
+        local n, cost = made + held, plan.at[runs] / made
+        local heldGain = held * (cost - HeldUnit(row.key, held, cost, char))
+        of = of or FM.PickListing(c, row, b, n, cost - heldGain / n, new and cost, waiting and waiting.T)
+        local unit, conf = of.price * (1 - AH_CUT) - cost, of.q
+        if waiting then
+            unit = waiting.P48 * unit + (1 - waiting.P48) * (waiting.p * waiting.miss * (1 - AH_CUT) - cost)
+            conf = waiting.P48 * of.q
+        end
+        local brings, needs = of.q * unit - (1 - of.q) * of.dep, rule.pct / 100 * cost
+        local none = NoFairChance(of, conf) or (brings <= 0 or of.why) and DepositsEat(of.q)
+        local amount = either and unit * (n + gone) + heldGain >= rule.amount - 1e-6
+        return not none and brings >= needs - 1e-6, brings, needs, none, amount, n
+    end
+    local holds, _, _, _, amount = Judge(plan.runs, L)
+    if holds or amount then return nil end
+    local fewer, low, high = nil, 0, plan.runs
+    while high - low > 1 do
+        local runs = low == 0 and 1 or math_floor((low + high) / 2)
+        local ok, unit, needs, _, _, n = Judge(runs)
+        if ok then
+            low, fewer = runs, { runs = runs, units = n, whole = was and was.whole or items, needs = needs, brings = unit, pct = rule.pct }
+        else
+            high = runs
+        end
+    end
+    if fewer then return fewer end
+    local _, unit, needs, none = Judge(1, plan.runs == 1 and L or nil)
+    return false, none or string_format("earns under your minimum profit per item once the unsold units and their deposits count: "
+        .. "%s a unit expected, %d%% = %s%s", M(unit), rule.pct, M(needs), either and string_format(", and under %s per pick%s",
+        M(rule.amount), FM.PickShareNote(plan.stop == "gold")) or "")
 end
 
 -- Why a pick with new units and units you hold is none when its Expected is not above 0 (FRV-134): the held units at
@@ -310,7 +358,9 @@ end
 -- smaller tries of EvaluateKind; P.judged tells it the units this one was judged at)
 -- half: judged again with new units only up to so many in all, every unit you hold still listed (FRV-873, FM.PickListing);
 -- when that gives no pick the whole batch stays
-local function EvaluateCraft(c, half)
+-- fewer: judged again with at most fewer.runs crafts, the most that hold the Profit's % once what does not sell counts
+-- (FRV-957, FewerCrafts)
+local function EvaluateCraft(c, half, fewer)
     local row = c.row
     local makes = row.craft.makes or 1 -- for sure: the room and the batch must hold one craft
     -- a Legacy perk's extra results (FRV-412, Master Chef): values per unit at the average; the plan's units (the batch,
@@ -475,6 +525,7 @@ local function EvaluateCraft(c, half)
         if most then runsMax = math_min(runsMax, math_max(0, math_floor((most - held) / makes))) end
     end
     if want then runsMax = math_ceil(want / makes) end
+    if fewer then runsMax, b.fewer = math_min(runsMax, fewer.runs), fewer end
     -- a recipe with a cooldown (FRV-520): one craft while it is ready (also of your amount and a carried pick's rest),
     -- none while it runs or another pick of the plan has its cast (what you hold is still listed)
     local cdCapped = false
@@ -523,12 +574,18 @@ local function EvaluateCraft(c, half)
     -- its listing (FRV-1022): the price, the length and the Confidence, at what its units cost together (a wait's at its target)
     local L = FM.PickListing(c, row, b, items, costPerItem - heldGain / items, not carry and costPerItem, waiting and waiting.T, want)
     local tried, judged, try, past = PP.P.tried, PP.P.judged, PP.P.campTry, PP.P.pastPct
-    local fewer = L.half and PP.EvaluateCraft(c, L.half)
-    if fewer then return fewer end
+    local less = L.half and PP.EvaluateCraft(c, L.half, fewer)
+    if less then return less end
     PP.P.tried, PP.P.judged, PP.P.campTry, PP.P.pastPct = tried, judged, try, past
+    -- the Profit's % once what does not sell counts (FRV-957); your number and a pick you crafted of keep their units
+    local short
+    if not want and not (carry and (carry.keep or crafted > 0)) then
+        less, short = FewerCrafts(c, b, plan, L, items, held, gone, waiting, not carry, fewer)
+        if less then return PP.EvaluateCraft(c, half, less) end
+    end
     local q = L.q
     local conf = waiting and waiting.P48 * q or q
-    local none = not want and NoFairChance(L, conf)
+    local none = not (want or short) and NoFairChance(L, conf)
     if none then return nil, none end
     local m, expected, pessProfit, pessSell, costUsual, evu
     if waiting then
@@ -579,6 +636,7 @@ local function EvaluateCraft(c, half)
         expected = ListingExpected(items, m, L.dep, q)
         expected = expected + q * heldGain
     end
+    if short then return OnlyHeld(look and look.Why(short) or short) end
     if (expected <= 0 or L.why) and not want then return nil, NoExpected(q, expected, q * heldGain, held, heldKnown, heldUnit) end
     local slower = waiting and LISTING_HOURS / (LISTING_HOURS + waiting.hours) or 1 -- the hours a wait adds
     local brings = expected * slower -- what counts of it, in gold; the plan's order counts it x its Confidence (FRV-1022)

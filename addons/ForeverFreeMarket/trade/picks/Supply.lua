@@ -321,7 +321,7 @@ local function PlanCraft(row, cap, unitsCap, sellAt, anyMargin, dep, extra, camp
     -- its recipe's cooldown (FRV-520): this pick casts it, no material run of it again
     local owner = FM.CooldownOwner and FM.CooldownOwner(row.craft)
     if owner then trial.cd[owner] = row.craft.recipe or Name(row.key) end
-    local plan = { runs = 0, value = 0, capital = 0, profit = 0, trial = trial }
+    local plan = { runs = 0, value = 0, capital = 0, profit = 0, trial = trial, at = {} } -- at[n]: the value of its first n crafts (FRV-957)
     local maxRuns = math_floor(unitsCap / sure + 1e-9)
     PP.P.campMats = camp
     local at = camp and camp.room and camp.own
@@ -390,6 +390,7 @@ local function PlanCraft(row, cap, unitsCap, sellAt, anyMargin, dep, extra, camp
         Merge(trial, run)
         plan.runs = plan.runs + 1
         plan.value = plan.value + value + raised
+        plan.at[plan.runs] = plan.value
         plan.capital = plan.capital + capital + raised
         plan.profit = plan.profit + runProfit - raised
     end

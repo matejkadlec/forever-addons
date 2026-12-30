@@ -1434,7 +1434,8 @@ end)
 
 H.test("batch: a first batch is at most 10 units, half of it under the deposit; an item never doubles by its margin", function()
     local function Make(key, perInterval, sell, cost, dep, gold)
-        local FM, env = Setup({ [key] = perInterval }, nil, gold or 100000, nil, true)
+        -- (1%: one unit of the thin margins is expected to bring less than the default 10%, FRV-957)
+        local FM, env = Setup({ [key] = perInterval }, { tableProfitPct = 1 }, gold or 100000, nil, true)
         local craft, view = BatchMarket(FM, key, sell, cost, dep, 400)
         local out = { crafts = { craft } }
         return Compute(FM, env, out, view)[key], out
@@ -4775,9 +4776,9 @@ end)
 
 -- Rule: a pick whose Expected falls to 0 or below only through the units you hold at what you paid says so, not that
 -- the deposits eat it. 10 held made when the materials cost 1g each; a new one costs 50s and sells at 60s (7s a unit
--- after the cut, over 10% of 50s): 18 listed, 75% sell, Expected 90s for new ones, -3g 75s for the 10 held
+-- after the cut, over 5% of 50s): 18 listed, 75% sell, Expected 90s for new ones, -3g 75s for the 10 held
 H.test("held: units you paid more for than new ones cost make the pick none, the reason says so", function()
-    local FM, env = Setup({ ["164"] = 27 })
+    local FM, env = Setup({ ["164"] = 27 }, { tableProfitPct = 5 })
     Hold(FM, "164", 10)
     FM.Deposit = function(_, n) return 100 * (n or 1) end
     local craft = Craft("164", 400, 1, 6000)
@@ -4946,7 +4947,7 @@ end)
 local function DearThird(dear, crafted)
     local material = dear.material or 120000
     local FM, env, r = Setup({ ["501"] = 600, ["502"] = 600, ["703"] = 600 },
-        { tableInvestPicks = 2, tableInvestManual = true, tableInvestPctOn = false, tableInvestAmount = 200000 }, 1000000)
+        { tableInvestPicks = 2, tableInvestManual = true, tableInvestPctOn = false, tableInvestAmount = 200000, tableProfitPct = 5 }, 1000000)
     if crafted then ListCrafted(FM, r, crafted) end
     local third = Craft("703", 40, 1, dear.sell)
     third.cost, third.parts[1].key, third.parts[1].unit = material, "903", material
@@ -4997,7 +4998,7 @@ local function DearPlan(budget, crafts, with)
     end
     table.sort(list, function(a, b) return a.key < b.key end)
     local FM, env, r = Setup(buyers,
-        { tableInvestPicks = with.picks or 5, tableInvestManual = true, tableInvestPctOn = false, tableInvestAmount = budget },
+        { tableInvestPicks = with.picks or 5, tableInvestManual = true, tableInvestPctOn = false, tableInvestAmount = budget, tableProfitPct = 5 },
         with.gold or 1000000)
     if with.crafted then ListCrafted(FM, r, with.crafted) end
     local out = { crafts = list }
@@ -5118,7 +5119,9 @@ local function LeftPlan(budget, dear, with)
         end
         list[#list + 1] = craft
     end
-    local FM, env, r = Setup(buyers, Budget(budget, with.settings), with.gold or 10000000)
+    local settings = Budget(budget, with.settings)
+    settings.tableProfitPct = settings.tableProfitPct or 5
+    local FM, env, r = Setup(buyers, settings, with.gold or 10000000)
     if with.crafted then ListCrafted(FM, r, with.crafted) end
     FM.PicksCount = function() return with.count or 6, "small" end
     if with.before then with.before(FM, env) end
@@ -5471,7 +5474,7 @@ H.test("wait alone: both outcomes together must earn your minimum profit (FRV-74
     local pick, why = Helm({ settings = { tableProfitManual = false } })
     H.eq(pick, nil, "10% per item alone")
     H.eq(why:find("under your minimum profit per item, 10% = ", 1, true), 1, why)
-    H.eq((Helm({ settings = { tableProfitPct = 5, tableProfitManual = false } })) ~= nil, true, "5% per item")
+    H.eq((Helm({ settings = { tableProfitPct = 3, tableProfitManual = false } })) ~= nil, true, "3% per item")
 end)
 
 H.test("wait alone: a shallow fall, the chance by price class (FRV-748)", function()

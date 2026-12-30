@@ -60,7 +60,8 @@ FM.DEFAULTS = {
     tableInvestLogic = "both", -- picks: Invest under "When % and amount are both checked" (settings, Picks tab,
                                -- FRV-126), both boxes checked: "both" = within both budgets (the smaller), "either" =
                                -- within one of them (the larger)
-    tableProfitPct = 10, -- picks: "Profit [P] %": a pick earns at least P % of what one unit costs you per item (FRV-126)
+    tableProfitPct = 10, -- picks: "Profit [P] %": a pick earns at least P % of what one unit costs you per item (FRV-126),
+                         -- a craft sold per auction also by what a unit of its batch is expected to bring (FRV-957)
     tableProfitPctOn = true, -- picks: the Profit % checked
     tableProfitAmount = 10000, -- picks: "Profit ... [g] [s] [c]": a pick earns at least this in total, all its units, in
                                -- copper (FRV-126; per item and 10c by default until 1.171, FRV-635: a saved one stays)

@@ -153,9 +153,10 @@ H.test("plan after the last craft of a pick from held materials: its finished un
             if p.key == KEY then return p end
         end
     end
-    -- a minimum the item misses at the AH's prices and reaches at what its materials bring sold back
+    -- a minimum the item misses at the AH's prices and reaches at what its materials bring sold back (three of them: of more
+    -- some would not sell, and each is expected to bring less than that, FRV-957)
     FM.GetSettings().tableProfitPct = 990
-    for _, g in ipairs(FM.Sources().byKey[KEY].reagents) do W.Loot(w, g.key, g.n * 9) end
+    for _, g in ipairs(FM.Sources().byKey[KEY].reagents) do W.Loot(w, g.key, g.n * 3 - (w.bags[tonumber(g.key)] or 0)) end
     Refresh()
     local pick = Pick()
     H.same({ pick and pick.kind, pick and pick.soldBack }, { "craft", true }, "a pick from what you hold")
@@ -164,11 +165,11 @@ H.test("plan after the last craft of a pick from held materials: its finished un
     Refresh()
     pick = Pick()
     H.same({ pick and pick.kind, pick and pick.listUnits, pick and pick.unitCost }, { "stock", made, cost }, "all of them to list, at the same cost")
-    W.Loot(w, KEY, -4)
+    W.Loot(w, KEY, -1)
     Refresh()
     pick = Pick()
-    H.same({ pick and pick.kind, pick and pick.listUnits, pick and pick.profitUnits }, { "stock", made - 4, made }, "the rest, in a later plan")
-    W.Loot(w, KEY, 4 - made)
+    H.same({ pick and pick.kind, pick and pick.listUnits, pick and pick.profitUnits }, { "stock", made - 1, made }, "the rest, in a later plan")
+    W.Loot(w, KEY, 1 - made)
     Refresh()
     H.same({ Pick() == nil, FM.trade.pickSoldBack[KEY] }, { true, nil }, "none left: no pick, nothing kept of it")
     H.eq(FM.trade.pickWhy[KEY]:find("under your minimum profit per item", 1, true), 1, "as before")

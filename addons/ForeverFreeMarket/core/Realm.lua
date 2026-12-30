@@ -106,7 +106,7 @@ local REALM_TABLES = { "scans", "items", "names", "quality", "depth", "posts", "
 
 -- What a stray bucket must not hold to be dropped: market data and logs that nothing else can bring back
 local STRAY_MARKET = { "items", "scans", "posts", "events", "eventsKept", "invoices", "owned", "sent", "mailed", "crafts", "buys",
-    "deposits", "track", "depth", "mailSeen", "watchlist", "vendor", "gather", "seeds", "runs", "answered" }
+    "deposits", "track", "depth", "mailSeen", "watchlist", "vendor", "gather", "seeds", "runs", "answered", "answeredMarks" }
 
 local function HoldsMarketData(stray)
     for _, name in ipairs(STRAY_MARKET) do
@@ -153,6 +153,9 @@ local STRAY_LOGS = {
     answered = function(line) return FM.Unstamp(line:match("^(%w+),")) end, -- FRV-1020 (scan/AnsweredLog.lua)
 }
 
+-- Tables by item of a stray bucket whose entries the realm takes where it has none
+local STRAY_KEYED = { "deposits", "names", "quality", "depth", "watchlist", "answeredMarks" }
+
 -- The logs of a stray bucket into the realm's, each line at its moment (a line the realm's log holds already is not
 -- taken twice). Returns how many lines came over.
 -- A realm whose AH mail log was mended already (FM.RepairMailLog, scan/Ledger.lua, runs once per bucket) is never
@@ -194,7 +197,8 @@ local function MergeStrayLogs(r, stray)
         end
     end
     -- the mails those sessions logged stay known as logged (a mended realm: made again from the joined log); deposits,
-    -- names, the items with full depth and the price watches (FRV-145) only where the realm has none
+    -- names, the items with full depth, the price watches (FRV-145) and the marks of items answered within minutes (FRV-1023)
+    -- only where the realm has none
     if mended then
         if (type(stray.invoices) == "table" and #stray.invoices > 0) or (type(stray.mailSeen) == "table" and next(stray.mailSeen) ~= nil) then
             r.mailSeen = nil
@@ -208,7 +212,7 @@ local function MergeStrayLogs(r, stray)
             end
         end
     end
-    for _, name in ipairs({ "deposits", "names", "quality", "depth", "watchlist" }) do
+    for _, name in ipairs(STRAY_KEYED) do
         if type(stray[name]) == "table" then
             if type(r[name]) ~= "table" then r[name] = {} end
             for key, value in pairs(stray[name]) do
@@ -266,7 +270,8 @@ local function MergeStrayLogs(r, stray)
     end
     -- what came over is the realm's now
     for name in pairs(STRAY_LOGS) do stray[name] = nil end
-    for _, name in ipairs({ "mailSeen", "deposits", "names", "quality", "depth", "watchlist" }) do stray[name] = nil end
+    stray.mailSeen = nil
+    for _, name in ipairs(STRAY_KEYED) do stray[name] = nil end
     return moved
 end
 

@@ -320,6 +320,15 @@ H.test("cost section: the price lines say what is missing, and why the Confidenc
     H.eq(lines[4], "> its buyers are not known yet", "which the note says too")
 end)
 
+H.test("cost section: an item answered within minutes says so under the prices, also over 50% (FRV-1023)", function()
+    local FM, market = Listed(2, { perDay = 40, usual = 20000, ladder = { { 20000, 1 } } })
+    FM.AnsweredText = function(mark) return "others answer your price within minutes, seen " .. mark.hours .. "h ago (counted until 12/26 14:00)" end
+    market.mark = { hours = 2, weight = 1 }
+    local lines = Prices(FM, "3003")
+    H.eq(FM.ConfidencePrices("3003", 2, { market = market, cost = 10000, floor = 10000 / 0.95 })[8].chance > 0.5, true, "(over 50%)")
+    H.eq(lines[4], "> others answer your price within minutes, seen 2h ago (counted until 12/26 14:00)", "its reason")
+end)
+
 H.test("cost section: a longer listing that brings less than a shorter one is grey and says so", function()
     local FM = Listed(1, { perDay = 60, usual = 11500, ladder = { { 11500, 1 } } })
     FM.Deposit = function(_, _, duration) return ({ 10, 40, 5000 })[duration] end

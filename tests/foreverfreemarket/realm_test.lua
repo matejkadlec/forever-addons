@@ -203,6 +203,7 @@ H.test("realm: a stray bucket of the realm's own character gives its logs to the
         eventsKept = { "a07b,Tester,mexpired,Silk Cloth (5)" },
         mailSeen = { ["Tester|seller|Tasty Lion Steak||r|8b9|r"] = "a07z", ["Tester|seller|Silk Cloth||5|2s|5"] = "a07a" },
         deposits = { ["4306"] = { t = 2 }, ["8174"] = { t = 3 } },
+        answeredMarks = { ["8174"] = "a08z,1" },
         -- the searches of those sessions: of an item the realm has searches of, and of one it lacks
         items = { ["2318"] = { s = "sa086,c,1,m,2l:1j", a = "a086|1|x" }, ["8174"] = { s = "sa082,i,1,7,b72:1", a = "a084|1|y" } },
         -- its list of the character's auctions is older than the realm's
@@ -227,6 +228,7 @@ H.test("realm: a stray bucket of the realm's own character gives its logs to the
         "the mails it logged stay known as logged")
     H.same(r.eventsKept, { "a07b,Tester,mexpired,Silk Cloth (5)" }, "the expired mail its events log had dropped (FRV-926)")
     H.same(r.deposits, { ["4306"] = { t = 1 }, ["8174"] = { t = 3 } }, "a measured deposit only where the realm has none")
+    H.same(r.answeredMarks, { ["8174"] = "a08z,1" }, "an item's mark (FRV-1023)")
     H.eq(r.worth.Tester, nil, "its Profit reading is not taken")
     H.same(r.owned.Tester, { t = 1795300000, list = "new" }, "the realm's newer list of the auctions stays")
     H.eq(env.printed[#env.printed]:find("Folded the saved data", 1, true) ~= nil, true, "the chat says so")
