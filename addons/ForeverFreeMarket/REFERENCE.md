@@ -281,8 +281,9 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
       bring so that after the AH's 5% cut you have what the unit cost. **Sell at least (your cost + AH cut)** = the
       average cost of the units that cost gold / 0.95 (looted units and those held before Forever Free Market never
       lower it and never count at an AH price);
-      **Sell at least (a vendor pays 5s 0c)** = what a vendor pays for one (`FM.VendorPays`) / 0.95; the higher of the
-      two is shown, rounded up, red when the item's AH price (`FM.FreshUnitPrice`, the `Auction` line) is known and
+      **Sell at least (a vendor pays 5s 0c)** = what a vendor pays for one (`FM.VendorPays`) / 0.95; since 1.256
+      (FRV-550) **Sell at least (disenchanting gives about 7s 40c)** in its place when one of your characters is an
+      enchanter and that is more (Disenchant below); the higher of the two is shown, rounded up, red when the item's AH price (`FM.FreshUnitPrice`, the `Auction` line) is known and
       under it, else white; no row when neither exists (looted units of an item no vendor buys). It holds **no
       deposit** and is the same for an 8h and a 24h listing: how often a listing does not sell, and so what its
       deposit costs a sale, becomes a measured estimate per item (FRV-399); Picks' Expected and the tabs' Min. price
@@ -544,6 +545,29 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
     item only another character holds gets the row alone (a blank line before it). The market table's row tooltips
     have the same row under "You have" (not on Picks, whose steps name the characters). Off with "Count my other
     characters" (Settings > Marketplace > Characters)
+  * **Disenchant** (1.256, FRV-550, `trade/Disenchant.lua`): "Disenchant: about 7s 40c (estimate)" on green, blue and epic
+    weapons and armor, soulbound ones and quest rewards included (every tooltip of `GameTooltip` and of clicked links:
+    bags, the quest log, the quest giver, the loot window, a merchant), after the cost section and "Also on"
+    * **When:** while one of your characters is an enchanter (the logged-in one by its own skill, the others of this realm
+      and faction by the skill ForeverArtisan last saw, only with "Count my other characters"; any skill, the client's
+      table asks for none), or always with "Show disenchant value" (`disenchantTooltip`, Settings > Tooltips, off)
+    * **Which gear:** the client's own table `ItemDisenchantLoot`, bands of item level per class and quality: green and
+      blue from 5, epic from 40. No line on anything else, nor on a piece the client flags as one that cannot be
+      disenchanted (`ItemSparse`: the enchanters' own wands, PvP rank gear and the like)
+    * **The value:** the average of the band's materials (chance x average count), each at what it sells for as Farm
+      values loot: the lower of its listing and its usual price after the 5% cut, a vendor's price when that is more, the
+      usual price alone while none is listed. The chances and counts are Classic's published table: the client does not
+      hold them and nobody has measured them on Forever, hence "estimate". A material without any price: "no price for
+      Lesser Magic Essence" in place of a number
+    * **Green** when it is more than what else the piece brings: what a vendor pays, and for a piece that is not bound
+      also its AH price after the cut. A bound piece only its holder can disenchant: on a character who is no enchanter it
+      reads "(estimate, this character cannot)" and is never green
+    * **Shift held** lists the materials, the likeliest first: "Lesser Magic Essence 1-2 (75%), Strange Dust 1-2 (20%)"
+    * **The least an unsold piece is worth:** where a vendor's price counted until 1.255 and you have an enchanter, the
+      higher of the two counts and the tooltip names it: Sell at least (above; the note on Picks says "what
+      disenchanting gives, an estimate") and what a craft of Level up brings that does not go to the AH ("disenchant"
+      in Comes back). Expected is not among them: it counts no vendor's price for a unit that does not sell, only its
+      lost deposit. Without an enchanter no number changes, also with the setting on. Nothing is bought to disenchant it
   * **What this seed is worth** (1.147, FRV-528, `FM.SeedLines` / `FM.SeedWorth` in trade/Seeds.lua; the rule's
     insides were decided in FRV-517): on the four herb seeds (Commonplace, Uncommon, Unusual and Scarce Herb Seeds), a
     section after a blank line at the end of the tooltip, each line "label: text" indented, a loss in red:
@@ -2111,7 +2135,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     (`FM.LEVEL_SELL_MIN`), gear from 8 (`FM.LEVEL_GEAR_MIN`, 1.166, FRV-629, whole pieces only; gear always went to the
     vendor until 1.165). The 8: of the maintainer's own gear listings of at most half a day's buyers, 59 to 77% of the
     units sold within one 8h listing from 8 bought a day on, 40% at 4 to 8, 4 to 18% under 4; and the next day's
-    buyers took 88 to 91% of such a lot. The units above the share and every other product go at the vendor's price;
+    buyers took 88 to 91% of such a lot. The units above the share and every other product go at the vendor's price, or since 1.256 (FRV-550) at what disenchanting
+    gives when that is more and one of your characters can (Disenchant, In game tooltip; not with "Vendor only");
     gear the AH would pay more for but too few buy says so in the row tooltip. **Vendor only** (a checkbox right of
     Target skill): everything at the vendor, in every mode
   * **The recipe's price** counts once, on the first stretch that crafts it
@@ -2128,7 +2153,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     stays, with the choices it was made for. A mode looked at before shows at once
   * **Columns:** Skill (from - to; the default sort, the route's order), Recipe (icon, name, then grey where it is
     learned and its price: "known", "Trainer, Zone 1s", "a Blacksmithing trainer, not opened yet, price not known",
-    "Pattern on the AH 2g"), Crafts, Materials, Comes back (its money and "AH", "vendor" or both), Result (comes back -
+    "Pattern on the AH 2g"), Crafts, Materials, Comes back (its money and "AH", "vendor" or "disenchant", or "AH" with one of these), Result (comes back -
     materials - the recipe, green or red), Time (the crafts' cast time plus half a second each). Above the header one
     line sums the route: "Blacksmithing 1 - 300 (Cheapest): materials ... · comes back ... · recipes ... · result ... ·
     casting time 3.2 h", on Profitable also "· 129 points without a profitable recipe"; too long for the window, it
@@ -2773,7 +2798,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     Profit against it ("under your minimum profit per item, 10% = 24s 2c (your 2 cost 2g 40s 17c each: you paid)"), and
     a pick that lists them under the item tooltip's Sell at least says why in orange ("List at 1g is under 1g 3s
     16c, the Sell at least of your 5 on the item tooltip (what they cost you, after the cut): ..."; "what the 2 of
-    them that cost gold cost you", "what a vendor pays"; the bare floor since 1.105, FRV-396, no lost deposit in it). A pick that their cost alone
+    them that cost gold cost you", "what a vendor pays", "what disenchanting gives, an estimate"; the bare floor since 1.105, FRV-396, no lost deposit in it). A pick that their cost alone
     makes none says so ("your 10 held cost 1g each (you paid): listed with the new ones they lose more than the new
     ones earn"), not that the deposits eat it. Until 1.39: what buyers take of one 8h or 24h listing at the rate above, the better of the two.
   * **Craft and wait** and **Stock, wait** (1.40, FRV-103, `WaitInfo`): when the cheapest price of others is at most
@@ -4865,7 +4890,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   * **Tooltips** (1.151, FRV-546): *Row tooltips* "Enable row tooltips" (`rowTips`), under it "Extended Materials tooltip"
     (`rowTipMaterialNotes`), "Extended Result tooltip" (`rowTipResultMore`), "Click hints" (`rowTipHints`) and "Show full tooltip
     while holding Shift" (`rowTipShiftFull`, 1.152, FRV-553); one group per group of the tab strip with a checkbox per section of each tab's row tooltip (`rowTipSections`); *Other tooltips*
-    "Show Forever Free Market's lines on item tooltips" (`tooltip`) and "Tooltips only while Shift is held"
+    "Show Forever Free Market's lines on item tooltips" (`tooltip`), under it "Show disenchant value" (`disenchantTooltip`,
+    off, 1.256, FRV-550), and "Tooltips only while Shift is held"
     (`tableShiftTips`, on by default since 1.224), moved here with their keys and tips; see Settings > Tooltips
   * **Picks**: *Budget* "Allow a budget over your gold (up to 999%)" (`tablePicksOverGold`) and, under "When % and
     amount are both checked in the Picks row:", "Invest" (`tableInvestLogic`) and "Profit" (`tableProfitLogic`);

@@ -56,7 +56,8 @@ do
         PP.P.rest = table_concat({ sources.n, tostring(PP.P.view.t), tostring(FM.RowsVersion and FM.RowsVersion()), FM.RowsStep and FM.RowsStep(PP.P.nowMinutes) or PP.P.nowMinutes, PP.P.today,
             tostring(PP.P.me), tostring(PP.P.level), tostring(PP.P.asOf), tostring(PP.P.formula), tostring(PP.P.dynamic),
             tostring(FM.recipesVersion), tostring(FM.visitsVersion), tostring(FM.ReputationVersion and FM.ReputationVersion()), tostring(FM.specVersion),
-            tostring(FM.itemsVersion), tostring(FM.PlanSettings and FM.PlanSettings()) }, " ")
+            tostring(FM.itemsVersion), tostring(FM.PlanSettings and FM.PlanSettings()),
+            FM.DisenchantPrices and FM.DisenchantPrices() or "" }, " ") -- (the Sell at least a pick names, FRV-550)
         return PP.P.rest
     end
 

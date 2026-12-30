@@ -271,12 +271,13 @@ local function RecipeCell(row)
     return icon .. color .. Name(row.key) .. "|r" .. marks .. GREY .. "  " .. LearnText(st) .. "|r"
 end
 
--- Where the products go: "AH", "vendor" or "AH, vendor"
+-- Where the products go: "AH", "vendor" or "disenchant" (FRV-550), or "AH, " and one of these
 local function BackWhere(st)
     local ah = (st.sold or 0) > 0
     local vendor = (st.vendorUnits or 0) > 0.0001
-    if ah and vendor then return "AH, vendor" end
-    return ah and "AH" or "vendor"
+    local rest = st.disenchant and "disenchant" or "vendor"
+    if ah and vendor then return "AH, " .. rest end
+    return ah and "AH" or rest
 end
 
 local function BackCell(row)
@@ -294,7 +295,7 @@ local SKILL_TIP = "Skill: the stretch from this skill to that one. Each stretch 
 local RECIPE_TIP = "Recipe: what to craft, then where you learn it and what it costs (known: nothing; a recipe bought for an earlier stretch counts there). A trainer you have not opened yet has no price: its skill is estimated."
 local CRAFTS_TIP = "Crafts: how many crafts the stretch takes on average, the sum of 1 / the chance of a point at each skill (a recipe's chance falls from yellow to gray). The Legacy perk Working Overtime raises the chance, an estimate."
 local MATS_TIP = "Materials: what its crafts' materials cost, each at the cheapest of the AH, a vendor and crafting it, as on Craft."
-local BACK_TIP = "Comes back: what the products bring. One that really sells on the AH counts at its price there after the cut: a stacking product from 30 bought a day, gear from 8, at most half a day's buyers per recipe. The rest goes to a vendor. Vendor only: everything to a vendor."
+local BACK_TIP = "Comes back: what the products bring. One that really sells on the AH counts at its price there after the cut: a stacking product from 30 bought a day, gear from 8, at most half a day's buyers per recipe. The rest goes to a vendor, or is disenchanted where one of your characters can and that gives more (an estimate). Vendor only: everything to a vendor."
 local RESULT_TIP = "Result: comes back - materials - the recipe's price. Green earns, red costs."
 local TIME_TIP = "Time: the crafts' casting time (plus half a second each), without walking or buying. ~: an estimate, the recipe's casting time is not known, so the usual one of the profession counts."
 
@@ -308,7 +309,7 @@ FM.LEVEL_COLUMNS = {
         sort = function(r) return r.stretch.crafts end },
     { title = "Materials", tip = MATS_TIP, width = 100, text = function(r) return r.stretch.gap and "" or Money(r.stretch.materials) end,
         sort = function(r) return r.stretch.materials end },
-    { title = "Comes back", tip = BACK_TIP, width = 140, text = BackCell, sort = function(r) return r.stretch.back end },
+    { title = "Comes back", tip = BACK_TIP, width = 165, text = BackCell, sort = function(r) return r.stretch.back end },
     { title = "Result", tip = RESULT_TIP, width = 100, text = function(r) return r.stretch.gap and "" or Result(r.stretch.result) end,
         sort = function(r) return r.stretch.result end },
     { title = "Time", tip = TIME_TIP, width = 70,
@@ -494,7 +495,10 @@ function FM.LevelUpTooltipLines(tip, row)
         Line("AH", string_format("%s at %s after the cut", Count(sold), Money(c.ahNet))
             .. GREY .. string_format("  at most half of %s bought a day|r", Count(c.buyersDay)))
     end
-    if st.vendorUnits and st.vendorUnits > 0.0001 then
+    if st.disenchant and st.vendorUnits and st.vendorUnits > 0.0001 then
+        Line("Disenchant", string_format("%s at about %s", Count(st.vendorUnits), Money(st.disenchant))
+            .. GREY .. string_format("  estimate; a vendor pays %s|r", c.vendorKnown and Money(c.vendor) .. GREY or "?"))
+    elseif st.vendorUnits and st.vendorUnits > 0.0001 then
         Line("Vendor", string_format("%s at %s", Count(st.vendorUnits), c.vendorKnown and Money(c.vendor) or (GREY .. "not known|r")))
     end
     if type(c.buyersDay) == "number" and not c.ahNet and not FM.LevelUpVendorOnly() then
@@ -524,7 +528,7 @@ local function Tip(frame, title, text, hook)
 end
 
 local TARGET_TIP = "The skill the route ends at: 1 to 300, the profession's cap by default. Enter or click elsewhere to apply, Esc keeps the saved value."
-local VENDOR_TIP = "Every product goes to a vendor: no AH sale is counted. Off: a product that really sells on the AH (a stacking one from 30 bought a day, gear from 8) counts at its price there after the cut, for at most half a day's buyers per recipe; the rest goes to a vendor."
+local VENDOR_TIP = "Every product goes to a vendor: no AH sale and no disenchanting is counted. Off: a product that really sells on the AH (a stacking one from 30 bought a day, gear from 8) counts at its price there after the cut, for at most half a day's buyers per recipe; the rest goes to a vendor, or is disenchanted where that gives more."
 
 -- The mode dropdown left of the profession's (FRV-629): the four modes, each with its tooltip; as wide as the longest
 local function ModeDropdown(f)

@@ -18,6 +18,7 @@ FM.DEFAULTS = {
     rescanWhileOpen = true, -- and again every 15 min while the AH stays open
     feedAuctionator = true, -- write our prices into Auctionator's price database on every refresh of our data
     tooltip = true, -- the AH price line (where Auctionator leaves none) and the cost section on item tooltips
+    disenchantTooltip = false, -- its child "Show disenchant value" (FRV-550): also without an enchanter of yours
     chatSummary = true, -- "Chat lines for automatic scans" (FRV-595): one line per scan that started by itself, the feed
                         -- import and Auctionator's scan; a scan you start prints its lines either way
     chatLogin = true, -- "Chat line at login with the keys" (FRV-595); a key taken from another action always says so

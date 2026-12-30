@@ -3117,6 +3117,47 @@ H.test("picks: your own units of another character's recipe keep the note of the
     H.eq((Note(true, 5)), nil, "none once Bankalt's units are among them: the item tooltip is about yours")
 end)
 
+-- FRV-550: what disenchanting gives is only ever words on a pick: which picks, their units, prices and Expected are the
+-- same with an enchanter and without; without one the module changes nothing at all
+H.test("picks: an enchanter changes no number of a plan, only what the Sell at least note names (FRV-550)", function()
+    local files = { unpack(WITH_POOLS) }
+    files[#files + 1], files[#files + 2] = "trade/DisenchantData.lua", "trade/Disenchant.lua"
+    -- 5 pieces held that cost 10s each, 2 crafts; enchanter nil: without the module
+    local function Plan(enchanter)
+        local FM, env, r = Setup({ ["160"] = 27, ["161"] = 27 }, nil, nil, enchanter ~= nil and files or WITH_POOLS)
+        local t = env.clock - 86400
+        r.pool = { Tester = { t = t, items = { ["160"] = string.format("5|5000|c:%d:5:5000", t) } } }
+        Own(FM, { ["160"] = { 5, 5, 5, 5 } })
+        FM.VendorPays = function() return 9700 end
+        if enchanter ~= nil then
+            FM.HasEnchanter = function() return enchanter end
+            FM.IsGear = function() return true end
+            env.C_Item = env.C_Item or {}
+            env.C_Item.GetItemInfo = function() return "Vest", "", 2, 10, 1, "", "", 1, "", 0, 9700, 4, 0, 2 end
+            FM.DisenchantValue = function() return 20000, {} end
+        end
+        local byKey = Compute(FM, env, { crafts = { Craft("160", 400), Craft("161", 400) } })
+        local numbers, notes = {}, {}
+        for _, key in ipairs({ "160", "161" }) do
+            local p = byKey[key]
+            numbers[#numbers + 1] = p and { p.key, p.kind, p.rank, p.units, p.listUnits, p.listAt, p.expected, p.spend } or key
+            for _, line in ipairs(p and p.reasons or {}) do
+                local text = type(line[2]) == "string" and Uncolored(line[2]) or ""
+                notes[#notes + 1] = text:match("the Sell at least of your .-%)")
+            end
+        end
+        return numbers, notes
+    end
+    local numbers, notes = Plan(nil)
+    H.eq(type(numbers[1]) == "table" and type(numbers[2]) == "table", true, "both are picks")
+    H.same(notes, { "the Sell at least of your 5 on the item tooltip (what a vendor pays, after the cut)" }, "a vendor's price named")
+    local numbers2, notes2 = Plan(false)
+    H.same({ numbers2, notes2 }, { numbers, notes }, "no enchanter: the same plan and the same words")
+    local numbers3, notes3 = Plan(true)
+    H.same(numbers3, numbers, "an enchanter: the same plan")
+    H.same(notes3, { "the Sell at least of your 5 on the item tooltip (what disenchanting gives, an estimate, after the cut)" }, "which names it")
+end)
+
 H.test("picks: with Stock of all characters the units of another character's pick count by whose they are (FRV-892)", function()
     local function Line(pools, own)
         local pick, FM = HeldByBankalt(pools, false, true, own)

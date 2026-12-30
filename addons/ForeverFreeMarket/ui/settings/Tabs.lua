@@ -308,7 +308,9 @@ function BUILD.Tooltips(tab)
 
     g = Group(tab, "Other tooltips")
     Check(g, { key = "tooltip", label = "Show Forever Free Market's lines on item tooltips",
-        tip = "The AH price, what the item cost you, what to sell it for, \"Also on\" and a herb seed's best use on item tooltips (default on)." })
+        tip = "The AH price, what the item cost you, what to sell it for, \"Also on\", what disenchanting gives and a herb seed's best use on item tooltips (default on)." })
+    Check(g, { key = "disenchantTooltip", parent = "tooltip", label = "Show disenchant value",
+        tip = "Off (the default): green, blue and epic weapons and armor show what disenchanting gives only while one of your characters is an enchanter. On: always. An estimate: Classic's chances at what the materials sell for." })
     -- FRV-155, FRV-186, FRV-937: on (the default) = the tooltips of the table's buttons, tabs, inputs, dropdowns and
     -- checkboxes only while Shift is held (rows, headers and the texts with numbers show theirs on hover either way);
     -- off = all of them on plain hover (a saved choice stays)

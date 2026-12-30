@@ -134,7 +134,7 @@ end
 
 -- The item tooltip's "Sell at least" (FRV-134, FRV-396): the bare floor, what one unit must bring so that after the
 -- AH's cut you have what it cost (the average of your units that cost gold; looted ones cost nothing), or what a
--- vendor pays when that is more; no deposit (Picks' own Expected keeps the deposits). A pick that lists units you hold
+-- vendor pays (or disenchanting gives, FRV-550) when that is more; no deposit (Picks' own Expected keeps the deposits). A pick that lists units you hold
 -- under it says why, whenever some of them cost gold. The tooltip's own number (FM.CostInfo, all your units, cached
 -- per pass in P.least); without it (no trade/Cost.lua, or a pick of another character's recipe, char, that can list units
 -- of another character, FRV-892) the held units' own, when all of them cost gold
@@ -148,14 +148,14 @@ local function SellAtLeastNote(list, key, n, heldUnit, known, listAt, char)
         info = FM.CostInfo and FM.CostInfo(key) or false
         PP.P.least[key] = info
     end
-    local least, count, gold, vendor
+    local least, count, gold, kind
     if info and info.owned and type(info.floor) == "number" then
-        least, count, gold, vendor = info.floor, info.n, math_floor((info.goldN or 0) + 0.5), info.floorKind == "vendor"
+        least, count, gold, kind = info.floor, info.n, math_floor((info.goldN or 0) + 0.5), info.floorKind
     elseif known >= n then
         least, count, gold = heldUnit / (1 - AH_CUT), n, n
     end
     if not least or listAt >= least then return end
-    local what = vendor and "what a vendor pays" or gold >= count and "what they cost you"
+    local what = kind == "vendor" and "what a vendor pays" or kind == "disenchant" and "what disenchanting gives, an estimate" or gold >= count and "what they cost you"
         or string_format("what the %s of them that cost gold cost you", Count(gold))
     local earn = listAt * (1 - AH_CUT) - heldUnit
     list[#list + 1] = { "n", string_format("List at %s is under %s, the Sell at least of your %s%s "

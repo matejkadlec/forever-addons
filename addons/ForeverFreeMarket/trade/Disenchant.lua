@@ -1,0 +1,242 @@
+local _, FM = ...
+
+-- What disenchanting a piece of gear gives (FRV-550): an estimate, the average of its band of item levels
+-- (trade/DisenchantData.lua: which gear, by the client's own table; what it gives, by Classic's, not measured on Forever) at what its
+-- materials sell for. Used by
+--   * the item tooltip's "Disenchant" line (FM.DisenchantLine, drawn by ui/Tooltip.lua)
+--   * the least a piece you do not sell is worth, where a vendor's price counted until then and one of your characters can
+--     disenchant it (FM.DisenchantFor): "Sell at least" (trade/Cost.lua FM.CostInfo) and what an unsold craft of Learn's
+--     Level up brings (trade/Leveling.lua). Expected counts no vendor's price for an unsold unit, so nothing of it either
+
+local type = type
+local pairs = pairs
+local ipairs = ipairs
+local pcall = pcall
+local tonumber = tonumber
+local tostring = tostring
+local math_floor = math.floor
+local math_max = math.max
+local string_format = string.format
+local table_concat = table.concat
+local table_sort = table.sort
+
+local ENCHANTING = 333 -- the profession's skill line
+local AH_CUT = 0.05
+local LOOK_AGAIN = 30  -- seconds until your characters' professions are looked at again
+local WHITE = { 1, 1, 1 }
+local GREEN = { 0.25, 1, 0.25 }
+
+---------------------------------------------------------------- who can disenchant
+
+-- The skill ForeverArtisan last saw another character of yours have (who, FM.CraftCharacters): its own record of the
+-- character, else its Enchanting data. Recipes there prove nothing: they stay when the profession is given up
+local function SavedSkill(who)
+    local settings = _G.ForeverArtisanSettings
+    local account = type(settings) == "table" and settings.account
+    local best
+    for _, e in ipairs(FM.ArtisanEntries(account, who)) do
+        if type(e.trades) == "table" and (not best or (tonumber(e.seen) or 0) > (tonumber(best.seen) or 0)) then best = e end
+    end
+    if best then return tonumber(best.trades.enchanting) or 0 end
+    local skill = 0
+    for _, e in ipairs(FM.ArtisanEntries(_G.ForeverArtisanEnchantingDB, who)) do
+        skill = math_max(skill, tonumber(e.skill) or 0)
+    end
+    return skill
+end
+
+-- Your enchanters: the logged-in character and, while "Count my other characters" is on, those of this realm and
+-- faction, by key
+local enchanters, readAt, readFor
+local function Enchanters()
+    local now, others = GetTime and GetTime() or 0, FM.OtherCharsOn()
+    if enchanters and readFor == others and now - readAt < LOOK_AGAIN and now >= readAt then return enchanters end
+    enchanters, readAt, readFor = { any = false }, now, others
+    for _, c in ipairs(FM.CraftCharacters()) do
+        local skill = c.current and FM.GatherSkill(ENCHANTING) or c.who and SavedSkill(c.who) or 0
+        if skill > 0 then
+            enchanters.any = true
+            enchanters[c.key] = true
+        end
+    end
+    return enchanters
+end
+
+-- Whether one of your characters is an enchanter; char: whether that one is
+function FM.HasEnchanter(char)
+    local list = Enchanters()
+    if char then return list[char] == true end
+    return list.any
+end
+
+---------------------------------------------------------------- which gear, and what it gives
+
+local bands = {} -- [itemID] = its band of FM.DISENCHANT, false for an item that cannot be disenchanted; this session
+local binds = {} -- [itemID] = true for one of them that binds when picked up (or a quest item): never sold on the AH
+
+local function BandOf(classID, quality, level)
+    local byQuality = FM.DISENCHANT and FM.DISENCHANT[classID]
+    for _, band in ipairs(byQuality and byQuality[quality] or {}) do
+        if level >= band[1] and level <= band[2] then return band end
+    end
+    return false
+end
+
+local function IsNumber(v)
+    return not FM.IsSecret(v) and type(v) == "number"
+end
+
+-- Reads an item's band from the client; nil while it does not have the item loaded
+local function ReadBand(id)
+    local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    if not getInfo then return nil end
+    local ok, name, _, quality, level, _, _, _, _, _, _, _, classID, _, bindType = pcall(getInfo, id)
+    if not ok or name == nil or not (IsNumber(quality) and IsNumber(level) and IsNumber(classID)) then return nil end
+    bands[id] = BandOf(classID, quality, level)
+    binds[id] = not FM.IsSecret(bindType) and (bindType == 1 or bindType == 4) or nil
+    return bands[id]
+end
+
+-- The answer to an item asked for: news for the rows when it can be disenchanted and somebody can do it
+local function BandCame(id)
+    local band = ReadBand(id)
+    if band == nil then return nil end
+    return band ~= false and FM.HasEnchanter()
+end
+
+-- Whether an item whose band is known binds when picked up: read with the band, since the client forgets an item again
+local function BindsOnPickup(key)
+    return binds[FM.ItemIDFromKey(key)] == true
+end
+
+-- An item's band; false: it cannot be disenchanted; nil: the client has not loaded it yet (it is asked for once)
+local function Band(key)
+    local id = FM.ItemIDFromKey(key)
+    if not id then return false end
+    if bands[id] ~= nil then return bands[id] end
+    if FM.NO_DISENCHANT and FM.NO_DISENCHANT[id] then return false end -- flagged by the game itself: an enchanter's wand, ...
+    if not FM.IsGear(tostring(id)) then return false end
+    local band = ReadBand(id)
+    if band == nil and not FM.Answered(id, BandCame) then FM.AwaitAnswer(id, BandCame) end
+    return band
+end
+
+local units, unitsOf = {}, nil -- [material's item ID] = what one brings, false without a price; of which data
+
+-- What one unit of a material brings when you sell it, as the Farm tab values loot (trade/Farm.lua SellValue): the lower
+-- of its listing price and its usual price after the AH cut, or a vendor's when that is more. None listed now: the usual
+-- price alone. nil without any price
+local function Unit(id)
+    local now = FM.Now()
+    local version = tostring(FM.dataVersion) .. ":" .. math_floor(now / 3600)
+    if unitsOf ~= version then units, unitsOf = {}, version end
+    if units[id] == nil then
+        local key = tostring(id)
+        local items = FM.R().items
+        local records = FM.DetailRecords and FM.DetailRecords(items and items[key]) or nil -- (one reading for both)
+        local cheapest = FM.FreshUnitPrice and FM.FreshUnitPrice(key, records)
+        local sell = FM.UsualPrice and FM.UsualPrice(key, now, records) or nil
+        if cheapest then sell = FM.FarmSellPrice(math_max(FM.MinListPrice(key), cheapest - 1), sell) end
+        local value = math_max(sell and sell * (1 - AH_CUT) or 0, FM.VendorPays and FM.VendorPays(key) or 0)
+        units[id] = value > 0 and value or false
+    end
+    return units[id] or nil
+end
+
+-- What disenchanting an item gives on average, in copper. nil: with the band, a material (third) has no price; without
+-- (false), it cannot be disenchanted; nil as the band: the client has not loaded the item yet
+function FM.DisenchantValue(key)
+    local band = Band(key)
+    if not band then return nil, band end
+    local value = 0
+    for i = 3, #band do
+        local id, chance, least, most = band[i][1], band[i][2], band[i][3], band[i][4]
+        local unit = Unit(id)
+        if not unit then return nil, band, tostring(id) end
+        value = value + chance * (least + most) / 2 * unit
+    end
+    return value, band
+end
+
+-- The same where one of your characters can disenchant it, else nil: the least a piece you do not sell is worth. One that
+-- binds when picked up stays with its holder (char, the logged-in character without): that one has to be the enchanter
+function FM.DisenchantFor(key, char)
+    if not FM.HasEnchanter() or not Band(key) then return nil end
+    if BindsOnPickup(key) and not FM.HasEnchanter(char or FM.PlayerName()) then return nil end
+    return (FM.DisenchantValue(key))
+end
+
+-- The prices behind it as one text, "" without an enchanter: what a plan kept (trade/picks/Kept.lua) was made with
+local materials
+function FM.DisenchantPrices()
+    if not FM.HasEnchanter() then return "" end
+    if not materials then
+        local seen = {}
+        materials = {}
+        for _, byQuality in pairs(FM.DISENCHANT or {}) do
+            for _, list in pairs(byQuality) do
+                for _, band in ipairs(list) do
+                    for i = 3, #band do
+                        if not seen[band[i][1]] then materials[#materials + 1] = band[i][1] end
+                        seen[band[i][1]] = true
+                    end
+                end
+            end
+        end
+        table_sort(materials)
+    end
+    local list = {}
+    for i, id in ipairs(materials) do list[i] = tostring(Unit(id)) end
+    return table_concat(list, ",")
+end
+
+---------------------------------------------------------------- the item tooltip's line
+
+-- A material's name; one the client has not loaded yet is asked for, so the next look has it
+local function MaterialName(key)
+    local name = FM.GetName(key)
+    if name == "item:" .. key then FM.LearnName(key) end
+    return name
+end
+
+-- "Lesser Magic Essence 1-2 (75%), Strange Dust 1-2 (20%)", the likeliest first
+local function MaterialsText(band)
+    local drops, list = {}, {}
+    for i = 3, #band do drops[#drops + 1] = band[i] end
+    table_sort(drops, function(a, b)
+        if a[2] ~= b[2] then return a[2] > b[2] end
+        return a[1] < b[1]
+    end)
+    for i, d in ipairs(drops) do
+        list[i] = string_format("%s %s (%s%%)", MaterialName(tostring(d[1])),
+            d[3] == d[4] and tostring(d[3]) or d[3] .. "-" .. d[4], tostring(d[2] * 100))
+    end
+    return table_concat(list, ", ")
+end
+
+-- The "Disenchant" line of an item: { text, color, note = its materials (while Shift is held) }. Shown while one of your
+-- characters is an enchanter, or always with "Show disenchant value". Green when it is more than what else you get for the
+-- piece: from a vendor, and unless it is bound (soulbound: this one is, by its tooltip) also on the AH after the cut. A
+-- bound piece only its holder can disenchant: a character who cannot is told so, never in green. false: no line; nil: not
+-- known yet, the client has not loaded the item
+function FM.DisenchantLine(key, shift, soulbound)
+    if not (FM.GetSettings().disenchantTooltip or FM.HasEnchanter()) then return false end
+    local value, band, missing = FM.DisenchantValue(key)
+    if not band then return band end
+    local line = { color = WHITE, note = shift and MaterialsText(band) or nil }
+    if not value then
+        line.text = "no price for " .. MaterialName(missing)
+        return line
+    end
+    local bound = soulbound or BindsOnPickup(key)
+    local money = "about " .. FM.FormatMoney(math_floor(value + 0.5))
+    if bound and not FM.HasEnchanter(FM.PlayerName()) then
+        line.text = money .. " (estimate, this character cannot)"
+        return line
+    end
+    line.text = money .. " (estimate)"
+    local other = FM.VendorPays(key) or 0
+    if not bound then other = math_max(other, (FM.FreshUnitPrice(key) or 0) * (1 - AH_CUT)) end
+    if value > other then line.color = GREEN end
+    return line
+end

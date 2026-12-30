@@ -17,7 +17,8 @@ local _, FM = ...
 --     vendor and crafting them with its own recipes, trade/calc/; FRV-923)
 --   * Comes back: a product that really sells on the AH counts there at its price after the cut (the recipe's row.sell,
 --     capped as Craft caps it), when that beats the vendor, for at most FM.LEVEL_AH_SHARE of a day's buyers per recipe
---     on the route; the units above that and every other product at the vendor's price; nothing on the AH with "Vendor
+--     on the route; the units above that and every other product at the vendor's price, or at what disenchanting gives
+--     when that is more and one of your characters can (FRV-550, trade/Disenchant.lua); neither AH nor that with "Vendor
 --     only". It sells: a stacking product from FM.LEVEL_SELL_MIN units bought a day, gear (sold unit by unit: whole
 --     units only) from FM.LEVEL_GEAR_MIN (FRV-629)
 --   * The recipe's price: once, the first stretch that uses it (the cheapest usable way to learn it)
@@ -151,14 +152,17 @@ function FM.LevelCandidate(craft, row, nowMinutes)
     local c = { key = key, craft = craft, row = row, yellow = yellow, gray = gray, learnAt = way.req,
         learnCost = way.cost, way = way, cost = row.cost, makes = makes, vendor = type(vendor) == "number" and vendor or 0,
         vendorKnown = type(vendor) == "number", seconds = FM.CraftSeconds and FM.CraftSeconds(craft) or nil }
+    -- a piece one of your characters can disenchant for more than the vendor pays (FRV-550)
+    local gives = FM.DisenchantFor and FM.DisenchantFor(key, craft.char)
+    if gives and gives > c.vendor then c.disenchant = gives end
     -- the AH: a product with buyers enough for its kind (a stack, or gear sold unit by unit), at its price after the
-    -- cut, when that beats the vendor; the price Craft and Picks count (row.sell): one odd listing far above its last
+    -- cut, when that beats the vendor and disenchanting; the price Craft and Picks count (row.sell): one odd listing far above its last
     -- days (row.capped, trade/calc/Steps.lua JudgeSell) is not it. Whether it stacks is not known yet: the vendor
     local sell = row.sell
     local stacks = FM.ItemStacks and FM.ItemStacks(key)
     if type(sell) == "number" and type(stacks) == "boolean" then
         local net = sell * (1 - AH_CUT)
-        if net > c.vendor then
+        if net > (c.disenchant or c.vendor) then
             local perDay = row.buyersDay or BuyersDay(key, nowMinutes)
             c.buyersDay = perDay
             if type(perDay) == "number" and perDay >= (stacks and FM.LEVEL_SELL_MIN or FM.LEVEL_GEAR_MIN) then
@@ -228,13 +232,19 @@ end
 
 ---------------------------------------------------------------- the route
 
+-- What a unit brings that does not go to the AH: disenchanted when that gives more, else (and always with Vendor only) at
+-- the vendor
+local function Unsold(c, vendorOnly)
+    return not vendorOnly and c.disenchant or c.vendor
+end
+
 -- What a stretch of n crafts loses (materials - comes back) and what comes back, with the units sold on the AH; left:
 -- the units of the recipe's AH share still open on this route (its whole share when nil)
 local function Net(c, crafts, vendorOnly, left)
     local units = crafts * c.makes
     local sold = 0
     if c.ahNet and not vendorOnly then sold = math_max(0, math_min(units, left or c.cap)) end
-    local back = sold * (c.ahNet or 0) + (units - sold) * c.vendor
+    local back = sold * (c.ahNet or 0) + (units - sold) * Unsold(c, vendorOnly)
     return crafts * c.cost - back, back, sold
 end
 FM.LevelNet = Net -- for the tests
@@ -342,9 +352,10 @@ local function Grow(search, run, b, k, c)
     local tie, perLoss, perSecond = rule.tie, rule.loss, rule.seconds
     local crafts = 1 / c.ch[b - 1]
     local units, seconds = crafts * c.makes, crafts * c.time
-    local each = crafts * c.cost - units * c.vendor -- the point's loss with everything at the vendor
+    local unsold = Unsold(c, search.vendorOnly)
+    local each = crafts * c.cost - units * unsold -- the point's loss with nothing on the AH
     local cap = not search.vendorOnly and c.ahNet and c.cap or 0
-    local more = cap > 0 and c.ahNet - c.vendor or 0 -- what a unit brings more on the AH
+    local more = cap > 0 and c.ahNet - unsold or 0 -- what a unit brings more on the AH
     local free, open = run.free, run.open[k]
     if not open then
         open = {}
@@ -464,6 +475,7 @@ local function RouteOf(search, parts)
             st.key, st.craft, st.crafts = c.key, c.craft, crafts
             st.materials, st.back, st.sold = crafts * c.cost, back, ah
             st.vendorUnits = crafts * c.makes - ah
+            st.disenchant = not search.vendorOnly and c.disenchant or nil -- they are disenchanted, at this each
             st.recipe = had and 0 or c.learnCost
             st.learnUnknown = not had and c.way.unknown or nil
             sold[c] = (had or 0) + ah

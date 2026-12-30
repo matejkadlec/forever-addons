@@ -59,7 +59,8 @@ local GATHER_SPELLS = {
 }
 local FALLBACK_NAME = { [182] = "Herb Gathering", [186] = "Mining" }
 -- ForeverArtisan's database of each skill line: its skill when the client's profession list says nothing
-local ARTISAN_DB = { [182] = "ForeverArtisanHerbalismDB", [186] = "ForeverArtisanMiningDB" }
+-- Enchanting (333) beside them: whether the character can disenchant (FRV-550, trade/Disenchant.lua)
+local ARTISAN_DB = { [182] = "ForeverArtisanHerbalismDB", [186] = "ForeverArtisanMiningDB", [333] = "ForeverArtisanEnchantingDB" }
 
 local spellLine = {}
 for line, ids in pairs(GATHER_SPELLS) do

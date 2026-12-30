@@ -211,7 +211,7 @@ Every click, modified click and mouse gesture the AddOn reads, with the hint the
 | `key.table` | Anywhere | Key `U` | Opens or closes the marketplace | Login line, `FFM: table` tooltip |
 | `key.snipe` | Anywhere | Key `Y` | Opens or closes the sniper window | Login line, `FFM: snipe` tooltip |
 | `item.find` | Any item: bags, bank, a chat link, the character window, loot, the Auction House's lists and Buy page, the profession window's product and reagents | Ctrl+Alt+click (not with Shift) | The marketplace opens on Items with the item found | Items' tab tooltip, its setting |
-| `item.shift` | Any item tooltip | Shift held | The grey detail lines of the cost section | **None** |
+| `item.shift` | Any item tooltip | Shift held | The grey detail lines of the cost section, the materials of "Disenchant" | **None** |
 | `chat.history` | A price watch's chat line | Click a price | The item's price history | A setting's tooltip only |
 | `chat.watchlist` | A price watch's chat line | Click "Watchlist" | Items > Watchlist | **None** |
 | `chat.undo` | The chat line after Defaults in the settings (1.178, FRV-601) | Click "[Undo]" | Every setting it changed as it was, until the next `/reload` | The line itself |
@@ -314,13 +314,14 @@ Not on the page: the sniper's budget (in its window), each tab's filters (the "F
 
 ### The item tooltip
 
-On every item tooltip of `GameTooltip` and of clicked chat links (`ui/Tooltip.lua:231`), unless "Show Forever Free Market's lines on item tooltips" is off; bind on pickup and quest items get nothing:
+On every item tooltip of `GameTooltip` and of clicked chat links (`ui/Tooltip.lua:231`), unless "Show Forever Free Market's lines on item tooltips" is off; bind on pickup and quest items get only the last one:
 
 - "Auction" with the price (only where Auctionator left no line of its own)
 - "You have N" with one line per origin: "bought", "crafted (materials)", "from a vendor", each with its price; "looted or gathered" at "no cost"; "held before Forever Free Market" at "cost not known" (FRV-423)
 - "Sell at least (your cost + AH cut)", red when the Auction House price is under it
 - "You last bought it at", "A vendor sells it for", "Sold in the last 30 days", "Crafting one now costs (materials)", "Also on" (your other characters)
 - **Shift held** adds the grey detail lines: the total, the cost after the 5% cut, what a listing that does not sell costs in deposit (`CostLines`, `ui/Tooltip.lua:153`)
+- "Disenchant: about 7s 40c (estimate)" on green, blue and epic gear, soulbound pieces included, while one of your characters is an enchanter (FRV-550)
 
 ### What explains the AddOn today
 
