@@ -14,7 +14,8 @@ Macros of the other talent spec's spells leave the action bars and come back wit
 | `JimsForeverSettings.lua` | The shared settings code: an identical copy, never edited here alone. This AddOn only carries it, its page does not use it yet ([`addons/AGENTS.md`](../AGENTS.md#shared-settings-jimsforeversettingslua)) |
 | `Locale.lua` | Every shown text (`ns.L`) |
 | `Core.lua` | The rule without game calls: a macro's spells (`ns.ParseMacro`), the verdict (`ns.Decide`, `ns.Verdict`), which macro a slot or a record means (`ns.Candidates`, `ns.PickedMacro`, `ns.FindMacro`), the records (`ns.PutBack`, `ns.AddHeld`, `ns.RemoveHeld`), the settle wait (`ns.SettleDue`), the chat lines, the log's lines, the cleanup of the saved data |
-| `ForeverSpecBars.lua` | What it reads from the client (talent specs, spells, macros, action slots), a run and its steps, the debug log, the events and the slash commands |
+| `ForeverSpecBarsClient.lua` | What it reads from the client: talent specs, spells, macros, action slots, the cursor (`ns.Client`) |
+| `ForeverSpecBars.lua` | A run and its steps, the debug log, the events and the slash commands |
 | `SettingsPanel.lua` | `Esc -> Options -> AddOns -> Jim's Forever AddOns -> Spec Bars` |
 | `README.md`, `CHANGELOG.md`, `LICENSE` | The player's guide, what changed in each version and the copy of the root `LICENSE` |
 

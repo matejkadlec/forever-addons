@@ -1,3 +1,20 @@
+local _, ns = ...
+
+-- What ForeverSpecBars reads from the client: the talent specs with their talents, the spells the player knows, the
+-- macros, the action slots and the cursor. Every answer passes the secret value check, and what the client does not
+-- tell comes back as nil or false, never as a guess. ForeverSpecBars.lua takes the functions from ns.Client. Game
+-- functions are called as globals at call time, never kept in upvalues.
+
+local ipairs = ipairs
+local pcall = pcall
+local type = type
+local math_min = math.min
+local math_floor = math.floor
+local string_lower = string.lower
+
+local Client = {}
+ns.Client = Client
+
 -- The macro indices: the account's first, the character's after them (Constants.MacroConsts when the client has it)
 local ACCOUNT_MACROS = 120
 local CHARACTER_MACROS = 30
@@ -248,3 +265,19 @@ local function SlotSpell(slot)
     end
     return { name = string_lower(name), token = name, id = slot.id }
 end
+
+Client.Str = Str
+Client.Num = Num
+Client.Call = Call
+Client.ActiveGroup = ActiveGroup
+Client.GroupCount = GroupCount
+Client.SpellBookLoaded = SpellBookLoaded
+Client.SpellKnown = SpellKnown
+Client.SpellID = SpellID
+Client.SpellName = SpellName
+Client.TalentNames = TalentNames
+Client.ReadMacros = ReadMacros
+Client.ReadSlot = ReadSlot
+Client.CursorKind = CursorKind
+Client.SlotMacros = SlotMacros
+Client.SlotSpell = SlotSpell

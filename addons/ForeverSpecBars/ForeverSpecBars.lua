@@ -6,22 +6,36 @@ local addonName, ns = ...
 -- its slot (FRV-931). A macro goes only when none of its spells is known now and one of them is known in another
 -- talent spec (Core.lua: ns.Verdict), so macros without a spell and macros of spells not learned yet are never
 -- touched. Nothing changes in combat, while the cursor holds something, or before the game has told the spells.
--- This file holds the messages, the saved data, what it reads from the client (talent specs, spells, macros, action
--- slots), a run and its steps, /fsb debug's log, the events and the slash commands. Game functions are called as
--- globals at call time, never kept in upvalues.
+-- This file holds the messages, the saved data, a run and its steps, /fsb debug's log, the events and the slash
+-- commands; what it reads from the client comes from ForeverSpecBarsClient.lua. Game functions are called as globals
+-- at call time, never kept in upvalues.
 
 local L = ns.L
 local COLOR = ns.COLOR
+local IsSecret = ns.IsSecret
+local Client = ns.Client
+local Str = Client.Str
+local Num = Client.Num
+local Call = Client.Call
+local ActiveGroup = Client.ActiveGroup
+local GroupCount = Client.GroupCount
+local SpellBookLoaded = Client.SpellBookLoaded
+local SpellKnown = Client.SpellKnown
+local SpellID = Client.SpellID
+local SpellName = Client.SpellName
+local TalentNames = Client.TalentNames
+local ReadMacros = Client.ReadMacros
+local ReadSlot = Client.ReadSlot
+local CursorKind = Client.CursorKind
+local SlotMacros = Client.SlotMacros
+local SlotSpell = Client.SlotSpell
 
 local print = print
 local ipairs = ipairs
 local pairs = pairs
-local pcall = pcall
 local type = type
 local tostring = tostring
 local select = select
-local math_min = math.min
-local math_floor = math.floor
 local string_format = string.format
 local string_lower = string.lower
 local table_concat = table.concat

@@ -1,6 +1,6 @@
 # Changelog: Forever Spec Bars
 
-## 1.0.11
+## 1.0.12
 
 - Internal: the code that reads the game has a file of its own
 

@@ -177,7 +177,8 @@ end
 -- the saved data first
 local function Load(setup)
     local c
-    local ns, env = H.LoadAddon(FOLDER, { "Locale.lua", "Core.lua", "ForeverSpecBars.lua", "SettingsPanel.lua" },
+    local ns, env = H.LoadAddon(FOLDER, { "Locale.lua", "Core.lua", "ForeverSpecBarsClient.lua", "ForeverSpecBars.lua",
+        "SettingsPanel.lua" },
         function(e)
             c = Client(e)
             if setup then
