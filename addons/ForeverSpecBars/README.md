@@ -10,7 +10,7 @@ Your macros themselves are never changed or deleted. If it ever takes off a macr
 
 - **Goes:** a macro on your action bars when your current spec knows none of its spells and your other spec knows one of them
 - **Never goes:**
-  - spells, items and everything else that is no macro
+  - spells, items and everything else that is no macro (except a spell the game put there during the swap, see below)
   - macros without a spell (`/say`, `/script`, equipment)
   - macros with at least one spell you can cast now
   - macros of spells that neither of your specs has learned yet
@@ -21,7 +21,9 @@ It learns what a spec knows while you play that spec, and from the talents you b
 
 - A moment after you swap your spec and after you log in, once the game has finished changing your bars
 - Never in combat: it waits for the end of the fight. Never while you hold something on the cursor
-- The macro comes back when its spec is active again. If you have put something else into its slot since, that stays, and the chat says so
+- The macro comes back when its spec is active again
+- When the game itself put a spell into the macro's slot during the swap (it does that with spells it has just taught you), the spell makes room for the macro. A spell the swap put into another slot goes too when a macro that casts it came back. Every other new spell stays
+- If you have put something else into its slot, that stays, and the macro waits: the chat says so once, `/fsb status` lists it, and it comes back at a later swap when the slot is free
 - One chat line for each time it changed something: `[FSB] Took 1 macro off (Repent), put 2 back (Shock, Favor)`
 
 ## Commands

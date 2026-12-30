@@ -3,13 +3,16 @@ local _, ns = ...
 -- The pure logic, no game calls (tested in tests/foreverspecbars/core_test.lua, FRV-931): the spells a macro's text
 -- names, whether a macro on the action bars goes (none of its spells known now, one of them known in another talent
 -- spec), which macro a slot or a record means (by name, and by body when several share a name; never by index, since
--- indices shift), what happens to a record when its talent spec returns, when a run that waits for the bars to
--- settle is due, the chat line of a run, the debug log's lines and the cleanup of the saved data.
+-- indices shift), what happens to a record when its talent spec returns, which spells the game pushed onto the bars
+-- on a swap, when a run that waits for the bars to settle is due, the chat lines of a run, the debug log's lines and
+-- the cleanup of the saved data.
 -- ForeverSpecBars.lua reads the client and carries the decisions out.
 --   a spell:  { name = "holy light" (lower case, without its rank), token = "Holy Light(Rank 3)" (as written) }
 --   a macro:  { index = 121, name = "Repent", body = "#showtooltip\n/cast Repentance" }
 --   a slot:   nil when empty, false when the client does not tell, else { type, id, subType, text, texture }
---   a record: { slot = 37, name = "Repent", body = "..." }, held for the talent spec it goes back in
+--   a record: { slot = 37, name = "Repent", body = "..." }, held for the talent spec it goes back in; told = true
+--             once the chat has said that it waits for its slot
+--   a push:   { slot = 63, spell = 19574, name = "bestial wrath", at = seconds }, swap = true when it came with a swap
 
 local L = ns.L
 
@@ -41,6 +44,11 @@ ns.LOG_LIMIT = 4000
 -- A run waits until the bars, spells and macros were quiet this long (seconds), at most MAX_WAIT_SECONDS
 ns.QUIET_SECONDS = 1
 ns.MAX_WAIT_SECONDS = 10
+-- A spell the game pushed onto the bars at most this long before a swap is reported came with the swap (seconds)
+ns.PUSH_LEAD_SECONDS = 3
+-- Seconds until a pushed spell is surely in its slot: on the bars where the game shows it flying in, its code writes
+-- the spell into the slot, over whatever is there, only when that ends (1.6 s, IconIntroAnimation); the rest is margin
+ns.PUSH_LAND_SECONDS = 2.5
 
 -- How much the chat says: nothing, a line per run that changed something, or also why a run changed nothing
 ns.CHAT_LEVELS = { "off", "changes", "all" }
@@ -291,28 +299,32 @@ function ns.FindMacro(macros, name, body)
     return nil
 end
 
--- What happens to a record when its talent spec is active: slot is what its slot holds now.
+-- What happens to a record when its talent spec is active: slot is what its slot holds now, pushed whether that is
+-- a spell the game put there on the swap, which gives way to the macro (FRV-1250).
 -- Returns "place" and the macro to put there; "there" when the slot holds a macro of that name already (the game
--- or the player put it back); "drop" and why ("filled": the slot holds something else, "gone": the macro no longer
--- exists); "wait" when the client does not tell what the slot holds
-function ns.PutBack(record, slot, macros)
+-- or the player put it back); "drop" and "gone" when the macro no longer exists; "wait" and why ("filled": the slot
+-- holds something else, "unreadable": the client does not tell what it holds)
+function ns.PutBack(record, slot, macros, pushed)
     if slot == false then
-        return "wait"
+        return "wait", "unreadable"
     end
-    if slot then
+    if slot and not pushed then
         if slot.type == "macro" and slot.text == record.name then
             return "there"
         end
-        return "drop", "filled"
     end
     local macro = ns.FindMacro(macros, record.name, record.body)
     if not macro then
         return "drop", "gone"
     end
+    if slot and not pushed then
+        return "wait", "filled"
+    end
     return "place", macro
 end
 
--- Hold a record for a talent spec; a slot has one record there, so an older one of the slot comes out and is returned
+-- Hold a record for a talent spec, after the older ones: a slot can have several there, of macros of different names,
+-- when one waited while another had its slot. An older one of the same macro comes out and is returned
 function ns.AddHeld(held, group, record)
     local list = held[group]
     if not list then
@@ -321,7 +333,7 @@ function ns.AddHeld(held, group, record)
     end
     local replaced
     for i = #list, 1, -1 do
-        if list[i].slot == record.slot then
+        if list[i].slot == record.slot and list[i].name == record.name then
             replaced = table_remove(list, i)
         end
     end
@@ -329,13 +341,13 @@ function ns.AddHeld(held, group, record)
     return replaced
 end
 
--- Stop holding a slot's record for a talent spec; returns it, or nil
-function ns.RemoveHeld(held, group, slot)
+-- Stop holding a slot's record of a macro for a talent spec; returns it, or nil
+function ns.RemoveHeld(held, group, slot, name)
     local list = held[group]
     local removed
     if list then
         for i = #list, 1, -1 do
-            if list[i].slot == slot then
+            if list[i].slot == slot and list[i].name == name then
                 removed = table_remove(list, i)
             end
         end
@@ -344,6 +356,76 @@ function ns.RemoveHeld(held, group, slot)
         end
     end
     return removed
+end
+
+--------------------------------------------------------------------------------
+-- Spells the game pushes onto the bars
+--------------------------------------------------------------------------------
+
+-- A swap teaches the spec's talent spells again, and the game puts a spell it has just taught into an empty slot by
+-- itself, also into one that is empty only because this AddOn took its macro off (FRV-1250)
+
+-- Forget the pushes that came with no swap and are too old for one that is reported now
+local function DropOldPushes(pushes, now)
+    for i = #pushes, 1, -1 do
+        if not pushes[i].swap and now - pushes[i].at > ns.PUSH_LEAD_SECONDS then
+            table_remove(pushes, i)
+        end
+    end
+end
+
+-- Remember a push; inSwap: a swap's run has not happened yet, so the push belongs to the swap
+function ns.NotePush(pushes, push, inSwap)
+    DropOldPushes(pushes, push.at)
+    push.swap = inSwap or nil
+    pushes[#pushes + 1] = push
+end
+
+-- A swap is reported: the pushes shortly before it came with it
+function ns.StartSwap(pushes, now)
+    DropOldPushes(pushes, now)
+    for _, push in ipairs(pushes) do
+        push.swap = true
+    end
+end
+
+-- True once every push has had the time to land in its slot
+function ns.PushesLanded(pushes, now)
+    for _, push in ipairs(pushes) do
+        if now - push.at < ns.PUSH_LAND_SECONDS then
+            return false
+        end
+    end
+    return true
+end
+
+-- The swap's push a slot still holds, nil for anything else: the slot's newest push, when the slot holds that very
+-- spell, by its ID or, under another rank's ID, by its name. number: the slot's number, slot: what it holds now,
+-- nameOf(id): a spell's lower case name
+function ns.SwapPush(pushes, number, slot, nameOf)
+    if not slot or slot.type ~= "spell" then
+        return nil
+    end
+    for i = #pushes, 1, -1 do
+        local push = pushes[i]
+        if push.swap and push.slot == number then
+            if slot.id == push.spell or (push.name and nameOf(slot.id) == push.name) then
+                return push
+            end
+            return nil
+        end
+    end
+    return nil
+end
+
+-- True when a macro's commands name a spell (lower case); one that only its #showtooltip names does not count
+function ns.CastsSpell(body, name)
+    for _, spell in ipairs(ns.ParseMacro((body:gsub("#[^\r\n]*", "")))) do
+        if spell.name == name then
+            return true
+        end
+    end
+    return false
 end
 
 --------------------------------------------------------------------------------
@@ -389,20 +471,28 @@ function ns.Summary(taken, put)
     return text:sub(1, 1):upper() .. text:sub(2)
 end
 
--- The line for the records given up, { { name, slot, reason } }; nil without one
+-- The line for the records given up, from the names of their macros; nil without one
 function ns.DroppedText(dropped)
     if #dropped == 0 then
         return nil
     end
     local parts = {}
-    for i, entry in ipairs(dropped) do
-        if entry.reason == "filled" then
-            parts[i] = string_format(L.DROP_FILLED, entry.name, entry.slot)
-        else
-            parts[i] = string_format(L.DROP_GONE, entry.name)
-        end
+    for i, name in ipairs(dropped) do
+        parts[i] = string_format(L.DROP_GONE, name)
     end
     return string_format(L.SUMMARY_DROPPED, Names(parts))
+end
+
+-- The line for the records that wait because their slot is in use; nil without one
+function ns.WaitingText(records)
+    if #records == 0 then
+        return nil
+    end
+    local parts = {}
+    for i, record in ipairs(records) do
+        parts[i] = string_format(L.WAIT_FILLED, Names({ record.name }), record.slot)
+    end
+    return table_concat(parts, ", ")
 end
 
 --------------------------------------------------------------------------------
@@ -462,11 +552,26 @@ local function CleanRecord(saved)
         or type(saved.body) ~= "string" then
         return nil
     end
-    return { slot = saved.slot, name = saved.name, body = saved.body }
+    return { slot = saved.slot, name = saved.name, body = saved.body, told = saved.told == true or nil }
+end
+
+-- Sort records by their slot; those of one slot keep their order (the newest is the last one)
+local function SortBySlot(records)
+    local order = {}
+    for i, record in ipairs(records) do
+        order[record] = i
+    end
+    table_sort(records, function(a, b)
+        if a.slot ~= b.slot then
+            return a.slot < b.slot
+        end
+        return order[a] < order[b]
+    end)
 end
 
 -- The character's saved data (ForeverSpecBarsDB) cleaned into a new table:
---   held[group]: the records of the macros taken off, by the talent spec they go back in, one per slot, by slot
+--   held[group]: the records of the macros taken off, by the talent spec they go back in, one per slot and macro
+--   name, by slot
 --   known[group][name]: the macros' spells seen known while that talent spec was active
 --   last: what the last run took off, each record with its group (/fsb undo)
 --   debug, log: the debug log, on or off, and its lines (at most LOG_LIMIT)
@@ -485,9 +590,7 @@ function ns.CleanCharacter(saved)
                     end
                 end
                 if db.held[group] then
-                    table_sort(db.held[group], function(a, b)
-                        return a.slot < b.slot
-                    end)
+                    SortBySlot(db.held[group])
                 end
             end
         end
