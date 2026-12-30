@@ -9,6 +9,7 @@ local L = ns.L
 local COLOR = ns.COLOR
 
 local ipairs = ipairs
+local pairs = pairs
 local type = type
 local pcall = pcall
 local string_format = string.format
@@ -100,9 +101,26 @@ function ns.TestAlert(settings)
     Announce(L.ALERT_TEST, settings, ns.TrySound)
 end
 
+-- Whether a name an alert of this plan can need is still to come: of the aim, the purchase now and the pick for Reals,
+-- with the blue piece and the seal of an epic one
+local function NamesLoading(plan)
+    local pick = ns.RealPick(plan.picks)
+    local loading = pick ~= nil and ns.IsNameLoading(pick.id)
+    for _, step in pairs({ aim = plan.aim, now = ns.StepToDo(plan), first = plan.steps[1] }) do
+        for _, id in ipairs(step.items) do
+            local blue = ns.BLUE_OF[id]
+            loading = ns.IsNameLoading(id) or loading
+            if blue then
+                loading = ns.IsNameLoading(blue) or ns.IsNameLoading(ns.SEALS[ns.ITEMS[id].slot].item) or loading
+            end
+        end
+    end
+    return loading
+end
+
 -- Show what waited once nothing holds it back, if it is still true
 local function AnnounceWaiting(plan)
-    if not waiting or IsBusy() then
+    if not waiting or IsBusy() or plan and NamesLoading(plan) then
         return
     end
     local aim, key = plan and ns.StepToDo(plan), waiting
@@ -162,11 +180,18 @@ local TELL = {
     end
 }
 
+-- The plan and info whose alerts wait for a name: a chat line stays as it was printed
+local held
+
 -- A new plan: tell what is due. Not while the values of items are still missing: the aim may be another then
-ns.OnPlanChanged(function(plan, info, loading)
+local function TellDue(plan, info, loading)
+    held = nil
     local char = ns.GetCharacter()
     -- no Honor yet: nothing of this character has been read
     if not (plan and char and char.honor) or loading or not ns.GetDB().enabled then
+        return
+    elseif NamesLoading(plan) then
+        held = { plan = plan, info = info }
         return
     end
     char.told = type(char.told) == "table" and char.told or {}
@@ -178,6 +203,15 @@ ns.OnPlanChanged(function(plan, info, loading)
         TELL[due.kind](due, plan, info.state, offers)
     end
     AnnounceWaiting(plan)
+end
+ns.OnPlanChanged(TellDue)
+
+ns.OnNames(function()
+    if held then
+        TellDue(held.plan, held.info)
+    elseif waiting then
+        AnnounceWaiting((ns.GetPlan()))
+    end
 end)
 
 local events = CreateFrame("Frame")

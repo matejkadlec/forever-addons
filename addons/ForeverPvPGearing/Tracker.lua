@@ -163,14 +163,24 @@ function ns.RefreshTracker()
     frame:Show()
 end
 
-ns.OnPlanChanged(function(plan, info, loading)
+-- The plan shown and its info
+local shownPlan, shownInfo
+
+local function Show()
     local char = ns.GetCharacter()
+    view = shownPlan and char
+        and ns.TrackerView(shownPlan, ns.StatusOf(char, ns.GetDB()), ns.LineContext(shownInfo, ns.ItemName)) or nil
+    ns.RefreshTracker()
+end
+ns.OnNames(Show)
+
+ns.OnPlanChanged(function(plan, info, loading)
     -- while the values of items are still missing the aim may be another: what is shown stays
     if plan and loading then
         return
     end
-    view = plan and char and ns.TrackerView(plan, ns.StatusOf(char, ns.GetDB()), ns.LineContext(info, ns.ItemName)) or nil
-    ns.RefreshTracker()
+    shownPlan, shownInfo = plan, info
+    Show()
 end)
 
 local events = CreateFrame("Frame")

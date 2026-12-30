@@ -321,10 +321,10 @@ local function OnRowClick(row, button)
         return
     end
     if IsModifiedClick() then
-        local ok, _, link = pcall(C_Item.GetItemInfo, row.line.id)
-        if ok and not ns.IsSecret(link) and link then
+        local item = ns.KnownItem(row.line.id)
+        if item and item.link then
             -- the game's own clicks: Shift puts the link in the chat, Ctrl opens the Dressing Room
-            HandleModifiedItemClick(link)
+            HandleModifiedItemClick(item.link)
         end
         return
     end
@@ -1017,3 +1017,4 @@ end
 ns.OnPlanChanged(function()
     Refresh()
 end)
+ns.OnNames(ns.RefreshWindow)

@@ -261,27 +261,6 @@ end
 -- Purchases and seals
 --------------------------------------------------------------------------------
 
--- An item as its link, else its name, else its ID
-function ns.ItemText(id)
-    local ok, name, link = pcall(C_Item and C_Item.GetItemInfo, id)
-    if ok and not IsSecret(link) and type(link) == "string" then
-        return link
-    elseif ok and not IsSecret(name) and type(name) == "string" then
-        return name
-    end
-    return string_format(L.ITEM_UNNAMED, id)
-end
-
--- An item's name in its quality's color, without the link's brackets
-function ns.ItemName(id)
-    local ok, name, _, quality = pcall(C_Item and C_Item.GetItemInfo, id)
-    if not ok or IsSecret(name) or type(name) ~= "string" then
-        return string_format(L.ITEM_UNNAMED, id)
-    end
-    local color = not IsSecret(quality) and ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality or -1]
-    return color and color.hex and color.hex .. name .. "|r" or name
-end
-
 local function AddHistory(char, line)
     if type(char.history) ~= "table" then
         char.history = {}
@@ -381,6 +360,7 @@ function ns.ReadCharacter()
     end
     local class, faction = ns.ClassAndFaction()
     char.class, char.faction = class or char.class, faction or char.faction
+    ns.LoadNames(char.class, char.faction)
     -- for its plan while another character is played (FRV-692)
     local dual = ns.Ask(CanDualWield)
     if dual ~= nil then
