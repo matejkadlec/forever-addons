@@ -6,6 +6,8 @@ local addonName, ns = ...
 -- its slot (FRV-931). A macro goes only when none of its spells is known now and one of them is known in another
 -- talent spec (Core.lua: ns.Verdict), so macros without a spell and macros of spells not learned yet are never
 -- touched. Nothing changes in combat, while the cursor holds something, or before the game has told the spells.
+-- A spell the game itself put into a held macro's slot on the swap gives way to the macro (FRV-1250); anything else
+-- in the slot stays, and the macro waits.
 -- This file holds the messages, the saved data, a run and its steps, /fsb debug's log, the events and the slash
 -- commands; what it reads from the client comes from ForeverSpecBarsClient.lua. Game functions are called as globals
 -- at call time, never kept in upvalues.
@@ -328,8 +330,15 @@ end
 -- Changing a slot
 --------------------------------------------------------------------------------
 
--- Put a macro into an empty slot. Returns whether the slot holds a macro afterwards
-local function Place(macro, slot)
+-- The lower case name of a spell by its ID, nil when the client does not tell
+local function LowerName(id)
+    local name = SpellName(id)
+    return name and string_lower(name)
+end
+
+-- Put a macro into a slot that is empty or, with pushed, holds a spell the game put there on the swap, which goes.
+-- Returns whether the slot holds a macro afterwards
+local function Place(macro, slot, pushed)
     PickupMacro(macro.index)
     if CursorKind() ~= "macro" then
         -- nothing of this AddOn's on the cursor: leave it alone
@@ -337,7 +346,10 @@ local function Place(macro, slot)
         return false
     end
     PlaceAction(slot)
-    if CursorKind() then
+    local kind = CursorKind()
+    if kind and pushed and kind == "spell" then
+        ClearCursor()
+    elseif kind then
         -- the slot was not empty after all: what it held is on the cursor, so it goes back and the macro comes off
         PlaceAction(slot)
         ClearCursor()
@@ -392,44 +404,104 @@ local function TakeOff(slot, candidates, guessed, macros, slotSpell, state)
     return picked
 end
 
--- Give records their slots back: each of `records` ({ slot, name, body, group }) that is still held goes back into
--- its empty slot. put: the names put back; dropped: Core's list of the records given up
-local function PutBackRecords(records, macros, put, dropped)
-    for _, record in ipairs(records) do
-        local held
-        for _, entry in ipairs(char.held[record.group] or {}) do
-            if entry.slot == record.slot and entry.name == record.name then
-                held = entry
-            end
+-- The spells the game pushed onto the bars (Core.lua), and whether a swap's run is still to come, so that a push
+-- now belongs to the swap
+local pushes, swapOpen = {}, false
+
+-- The record held now for a copy of it ({ slot, name, body, group }), nil when it is no longer held
+local function HeldOf(record)
+    for _, entry in ipairs(char.held[record.group] or {}) do
+        if entry.slot == record.slot and entry.name == record.name then
+            return entry
         end
+    end
+    return nil
+end
+
+-- What a run did: the names of the macros taken off, put back and given up, the records that wait because their
+-- slot is in use, and those whose macro is back in its slot
+local function NewOutcome()
+    return { taken = {}, put = {}, dropped = {}, waiting = {}, back = {} }
+end
+
+-- Give records their slots back: each of `records` ({ slot, name, body, group }) that is still held goes back into
+-- its slot when that is empty or holds a spell the swap pushed there. What happened goes into out (NewOutcome)
+local function PutBackRecords(records, macros, out)
+    for _, record in ipairs(records) do
+        local held = HeldOf(record)
         if held then
-            local action, detail = ns.PutBack(held, ReadSlot(held.slot), macros)
+            local slot = ReadSlot(held.slot)
+            local pushed = ns.SwapPush(pushes, held.slot, slot, LowerName) ~= nil
+            local action, detail = ns.PutBack(held, slot, macros, pushed)
             if action == "place" then
-                if Place(detail, held.slot) then
-                    ns.RemoveHeld(char.held, record.group, held.slot)
-                    put[#put + 1] = held.name
+                if pushed then
+                    Log(string_format("PUSHED slot %d %s: gives way", held.slot, ns.SlotText(slot)))
+                end
+                if Place(detail, held.slot, pushed) then
+                    ns.RemoveHeld(char.held, record.group, held.slot, held.name)
+                    out.put[#out.put + 1] = held.name
+                    out.back[#out.back + 1] = { slot = held.slot, name = held.name, body = detail.body }
                 end
             elseif action == "there" then
                 Log(string_format("FORGET slot %d '%s': the macro is there already", held.slot, held.name))
-                ns.RemoveHeld(char.held, record.group, held.slot)
+                ns.RemoveHeld(char.held, record.group, held.slot, held.name)
+                out.back[#out.back + 1] = { slot = held.slot, name = held.name, body = held.body }
             elseif action == "drop" then
                 Log(string_format("DROP slot %d '%s': %s", held.slot, held.name, detail))
-                ns.RemoveHeld(char.held, record.group, held.slot)
-                dropped[#dropped + 1] = { name = held.name, slot = held.slot, reason = detail }
+                ns.RemoveHeld(char.held, record.group, held.slot, held.name)
+                out.dropped[#out.dropped + 1] = held.name
             else
-                Log(string_format("WAIT slot %d '%s': the slot is unreadable", held.slot, held.name))
+                Log(string_format("WAIT slot %d '%s': %s", held.slot, held.name, detail))
+                if detail == "filled" then
+                    out.waiting[#out.waiting + 1] = record
+                end
             end
         end
     end
 end
 
--- The records held for a talent spec (or for all of them) as a list of their own, each with its group
+-- Take the spells the swap pushed into other slots off again when a macro that casts them came back (back: the
+-- records whose macro did) and is on the bars. Any other pushed spell stays: it may really be new
+local function ClearPushed(back)
+    local onBars = {}
+    for _, record in ipairs(back) do
+        local slot = ReadSlot(record.slot)
+        if slot and slot.type == "macro" and (slot.text or record.name) == record.name then
+            onBars[#onBars + 1] = record
+        end
+    end
+    for _, push in ipairs(pushes) do
+        local cast = false
+        for _, record in ipairs(onBars) do
+            cast = cast or ns.CastsSpell(record.body, push.name)
+        end
+        if cast and ns.SwapPush(pushes, push.slot, ReadSlot(push.slot), LowerName) == push then
+            PickupAction(push.slot)
+            local kind = CursorKind()
+            if kind == "spell" then
+                ClearCursor()
+            elseif kind then
+                -- not what the slot told: back where it was
+                PlaceAction(push.slot)
+                if CursorKind() then
+                    ns.PrintError(string_format(L.ERROR_ON_CURSOR, push.slot))
+                end
+            end
+            Log(string_format("PUSHED slot %d '%s' (cursor %s): %s", push.slot, push.name, tostring(kind),
+                ns.SlotText(ReadSlot(push.slot))))
+        end
+    end
+end
+
+-- The records held for a talent spec (or for all of them) as a list of their own, each with its group, by slot; of
+-- several of one slot the newest comes first, since its macro was the last one there
 local function HeldRecords(only)
     local records = {}
     for group, list in pairs(char.held) do
         if not only or group == only then
-            for _, record in ipairs(list) do
-                records[#records + 1] = { slot = record.slot, name = record.name, body = record.body, group = group }
+            for i, record in ipairs(list) do
+                records[#records + 1] = { slot = record.slot, name = record.name, body = record.body, group = group,
+                    order = i }
             end
         end
     end
@@ -437,7 +509,10 @@ local function HeldRecords(only)
         if a.group ~= b.group then
             return a.group < b.group
         end
-        return a.slot < b.slot
+        if a.slot ~= b.slot then
+            return a.slot < b.slot
+        end
+        return a.order > b.order
     end)
     return records
 end
@@ -453,10 +528,19 @@ local pending, lastChange, waitingCombat, blocked, wantSpells
 local engine = CreateFrame("Frame")
 ns.engine = engine
 
--- Say what a run did, by the chat level; a run the player asked for always answers
-local function Report(taken, put, dropped, manual)
+-- Say what a run did, by the chat level; a run the player asked for always answers. A record that waits for its slot
+-- is told once, not at each swap
+local function Report(out, manual)
     local level = ns.GetDB().chat
-    local summary, droppedText = ns.Summary(taken, put), ns.DroppedText(dropped)
+    local waiting = {}
+    for _, record in ipairs(out.waiting) do
+        local held = HeldOf(record)
+        if held and (manual or not held.told) then
+            waiting[#waiting + 1] = held
+        end
+    end
+    local summary, droppedText, waitingText = ns.Summary(out.taken, out.put), ns.DroppedText(out.dropped),
+        ns.WaitingText(waiting)
     if manual or level ~= "off" then
         if summary then
             ns.Print(summary)
@@ -464,8 +548,14 @@ local function Report(taken, put, dropped, manual)
         if droppedText then
             ns.Print(droppedText)
         end
+        if waitingText then
+            ns.Print(waitingText)
+            for _, held in ipairs(waiting) do
+                held.told = true
+            end
+        end
     end
-    if not summary and not droppedText and (manual or level == "all") then
+    if not summary and not droppedText and not waitingText and (manual or level == "all") then
         ns.Print(L.NOTHING_TO_CHANGE)
     end
 end
@@ -488,17 +578,19 @@ local function RequestRun(reason, tries)
 end
 
 -- A run that cannot start yet is tried again after the quiet time, a few times; one that gave up for the spells
--- starts again when they change (wantSpells)
+-- starts again when they change (wantSpells). Returns whether the run is still to come
 local function TryLater(request, text, forSpells)
     if request.manual then
         ns.Print(text)
     elseif request.tries < MAX_TRIES then
         Log("RUN " .. request.reason .. ": " .. text .. " (trying again)")
         RequestRun(request.reason, request.tries + 1)
+        return true
     else
         wantSpells = forSpells or nil
         Explain(request, text)
     end
+    return wantSpells == true
 end
 
 -- Take the macros of the other specs' spells off the bars. taken: the names; returns the records made
@@ -551,11 +643,9 @@ local function Remember(state, macros)
 end
 
 -- One run: put back what the active talent spec gets back, take off what belongs to another, remember the spells.
--- With the AddOn off it only puts back everything it still holds
-local function Run(request)
-    if not (db and char) then
-        return
-    end
+-- With the AddOn off it only puts back everything it still holds.
+-- Returns "later" when it cannot happen now and is still to come, "failed" when it cannot and is not, else nil
+local function TryRun(request)
     local enabled = db.enabled
     if not enabled and not HoldsAny() then
         if request.manual then
@@ -566,24 +656,23 @@ local function Run(request)
     if Call(InCombatLockdown) ~= false then
         waitingCombat = request
         Explain(request, L.WAIT_COMBAT)
-        return
+        return "later"
     end
     if CursorKind() then
-        TryLater(request, L.WAIT_CURSOR)
-        return
+        return TryLater(request, L.WAIT_CURSOR) and "later" or "failed"
     end
     local macros = ReadMacros()
     -- no macro at all while some are held: the macros are not loaded yet, and a record would look deleted
     if not macros or (#macros == 0 and HoldsAny()) then
-        TryLater(request, L.WAIT_MACROS)
-        return
+        return TryLater(request, L.WAIT_MACROS) and "later" or "failed"
     end
-    local taken, put, dropped = {}, {}, {}
+    local out = NewOutcome()
     if not enabled then
         -- off: the bars as they were without the AddOn
         Log("RUN " .. request.reason .. ": off, putting back what is held")
-        PutBackRecords(HeldRecords(), macros, put, dropped)
-        Report(taken, put, dropped, request.manual)
+        PutBackRecords(HeldRecords(), macros, out)
+        ClearPushed(out.back)
+        Report(out, request.manual)
         LogSlots()
         return
     end
@@ -595,16 +684,15 @@ local function Run(request)
     local active = ActiveGroup()
     if not active then
         Explain(request, L.NO_GROUP)
-        return
+        return "failed"
     end
     if not SpellBookLoaded() then
-        TryLater(request, L.WAIT_SPELLS, true)
-        return
+        return TryLater(request, L.WAIT_SPELLS, true) and "later" or "failed"
     end
     Log(string_format("RUN %s: talent spec %d of %d, %d macros", request.reason, active, count, #macros))
     local state = ReadState(active, count)
     if db.restore then
-        PutBackRecords(HeldRecords(active), macros, put, dropped)
+        PutBackRecords(HeldRecords(active), macros, out)
         -- a macro held for another spec whose spell this spec knows after all (learned since) goes back as well
         local learned = {}
         for _, record in ipairs(HeldRecords()) do
@@ -617,16 +705,37 @@ local function Run(request)
                 end
             end
         end
-        PutBackRecords(learned, macros, put, dropped)
+        PutBackRecords(learned, macros, out)
     end
-    local records = TakeMacros(state, macros, taken)
+    local records = TakeMacros(state, macros, out.taken)
     if #records > 0 then
         char.last = records
+        -- a slot is free now that held the other spec's macro: the one that waits for it goes back
+        local waiting = out.waiting
+        out.waiting = {}
+        PutBackRecords(waiting, macros, out)
     end
+    ClearPushed(out.back)
     Remember(state, macros)
-    Report(taken, put, dropped, request.manual)
+    Report(out, request.manual)
     LogSlots()
-    Log(string_format("RUN %s done: took %d off, put %d back, gave up %d", request.reason, #taken, #put, #dropped))
+    Log(string_format("RUN %s done: took %d off, put %d back, gave up %d, %d wait", request.reason, #out.taken,
+        #out.put, #out.dropped, #out.waiting))
+end
+
+-- A run, and what becomes of the swap's pushes: they are kept while the run is still to come, kept without new ones
+-- when it failed (the next run needs them), and forgotten after it
+local function Run(request)
+    if not (db and char) then
+        return
+    end
+    local result = TryRun(request)
+    if result ~= "later" then
+        swapOpen = false
+        if result ~= "failed" then
+            pushes = {}
+        end
+    end
 end
 ns.Run = Run
 
@@ -664,16 +773,23 @@ local function Undo()
         ns.Print(L.WAIT_MACROS)
         return
     end
-    local put, dropped = {}, {}
+    local out = NewOutcome()
     Log("UNDO")
-    PutBackRecords(char.last, macros, put, dropped)
-    char.last = {}
-    if #put == 0 and #dropped == 0 then
+    PutBackRecords(char.last, macros, out)
+    -- a macro that could not go back is still held, and the next /fsb undo tries it again
+    local left = {}
+    for _, record in ipairs(char.last) do
+        if HeldOf(record) then
+            left[#left + 1] = record
+        end
+    end
+    char.last = left
+    if #out.put == 0 and #out.dropped == 0 and #out.waiting == 0 then
         ns.Print(L.NOTHING_TO_UNDO)
         return
     end
-    Report({}, put, dropped, true)
-    if #put > 0 and db.enabled then
+    Report(out, true)
+    if #out.put > 0 and db.enabled then
         ns.Print(string_format(L.UNDONE_NOTE, ADDON_DISPLAY_NAME, SLASH_COMMAND))
     end
     LogSlots()
@@ -791,7 +907,17 @@ engine:SetScript("OnEvent", function(self, event, ...)
         end
     end
     if event == "ACTIVE_TALENT_GROUP_CHANGED" then
+        swapOpen = true
+        ns.StartSwap(pushes, Now())
         RequestRun("swap")
+    elseif event == "SPELL_PUSHED_TO_ACTIONBAR" then
+        local spell, slot = ...
+        spell, slot = Num(spell), Num(slot)
+        -- with the gamepad UI the event can name slot 0: such a push is not known, and its slot counts as in use
+        if spell and ns.ValidSlot(slot) then
+            lastChange = Now()
+            ns.NotePush(pushes, { slot = slot, spell = spell, name = LowerName(spell), at = lastChange }, swapOpen)
+        end
     elseif event == "SPELLS_CHANGED" then
         if wantSpells and not pending then
             wantSpells = nil

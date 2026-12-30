@@ -143,7 +143,7 @@ H.test("a record finds its macro by name, and by body when several share the nam
     H.eq(ns.FindMacro(macros, "Gone", "/cast Repentance"), nil)
 end)
 
-H.test("a record goes back into its empty slot, and is given up when the slot is in use or the macro is gone", function()
+H.test("a record goes back into its empty slot, waits for one in use, and is given up when its macro is gone", function()
     local macros = {
         { index = 1, name = "Repent", body = "/cast Repentance" },
         { index = 2, name = "CC", body = "/cast Hammer of Justice" },
@@ -155,11 +155,18 @@ H.test("a record goes back into its empty slot, and is given up when the slot is
     H.eq(detail.index, 1)
     -- the slot filled since
     action, detail = ns.PutBack(record, { type = "spell", id = 635 }, macros)
-    H.eq(action, "drop")
+    H.eq(action, "wait")
     H.eq(detail, "filled")
     action, detail = ns.PutBack(record, { type = "macro", id = 9, text = "Heal" }, macros)
-    H.eq(action, "drop", "another macro")
+    H.eq(action, "wait", "another macro")
     H.eq(detail, "filled")
+    -- filled by the swap's push: as good as empty
+    action, detail = ns.PutBack(record, { type = "spell", id = 635 }, macros, true)
+    H.eq(action, "place")
+    H.eq(detail.index, 1)
+    action, detail = ns.PutBack({ slot = 37, name = "Old", body = "x" }, { type = "spell", id = 635 }, macros, true)
+    H.eq(action, "drop")
+    H.eq(detail, "gone")
     -- the macro is there already (the game or the player put it back)
     H.eq(ns.PutBack(record, { type = "macro", id = 1, text = "Repent" }, macros), "there")
     -- the macro deleted
@@ -171,23 +178,64 @@ H.test("a record goes back into its empty slot, and is given up when the slot is
     H.eq(action, "place")
     H.eq(detail.index, 3)
     -- the client does not tell what the slot holds: nothing happens yet
-    H.eq(ns.PutBack(record, false, macros), "wait")
+    action, detail = ns.PutBack(record, false, macros)
+    H.eq(action, "wait")
+    H.eq(detail, "unreadable")
 end)
 
-H.test("a talent spec holds one record per slot", function()
+H.test("the pushes of a swap: those since it and shortly before it, the newest of a slot, only the same spell", function()
+    local function NameOf(id)
+        return ({ [1] = "bestial wrath", [2] = "intimidation", [3] = "bestial wrath" })[id]
+    end
+    local function Spell(id)
+        return { type = "spell", id = id }
+    end
+    local pushes = {}
+    ns.NotePush(pushes, { slot = 5, spell = 1, name = "bestial wrath", at = 100 }, false)
+    H.eq(ns.SwapPush(pushes, 5, Spell(1), NameOf), nil, "no swap yet")
+    ns.NotePush(pushes, { slot = 6, spell = 2, name = "intimidation", at = 100 + ns.PUSH_LEAD_SECONDS + 1 }, false)
+    H.eq(#pushes, 1, "one too old for the next swap is forgotten")
+    ns.StartSwap(pushes, 100 + ns.PUSH_LEAD_SECONDS + 2)
+    H.eq(ns.SwapPush(pushes, 5, Spell(1), NameOf), nil)
+    H.eq(ns.SwapPush(pushes, 6, Spell(2), NameOf), pushes[1], "shortly before the swap")
+    ns.NotePush(pushes, { slot = 7, spell = 1, name = "bestial wrath", at = 500 }, true)
+    H.eq(#pushes, 2, "the swap's own are kept until its run is over")
+    H.eq(ns.SwapPush(pushes, 7, Spell(1), NameOf), pushes[2])
+    H.eq(ns.SwapPush(pushes, 7, Spell(3), NameOf), pushes[2], "another rank of it")
+    H.eq(ns.SwapPush(pushes, 7, Spell(2), NameOf), nil, "another spell")
+    H.eq(ns.SwapPush(pushes, 7, Spell(9), NameOf), nil, "a spell without a name")
+    H.eq(ns.SwapPush(pushes, 7, { type = "macro", id = 1 }, NameOf), nil)
+    H.eq(ns.SwapPush(pushes, 7, nil, NameOf), nil)
+    H.eq(ns.SwapPush(pushes, 7, false, NameOf), nil)
+    H.eq(ns.SwapPush(pushes, 8, Spell(1), NameOf), nil, "another slot")
+    ns.NotePush(pushes, { slot = 7, spell = 2, name = "intimidation", at = 501 }, true)
+    H.eq(ns.SwapPush(pushes, 7, Spell(1), NameOf), nil, "the slot's newest push counts")
+end)
+
+H.test("a macro casts the spells of its commands, not one it only shows", function()
+    H.eq(ns.CastsSpell("#showtooltip\n/cast [@pet] Bestial Wrath(Rank 1); Intimidation", "bestial wrath"), true)
+    H.eq(ns.CastsSpell("#showtooltip Bestial Wrath\n/cast Intimidation", "bestial wrath"), false)
+    H.eq(ns.CastsSpell("/say Bestial Wrath", "bestial wrath"), false)
+    H.eq(ns.CastsSpell("/cast Bestial Wrath", nil), false)
+end)
+
+H.test("a talent spec holds one record per slot and macro name", function()
     local held = {}
     H.eq(ns.AddHeld(held, 1, { slot = 37, name = "Repent", body = "a" }), nil)
     ns.AddHeld(held, 1, { slot = 4, name = "Shock", body = "b" })
-    local replaced = ns.AddHeld(held, 1, { slot = 37, name = "Favor", body = "c" })
-    H.eq(replaced.name, "Repent", "the slot's older record comes out")
+    local replaced = ns.AddHeld(held, 1, { slot = 37, name = "Repent", body = "c" })
+    H.eq(replaced.body, "a", "the older record of the same macro comes out")
     H.eq(#held[1], 2)
+    H.eq(ns.AddHeld(held, 1, { slot = 37, name = "Favor", body = "e" }), nil, "another macro's record stays")
+    H.eq(#held[1], 3)
     ns.AddHeld(held, 2, { slot = 37, name = "Bear", body = "d" })
-    H.eq(ns.RemoveHeld(held, 1, 37).name, "Favor")
-    H.eq(ns.RemoveHeld(held, 1, 37), nil)
-    H.eq(ns.RemoveHeld(held, 1, 4).name, "Shock")
+    H.eq(ns.RemoveHeld(held, 1, 37, "Favor").name, "Favor")
+    H.eq(ns.RemoveHeld(held, 1, 37, "Favor"), nil)
+    H.eq(ns.RemoveHeld(held, 1, 37, "Repent").body, "c")
+    H.eq(ns.RemoveHeld(held, 1, 4, "Shock").name, "Shock")
     H.eq(held[1], nil, "a talent spec without a record is gone")
     H.eq(held[2][1].name, "Bear")
-    H.eq(ns.RemoveHeld(held, 3, 1), nil)
+    H.eq(ns.RemoveHeld(held, 3, 1, "Bear"), nil)
 end)
 
 H.test("a run waits until the bars were quiet, and no longer than the limit", function()
@@ -206,10 +254,12 @@ H.test("the chat line names what a run took off and put back", function()
     H.eq(Plain(ns.Summary({ "Repent", "Favor" }, { "Bear" })), "Took 2 macros off (Repent, Favor), put 1 back (Bear)")
     H.eq(Plain(ns.Summary({}, { "Shock", "Favor" })), "Put 2 back (Shock, Favor)")
     H.eq(ns.Summary({}, {}), nil)
-    H.eq(Plain(ns.DroppedText({ { name = "Repent", slot = 37, reason = "filled" },
-        { name = "Old", slot = 4, reason = "gone" } })),
-        "No longer holding Repent (its slot 37 is in use), Old (the macro is gone)")
+    H.eq(Plain(ns.DroppedText({ "Repent", "Old" })),
+        "No longer holding Repent (the macro is gone), Old (the macro is gone)")
     H.eq(ns.DroppedText({}), nil)
+    H.eq(Plain(ns.WaitingText({ { name = "Repent", slot = 37 }, { name = "Shock", slot = 4 } })),
+        "Repent waits: its slot 37 is in use, Shock waits: its slot 4 is in use")
+    H.eq(ns.WaitingText({}), nil)
 end)
 
 H.test("only the whitelisted action slots and talent specs are valid", function()
@@ -240,8 +290,8 @@ H.test("the character's saved data is cleaned: records, remembered spells, the l
     local db = ns.CleanCharacter({
         held = {
             [1] = {
-                { slot = 40, name = "Favor", body = "/cast Divine Favor", index = 121 },
-                { slot = 37, name = "Repent", body = "/cast Repentance" },
+                { slot = 40, name = "Favor", body = "/cast Divine Favor", index = 121, told = "yes" },
+                { slot = 37, name = "Repent", body = "/cast Repentance", told = true },
                 { slot = 181, name = "Outside", body = "x" },
                 { slot = 0, name = "Zero", body = "x" },
                 { slot = 2.5, name = "Half", body = "x" },
@@ -260,9 +310,10 @@ H.test("the character's saved data is cleaned: records, remembered spells, the l
         debug = true,
         log = { "one", 2, "three" }
     })
-    H.same(db.held, { [1] = { { slot = 37, name = "Later", body = "/cast Holy Shock" },
+    H.same(db.held, { [1] = { { slot = 37, name = "Repent", body = "/cast Repentance", told = true },
+        { slot = 37, name = "Later", body = "/cast Holy Shock" },
         { slot = 40, name = "Favor", body = "/cast Divine Favor" } } },
-        "valid records only, one per slot (the later one), by slot, without a macro index")
+        "valid records only, one per slot and name, by slot, the older one of a slot first, without a macro index")
     H.same(db.known, { [1] = { repentance = true } })
     H.same(db.last, { { slot = 37, name = "Repent", body = "b", group = 1 } })
     H.eq(db.debug, true)

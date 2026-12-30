@@ -4,7 +4,8 @@ local H = require("harness")
 -- spec's spells off the bars and the way back returns them; what is never touched (macros of spells known now,
 -- without a spell, of spells no spec has learned, anything that is no macro, slots outside the whitelist); the
 -- waits (combat, a full cursor, spells not told yet); the put-back's cases (slot in use, macro deleted, macro
--- indices shifted, two macros of one name); /fsb off, undo, status and debug.
+-- indices shifted, two macros of one name); the spells the game pushes into empty slots on a swap (FRV-1250); /fsb
+-- off, undo, status and debug.
 
 local FOLDER = "addons/ForeverSpecBars"
 
@@ -208,6 +209,25 @@ local function Swap(ns, env, c, group)
     Settle(ns, env)
 end
 
+-- The game puts a spell it has just taught into a slot by itself (AutoPushSpellToActionBar) and tells it
+local function Push(env, c, spell, slot)
+    assert(c.slots[slot] == nil, "the game pushes only into an empty slot")
+    c.slots[slot] = { spell = spell }
+    env.FireEvent("SPELL_PUSHED_TO_ACTIONBAR", spell, slot, (slot - 1) % 12 + 1)
+    env.FireEvent("ACTIONBAR_SLOT_CHANGED", slot)
+end
+
+-- The slots that hold a spell itself, not a macro of it
+local function SpellSlots(c, spell)
+    local count = 0
+    for _, held in pairs(c.slots) do
+        if held.spell == spell then
+            count = count + 1
+        end
+    end
+    return count
+end
+
 -- What a slot holds, as text
 local function Slot(c, slot)
     local held = c.slots[slot]
@@ -332,7 +352,7 @@ H.test("a character without a second talent spec is left alone", function()
     H.eq(#Printed(env, "no second talent spec"), 1)
 end)
 
-H.test("a record whose slot is in use, or whose macro is gone, is given up with a chat line", function()
+H.test("a record whose slot is in use waits, one whose macro is gone is given up, each with a chat line", function()
     local ns, env, c = Load()
     Settle(ns, env)
     Swap(ns, env, c, 2)
@@ -341,16 +361,239 @@ H.test("a record whose slot is in use, or whose macro is gone, is given up with 
     Swap(ns, env, c, 1)
     H.eq(Slot(c, 37), "spell 19750", "what the player put there stays")
     H.eq(Slot(c, 180), "macro Repent")
-    H.eq(#Printed(env, "No longer holding Repent (its slot 37 is in use)"), 1)
-    H.eq(env.ForeverSpecBarsDB.held[1], nil)
+    H.eq(#Printed(env, "[FSB] Repent waits: its slot 37 is in use"), 1)
+    H.eq(#env.ForeverSpecBarsDB.held[1], 1, "still held")
+    env.SlashCmdList.FSB("status")
+    H.eq(#Printed(env, "Talent spec 1 (active) holds: Repent (slot 37)"), 1)
     -- Shock went off in spec 1; its macro is deleted before spec 2 returns
     H.eq(Slot(c, 40), "empty")
     c.macros[122] = nil
     Swap(ns, env, c, 2)
     H.eq(Slot(c, 40), "empty")
     H.eq(#Printed(env, "No longer holding Shock (the macro is gone)"), 1)
-    H.same(env.ForeverSpecBarsDB.held, { [1] = { { slot = 180, name = "Repent",
-        body = "#showtooltip Repentance\n/cast Repentance" } } })
+    H.eq(env.ForeverSpecBarsDB.held[2], nil)
+    -- the next return says nothing again; a run the player asks for does
+    Swap(ns, env, c, 1)
+    H.eq(Slot(c, 37), "spell 19750")
+    H.eq(#Printed(env, "Repent waits"), 1, "said once, not at each swap")
+    env.SlashCmdList.FSB("run")
+    H.eq(#Printed(env, "Repent waits"), 2)
+    -- the player clears the slot: the macro is back with the next swap to its spec
+    c.slots[37] = nil
+    Swap(ns, env, c, 2)
+    Swap(ns, env, c, 1)
+    H.eq(Slot(c, 37), "macro Repent")
+    H.eq(env.ForeverSpecBarsDB.held[1], nil)
+end)
+
+-- Holy Shock's macro on slot 40 and Divine Favor's on slot 41, both spec 2's, and slot 50 empty; the player is in
+-- spec 1 with both off the bars
+local function TwoHeld()
+    local ns, env, c = Load(function(client)
+        client.macros[124] = { "Favor", "#showtooltip\n/cast Divine Favor" }
+        client.slots[41] = { macro = 124 }
+        client.talents = { [1] = { 20066 }, [2] = { 20473, 20216 } }
+    end)
+    Settle(ns, env)
+    H.eq(Slot(c, 40), "empty")
+    H.eq(Slot(c, 41), "empty")
+    return ns, env, c
+end
+
+-- Both macros in their slots, none of their spells on the bars beside them, nothing on the cursor
+local function BothBack(env, c, when)
+    H.eq(Slot(c, 40), "macro Shock", when)
+    H.eq(Slot(c, 41), "macro Favor", when)
+    H.eq(SpellSlots(c, 20216), 0, when)
+    H.eq(SpellSlots(c, 20473), 0, when)
+    H.eq(c.cursor, nil, when)
+    H.eq(env.ForeverSpecBarsDB.held[2], nil, when)
+    H.eq(#Printed(env, "waits"), 0, when)
+end
+
+H.test("a spell the game pushed into a macro's slot on the swap gives way to the macro, three times in a row", function()
+    local ns, env, c = TwoHeld()
+    for round = 1, 3 do
+        -- the game teaches spec 2's spells again: Divine Favor lands in Shock's slot, Holy Shock in an empty one
+        c.group = 2
+        env.FireEvent("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
+        Push(env, c, 20216, 40)
+        Push(env, c, 20473, 50)
+        env.FireEvent("SPELLS_CHANGED")
+        Settle(ns, env)
+        BothBack(env, c, "round " .. round)
+        H.eq(Slot(c, 50), "empty", "the spell of a macro that came back goes from the other slot too")
+        Swap(ns, env, c, 1)
+        H.eq(Slot(c, 40), "empty")
+        H.eq(Slot(c, 41), "empty")
+    end
+end)
+
+H.test("the same when the push comes before the swap is reported, and when the run waits for a fight's end", function()
+    local ns, env, c = TwoHeld()
+    c.group = 2
+    Push(env, c, 20216, 40)
+    env.clock = env.clock + 1
+    Swap(ns, env, c, 2)
+    BothBack(env, c, "before")
+    Swap(ns, env, c, 1)
+    -- a fight starts before the run, one push before it and one in it
+    c.group = 2
+    env.FireEvent("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
+    Push(env, c, 20216, 40)
+    c.combat = true
+    env.FireEvent("PLAYER_REGEN_DISABLED")
+    Settle(ns, env)
+    Push(env, c, 20473, 41)
+    Settle(ns, env, 60)
+    H.eq(Slot(c, 40), "spell 20216", "nothing changes in the fight")
+    c.combat = false
+    env.FireEvent("PLAYER_REGEN_ENABLED")
+    Settle(ns, env)
+    BothBack(env, c, "after a fight")
+end)
+
+H.test("a pushed spell under another rank's ID is still the pushed one", function()
+    local ns, env, c = TwoHeld()
+    SPELLS[20930] = "Holy Shock"
+    c.group = 2
+    env.FireEvent("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
+    Push(env, c, 20473, 40)
+    c.slots[40] = { spell = 20930 }
+    Settle(ns, env)
+    SPELLS[20930] = nil
+    BothBack(env, c)
+end)
+
+H.test("what the player put into the slot stays on a swap, a pushed spell or not", function()
+    local ns, env, c = TwoHeld()
+    c.slots[40] = { spell = 635 }
+    c.group = 2
+    env.FireEvent("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
+    -- the game pushes into slot 41, where the player puts another spell before the run
+    Push(env, c, 20216, 41)
+    c.slots[41] = { spell = 19750 }
+    Settle(ns, env)
+    H.eq(Slot(c, 40), "spell 635")
+    H.eq(Slot(c, 41), "spell 19750")
+    H.eq(#env.ForeverSpecBarsDB.held[2], 2, "both macros stay held")
+    H.eq(#Printed(env, "Shock waits: its slot 40 is in use, Favor waits: its slot 41 is in use"), 1)
+    H.eq(c.cursor, nil)
+end)
+
+H.test("a pushed spell without a macro that came back stays, and one learned outside a swap is never touched", function()
+    local ns, env, c = TwoHeld()
+    -- learned in spec 1, long before the swap: into Shock's slot and into another one
+    c.knows[1][20216], c.knows[2][24275] = nil, true
+    Push(env, c, 20216, 40)
+    Push(env, c, 20473, 50)
+    env.clock = env.clock + ns.PUSH_LEAD_SECONDS + 1
+    c.group = 2
+    env.FireEvent("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
+    -- a spell that is really new: no macro of it came back
+    Push(env, c, 24275, 51)
+    Settle(ns, env)
+    H.eq(Slot(c, 40), "spell 20216", "not pushed by the swap")
+    H.eq(Slot(c, 41), "macro Favor")
+    H.eq(Slot(c, 50), "spell 20473")
+    H.eq(Slot(c, 51), "spell 24275")
+    H.eq(env.ForeverSpecBarsDB.held[2][1].name, "Shock")
+    -- after the swap's run a new spell is no push of the swap either
+    Push(env, c, 20216, 52)
+    env.SlashCmdList.FSB("run")
+    H.eq(Slot(c, 52), "spell 20216")
+end)
+
+H.test("a push the client hides or tells no slot of changes nothing", function()
+    local ns, env, c = TwoHeld()
+    env.issecretvalue = function(value) return value == 20216 end
+    c.group = 2
+    env.FireEvent("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
+    Push(env, c, 20216, 40)
+    -- with the gamepad UI the event can name slot 0
+    c.slots[41] = { spell = 20473 }
+    env.FireEvent("SPELL_PUSHED_TO_ACTIONBAR", 20473, 0, 1)
+    Settle(ns, env)
+    H.eq(Slot(c, 40), "spell 20216")
+    H.eq(Slot(c, 41), "spell 20473")
+    H.eq(#env.ForeverSpecBarsDB.held[2], 2)
+end)
+
+H.test("a pushed spell stays when the macro of its slot is gone", function()
+    local ns, env, c = TwoHeld()
+    c.macros[122] = nil
+    c.group = 2
+    env.FireEvent("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
+    Push(env, c, 20473, 40)
+    Settle(ns, env)
+    H.eq(Slot(c, 40), "spell 20473")
+    H.eq(#Printed(env, "No longer holding Shock (the macro is gone)"), 1)
+end)
+
+H.test("a run that cannot start yet keeps the swap's pushes for the one that does", function()
+    local ns, env, c = TwoHeld()
+    c.cursor = { kind = "item", spell = 5512 }
+    c.group = 2
+    env.FireEvent("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
+    Push(env, c, 20216, 40)
+    for _ = 1, 15 do
+        Settle(ns, env)
+    end
+    H.eq(Slot(c, 40), "spell 20216", "given up while the cursor holds something")
+    c.cursor = nil
+    env.SlashCmdList.FSB("run")
+    BothBack(env, c)
+end)
+
+H.test("a macro of each spec can share a slot", function()
+    local ns, env, c = Load()
+    Settle(ns, env)
+    Swap(ns, env, c, 2)
+    -- in spec 2 the player moves Shock into the slot Repent left
+    c.slots[37], c.slots[40] = c.slots[40], nil
+    for round = 1, 2 do
+        Swap(ns, env, c, 1)
+        H.eq(Slot(c, 37), "macro Repent", "round " .. round)
+        Swap(ns, env, c, 2)
+        H.eq(Slot(c, 37), "macro Shock", "round " .. round)
+    end
+    H.eq(#Printed(env, "waits"), 0, "the slot was free once the other spec's macro was off")
+end)
+
+H.test("a record that waits is not replaced by the macro that took its slot", function()
+    local ns, env, c = TwoHeld()
+    -- back in spec 2 the player has Favor in Shock's slot
+    c.slots[40] = { macro = 124 }
+    Swap(ns, env, c, 2)
+    H.eq(Slot(c, 40), "macro Favor")
+    H.eq(#Printed(env, "Shock waits: its slot 40 is in use"), 1)
+    Swap(ns, env, c, 1)
+    H.eq(Slot(c, 40), "empty")
+    H.eq(#env.ForeverSpecBarsDB.held[2], 3, "Shock and Favor of slot 40, Favor of slot 41")
+    -- over a reload the newest macro of the slot still goes first
+    local saved = ns.CleanCharacter(env.ForeverSpecBarsDB)
+    H.same(saved.held, env.ForeverSpecBarsDB.held)
+    Swap(ns, env, c, 2)
+    H.eq(Slot(c, 40), "macro Favor", "the last one the slot held")
+    H.eq(env.ForeverSpecBarsDB.held[2][1].name, "Shock")
+    H.eq(#Printed(env, "Shock waits"), 1)
+end)
+
+H.test("/fsb undo and /fsb off keep a macro whose slot is in use", function()
+    local ns, env, c = Load()
+    Settle(ns, env)
+    Swap(ns, env, c, 2)
+    c.slots[37] = { spell = 19750 }
+    env.SlashCmdList.FSB("undo")
+    H.eq(Slot(c, 180), "macro Repent")
+    H.eq(#Printed(env, "Repent waits: its slot 37 is in use"), 1)
+    env.SlashCmdList.FSB("off")
+    H.eq(Slot(c, 37), "spell 19750")
+    H.eq(env.ForeverSpecBarsDB.held[1][1].slot, 37, "still held")
+    c.slots[37] = nil
+    env.SlashCmdList.FSB("undo")
+    H.eq(Slot(c, 37), "macro Repent", "undo still knows it")
+    H.same(env.ForeverSpecBarsDB.held, {})
 end)
 
 H.test("a slot that turns out to be in use keeps what it holds", function()
@@ -600,7 +843,7 @@ H.test("/fsb debug logs the events, the slots that changed and the AddOn's own s
     H.eq(Logged("CHECK slot 37 'Repent': take 1"), 1)
     H.eq(Logged("CHECK slot 61 'Wrath': keep unknown"), 1)
     H.eq(Logged("TAKE slot 37 'Repent' (macro 121): empty"), 1)
-    H.eq(Logged("RUN swap done: took 2 off, put 0 back, gave up 0"), 1)
+    H.eq(Logged("RUN swap done: took 2 off, put 0 back, gave up 0, 0 wait"), 1)
     -- a slot the game changes is written down with what it held before
     c.slots[5] = { spell = 853 }
     env.FireEvent("ACTIONBAR_SLOT_CHANGED", 5)
