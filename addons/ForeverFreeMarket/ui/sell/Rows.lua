@@ -380,4 +380,4 @@ SP.IsNumber, SP.Money, SP.Name, SP.QualityName, SP.Deposit, SP.CUT, SP.ARM_WAIT 
 SP.LOW_SHARE, SP.SINGLE_FLOOR, SP.MOVED_WAIT, SP.S, SP.VendorPays, SP.Gold, SP.Holdings = LOW_SHARE, SINGLE_FLOOR, MOVED_WAIT, S, VendorPays, Gold, Holdings
 SP.Held, SP.Stack, SP.Location, SP.Kind, SP.AskedSince, SP.ProfitOf, SP.Row = Held, Stack, Location, Kind, AskedSince, ProfitOf, Row
 SP.HouseOwn, SP.BID_LINE_X, SP.PAGE_WAIT, SP.Page, SP.Shows, SP.IdOf, SP.FreshAge = HouseOwn, BID_LINE_X, PAGE_WAIT, Page, Shows, IdOf, FreshAge
-SP.LENGTHS, SP.PRICE_NAME, SP.BID_NAME = LENGTHS, PRICE_NAME, BID_NAME
+SP.LENGTHS, SP.PRICE_NAME, SP.BID_NAME, SP.WHITE = LENGTHS, PRICE_NAME, BID_NAME, WHITE

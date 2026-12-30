@@ -290,6 +290,7 @@ H.test("no answer: once more by itself, then the bar says so, Refresh is on, the
         H.same({ w.Sent(), w.Line() },
             { "browse Gladius, browse Gladius", "Checking the price at the AH..." }, how .. ": the second one")
         w.Wait(3)
+        H.eq(w.FM.AHPageView("buy").frame.buyBar.line:GetText():sub(1, 10), "|cFFFFD100", "no answer: in yellow, Refresh helps (FRV-1257)")
         H.same({ w.Line(), w.Refresh().enabled, w.Button() }, { NOT_ANSWERED, true, "Buy (off)" },
             how .. ": failed: no live price, nothing to buy")
         H.same({ w.Row().live, w.Cheapest(), w.Note() }, { false, "~ 52s 0c", "0 of 1 checked live" },
@@ -317,6 +318,7 @@ H.test("prices over a minute old: Buy stays on; the row clicked again whose chec
     H.same({ w.Button(), #w.Asked() - before }, { "Buy 1", 0 }, "old: still on, nothing by itself")
     w.FM.BuySelect(w.Row())
     H.same({ w.Button(), w.Line() }, { "Buy (off)", "Checking the price at the AH..." }, "clicked again: checked again, Buy waits")
+    H.eq(w.FM.AHPageView("buy").frame.buyBar.line:GetText():sub(1, 10), "|cFFFFFFFF", "in white: a moment (FRV-1257)")
     w.Wait(9)
     H.same({ w.Button(), w.Line(), #w.Asked() - before }, { "Buy 1", "The AH did not answer: these prices are 1m old.", 2 },
         "it failed: the price known can be bought at")

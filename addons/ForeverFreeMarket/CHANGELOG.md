@@ -1,5 +1,9 @@
 # Changelog: Forever Free Market
 
+## 1.253.4
+
+- **Selling, Buying, Cancelling:** the message under the list is a little larger. It is yellow when it says why the button is off and you can do something about it, for example "A vendor pays more: 1g 20s 0c per unit after the 5% cut." White means it is only for a moment, orange is a warning, and how old a price is stays grey. A message too long for the larger size keeps the size it had
+
 ## 1.253.3
 
 - **Picks, Materials:** a craft pick's tooltip shows what you have and what you need of each material, "80/80" or "17/20", what to do about the rest ("craft 3", "buy 9 at Edna Mullby") and how many crafts it is enough for. The first line gives the answer: "You can make 8 of 10 now. Missing: 9 Salt (Edna Mullby, Trade District)"

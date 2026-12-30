@@ -441,11 +441,14 @@ local function FooterText(total, tab, v)
 end
 
 -- A view's footer (FRV-793): one line that ends inside its frame, before Picks' "2 hidden" while that shows; a longer
--- one is cut, its whole text in its tooltip. It starts at v.footerX where the frame has something left of it
+-- one is cut, its whole text in its tooltip. It starts at v.footerX where the frame has something left of it.
+-- v.footerLarger: the footer is the page's one line under its list (Cancelling), as large as the others' (FRV-1257)
 local function ShowFooter(v, text)
     local f = v.frame
     local hidden = f.hiddenPicks
-    FM.FitText(f.footer, text, v.w - 16 - (v.footerX or 16) - (hidden and hidden:IsShown() and hidden.fitWidth or 0))
+    local room = v.w - 16 - (v.footerX or 16) - (hidden and hidden:IsShown() and hidden.fitWidth or 0)
+    if v.footerLarger then FM.LargerText(f.footer, text, room) end
+    FM.FitText(f.footer, text, room)
 end
 T.ShowFooter = ShowFooter
 

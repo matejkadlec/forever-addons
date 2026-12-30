@@ -364,6 +364,88 @@ H.test("FM.FitText: as wide as its text, at most the room; the short form where 
     H.eq(FM.FitText(fs, "", 200), 1, "an empty one takes no room")
 end)
 
+H.test("FM.LargerText: a point larger, in its own size when only that shows the whole text (FRV-1257)", function()
+    local FM, env = Load()
+    local _, fs = One(FM, env)
+    fs:SetWordWrap(false)
+    fs:SetWidth(200)
+    local function Fill(letters)
+        FM.LargerText(fs, ("x"):rep(letters), 200)
+        return { (select(2, fs:GetFont())), FM.CutText(fs) ~= nil }
+    end
+    H.same(Fill(10), { 11, false }, "a short one")
+    H.same(Fill(32), { 11, false }, "197 px")
+    H.same(Fill(35), { 10, false }, "216 px, 196 in its own size: not cut")
+    H.same(Fill(36), { 11, true }, "too long for both: large, its tooltip shows it")
+    H.same(Fill(10), { 11, false }, "a short one again")
+end)
+
+-- The texts under the lists of the pages in the Auction House window at their longest, with five digits of gold
+local MESSAGES = {
+    sell = { "A vendor pays more: 99999g 99s 99c per unit after the 5% cut.", "A vendor pays more: 7s 50c per unit after the 5% cut.",
+        "Not enough gold for the deposit (99999g 99s 99c).", "Type a price.", "Units: 1 to 99,999.", "Bid: less than the price.",
+        "After the 5% cut under what it cost you (99999g 99s 99c each).", "Under half the cheapest listing (99999g 99s 99c): Post asks once more.",
+        "Checking the price at the AH...", "The AH is busy (its throttle): a moment.", "Price of the last scan, 23h ago.", LONG },
+    buy = { "The AH did not answer the check of this item. Refresh tries again.", "The lowest bid on this auction is 99999g 99s 99c.",
+        "Only auctions without a buyout: click one on the right to bid on it.", "Checking the price at the AH...", LONG },
+}
+
+H.test("the message under the list of Selling, Buying and Cancelling is larger, and none is cut that fitted before (FRV-1257)", function()
+    local FM, env = Load()
+    LongData(FM, env)
+    -- the line's font size with a text, checked against the room the page has for it
+    local function Look(fs, text, where)
+        local plain = Geometry.Plain(text)
+        local room, _, size = fs:GetWidth(), fs:GetFont()
+        local large, small = #plain * 11 * 0.56 + 2 <= room, #plain * 5.6 <= room
+        H.eq(Geometry.Plain(fs:GetText()), plain, where .. ": the text")
+        H.eq(size, (large or not small) and 11 or 10, where .. ": the size of " .. plain:sub(1, 60))
+        H.eq(FM.CutText(fs) ~= nil, not small, where .. ": cut only when it was before: " .. plain:sub(1, 60))
+    end
+    local function Center(f) return (f:GetTop() + f:GetBottom()) / 2 end
+    -- Selling, without and with the Bid box
+    SellAsk(FM, env)
+    FM.SellAskClose()
+    local S = FM.sellState
+    local bar = S.bar
+    for _, kind in ipairs({ "c", "i" }) do
+        FM.SearchKind = function() return kind end
+        FM.GetSettings().tableSellBid = true
+        for _, text in ipairs(MESSAGES.sell) do
+            S.word = { text = text, at = env.GetTime() }
+            FM.SellUpdateBar()
+            H.eq(bar.bid:IsShown(), kind == "i", "(the Bid box)")
+            Look(bar.line, text, "Selling, " .. kind)
+        end
+        H.eq(bar.line:GetLeft() - bar:GetLeft(), kind == "i" and 226 or 4, "right of the Bid box")
+        local cells = { bar.deposit:GetParent(), bar.get:GetParent(), bar.profit:GetParent() }
+        for i, x in ipairs({ 352, 486, 626 }) do
+            H.same({ cells[i]:GetLeft() - bar:GetLeft(), Center(cells[i]) }, { x, Center(bar.line) }, "Deposit, You get and Profit beside it")
+        end
+        H.eq(bar.line:GetRight(), cells[1]:GetLeft() - 8, "it ends before Deposit")
+    end
+    -- Buying, without and with the bid box
+    H.eq(FM.AHTabSelect("buy"), true, "(Buying)")
+    env.Settle()
+    bar = FM.AHPageView("buy").frame.buyBar
+    bar:Show()
+    for _, text in ipairs(MESSAGES.buy) do
+        FM.buyState.word = { text = text, till = env.GetTime() + 3 }
+        FM.BuyUpdateBar()
+        Look(bar.line, text, "Buying")
+    end
+    -- Cancelling: its one line under the list
+    H.eq(FM.AHTabSelect("auctions"), true, "(Cancelling)")
+    env.Settle()
+    local v = FM.AHPageView("auctions")
+    H.eq(select(2, v.frame.footer:GetFont()) >= 10, true, "Cancelling")
+    FM.TableUI.ShowFooter(v, "1-12 of 12 auctions  ·  12 running (340 units), 3 undercut, read 2m ago")
+    H.same({ (select(2, v.frame.footer:GetFont())), FM.CutText(v.frame.footer) }, { 11 }, "Cancelling")
+    FM.TableUI.ShowFooter(v, ("x"):rep(105)) -- (588 of its 604 px in its own size)
+    H.same({ (select(2, v.frame.footer:GetFont())), FM.CutText(v.frame.footer) }, { 10 }, "a long one: not cut")
+    H.eq(select(2, FM.AHPageView("buy").frame.footer:GetFont()), 10, "Buying's footer stays: its message is the line in the bar")
+end)
+
 H.test("a cut text's tooltip shows it whole and wrapped, one that fits has none", function()
     local FM, env = Load()
     local _, fs = One(FM, env)

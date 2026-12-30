@@ -1599,6 +1599,13 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   while Shift is held, also with the row tooltips off. Until 1.209.3 the Profit tab's footer ran 875 px and more past
   the window. `/ffm debug layout` prints every text past an open window's edge, "no text past ..." without one. Not yet
   verified in game
+* The message under the list of Selling, Buying and Cancelling (1.253.4, FRV-1257; on Cancelling the footer, the only text
+  there) is one point larger than the other small texts (`FM.LargerText`); one that fits its place only at the old size
+  keeps that size, one too long for both is cut and has its tooltip. Its color on Selling and Buying says what kind it is:
+  yellow (the column headings') why the button is off when you can do something about it ("A vendor pays more: ...", "Type
+  a price.", "Not enough gold for the deposit"), white what lasts a moment ("Checking the price at the AH...", "The AH is
+  busy (its throttle): a moment."), orange a warning ("Under half the cheapest listing", the AH's own question), grey plain
+  information ("Price checked 3m ago."); what a post or purchase did keeps the colors it had. Not yet verified in game
 * The list (1.98, FRV-27, ui/table/List.lua): the rows are Blizzard's scroll list (a `WowScrollBoxList` with a
   `MinimalScrollBar` right of it, a linear view, `ScrollUtil.InitScrollBoxListWithScrollBar`, `CreateDataProvider`) in
   place of 22 fixed row buttons. One element per line, each with its own height: a row and a section heading of Picks

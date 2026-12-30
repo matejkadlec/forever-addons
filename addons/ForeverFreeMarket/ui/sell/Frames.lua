@@ -15,6 +15,8 @@ local Check, PostClicked, AskOpen = SP.Check, SP.PostClicked, SP.AskOpen
 
 local POST_TIP = "Posts the selected row at the AH with these units, price and length. Its price is checked once when you select it, the line under the bar says how long ago; Refresh over the listings checks it again. Never in combat. A price that was filled in for you and is under what the units cost you is never posted by one click: the button then reads Check price. A price under half the cheapest listing, or an estimate you did not change, asks once more; a single item under 1s and a price under what a vendor pays are refused."
 
+local DEPOSIT_X = 352 -- where Deposit starts in the bar, right of its message
+
 ---------------------------------------------------------------- the bar's frames
 
 local function Text(parent, font)
@@ -150,7 +152,7 @@ function FM.SellCreateBar(f, geo)
         return value, cell
     end
     local depositCell, getCell, profitCell
-    bar.deposit, depositCell = Value(352, 128, "Deposit")
+    bar.deposit, depositCell = Value(DEPOSIT_X, 128, "Deposit")
     bar.get, getCell = Value(486, 134, "You get")
     bar.profit, profitCell = Value(626, 134, "Profit")
 
@@ -168,6 +170,7 @@ function FM.SellCreateBar(f, geo)
     bar.line = Text(bar)
     bar.line:SetPoint("LEFT", bar, "TOPLEFT", 4, -33)
     bar.line:SetPoint("RIGHT", depositCell, "LEFT", -8, 0)
+    bar.lineEnd = DEPOSIT_X - 8 -- (where it ends in the bar: FM.LargerText's room)
     FM.FitTip(bar.title)
     FM.FitTip(bar.line)
 

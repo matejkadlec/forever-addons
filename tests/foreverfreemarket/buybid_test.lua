@@ -159,6 +159,7 @@ H.test("bid: an item with bids only has no price; the clicked auction takes a bi
     w.Open(Sword())
     H.same({ Plain(w.FM.BUY_COLUMNS[4].text(w.Rows()[1])), w.Rows()[1].cheapest, #w.FM.live[K].ladder, w.Buy() }, { "only bids", nil, 0, "Buy (off)" }, "no price")
     H.eq(w.Line(), "Only auctions without a buyout: click one on the right to bid on it.", "what to do")
+    H.eq(w.Bar().line:GetText():sub(1, 10), "|cFFFFD100", "in yellow: you can do something about it (FRV-1257)")
     H.eq(w.Click(2), true, "clicked")
     H.same({ w.Lines(), w.Bid(), w.Buy() }, { "bid 200/-, bid 300/-!", "300", "Buy (off)" }, "its lowest bid in the box")
     H.eq(w.Line(), "No buyout: this auction only takes bids.", "why Buy is off")
@@ -213,6 +214,7 @@ H.test("bid: the button's reasons: under the lowest bid, at the buyout, over you
     for _, box in ipairs(w.FM.MoneyInput.Boxes(w.Bar().bidBox)) do box:SetText("") end
     w.Bar().bidBox.changed()
     H.same({ w.Bid(), w.Line() }, { "0 (off)", "The lowest bid on this auction is 5s 0c." }, "an empty box")
+    H.eq(w.Bar().line:GetText(), w.FM.InColor("|cFFFFD100", "The lowest bid on this auction is " .. w.FM.FormatMoney(500) .. "."), "in yellow (FRV-1257)")
     w.ah.money = 800
     Says(900, "Your gold does not pay this bid.")
     w.Type(800)
@@ -220,6 +222,7 @@ H.test("bid: the button's reasons: under the lowest bid, at the buyout, over you
     w.ah.combat = true
     w.env.FireEvent("PLAYER_REGEN_DISABLED")
     H.same({ w.Bid(), w.Line() }, { "800 (off)", "Not in combat: buy once the fight is over." }, "in combat")
+    H.eq(w.Bar().line:GetText():sub(1, 10), "|cFFFFFFFF", "in white: a moment")
     w.Press("bid")
     w.FM.BuyBidClick()
     w.ah.combat = false
@@ -247,6 +250,7 @@ H.test("bid: one click one call, whatever the client answers; no purchase is boo
         local searches = w.Sent()
         w.Press("bid")
         H.same({ w.Bid(), w.Buy(), w.Line():sub(1, 10) }, { "650 (off)", "Bidding... (off)", "Bidding on" }, answer .. ": on its way")
+        H.eq(w.Bar().line:GetText():sub(1, 10), "|cFFFFFFFF", answer .. ": in white")
         w.Press("bid")
         w.FM.BuyBidClick()
         w.Answered()

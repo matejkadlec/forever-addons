@@ -658,6 +658,7 @@ local function CreateBar(f, geo)
     bar.line = Text(bar)
     bar.line:SetPoint("LEFT", bar, "TOPLEFT", 4, -33)
     bar.line:SetPoint("RIGHT", bar, "TOPRIGHT", -184, -33)
+    bar.lineRoom = geo.w - 4 -- (less what is right of it)
     for _, fs in ipairs({ bar.total, bar.line }) do FM.FitTip(fs) end
 
     FM.AHInput(units)
@@ -727,13 +728,13 @@ BP.DrawBar = function()
     end
     local pending = FM.PurchasePending()
     if pending and pending.owner ~= "buy" then pending = nil end
-    local offer, why
+    local offer, why, whyColor, bidColor
     local lost, bidLost -- (the auction a click is for while the client's list is another item's)
-    if not pending then offer, why, lost = Offer(row, form, p, at, raw) end
+    if not pending then offer, why, lost, whyColor = Offer(row, form, p, at, raw) end
     if offer then offer.at = at end
     local bidForm, bidWhy = pending and pending.bid and U.bid or BidForm(chosen), nil
     U.bidOffer = nil
-    if not pending then U.bidOffer, bidWhy, bidLost = BidOffer(row, chosen, at) end
+    if not pending then U.bidOffer, bidWhy, bidLost, bidColor = BidOffer(row, chosen, at) end
     U.offer = offer
     lost = lost or bidLost
     U.lost = lost and { key = key, bonus = FM.ListBonus(key, lost.bonus) } or nil
@@ -759,7 +760,8 @@ BP.DrawBar = function()
     if FM.MoneyInput then FM.MoneyInput.Enabled(bar.upTo, open) end
     bar.bid:SetShown(bidForm ~= nil)
     bar.bidBox:SetShown(bidForm ~= nil)
-    bar.line:SetPoint("RIGHT", bar, "TOPRIGHT", bidForm and -436 or -184, -33)
+    local lineEnd = bidForm and 436 or 184 -- px from the bar's right end: left of Buy, or of the bid box
+    bar.line:SetPoint("RIGHT", bar, "TOPRIGHT", -lineEnd, -33)
     if bidForm and FM.MoneyInput then
         local money = FM.MoneyInput
         if not (bidForm.typed and money.Focused(bar.bidBox)) and money.Read(bar.bidBox) ~= bidForm.copper then
@@ -787,7 +789,7 @@ BP.DrawBar = function()
             or offer and ("Buy " .. Count(offer.kind == "i" and 1 or offer.units)) or "Buy")
         bar.buy:SetEnabled(confirm and FM.PurchaseReady() or offer ~= nil and not ClicksPaused())
     end
-    bar.line:SetText(StatusText(offer, why, at, bidWhy, waits))
+    FM.LargerText(bar.line, StatusText(offer, why, at, bidWhy, waits, whyColor, bidColor), bar.lineRoom - lineEnd)
     local checkAll = f.buyControls and f.buyControls.checkAll
     if checkAll then
         checkAll:SetText(U.all and "Stop" or "Check all")
