@@ -202,7 +202,8 @@ function ns.EndTurnIn(char, rewards, watch, gain, reading, now)
     local rank = watch.week and not (reading.rankCap and reading.rank and reading.rank >= reading.rankCap) and gain.rank or nil
     if not watch.mixed and (honor or rank) and (BRACKET[watch.quest] or (char.level or 0) >= ns.WEEKLY_LEVEL) then
         local known = type(rewards[watch.quest]) == "table" and rewards[watch.quest] or {}
-        rewards[watch.quest] = { honor = honor or known.honor, rank = rank or known.rank, time = now }
+        rewards[watch.quest] = { honor = honor or known.honor, rank = watch.week and (rank or known.rank) or nil,
+            time = now }
     end
     if watch.week then
         char.turnIns = type(char.turnIns) == "table" and char.turnIns or {}

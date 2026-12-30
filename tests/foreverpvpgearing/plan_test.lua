@@ -905,6 +905,42 @@ H.test("FRV-1255: Honor for a reward that waits for its rank comes from battlegr
         .. "Alterac Valley, which gives no Rank Points: about 8 h (an estimate). It also needs Rank 14")
 end)
 
+H.test("FRV-1255: what is bought before an aim that waits for its rank is paid with Rank Points too", function()
+    local ns = Load()
+    local list = {}
+    for i = 1, 3 do
+        list[i] = { 1, "win", 20, 500, 0, { rank = 0 } }
+        list[3 + i] = { 2, "win", 20, 400, 0, { rank = 100 } }
+    end
+    local rates = ns.AllRates(Games(list))
+    local function Plan(over, rank)
+        local state = { play = ns.PlayRates(rates, rank), trinketFirst = false, marks = FULL, pin = E_HEAD,
+            values = { [B_HEAD] = VALUES[B_HEAD], [E_HEAD] = VALUES[E_HEAD] } }
+        for key, value in pairs(over or {}) do state[key] = value end
+        return ns.MakePlan(Hunter(ns, state))
+    end
+    local other = "Warsong Gulch pays you best of those with Rank Points: 1,200 Honor an hour over your last 3 games"
+    -- the blue helm needs no rank, its seal Rank 13
+    local plan = Plan()
+    local step = ns.StepToDo(plan)
+    H.same(step.items, { B_HEAD }, "the blue helm first")
+    H.eq(step.rank .. " " .. step.wait .. " " .. plan.aim.rank, "0 0 13", "it needs no rank, the aim does")
+    H.eq(step.games[1], nil, "none of its games in Alterac Valley")
+    H.eq(string.format("%.3f", step.games[2] / 3), string.format("%.3f", step.earn), "20 minutes each")
+    H.eq(ns.QueueAdvice(step, rates), other, "the advice")
+    local context = { play = ns.PlayRates(rates), rank = { level = 3, total = 2800, weekLevel = 3 }, rankTotals = ns.RANK_TOTALS,
+        weekHours = 10, weekLeft = 1, pace = 1000, faction = "Alliance", name = function(id) return "Item " .. id end }
+    Has(ns.StepLine(step, context), "Warsong Gulch pays you best of those with Rank Points (about 1,200 an hour)")
+    -- another reward that the saving rule buys before the bow, which waits for Rank 14
+    plan = Plan({ pin = BOW, values = { [BOW] = 200, [CLOAK] = 100 } })
+    H.same(plan.steps[1].items, { CLOAK }, "the cloak first")
+    H.same(plan.steps[1].games, { [2] = 11.25 }, "4,500 Honor with Rank Points")
+    H.same(plan.aim.items, { BOW }, "the aim stays the bow")
+    -- at the week's cap it makes no difference
+    plan = Plan(nil, { total = 5, weekCap = 5 })
+    H.eq(ns.StepToDo(plan).games[2], nil, "at the week's cap")
+end)
+
 H.test("the built-in weights: every class has a profile, every profile a name, ratings per percent", function()
     local ns = Load()
     for class in pairs(ns.CLASS_BITS) do

@@ -1,6 +1,6 @@
 # Changelog: Forever PvP Gearing
 
-## 1.7.0
+## 1.7.1
 
 - The Battlegrounds tab shows its numbers from your first game on, instead of `?` until the third. Numbers from fewer than 3 games are grey, and the row's tooltip says that they will still change a lot. A battleground you have not played shows `-`
 - A `?` now stands only where none of your games tells the number, mostly because every one ended at a cap, for example the Honor cap. The row's tooltip then says which

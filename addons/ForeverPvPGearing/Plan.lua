@@ -190,9 +190,9 @@ function ns.AtWeekCap(rank)
     return rank ~= nil and (rank.weekCap or 0) > 0 and rank.total >= rank.weekCap
 end
 
--- Whether a step (nil: none) waits for a rank the player has not reached
+-- Whether a step (nil: none) waits for a rank the player has not reached, its own or that of the aim it is bought before
 function ns.WaitsForRank(step)
-    return step ~= nil and (step.rank or 0) > 0 and step.wait ~= 0
+    return step ~= nil and (step.forRank or (step.rank or 0) > 0 and step.wait ~= 0) or false
 end
 
 -- The battleground to play for a step's Honor (play: ns.PlayRates): the one that pays best, or for a step that waits for
@@ -339,8 +339,9 @@ local function Take(owned, items)
 end
 
 -- What these rewards cost together and when they can be bought, from what the player has then (have: honor, marks, money,
--- owned, seals, at). Missing money costs no hours: battlegrounds do not bring it. nil for a reward without a price
-local function CostOf(plan, have, items)
+-- owned, seals, at). Missing money costs no hours: battlegrounds do not bring it. nil for a reward without a price.
+-- forRank: the aim waits for its rank, so the Honor for this comes from battlegrounds with Rank Points too
+local function CostOf(plan, have, items, forRank)
     local price, rank, each = { honor = 0, gold = 0, marks = {} }, 0, {}
     local function Pay(cost, needed)
         each[#each + 1], rank = { price = cost, rank = needed }, math_max(rank, needed)
@@ -365,7 +366,8 @@ local function CostOf(plan, have, items)
     end
     -- what is missing now, and whether nothing is
     local missing = { honor = math_max(0, price.honor - have.honor), marks = {} }
-    local option = { items = items, price = price, each = each, rank = rank, missing = missing, now = missing.honor == 0 }
+    local option = { items = items, price = price, each = each, rank = rank, missing = missing, now = missing.honor == 0,
+        forRank = forRank }
     for mark, count in pairs(price.marks) do
         local lack = count - (have.marks[mark] or 0)
         if lack > 0.0001 then
@@ -615,6 +617,14 @@ local function Pick(plan, have)
         local option = Option(plan, have, trinket, gear)
         if option then
             table_insert(options, 1, option)
+        end
+    end
+    -- What is bought before an aim that waits for its rank is paid where Rank Points come too, or that rank would come later
+    if plan.play.rankBest and ns.WaitsForRank(aim) then
+        for _, option in ipairs(options) do
+            for key, value in pairs(CostOf(plan, have, option.items, true)) do
+                option[key] = value
+            end
         end
     end
     local best, full = plan.play[ns.PlayFor(plan.play, aim)], have.honor >= ns.CAP_WARNING * plan.cap
@@ -951,7 +961,7 @@ end
 -- each item takes of them by itself (an epic one: its seal, an empty price for one held), rank = the one needed (0: none), wait
 -- = hours until it, hours = until it is
 -- bought from the step before (both nil: not in sight), earn = until it can be paid and games = { [battleground, or "any"]
--- = the games that takes }, at = from now, now = it can be bought then at once, aim = it is the aim, and why it
+-- = the games that takes }, forRank = the aim it is bought before waits for its rank (ns.WaitsForRank), at = from now, now = it can be bought then at once, aim = it is the aim, and why it
 -- stands there: why = "pinned", "trinket", "cap", "before" (the aim waits) or nil, bonuses = { { set, pieces }, ... } that
 -- it completes, whole = one of them takes every item of the step
 function ns.MakePlan(state)
@@ -974,7 +984,7 @@ function ns.MakePlan(state)
         local bonuses, whole = NewBonuses(plan, have, option)
         return { items = option.items, gain = option.gain, price = option.price, each = option.each, missing = option.missing,
             rank = option.rank, wait = option.wait, hours = option.hours, now = option.now, why = option.why,
-            earn = option.earn, games = option.games,
+            earn = option.earn, games = option.games, forRank = option.forRank,
             at = option.hours and have.at + option.hours, bonuses = bonuses, whole = whole }
     end
     while #result.steps < MAX_STEPS do

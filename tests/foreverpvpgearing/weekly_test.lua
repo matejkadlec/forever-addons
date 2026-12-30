@@ -397,6 +397,8 @@ end)
 H.test("FRV-1255: marks handed in right after a battleground do not cost it its Rank Points told late", function()
     for _, first in ipairs({ false, true }) do
         local ns, env = Started()
+        -- what an earlier version saved as the marks' pay in this case
+        env.ForeverPvPGearingDB.rewards = { [8375] = { honor = 100, rank = 150, time = 1 } }
         env.instance = 529
         env.FireEvent("PLAYER_ENTERING_WORLD", false, false)
         env.Advance(600)
