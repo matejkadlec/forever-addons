@@ -8822,6 +8822,7 @@ python3 tools/fm_analyze.py levels --items <ItemSparse.csv> <Item.csv> [--older 
 python3 tools/fm_analyze.py weeks [--weights 100 50] [--share 0.8] [--min-profit 50s] [--rows 30]
                                   [--older <ForeverFreeMarket.lua copy> ...]
 python3 tools/fm_analyze.py rises [<ForeverFreeMarket.lua> [<older copy> ...]]
+python3 tools/fm_analyze.py confidence [<ForeverFreeMarket.lua> [<older copy> ...]]
 ```
 
 The plan's settings (the shares of C/24h, the Profit rule) are saved per character since 1.68 (FRV-228): the tool reads
@@ -8841,6 +8842,21 @@ several paths; a ladder in several copies counts once). Each Dip is bought with 
 
 On FRV-832's own ladders with the rule of its day the section finds the same 1,055 Dips; the usual price changed since
 (FRV-781, FRV-886), so a run today finds a few more on the same days.
+
+`confidence` (1.259.5, FRV-1026) holds the Confidence (FRV-1020) against your closed listings: what it said at each post,
+worked out again from the records, your other listings and the views of that moment, and the share of the units that sold
+within the listing's hours. Its tables:
+- said against sold in steps of 10%, for items and commodities and for 2h, 8h and 24h, with the mean gap of the steps
+- "Conf." of the plan lines behind your listings, and "Sells", which no plan line holds, by its rule on the same listings
+- the newest third of the listings apart, so a drift shows
+- four bands of each term of the formula
+- the order of picks: what the first quarter and the first half of the gold brought in the end, in the plan's order and by
+  Confidence x profit (plan lines since 1.259)
+- the listings after a sign that the item is answered within minutes (`R.answered`, FRV-1020)
+- last, every number that is off by more than 5 points on 50 listings or more, a candidate for a new fit
+
+What the saved data does not hold is said in its place. An item's records reach back 72 hours, so without older copies only
+the newest listings can be measured, until the daily lines hold a week of buyers and answers (written since 1.255).
 
 `listings` (1.40.3, FRV-125) measures the Picks formula of 1.40 (FRV-103) again on the days your saved variables
 hold, the analysis behind its constants (FRV-111, FRV-115; the Confluence page

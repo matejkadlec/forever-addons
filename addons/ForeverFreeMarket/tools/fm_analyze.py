@@ -21,6 +21,7 @@ Usage (from anywhere):
   python3 fm_analyze.py weeks [--weights 100 50] [--share 0.8] [--min-profit 50s] [--rows 30]
                               [--older <ForeverFreeMarket.lua copy> ...]
   python3 fm_analyze.py rises [<ForeverFreeMarket.lua> [<older copy> ...]]
+  python3 fm_analyze.py confidence [<ForeverFreeMarket.lua> [<older copy> ...]]
 
 Paths are found automatically (the game's WTF folder next to the AddOns folder, or one mounted at
 ~/mnt/WTF); override with --sv <ForeverFreeMarket.lua> and --addon <AddOns/ForeverFreeMarket folder>.
@@ -3701,6 +3702,7 @@ class ListingsBook:
         _gone_early(by_aid, sales, post_of, words, up, mail_read, short, named)
         self.came_back = {aid: e for aid, lst in by_aid.items() for e in lst if e.get('back')}
         self._items(posts, sales, events, now)
+        self.looked = looked   # the minute each character's auction list was last read
         self._commodities(posts, by_aid, expiries, looked)
         for L in posts:
             L['times'].sort(key=lambda m: m[0])
@@ -4003,10 +4005,12 @@ LST_VIEWS = ('cut', 'none', 'mid', 'curve')
 LST_AGE_EDGES = [0, 0.25, 0.5, 1, 2, 4, 8]
 
 
-def _listing_rows(m, book, settings, older=()):
+def _listing_rows(m, book, settings, older=(), at_post=False):
     """Every listing with the market at its post, its cost, its 8h deposit and its proven record (FRV-115 b0). The
     AddOn keeps an item's deep records 72h (FM.LIMITS.detailHours): older copies of the saved variables (`older`,
-    newest first) add the records they still had from before the main file's first one, as the analysis did"""
+    newest first) add the records they still had from before the main file's first one, as the analysis did. A post
+    without 10 hours of records before it is left out. at_post (confidence): it has a row too, and a craft made after the
+    post tells no cost, only the ones before it do"""
     r = m.r
     recs_of = {}
 
@@ -4065,7 +4069,12 @@ def _listing_rows(m, book, settings, older=()):
     def cost_of(key, t):
         lines = craft_lines.get(key)
         if lines:
-            near = [(c, u) for ct, c, u in lines if t - 48 * 3600 <= ct <= t + 900] or [(c, u) for _, c, u in lines]
+            near = [(c, u) for ct, c, u in lines if t - 48 * 3600 <= ct <= t + 900]
+            if not near and at_post:
+                near = [(c, u) for _, c, u in sorted(line for line in lines if line[0] <= t)[-1:]]
+            elif not near:
+                near = [(c, u) for _, c, u in lines]
+        if lines and near:
             return sum(c * u for c, u in near) / sum(u for _, u in near), 'craft'
         mine = [b for b in buys if b[1] == key and b[0] <= t + 900]
         if mine:
@@ -4108,13 +4117,14 @@ def _listing_rows(m, book, settings, older=()):
         if L['kind'] == 'c' and t < LST_COMMODITY_FROM:
             continue
         at = MarketAt(recs(L['key']), t - 60)
-        if not at.last or at.history_hours() < 10:
+        if not at_post and (not at.last or at.history_hours() < 10):
             continue
+        last = at.last or {}
         buyers, trusted = at.demand()
         p = book.proven(L['key'], at=L['t'])
         row = dict(L)
         row.update({'name': m.name(L['key']), 'tE': t, 'buyers': buyers, 'trusted': trusted, 'c24': at.c24(),
-                    'others': (at.last.get('qty') or 0) - (at.last.get('own') or 0),
+                    'others': (last.get('qty') or 0) - (last.get('own') or 0),
                     'listed': book.listed(L['key'], L['t'] - 1), 'depth': p['proven'], 'depth_out': p['ranOut'],
                     'h_times': [((mm - L['t']) / 60, q) for mm, q in L['times']]})
         row['cost'], row['cost_src'] = cost_of(L['key'], t)
@@ -7105,6 +7115,710 @@ def cmd_rises(m, args):
 # --------------------------------------------------------------------------- main
 
 
+# --------------------------------------------------------------------------- the Confidence measured again (FRV-1026)
+# FM.Confidence (trade/Confidence.lua, FRV-1020) is a fit of FRV-1015 on your closed listings until 23 Dec 2026. confidence
+# holds it against the listings of the saved data again: what it said at each post, made of what the records, your other
+# listings and the views told then, against the share of the units that sold within the listing's hours. Its constants are
+# read from trade/Confidence.lua, the calculation (confidence_of) is a port that tests/tools/test_confidence.py compares with
+# the Lua function on many inputs. The Market Data's days (FRV-817), which are not in the saved file, are left out
+
+CONF_STEP = 0.10            # the tables' steps of the Confidence
+CONF_OFF = 5                # points a number has to be off ...
+CONF_LEAST = 50             # ... on this many listings to be named at the end
+CONF_LENGTHS = (2, 8, 24)
+CONF_HISTORY = 10 * 60      # minutes the saved data has to reach back before a post without a hole (10h as in listings)
+CONF_BATCH = 60             # your posts of an item for the same hours within 60 minutes are one batch, as in the fit
+CONF_BUYERS = 72 * 60       # the minutes FM.Buyers reads, which a save keeps the records of (FM.LIMITS.detailHours)
+CONF_COVER = 120            # ... and needs of clean scan intervals (MIN_COVER)
+CONF_PLAN = 12 * 60         # a listing is a pick's when it went up within 12h of the plan (as in listings)
+CONF_PLAN_PRICE = 1.025     # ... and at the planned price, when its Confidence is measured: one step of the price rule either way
+CONF_CHAIN = 7 * 1440       # units that came back are the first ones of the item's next post within 7 days (FRV-1015)
+CONF_FIRST = (0.25, 0.5)    # the order of picks: what the first quarter and the first half of the gold brought
+CONF_KINDS = (('i', 'items'), ('c', 'commodities'))
+CONF_NUMBER = r'-?\d+(?:\.\d+)?'
+# the terms of the formula: (name in trade/Confidence.lua, title, the value of an input, the upper ends of its first three
+# bands, the bands' names, the name of the band without a value)
+CONF_LOAD = lambda i: (i['units'] + i['listed']) / (i['perDay'] / 3 + 0.1)
+CONF_TERMS = {
+    'i': (('load', 'your units a buyer of 8 hours', CONF_LOAD, (0.25, 1, 4),
+           ('up to 0.25', '0.25 to 1', '1 to 4', 'over 4'), 'buyers not known'),
+          ('race', 'buyers among buyers and answers',
+           lambda i: None if i['bought'] is None else (i['bought'] + 0.5) / (i['bought'] + i['answers'] + 1), (0.25, 0.5, 0.75),
+           ('up to 25%', '25 to 50%', '50 to 75%', 'over 75%'), 'not known'),
+          ('over', 'price above the usual one', lambda i: i['price'] / i['usual'] - 1 if i['usual'] else None, (0, 0.10, 0.30),
+           ('at it or under', 'up to 10%', '10 to 30%', 'over 30%'), 'no usual price'),
+          ('unsold', 'yours of 3 days at the price, not sold out', lambda i: i['unsold'], (0, 1, 3),
+           ('none', '1', '2 to 3', '4 or more'), '-'),
+          ('gain', 'profit a unit', lambda i: None if i['cost'] is None else (1 - AH_CUT) * i['price'] - i['cost'],
+           (-1e-9, 5000, 20000), ('a loss', 'up to 50s', '50s to 2g', 'over 2g'), 'cost not known'),
+          ('view', 'units of others under it (half of those at it)',
+           lambda i: None if i['under'] is None else i['under'] + i['at'] / 2, (0, 5, 20),
+           ('none', 'up to 5', '5 to 20', 'over 20'), 'no view')),
+    'c': (('load', 'your units a buyer of 8 hours', CONF_LOAD, (0.05, 0.25, 1),
+           ('up to 0.05', '0.05 to 0.25', '0.25 to 1', 'over 1'), 'buyers not known'),
+          ('over', "price above the week's median", lambda i: i['price'] / i['median'] - 1 if i['median'] else None, (0, 0.10, 0.30),
+           ('at it or under', 'up to 10%', '10 to 30%', 'over 30%'), 'no median')),
+}
+
+
+def confidence_constants(addon):
+    """the constants of trade/Confidence.lua: {'i': ITEM, 'c': COMMODITY (each {'start': 1.438, ..., 'h2': (a, b), 'h24':
+    (a, b)}), 'LEAST', 'MOST', 'VIEW_AGE' (seconds), 'UNSOLD_DAYS' (minutes), 'STOOD', 'SAME_PRICE', 'FLOW_DAYS'}; None when
+    the file or one of them cannot be read"""
+    try:
+        with open(os.path.join(addon, 'trade', 'Confidence.lua'), encoding='utf-8') as fh:
+            text = re.sub(r'--[^\n]*', '', fh.read())
+    except OSError:
+        return None
+    out = {}
+    for kind, name, needs in (('i', 'ITEM', ('start', 'load', 'race', 'over', 'overMax', 'unsold', 'gain', 'loss', 'noCost',
+                                             'view', 'ahead', 'unknown')),
+                              ('c', 'COMMODITY', ('start', 'load', 'over', 'unknown'))):
+        block = re.search(r'^local %s = \{\n(.*?)^\}' % name, text, re.M | re.S)
+        if not block:
+            return None
+        got = {n: float(v) for n, v in re.findall(r'\b(\w+)\s*=\s*(%s)' % CONF_NUMBER, block.group(1))}
+        got.update((n, (float(a), float(b))) for n, a, b in
+                   re.findall(r'\b(h2|h24)\s*=\s*\{\s*(%s)\s*,\s*(%s)\s*\}' % (CONF_NUMBER, CONF_NUMBER), block.group(1)))
+        if any(n not in got for n in needs + ('h2', 'h24')):
+            return None
+        out[kind] = got
+    ends = re.search(r'^local LEAST, MOST = (%s), (%s)' % (CONF_NUMBER, CONF_NUMBER), text, re.M)
+    if not ends:
+        return None
+    out['LEAST'], out['MOST'] = float(ends.group(1)), float(ends.group(2))
+    for name in ('VIEW_AGE', 'UNSOLD_DAYS', 'STOOD', 'SAME_PRICE', 'FLOW_DAYS'):
+        got = re.search(r'^local %s = ([\d.]+(?: \* [\d.]+)*)[ \t]*$' % name, text, re.M)
+        if not got:
+            return None
+        out[name] = math.prod(float(x) for x in got.group(1).split(' * '))
+    return out
+
+
+def confidence_of(i, hours, C):
+    """FM.ConfidenceOf: the chance that a unit of a listing sells within its 2, 8 or 24 hours and the parts of the 8 hours'
+    logit. i: commodity, price, units, listed, perDay; an item's bought, answers, usual, unsold, cost, under, at; a
+    commodity's median (None: not known, counts nothing). C: confidence_constants"""
+    c = C['c' if i.get('commodity') else 'i']
+    if not i.get('perDay') or i['perDay'] <= 0:
+        parts = {'unknown': math.log(c['unknown'] / (1 - c['unknown']))}
+    else:
+        parts = {'start': c['start'],
+                 'load': c['load'] * math.log(max(1e-9, (i['units'] + (i.get('listed') or 0)) / (i['perDay'] / 3 + 0.1)))}
+        if i.get('commodity'):
+            if i.get('median') and i['median'] > 0:
+                parts['over'] = c['over'] * max(0, i['price'] / i['median'] - 1)
+        else:
+            if i.get('bought') is not None and i.get('answers') is not None:
+                parts['race'] = c['race'] * math.log((i['bought'] + 0.5) / (i['bought'] + i['answers'] + 1))
+            if i.get('usual') and i['usual'] > 0:
+                parts['over'] = c['over'] * min(c['overMax'], max(0, math.log(i['price'] / i['usual'])))
+            if i.get('unsold') is not None:
+                parts['unsold'] = c['unsold'] * math.log(1 + i['unsold'])
+            if i.get('cost') is not None:
+                gain = (1 - AH_CUT) * i['price'] - i['cost']
+                parts['gain'] = c['gain'] * math.log(1 + max(0, gain) / 10000)
+                if gain < 0:
+                    parts['loss'] = c['loss']
+            else:
+                parts['noCost'] = c['noCost']
+            if i.get('under') is not None:
+                parts['view'] = c['view'] + c['ahead'] * math.log(1 + i['under'] + (i.get('at') or 0) / 2)
+    z = sum(parts.values())
+    if hours in (2, 24):
+        a, b = c['h%d' % hours]
+        z = a + b * z
+    return max(C['LEAST'], min(C['MOST'], 1 / (1 + math.exp(-z)))), parts
+
+
+class ConfidenceData:
+    """what the file and its older copies tell of the items you listed, joined (a record or a day of a newer copy wins):
+    recs = {key: records, oldest first}, rolls = {key: whole_rolls' days}, flows = {key: {UTC day: (buyers, answers,
+    minutes, from)}}: the daily lines that hold both (FRV-1020) and tell what no record does; from = the first record after
+    the scans the line holds, None for a day without records. looks = {key: the complete searches, oldest first}. spans =
+    {key: [(from, to, of a daily line)]}: the times a copy or a daily line tells the item's market of, with or without
+    auctions"""
+
+    def __init__(self, m, older=()):
+        self.copies, self.posts, self.spans = 0, {}, {}
+        for line in as_list(m.r.get('posts')):
+            f = str(line).split(',')
+            if len(f) > 6 and b36(f[0]) is not None:
+                self.posts.setdefault(f[2], []).append((EPOCH + b36(f[0]) * 60, b36(f[4]) or 0))
+        recs, rolls, lines, looks = ({key: {} for key in self.posts} for _ in range(4))
+        # the materials of what you posted: their records tell a recipe's cost at a post
+        recipes = _recipes(m)
+        mats = {k for key in self.posts if key in recipes for k, _ in recipes[key]['mats']} - set(self.posts)
+        recs.update((key, {}) for key in mats)
+        for c in saved_copies(m, older):
+            self.copies += 1
+            until = self._until(c)
+            for key in mats:
+                for rec in c.records(key):
+                    if rec['t']:
+                        recs[key].setdefault((rec['t'], rec['kind']), rec)
+            for key in self.posts:
+                own = [rec for rec in c.records(key) if rec['t']]
+                for rec in own:
+                    recs[key].setdefault((rec['t'], rec['kind']), rec)
+                had = c.rollups(key)
+                for roll in whole_rolls(had, own):
+                    rolls[key].setdefault(roll['day'], roll)
+                first = min((rec['t'] for rec in own if rec['kind'] == 'r'), default=None)
+                # a save has every record of the 72 hours before it (the AddOn prunes by the clock, not by the last scan),
+                # some items' longer: none in there is a word too
+                begin = min((rec['t'] - (rec.get('gap') or 0) * 60 for rec in own if rec['kind'] == 'r'), default=math.inf)
+                self.spans.setdefault(key, []).append((min(begin, c.saved_at - CONF_BUYERS * 60), until, False))
+                for roll in had:
+                    if roll['bought'] is not None:
+                        lines[key].setdefault(roll['day'], []).append((roll['gap'], roll['bought'], roll['answers'], first))
+                for s in c.searches(key):
+                    if s['t'] and s['full'] and s['exact']:
+                        looks[key].setdefault((s['t'], s['kind']), s)
+            del c   # before the next copy is read
+        self.recs = {key: [got[at] for at in sorted(got)] for key, got in recs.items()}
+        self.rolls = {key: [got[day] for day in sorted(got)] for key, got in rolls.items()}
+        self.looks = {key: [got[at] for at in sorted(got)] for key, got in looks.items()}
+        self.flows = {key: self._flows(key, got) for key, got in lines.items()}
+        for key, days in self.flows.items():
+            self.spans[key] += [(EPOCH + day * 86400, line[3] or EPOCH + (day + 1) * 86400, True) for day, line in days.items()]
+
+    @staticmethod
+    def _until(c):
+        """when a copy's data ends: its last scan or look at your auctions. The file can be younger, when it was copied"""
+        stamps = [t for t in (stamp_to_epoch(s[0][1:]) for s in c.scans) if t]
+        stamps += [snap['t'] for snap in (c.r.get('owned') or {}).values()
+                   if isinstance(snap, dict) and isinstance(snap.get('t'), (int, float))]
+        return min(c.saved_at, max(stamps)) if stamps else c.saved_at
+
+    def records(self, key):
+        """as Market.records: _listing_rows reads the joined records as those of one older copy"""
+        return self.recs.get(str(key), [])
+
+    def _flows(self, key, lines):
+        """a day's scans leave the records for its line one by one: the line of a day without records tells all of it, that
+        of the day the records begin in the scans before them; any other day is told by its records alone"""
+        begin = {}
+        for rec in self.recs[key]:
+            if rec['kind'] == 'r':
+                begin.setdefault(_utc_day(rec['t']), rec)
+        out = {}
+        for day, got in lines.items():
+            rec = begin.get(day)
+            if rec:
+                if rec['t'] - (rec.get('gap') or 0) * 60 <= EPOCH + day * 86400:
+                    continue   # the records tell the day from its first minute on
+                got = [line for line in got if line[3] == rec['t']]
+            if got:
+                gap, bought, answers, _ = max(got, key=lambda line: line[0])
+                out[day] = (bought, answers, gap, rec['t'] if rec else None)
+        return out
+
+    def reach(self, key, t):
+        """the moment from which on the saved data tells the item's market up to t without a hole; t itself inside one. The line
+        of t's own day tells nothing: it holds what came after t too (as in flow)"""
+        start = t
+        for since, until, line in sorted(self.spans.get(key, ()), key=lambda span: -span[1]):
+            if since < start <= until and not (line and until > t):
+                start = since
+        return start
+
+    def flow(self, key, since, until, capped=False):
+        """(buyers, answers, minutes covered) of the item between two moments, as FlowOf of trade/Confidence.lua counts them;
+        capped: a relist burst as FM.Buyers caps it. A daily line counts when its whole day is inside"""
+        bought = answers = cover = 0
+        before = quantity = None
+        for rec in self.recs.get(key, []):
+            if rec['t'] > until:
+                break
+            if rec['kind'] == 'r':
+                gap = rec.get('gap')
+                if rec['t'] > since and gap and 0 < gap <= CLEAN_GAP_MIN:
+                    cover += gap
+                    if not rec.get('unchanged'):
+                        bought += self._units(rec, quantity) if capped else rec.get('soldLow') or 0
+                        answers += self._answered(key, rec, before)
+                quantity = rec.get('qty') or 0
+            if rec.get('min'):
+                before = rec
+        for day, (b, a, gap, rest) in self.flows.get(key, {}).items():
+            start = EPOCH + day * 86400
+            if start >= since and (rest or start + 86400) <= until:
+                bought, answers, cover = bought + b, answers + a, cover + gap
+        return bought, answers, cover
+
+    @staticmethod
+    def _units(rec, quantity):
+        """FM.BoughtUnits: the units bought at the cheapest price, a relist burst capped"""
+        sold = rec.get('sold') or 0
+        units = rec['soldLow'] if rec.get('soldLow') is not None else sold * 0.3
+        if (rec.get('scans') or 1) == 1 and quantity and sold > 0.3 * quantity and (rec.get('new') or 0) >= 0.5 * sold:
+            units = min(units, 0.15 * quantity)
+        return units
+
+    def _answered(self, key, rec, before):
+        """FM.RecordAnswers: new auctions at the cheapest price of the record before or under it, none of them yours"""
+        low = rec.get('newMin')
+        if not before or not low or low > before['min'] or not rec.get('new'):
+            return 0
+        return 0 if any(unit == low and before['t'] < t <= rec['t'] for t, unit in self.posts[key]) else 1
+
+    def median(self, key, t):
+        """a commodity's usual price: the median of the average cheapest prices of the 7 local days before t's"""
+        today, sums = _day_index(t), {}
+        for rec in self.recs.get(key, []):
+            day = _day_index(rec['t'])
+            if rec.get('min') and today - USUAL_DAYS <= day < today:
+                e, scans = sums.setdefault(day, [0, 0]), rec.get('scans') or 1
+                e[0], e[1] = e[0] + scans * rec['min'], e[1] + scans
+        prices = {day: s / n for day, (s, n) in sums.items()}
+        for roll in self.rolls.get(key, []):
+            day = _roll_day(roll['day'])
+            if roll['avgMin'] is not None and today - USUAL_DAYS <= day < today:
+                prices[day] = roll['avgMin']
+        return _median(list(prices.values()))
+
+    def view(self, key, t, age):
+        """(moment, ladder with yours in it) of the newest view of the item's auctions at a post, at most age seconds old: a
+        complete search, else the last scan (without its ladder: made of the numbers its record keeps); None without one"""
+        for s in reversed(self.looks.get(key, [])):
+            if t - age <= s['t'] <= t:
+                return s['t'], s['ladder']
+        for rec in reversed(self.recs.get(key, [])):
+            if rec['kind'] == 'r' and rec['t'] <= t - 60:
+                if rec['t'] < t - age:
+                    return None
+                return rec['t'], rec.get('ladder') or (approx_ladder(rec) if rec.get('min') else [])
+        return None
+
+
+def confidence_batches(listings):
+    """{the listing's i: (its batch's units, the minute the batch begins)}: a pick, and the fit of FRV-1015, count the units
+    of the whole batch, not those of one listing of it"""
+    by, out = {}, {}
+    for L in sorted(listings, key=lambda L: (L['t'], L['i'])):
+        by.setdefault((L['key'], L['hours']), []).append(L)
+    for posts in by.values():
+        batch = []
+        for L in posts + [None]:
+            if batch and (L is None or L['t'] > batch[0]['t'] + CONF_BATCH):
+                out.update((x['i'], (sum(y['n'] for y in batch), batch[0]['t'])) for x in batch)
+                batch = []
+            batch.append(L)
+    return out
+
+
+def confidence_inputs(row, m, data, book, C, batches):
+    """what FM.Confidence would have known of a listing (a row of _listing_rows) when it went up. batches: confidence_batches"""
+    key, t, price = row['key'], row['tE'], row['unit']
+    units, start = batches[row['i']]
+    own = [L for L in book.by_key.get(key, []) if L is not row and (L['t'], L['i']) < (row['t'], row['i'])]
+
+    def gone(L):   # its cancelled units until the post
+        return sum(at <= row['t'] for at in L['cancels'])
+
+    def left(L):
+        return max(0, L['n'] - book.sold_before(L, row['t']) - gone(L)) if L['finish'] > row['t'] else 0
+
+    bought, _, cover = data.flow(key, t - CONF_BUYERS * 60, t, capped=True)
+    i = {'commodity': row['kind'] == 'c', 'price': price, 'units': units,
+         'listed': sum(left(L) for L in own if (L['hours'], batches[L['i']][1]) != (row['hours'], start)),
+         'perDay': bought / cover * 1440 if cover >= CONF_COVER else None}
+    if i['commodity']:
+        i['median'] = data.median(key, t)
+        return i
+    since = EPOCH + (_utc_day(t) - C['FLOW_DAYS']) * 86400
+    bought, answers, cover = data.flow(key, since, t)
+    i['bought'], i['answers'] = (bought / cover * 1440, answers / cover * 1440) if cover >= CONF_COVER else (None, None)
+    i['usual'] = usual_price([x for x in data.recs.get(key, []) if x.get('min')], data.rolls.get(key, []), t)
+    i['unsold'] = sum(1 for L in own if row['t'] - L['t'] <= C['UNSOLD_DAYS'] and L['unit'] <= price * C['SAME_PRICE']
+                      and book.sold_before(L, row['t']) < L['n'] and (row['t'] - L['t'] >= C['STOOD'] or gone(L)))
+    i['cost'], i['under'], i['at'] = row['cost'], None, None
+    view = None if m.has_variants(key) else data.view(key, t, C['VIEW_AGE'])
+    if view:
+        # yours in it: those that were up when it was taken (a search of the post's own minute can show the listing itself)
+        seen = minutes_of(view[0])
+        mine = [(L['unit'], max(0, L['n'] - book.sold_before(L, seen) - sum(at <= seen for at in L['cancels'])))
+                for L in own + [row] if L['t'] <= seen < L['finish']]
+        i['under'] = max(0, sum(level[1] for level in view[1] if level[0] < price) - sum(q for u, q in mine if u < price))
+        i['at'] = max(0, sum(level[1] for level in view[1] if level[0] == price) - sum(q for u, q in mine if u == price))
+    return i
+
+
+def confidence_rows(m, data, book, C):
+    """(your closed listings with the Confidence at their post, every listing's row, how many closed ones lie before the
+    records, how many have an outcome nothing tells yet). A row's told: the listing is over, its character has read its
+    auctions since and no sale waits for its mail (as FM.AnsweredSettle asks; also of one that sold out, or an alt's sales
+    would count without what it did not sell). Each measured one: kind, hours, t, key, n, said (the Confidence for its hours), sold (the share of its units
+    that sold in them), i, parts, sells ("Sells", FM.SellShare's rule, for its hours), row"""
+    rows = _listing_rows(m, book, m.settings or {}, [data], at_post=True)
+    out, early, untold, batches = [], 0, 0, confidence_batches([L for own in book.by_key.values() for L in own])
+    for row in rows:
+        over = row['finish'] <= book.now
+        row['told'] = over and not row['open'] and not row['waits'] and book.looked.get(row['char'], -math.inf) >= row['finish']
+        if not over or row['n'] <= 0 or not row['unit']:
+            continue
+        if not row['told']:
+            untold += 1
+            continue
+        if data.reach(row['key'], row['tE']) > row['tE'] - CONF_HISTORY * 60:
+            early += 1
+            continue
+        i = confidence_inputs(row, m, data, book, C, batches)
+        said, parts = confidence_of(i, row['hours'], C)
+        q, _ = sell_share(i['units'], i['listed'], i['perDay'], i['commodity'], row['unit'], i.get('usual'))
+        out.append({'kind': row['kind'], 'hours': row['hours'], 't': row['t'], 'key': row['key'], 'n': row['n'], 'said': said,
+                    'sold': min(1, row['sold'] / row['n']), 'i': i, 'parts': parts,
+                    'sells': length_share(q, row['hours'], row['kind']), 'row': row})
+    out.sort(key=lambda x: (x['t'], x['row']['i']))
+    return out, rows, early, untold
+
+
+def confidence_cell(rows, said='said'):
+    """{n, units, said, sold (the mean share of a listing's units that sold), units_sold (of all their units), gap (sold -
+    said in points), error (two standard errors of the gap, None for one listing)} of listings; None without any"""
+    if not rows:
+        return None
+    n, units = len(rows), sum(x['n'] for x in rows)
+    diffs = [100 * (x['sold'] - x[said]) for x in rows]
+    return {'n': n, 'units': units, 'said': sum(x[said] for x in rows) / n, 'sold': sum(x['sold'] for x in rows) / n,
+            'units_sold': sum(x['sold'] * x['n'] for x in rows) / units, 'gap': sum(diffs) / n,
+            'error': 2 * statistics.stdev(diffs) / math.sqrt(n) if n > 1 else None}
+
+
+def confidence_steps(rows, said='said'):
+    """([(step, cell)] in steps of 10%, the mean of the steps' gaps without their sign, by listings)"""
+    count = int(round(1 / CONF_STEP))
+    groups = {}
+    for x in rows:
+        groups.setdefault(min(count - 1, int(x[said] / CONF_STEP + 1e-9)), []).append(x)
+    steps = [('%d to %d%%' % (round(100 * k * CONF_STEP), round(100 * (k + 1) * CONF_STEP)), confidence_cell(groups[k], said))
+             for k in sorted(groups)]
+    return steps, sum(abs(c['gap']) * c['n'] for _, c in steps) / len(rows) if rows else None
+
+
+def confidence_split(rows):
+    """(the minute the newest third of the listings begins at, the older ones, the newest third)"""
+    cut = rows[len(rows) - max(1, len(rows) // 3)]['t']
+    return cut, [x for x in rows if x['t'] < cut], [x for x in rows if x['t'] >= cut]
+
+
+def confidence_bands(rows, kind):
+    """[(the term's name, its title, [(band, cell)])] of one kind's listings: four bands of the term's value and the
+    listings without one. Where the buyers are not known no other term counts, so such a listing has the first one's alone"""
+    out = []
+    for name, title, value, ends, names, missing in CONF_TERMS[kind]:
+        groups = {}
+        for x in rows:
+            if 'unknown' in x['parts']:
+                if name == 'load':
+                    groups.setdefault(missing, []).append(x)
+                continue
+            v = value(x['i'])
+            groups.setdefault(missing if v is None else names[bisect.bisect_left(ends, v)], []).append(x)
+        out.append((name, title, [(band, confidence_cell(groups[band])) for band in names + (missing,) if band in groups]))
+    return out
+
+
+def confidence_plans(m):
+    """the plan log's lines of picks that list what they make or buy, oldest first: {t, char, key, kind, conf, rank,
+    formula, hours, price and listing (None before 1.259), own: the plan's own choice, no amount of yours in it}"""
+    out = []
+    for line in as_list(m.r.get('plans')):
+        f = str(line).split(',')
+        t = b36(f[0])
+        if len(f) < 9 or t is None or f[3] == 'learn':
+            continue
+        price, listing = plan_price(f)
+        out.append({'t': t, 'char': f[1], 'key': f[2], 'kind': f[3], 'conf': int(f[7] or 0) / 100, 'rank': int(f[8] or 0),
+                    'formula': plan_formula(f), 'hours': plan_hours(f), 'price': price,
+                    'listing': listing / 100 if listing is not None else None,
+                    'own': not (len(f) > 9 and ('e' in f[9] or 'r' in f[9]))})
+    out.sort(key=lambda p: p['t'])
+    return out
+
+
+def _newest_line(lines, row, fits):
+    """the newest plan line of a listing's item and character of the 12h before it that fits"""
+    got = [p for p in lines.get((row['char'], row['key']), ()) if row['t'] - CONF_PLAN < p['t'] <= row['t'] and fits(p)]
+    return got[-1] if got else None
+
+
+def confidence_planned(rows, plans):
+    """({'trust', 'planned'}: the measured listings of a pick with what its newest plan line of the same length said):
+    trust = the "Conf." of a line before 1.259, how far its numbers could be trusted; planned = the Confidence of a line since
+    then, for a listing at the planned price"""
+    lines, out = {}, {'trust': [], 'planned': []}
+    for p in plans:
+        lines.setdefault((p['char'], p['key']), []).append(p)
+    for x in rows:
+        p = _newest_line(lines, x['row'], lambda p: p['hours'] == x['hours'])
+        if p and p['price'] is None and p['kind'] not in ('wait', 'swait'):   # (a wait's Conf. was the wait's too)
+            out['trust'].append(dict(x, line=p['conf']))
+        elif p and p['price'] and 1 / CONF_PLAN_PRICE <= x['row']['unit'] / p['price'] <= CONF_PLAN_PRICE:
+            out['planned'].append(dict(x, line=p['listing']))
+    return out
+
+
+def listing_ends(rows):
+    """what the units of each listing brought in the end (FRV-1015): {the listing's i: {row, n (its fresh units), sold, back
+    (copper after the cut), deposits (lost on the way by the units that sold or are still there)}}. Units that came back are
+    the first ones of their character's next post of the item within 7 days, and count for the listing they were first in"""
+    by, out = {}, {}
+    for x in sorted(rows, key=lambda x: (x['t'], x['i'])):
+        by.setdefault((x['char'], x['key']), []).append(x)
+    for posts in by.values():
+        pool = []   # [free from, units, the first listing, deposits lost a unit]
+        for x in posts:
+            need, parts = x['n'], []
+            pool.sort(key=lambda p: p[0])
+            for p in pool:
+                take = min(need, p[1]) if x['t'] - CONF_CHAIN <= p[0] <= x['t'] + 2 else 0
+                if take > 0:
+                    parts.append((take, p[2], p[3]))
+                    p[1], need = p[1] - take, need - take
+            out[x['i']] = {'row': x, 'n': need, 'sold': 0, 'back': 0, 'deposits': 0}
+            if need > 0:
+                parts.append((need, x['i'], 0))
+            sold, back = x['sold'] / x['n'], (x['expired'] + x['cancelled']) / x['n'] if x.get('told', True) else 0
+            deposit = (x['dep8'] or 0) * x['hours'] / 8
+            for units, first, lost in parts:
+                e = out[first]
+                e['sold'] += units * sold
+                e['back'] += units * sold * (1 - AH_CUT) * x['unit']
+                e['deposits'] += units * max(0, 1 - back) * lost
+                if back > 0:
+                    pool.append([x['finish'], units * back, first, lost + deposit])
+        for _, units, first, lost in pool:
+            out[first]['deposits'] += units * lost
+    return out
+
+
+def confidence_picks(rows, plans):
+    """the picks you listed, one per item, formula and day of a character, each with its first plan line: {char, day, formula,
+    rank, score (the line's Confidence x the profit per gold), gold (what its units cost), end (what they brought over it),
+    units, left (not sold yet)}, and how many listings had no known cost. Only the plan's own choices since 1.259 and the
+    fresh units of a listing whose outcome is told (confidence_rows)"""
+    lines, out, no_cost = {}, {}, 0
+    for p in plans:
+        if p['own'] and p['price']:
+            lines.setdefault((p['char'], p['key']), []).append(p)
+    for e in sorted(listing_ends(rows).values(), key=lambda e: (e['row']['t'], e['row']['i'])):
+        row = e['row']
+        p = _newest_line(lines, row, lambda p: True) if e['n'] > 0 and row['told'] else None
+        if not p:
+            continue
+        if not row['cost'] or row['cost'] <= 0:
+            no_cost += 1
+            continue
+        day = _day_index(row['tE'])
+        pick = out.setdefault((row['char'], day, p['formula'], row['key']), {
+            'char': row['char'], 'day': day, 'formula': p['formula'], 'rank': p['rank'], 't': row['t'], 'gold': 0, 'end': 0,
+            'score': p['listing'] * ((1 - AH_CUT) * p['price'] / row['cost'] - 1), 'units': 0, 'left': 0})
+        pick['gold'] += e['n'] * row['cost']
+        pick['end'] += e['back'] - e['sold'] * row['cost'] - e['deposits']
+        pick['units'] += e['n']
+        pick['left'] += e['n'] - e['sold']
+    return list(out.values()), no_cost
+
+
+def confidence_orders(picks):
+    """[{formula, order, days, picks, gold, end, first: [(gold, brought) of the first quarter, of the first half]}]: per Picks
+    formula the order its plans used and Confidence x profit per gold on the same picks. They are ordered within one
+    character's day (two picks or more); the pick the share ends in counts with its part"""
+    out = []
+    for formula in sorted({p['formula'] for p in picks}):
+        days = {}
+        for p in picks:
+            if p['formula'] == formula:
+                days.setdefault((p['char'], p['day']), []).append(p)
+        days = [day for day in days.values() if len(day) > 1]
+        if not days:
+            continue
+        for order, by in (('as planned', lambda p: (p['rank'], p['t'])), ('Confidence x profit', lambda p: (-p['score'], p['t']))):
+            first = []
+            for share in CONF_FIRST:
+                gold = end = 0
+                for day in days:
+                    room = share * sum(p['gold'] for p in day)
+                    for p in sorted(day, key=by):
+                        part = min(1, room / p['gold'])
+                        gold, end, room = gold + part * p['gold'], end + part * p['end'], room - part * p['gold']
+                        if room <= 0:
+                            break
+                first.append((gold, end))
+            every = [p for day in days for p in day]
+            out.append({'formula': formula, 'order': order, 'days': len(days), 'picks': len(every), 'first': first,
+                        'gold': sum(p['gold'] for p in every), 'end': sum(p['end'] for p in every)})
+    return out
+
+
+def confidence_answered(rows, log):
+    """(signs, items, [(group, listings)]) of the log of answered listings (R.answered, FRV-1020): your measured listings of
+    items since its first line, by the time since the item's last sign before them; None while the log is empty"""
+    signs = {}
+    for line in log:
+        f = str(line).split(',')
+        if len(f) > 6 and b36(f[0]) is not None:
+            signs.setdefault(f[1], []).append(b36(f[0]))
+    if not signs:
+        return None
+    start = min(min(at) for at in signs.values())
+    groups = [('within a day of a sign', []), ('1 to 3 days after', []), ('later', []), ('no sign before it', [])]
+    for x in rows:
+        if x['kind'] != 'i' or x['t'] < start:
+            continue
+        before = [at for at in signs.get(x['key'], ()) if at < x['t']]
+        age = x['t'] - max(before) if before else None
+        groups[3 if age is None else 0 if age <= 1440 else 1 if age <= 3 * 1440 else 2][1].append(x)
+    return sum(len(at) for at in signs.values()), len(signs), groups
+
+
+def _conf_cells(c):
+    return [c['n'], c['units'], '%.0f%%' % (100 * c['said']), '%.0f%%' % (100 * c['sold']), '%+.0f' % c['gap'],
+            '%.0f' % c['error'] if c['error'] is not None else '-', '%.0f%%' % (100 * c['units_sold'])]
+
+
+CONF_HEAD = ['listings', 'units', 'said', 'sold', 'gap', '+-', 'of all units']
+
+
+def cmd_confidence(m, args):
+    C = confidence_constants(args.addon)
+    if not C:
+        sys.exit('The constants of the Confidence were not found in trade/Confidence.lua (pass --addon <AddOns/ForeverFreeMarket folder>)')
+    data = ConfidenceData(m, args.older)
+    book = listings_book(m)
+    rows, every, early, untold = confidence_rows(m, data, book, C)
+    off = []   # (what, cell) of every number the end looks at
+
+    def note(what, cell):
+        if cell and cell['n'] >= CONF_LEAST and abs(cell['gap']) > CONF_OFF:
+            off.append((what, cell))
+
+    print('%d saved cop%s; %d closed listings of yours measured%s' % (
+        data.copies, 'y' if data.copies == 1 else 'ies', len(rows),
+        ', %s to %s' % (when(rows[0]['row']['tE']), when(rows[-1]['row']['tE'])) if rows else ''))
+    if early:
+        _say('%d more are left out: the saved data does not tell the %d hours before the post (a save keeps 72 hours of '
+             'records, and buyers and answers a day since FRV-1020; --older <copies of ForeverFreeMarket.lua> adds what they '
+             'still had, a hole between two of them stays one).' % (early, CONF_HISTORY // 60))
+    if untold:
+        _say('%d more are left out: nothing tells their outcome yet (their character has not opened the Auction House since '
+             'they ended, or the mail of a sale can still come).' % untold)
+    if not rows:
+        print('Nothing to measure: no closed listing of yours with records of its item before it.')
+        return
+    _say('said: the mean Confidence at the post for the listing\'s hours; sold: the mean share of a listing\'s units that sold '
+         'in them; gap: sold less said, in points; +-: two standard errors of the gap, as if no two listings had to do with '
+         'each other; of all units: a listing of many units counts as many. %d of the listings you cancelled: they count what '
+         'they had sold by then, as in the fit.' % sum(1 for x in rows if x['row']['cancelled']))
+
+    def steps_table(groups, said='said', noted=True):
+        tab = []
+        for label, part in groups:
+            steps, mean = confidence_steps(part, said)
+            for step, c in steps:
+                tab.append(['%s, %s' % (label, step)] + _conf_cells(c) + [''])
+                if noted:
+                    note('%s, %s' % (label, step), c)
+            if part:
+                c = confidence_cell(part, said)
+                tab.append(['%s, all' % label] + _conf_cells(c) + ['%.1f' % mean])
+                if noted:
+                    note('%s, all' % label, c)
+        table(tab, [''] + CONF_HEAD + ['mean gap'])
+
+    print('\n== Said against sold, by length')
+    lengths = [('%s %dh' % (label, h), [x for x in rows if x['kind'] == k and x['hours'] == h])
+               for k, label in CONF_KINDS for h in CONF_LENGTHS]
+    steps_table(lengths)
+    none = [label for label, part in lengths if not part]
+    if none:
+        print('Not measured, no listing: %s' % ', '.join(none))
+
+    print('\n== "Conf." and "Sells" on the listings of a pick (up to 12h after its plan, the same length)')
+    plans = confidence_plans(m)
+    planned = confidence_planned(rows, plans)
+    for name, title, said in (('trust', '"Conf." of a plan before 1.259, how far its numbers could be trusted', 'line'),
+                              ('trust', '"Sells" on the same listings', 'sells'),
+                              ('trust', 'the Confidence on the same listings', 'said'),
+                              ('planned', '"Conf." of a plan since 1.259, listed at the planned price', 'line')):
+        got = planned[name]
+        if got:
+            print('%s:' % title)
+            steps_table([(label, [x for x in got if x['kind'] == k]) for k, label in CONF_KINDS], said, name == 'planned')
+        elif said == 'line':
+            print('%s: not measured, no such listing' % title)
+    if planned['trust']:
+        _say('No plan line holds "Sells": it is worked out here by its rule (FM.SellShare, without the correction by the item\'s '
+             'own listings).')
+
+    cut, older, newest = confidence_split(rows)
+    print('\n== The newest third of the listings apart (since %s)' % when(epoch_of(cut)))
+    tab = []
+    for label, group in [('%s %dh' % (label, h), (k, h)) for k, label in CONF_KINDS for h in CONF_LENGTHS]:
+        for name, side in (('before', older), ('newest third', newest)):
+            chosen = [x for x in side if (x['kind'], x['hours']) == group]
+            c = confidence_cell(chosen)
+            if c:
+                tab.append(['%s, %s' % (label, name)] + _conf_cells(c) + ['%.1f' % confidence_steps(chosen)[1]])
+                note('%s, %s' % (label, name), c)
+    table(tab, [''] + CONF_HEAD + ['mean gap'])
+
+    print('\n== The terms of the formula, every length')
+    for kind, label in CONF_KINDS:
+        tab = []
+        for name, title, bands in confidence_bands([x for x in rows if x['kind'] == kind], kind):
+            for band, c in bands:
+                tab.append(['%s: %s' % (title, band)] + _conf_cells(c))
+                note('%s, %s: %s (%s)' % (label, title, band, name), c)
+        if tab:
+            table(tab, [label] + CONF_HEAD)
+
+    print('\n== The order of picks: what the gold it puts first brought in the end')
+    picks, no_cost = confidence_picks(every, plans)
+    orders = confidence_orders(picks)
+    if orders:
+        def brought(gold, end):
+            return '%s (%+.0f%%)' % (money(end), 100 * end / gold if gold else 0)
+        table([[o['formula'], o['order'], o['days'], o['picks'], money(o['gold'])] + [brought(*f) for f in o['first']] +
+               [brought(o['gold'], o['end'])] for o in orders],
+              ['formula', 'order', 'days', 'picks', 'gold', 'first quarter', 'first half', 'all of it'])
+        _say('Your listings of fresh units within 12h of a plan line with a price and a Confidence (since 1.259; no plan around '
+             'your own amounts), ordered within one character\'s day of two picks or more. Brought: the sales after the cut less '
+             'the cost and every deposit lost, over all later listings of the same units; %.0f of %.0f units are not sold yet. '
+             'Confidence x profit: per gold, at the planned price.' % (sum(p['left'] for p in picks), sum(p['units'] for p in picks)))
+    else:
+        lines = sum(1 for p in plans if p['price'])
+        print('Not measured: %s' % ('the plan log has no line with a price and its Confidence (plans since 1.259)' if not lines else
+                                    'no day with two listed picks of such plans (%d plan lines, %d listed picks)' % (lines, len(picks))))
+    if no_cost:
+        print('%d listings of picks left out: their cost is not known' % no_cost)
+
+    print('\n== Answered within minutes (the log of FRV-1020)')
+    answered = confidence_answered(rows, as_list(m.r.get('answered')))
+    if answered:
+        signs, items, groups = answered
+        print('%d sign%s on %d item%s; your listings of items since the first one:' % (
+            signs, '' if signs == 1 else 's', items, '' if items == 1 else 's'))
+        cells = [(label, confidence_cell(part)) for label, part in groups]
+        table([[label] + _conf_cells(c) for label, c in cells if c], [''] + CONF_HEAD)
+        for label, c in cells:
+            note('items, answered: %s' % label, c)
+    else:
+        print('Not measured: the log is empty')
+
+    print('\n== Off by more than %d points on %d listings or more' % (CONF_OFF, CONF_LEAST))
+    for what, c in sorted(off, key=lambda e: -abs(e[1]['gap'])):
+        print('  %s: said %.0f%%, sold %.0f%% (%d listings, %+.0f points%s)' % (
+            what, 100 * c['said'], 100 * c['sold'], c['n'], c['gap'],
+            '' if abs(c['gap']) > c['error'] else ', within the +-%.0f of chance' % c['error']))
+    if off:
+        _say('Candidates for a new fit of the constants of trade/Confidence.lua (how: FRV-1015).')
+    else:
+        print('  none: no new fit needed')
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description='ForeverFreeMarket analyzer')
     ap.add_argument('--sv', help='path to WTF/.../SavedVariables/ForeverFreeMarket.lua')
@@ -7201,6 +7915,12 @@ def main(argv=None):
     p.add_argument('files', nargs='*', metavar='PATH',
                    help='ForeverFreeMarket.lua (default: --sv, else the one found), then older copies of it')
     p.add_argument('--older', action='extend', nargs='+', metavar='PATH', help=older_help)
+    p = sub.add_parser('confidence', help='the Confidence (FRV-1020) measured again on your closed listings (FRV-1026): said '
+                                          'against sold by length, over time and by each term, the order of picks, the '
+                                          'listings answered within minutes, and what is off')
+    p.add_argument('files', nargs='*', metavar='PATH',
+                   help='ForeverFreeMarket.lua (default: --sv, else the one found), then older copies of it')
+    p.add_argument('--older', action='extend', nargs='+', metavar='PATH', help=older_help)
     args = ap.parse_args(argv)
     if getattr(args, 'files', None):
         # the first file is the one to read unless --sv names it
@@ -7214,7 +7934,7 @@ def main(argv=None):
     {'summary': cmd_summary, 'item': cmd_item, 'price': cmd_price, 'movers': cmd_movers, 'sales': cmd_sales,
      'craft': cmd_craft, 'flips': cmd_flips, 'room': cmd_room, 'listings': cmd_listings,
      'waits': cmd_waits, 'holds': cmd_holds, 'levels': cmd_levels, 'weeks': cmd_weeks,
-     'rises': cmd_rises}[args.cmd](market, args)
+     'rises': cmd_rises, 'confidence': cmd_confidence}[args.cmd](market, args)
 
 
 if __name__ == '__main__':
