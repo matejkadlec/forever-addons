@@ -46,6 +46,9 @@ ns.QUIET_SECONDS = 1
 ns.MAX_WAIT_SECONDS = 10
 -- A spell the game pushed onto the bars at most this long before a swap is reported came with the swap (seconds)
 ns.PUSH_LEAD_SECONDS = 3
+-- Seconds until a pushed spell is surely in its slot: on the bars where the game shows it flying in, its code writes
+-- the spell into the slot, over whatever is there, only when that ends (1.6 s, IconIntroAnimation); the rest is margin
+ns.PUSH_LAND_SECONDS = 2.5
 
 -- How much the chat says: nothing, a line per run that changed something, or also why a run changed nothing
 ns.CHAT_LEVELS = { "off", "changes", "all" }
@@ -309,11 +312,13 @@ function ns.PutBack(record, slot, macros, pushed)
         if slot.type == "macro" and slot.text == record.name then
             return "there"
         end
-        return "wait", "filled"
     end
     local macro = ns.FindMacro(macros, record.name, record.body)
     if not macro then
         return "drop", "gone"
+    end
+    if slot and not pushed then
+        return "wait", "filled"
     end
     return "place", macro
 end
@@ -382,6 +387,16 @@ function ns.StartSwap(pushes, now)
     for _, push in ipairs(pushes) do
         push.swap = true
     end
+end
+
+-- True once every push has had the time to land in its slot
+function ns.PushesLanded(pushes, now)
+    for _, push in ipairs(pushes) do
+        if now - push.at < ns.PUSH_LAND_SECONDS then
+            return false
+        end
+    end
+    return true
 end
 
 -- The swap's push a slot still holds, nil for anything else: the slot's newest push, when the slot holds that very

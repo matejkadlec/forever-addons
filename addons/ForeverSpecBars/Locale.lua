@@ -28,6 +28,7 @@ L.UNDONE_NOTE = "They go off again at the next swap or login: turn %s off (%s of
 L.WAIT_COMBAT = "The action bars cannot change in combat: it happens as soon as the fight ends"
 L.WAIT_CURSOR = "Your cursor holds something: put it down first"
 L.WAIT_SPELLS = "The game has not told your spells yet: try again in a moment"
+L.WAIT_PUSHES = "The game is still putting spells on your action bars: try again in a moment"
 L.WAIT_MACROS = "The game does not tell your macros now: try again in a moment"
 L.UNDO_COMBAT = "The action bars cannot change in combat: try again after the fight"
 L.NO_DUAL_SPEC = "This character has no second talent spec, so there is nothing to do"

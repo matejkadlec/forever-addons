@@ -193,7 +193,7 @@ end
 
 -- Let the bars settle: the quiet time passes and the frame's OnUpdate runs the waiting run
 local function Settle(ns, env, seconds)
-    env.clock = env.clock + (seconds or 2)
+    env.clock = env.clock + (seconds or 3)
     local onUpdate = ns.engine.scripts.OnUpdate
     if onUpdate then
         onUpdate(ns.engine, 0)
@@ -215,6 +215,16 @@ local function Push(env, c, spell, slot)
     c.slots[slot] = { spell = spell }
     env.FireEvent("SPELL_PUSHED_TO_ACTIONBAR", spell, slot, (slot - 1) % 12 + 1)
     env.FireEvent("ACTIONBAR_SLOT_CHANGED", slot)
+end
+
+-- The same as the client's own code does it on the bars it animates: the event first, and the spell lands in the slot,
+-- over whatever is there, when its intro ends (IconIntroAnimation, 1.6 s). Returns what lets it land
+local function PushLate(env, c, spell, slot)
+    env.FireEvent("SPELL_PUSHED_TO_ACTIONBAR", spell, slot, (slot - 1) % 12 + 1)
+    return function()
+        c.slots[slot] = { spell = spell }
+        env.FireEvent("ACTIONBAR_SLOT_CHANGED", slot)
+    end
 end
 
 -- The slots that hold a spell itself, not a macro of it
@@ -453,6 +463,32 @@ H.test("the same when the push comes before the swap is reported, and when the r
     BothBack(env, c, "after a fight")
 end)
 
+H.test("a run waits until the pushed spells have landed in their slots, also one the player asks for", function()
+    local ns, env, c = TwoHeld()
+    for round = 1, 3 do
+        env.FireEvent("PLAYER_TALENT_UPDATE")
+        c.group = 2
+        env.FireEvent("ACTIVE_TALENT_GROUP_CHANGED", 2, 1)
+        local first, second = PushLate(env, c, 20216, 40), PushLate(env, c, 20473, 50)
+        local calls = #c.calls
+        if round == 2 then
+            env.SlashCmdList.FSB("run")
+        elseif round == 3 then
+            env.SlashCmdList.FSB("undo")
+        end
+        -- the bars are quiet for longer than a run waits for, but the spells are still on their way
+        Settle(ns, env, 1.5)
+        H.eq(#c.calls, calls, "round " .. round)
+        env.clock = env.clock + 0.1
+        first()
+        second()
+        Settle(ns, env, 1.1)
+        BothBack(env, c, "round " .. round)
+        H.eq(Slot(c, 50), "empty")
+        Swap(ns, env, c, 1)
+    end
+end)
+
 H.test("a pushed spell under another rank's ID is still the pushed one", function()
     local ns, env, c = TwoHeld()
     SPELLS[20930] = "Holy Shock"
@@ -501,6 +537,7 @@ H.test("a pushed spell without a macro that came back stays, and one learned out
     -- after the swap's run a new spell is no push of the swap either
     Push(env, c, 20216, 52)
     env.SlashCmdList.FSB("run")
+    Settle(ns, env)
     H.eq(Slot(c, 52), "spell 20216")
 end)
 

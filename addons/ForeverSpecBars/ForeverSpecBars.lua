@@ -570,10 +570,10 @@ end
 
 local OnUpdate
 
--- Ask for a run once the bars are quiet (after a swap, at login, after combat)
-local function RequestRun(reason, tries)
+-- Ask for a run once the bars are quiet (after a swap, at login, after combat); manual: the player asked for it
+local function RequestRun(reason, tries, manual)
     wantSpells = nil
-    pending = { requested = Now(), reason = reason, tries = tries or 0 }
+    pending = { requested = Now(), reason = reason, tries = tries or 0, manual = manual }
     engine:SetScript("OnUpdate", OnUpdate)
 end
 
@@ -658,6 +658,12 @@ local function TryRun(request)
         Explain(request, L.WAIT_COMBAT)
         return "later"
     end
+    if not ns.PushesLanded(pushes, Now()) then
+        -- a macro put back now would be written over by a spell that is still on its way to the slot
+        Log("RUN " .. request.reason .. ": pushed spells are still landing")
+        RequestRun(request.reason, request.tries, request.manual)
+        return "later"
+    end
     if CursorKind() then
         return TryLater(request, L.WAIT_CURSOR) and "later" or "failed"
     end
@@ -739,13 +745,14 @@ local function Run(request)
 end
 ns.Run = Run
 
--- The waiting run starts once the bars were quiet long enough
+-- The waiting run starts once the bars were quiet long enough and the spells the game pushed are in their slots
 OnUpdate = function()
     if not pending then
         engine:SetScript("OnUpdate", nil)
         return
     end
-    if not ns.SettleDue(Now(), pending.requested, lastChange, ns.QUIET_SECONDS, ns.MAX_WAIT_SECONDS) then
+    if not ns.SettleDue(Now(), pending.requested, lastChange, ns.QUIET_SECONDS, ns.MAX_WAIT_SECONDS)
+        or not ns.PushesLanded(pushes, Now()) then
         return
     end
     local request = pending
@@ -762,6 +769,10 @@ local function Undo()
     end
     if Call(InCombatLockdown) ~= false then
         ns.Print(L.UNDO_COMBAT)
+        return
+    end
+    if not ns.PushesLanded(pushes, Now()) then
+        ns.Print(L.WAIT_PUSHES)
         return
     end
     if CursorKind() then
@@ -1018,7 +1029,7 @@ local function DisableAddon()
     ns.SetAddonEnabled(false)
 end
 
--- /fsb run: the rule now, without the wait for the bars to settle
+-- /fsb run: the rule now, without the wait for the bars to settle (only pushed spells still on their way hold it up)
 local function RunNow()
     pending = nil
     Run({ reason = "manual", manual = true, tries = 0 })

@@ -160,6 +160,9 @@ H.test("a record goes back into its empty slot, waits for one in use, and is giv
     action, detail = ns.PutBack(record, { type = "macro", id = 9, text = "Heal" }, macros)
     H.eq(action, "wait", "another macro")
     H.eq(detail, "filled")
+    action, detail = ns.PutBack({ slot = 37, name = "Old", body = "x" }, { type = "spell", id = 635 }, macros)
+    H.eq(action, "drop", "a macro that is gone does not wait for its slot")
+    H.eq(detail, "gone")
     -- filled by the swap's push: as good as empty
     action, detail = ns.PutBack(record, { type = "spell", id = 635 }, macros, true)
     H.eq(action, "place")
@@ -210,6 +213,15 @@ H.test("the pushes of a swap: those since it and shortly before it, the newest o
     H.eq(ns.SwapPush(pushes, 8, Spell(1), NameOf), nil, "another slot")
     ns.NotePush(pushes, { slot = 7, spell = 2, name = "intimidation", at = 501 }, true)
     H.eq(ns.SwapPush(pushes, 7, Spell(1), NameOf), nil, "the slot's newest push counts")
+end)
+
+H.test("pushed spells need a moment to land in their slots", function()
+    local pushes = {}
+    H.eq(ns.PushesLanded(pushes, 100), true)
+    ns.NotePush(pushes, { slot = 7, spell = 1, at = 100 }, true)
+    ns.NotePush(pushes, { slot = 8, spell = 2, at = 101 }, true)
+    H.eq(ns.PushesLanded(pushes, 100 + ns.PUSH_LAND_SECONDS), false, "the last one is still on its way")
+    H.eq(ns.PushesLanded(pushes, 101 + ns.PUSH_LAND_SECONDS), true)
 end)
 
 H.test("a macro casts the spells of its commands, not one it only shows", function()

@@ -1,6 +1,6 @@
 # Changelog: Forever Spec Bars
 
-## 1.0.13
+## 1.0.14
 
 - After a spec swap a macro always comes back to its slot, also when the game has put a newly taught spell there by itself. That spell goes, and so does a copy of it in another slot when its macro is back on your bars. Before, the macro was forgotten and the spell could be on your bars twice
 - You can keep a different macro in the same slot for each spec
