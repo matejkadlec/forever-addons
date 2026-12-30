@@ -6,8 +6,8 @@ local _, FM = ...
 --   Profit: 40s
 -- Until 1.232 they were two lines of our own above Create All, beside Auctionator's "To Craft" and "Profit" with its own
 -- numbers. Now the two stand where Auctionator writes them, as it writes them, with the numbers of the recipe's row on the
--- Craft tab (its tooltip on hover). Before the session's first numbers a grey line says how to get them (only the
--- marketplace computes, FRV-721).
+-- Craft tab (its tooltip on hover), or, for a recipe without one, the ones the row would have (FRV-1258), so they are there
+-- when the window opens. Profit only for what the AH takes: an enchant and a soulbound item have To Craft alone.
 --
 -- Auctionator (Source_Mainline/CraftingInfo) draws both lines, and others its options add, in one font string, Total, of
 -- its frame AuctionatorCraftingInfoProfessionsFrame. While ours show that string is hidden and ours stands at its place;
@@ -27,11 +27,11 @@ local math_max = math.max
 
 local UNDER_REAGENTS = 5 -- as Auctionator's frame
 local LINE_SPACING = 1.5 -- as its Total
+local WIDEST = 215 -- a longer text wraps: Auctionator's Search stands right of the lines, in its frame of 300
 local GREY, WHITE, RED = "|cFF9D9D9D", FM.COLOR.WHITE, "|cFFFF2020" -- (red: the client's RED_FONT_COLOR)
 
-local line           -- our two lines on the recipe's form
-local shownRow       -- the row they show
-local shownTab       -- the tab it is on
+local line           -- our lines on the recipe's form
+local shown          -- the numbers they show (FM.RecipeNumbers)
 local hidden = false -- Auctionator's lines are hidden by us
 
 local function Page()
@@ -63,12 +63,19 @@ end
 
 ---------------------------------------------------------------- the lines
 
+-- The materials without a price, else the row's tooltip
 local function RowTip(self)
-    local row = shownRow
-    if not row then return end
+    local missing, row = shown and shown.missing, shown and shown.row
+    if not (missing or row) then return end
     GameTooltip:SetOwner(self, "ANCHOR_TOPRIGHT")
+    if missing then
+        GameTooltip:SetText("Materials without a price", 1, 1, 1)
+        for _, key in ipairs(missing) do GameTooltip:AddLine(FM.NoPriceText(key), 1, 0.82, 0, true) end
+        GameTooltip:Show()
+        return
+    end
     GameTooltip:SetText(FM.GetName(row.key), 1, 1, 1)
-    FM.TipCraft(FM.RowTipWriter(GameTooltip, FM.RowTipView(shownTab)), row, shownTab)
+    FM.TipCraft(FM.RowTipWriter(GameTooltip, FM.RowTipView(shown.tab)), row, shown.tab)
     GameTooltip:Show()
 end
 
@@ -102,10 +109,26 @@ end
 
 -- An amount as Auctionator writes it: the coin icons, white, a loss red with a minus
 local function Money(copper)
-    if type(copper) ~= "number" then return GREY .. "no price yet|r" end
     local whole = math_floor(math_abs(copper) + 0.5)
     local text = type(GetMoneyString) == "function" and GetMoneyString(whole, true) or FM.FormatMoney(whole)
     return (copper < 0 and whole > 0 and RED .. "-" or WHITE) .. text .. "|r"
+end
+
+-- The lines' text; nil for none
+local function Text(n)
+    if not n then return nil end
+    if n.unscanned then return GREY .. "Scan the AH once for prices|r" end
+    local text = (_G.AUCTIONATOR_L_TO_CRAFT_COLON or "To Craft:") .. " "
+    if n.cost then
+        text = text .. Money(n.cost)
+    elseif #n.missing == 1 then
+        text = text .. GREY .. "no price for " .. FM.GetName(n.missing[1]) .. "|r"
+    else
+        text = text .. GREY .. "no price for " .. #n.missing .. " materials|r"
+    end
+    local profit = n.sale == "never" and GREY .. "never seen on the AH|r" or n.sale == "profit" and n.profit and Money(n.profit)
+    if profit then text = text .. "\n" .. (_G.AUCTIONATOR_L_PROFIT_COLON or "Profit:") .. " " .. profit end
+    return text
 end
 
 -- The lines follow the recipe selected, the numbers and the setting
@@ -115,29 +138,35 @@ function FM.RecipeLineUpdate()
     -- (a recipe without reagents has no cost: Auctionator writes nothing there either)
     local on = FM.GetSettings().recipeLine ~= false and FM.MarketEnabled() and Shown(form.Reagents)
     local spell = on and Selected() or nil
-    local trade = FM.trade
-    local computed = type(trade) == "table" and not trade.empty and not trade.rowless
-    shownRow, shownTab = nil, nil
-    if spell then shownRow, shownTab = FM.RecipeRow(spell) end
+    -- (a closed window asks for nothing: it updates when it opens)
+    local open = spell and Answer(form.IsVisible, form)
+    shown = open and FM.RecipeNumbers(spell) or nil
     local other = Auctionator(form)
     if other and (spell or hidden) then
+        -- a recipe without numbers of ours never shows Auctionator's in their place
         hidden = spell ~= nil
         other.Total:SetShown(not hidden)
     end
-    line:SetShown(spell ~= nil)
-    if not spell then return end
-    if shownRow or computed then
-        -- a recipe without a row has no price of ours, and never shows Auctionator's in its place
-        local cost, profit
-        if shownRow then cost, profit = FM.RecipeNumbers(shownRow) end
-        line.text:SetText((_G.AUCTIONATOR_L_TO_CRAFT_COLON or "To Craft:") .. " " .. Money(cost) .. "\n"
-            .. (_G.AUCTIONATOR_L_PROFIT_COLON or "Profit:") .. " " .. Money(profit))
-    else
-        line.text:SetText(GREY .. "Open the marketplace once\nfor cost and profit.|r") -- (as narrow as the two lines: Auctionator's Search stands right of them)
-    end
-    line:EnableMouse(shownRow ~= nil)
+    local text = Text(shown)
+    line:SetShown(text ~= nil)
+    if not text then return end
+    line.text:SetWidth(0)
+    line.text:SetText(text)
+    if line.text:GetStringWidth() > WIDEST then line.text:SetWidth(WIDEST) end
+    line:EnableMouse((shown.missing or shown.row) ~= nil)
     line:SetSize(math_max(1, line.text:GetStringWidth()), math_max(1, line.text:GetStringHeight()))
     PlaceLine(form, other)
+end
+
+-- The same in the next frame, once for all that asks for it until then
+local due = false
+function FM.RecipeLineSoon()
+    if due or not (line and Answer(line:GetParent().IsVisible, line:GetParent())) then return end
+    due = true
+    C_Timer.After(0, function()
+        due = false
+        FM.RecipeLineUpdate()
+    end)
 end
 
 local function Create(form)
@@ -163,3 +192,8 @@ local function Hook()
 end
 
 FM.On("ADDON_LOADED", Hook) -- (Blizzard_Professions loads on demand)
+FM.On("TRADE_SKILL_LIST_UPDATE", FM.RecipeLineSoon)
+-- An item's data the client did not have: a name, whether it binds, the vendor price (a failed answer is asked no more)
+FM.On("GET_ITEM_INFO_RECEIVED", function(_, success)
+    if success ~= false then FM.RecipeLineSoon() end
+end)

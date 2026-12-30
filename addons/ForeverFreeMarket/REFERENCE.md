@@ -5133,9 +5133,18 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
 * **The profession window's lines** (1.221, FRV-499; as Auctionator's since 1.233, FRV-939; `trade/RecipeLine.lua`,
   `ui/RecipeLine.lua`): for the recipe selected in your own profession window (not a linked, a guild's or an NPC's), under
   its reagents: "To Craft: 1g 12s" and "Profit: 40s", the numbers of the recipe's row on the Craft tab as this character
-  makes it (the Learn tab's for one not learned yet), its tooltip on hover, with List at. A loss is red with a minus. A
-  part without a price and a recipe without a row read "no price yet"; before the session's first numbers (the marketplace
-  computes, nothing else does) a grey line says to open the marketplace once; nothing for a recipe without reagents
+  makes it (the Learn tab's for one not learned yet), its tooltip on hover, with List at. A loss is red with a minus.
+  Nothing for a recipe without reagents
+  * A recipe without a row (just learned, an enchant, the marketplace not opened yet) has the numbers its row would have
+    (1.254, FRV-1258): worked out for that recipe alone, as the Craft tab prices it (as many crafts as the budget pays
+    for, at most 5; materials you can craft yourself, a vendor's; the sell price held to the item's last days). No
+    computing starts for it. It is kept until the prices, your recipes, the settings or the budget change. Not as the item
+    tooltip prices a craft (one craft, the newest listings): the number would change when the row comes
+  * A material without a price is named, "To Craft: no price for Strange Dust"; with several, "no price for 2 materials"
+    and each on hover, with how to get its price. Without any prices a grey line says "Scan the AH once for prices"
+  * Profit only for what the AH takes: an enchant (it makes no item), a soulbound and a quest item have To Craft alone. An
+    item nobody lists and no sale is known of: "Profit: never seen on the AH". While the client has not told whether an
+    item can be sold the line is left out, and comes by itself
   * They stand where Auctionator writes its two, in its font and with its coins, and Auctionator's are hidden: only their
     text (`Total` of `AuctionatorCraftingInfoProfessionsFrame`), so its Search button, its files and its settings stay as
     they are, and other lines its options add to that text go with it. Without Auctionator, or with its lines switched off

@@ -1,5 +1,10 @@
 # Changelog: Forever Free Market
 
+## 1.254.0
+
+- **Profession window:** "To Craft" shows for every recipe as soon as you open the window, enchants and recipes you just learned included, without opening the marketplace first. "no price yet" is gone: a material without a price is named ("no price for Strange Dust")
+- **Profession window:** "Profit" shows only for what you can sell on the Auction House. Enchants and soulbound items have "To Craft" alone, and an item nobody has listed yet says "never seen on the AH"
+
 ## 1.253.4
 
 - **Selling, Buying, Cancelling:** the message under the list is a little larger. It is yellow when it says why the button is off and you can do something about it, for example "A vendor pays more: 1g 20s 0c per unit after the 5% cut." White means it is only for a moment, orange is a warning, and how old a price is stays grey. A message too long for the larger size keeps the size it had
