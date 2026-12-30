@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.259.0
+## 1.259.1
 
 - **Picks:** "Conf." is now the real chance that a pick sells at the price it tells you to list at, in the hours of its listing. It takes the place of "Sells" and of the old "Conf.", which only said how far the numbers could be trusted. Under 50% the tooltip says what lowers it the most
 - **Picks:** the price to list at is the one that brings the most for its chance to sell, no longer always one copper under the cheapest. It is never under what a unit cost you

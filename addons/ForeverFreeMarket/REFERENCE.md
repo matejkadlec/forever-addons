@@ -3945,10 +3945,11 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     shown: the pick shows it in place, confirmed, or it goes:
   * **A search counts a Dip's depth again** (1.215.3, FRV-831; `FM.FlipRecount`, `FM.SetPickDepth`): every AH search that
     still shows a Dip pick's units counts the units of others under its list price anew, less those it still buys. Its
-    wait step, its List at and Price back lines, the hours and chances and the score follow at once; its Confidence and
-    Expected fall to what the chance now leaves of the planned profit, with an orange line "The AH search at 17:26 shows
-    841 of others under your price, 541 when it was planned: the price comes back later." (a smaller depth shows its
-    hours and chances, its profit only counts in the next plan). A commodity's stay in the column they were planned in, after
+    wait step, its List at and Price back lines, the hours and chances, its Confidence and the score follow at once, up or
+    down; its Expected falls to what the chance now leaves of the planned profit, with an orange line "The AH search at
+    17:26 shows 841 of others under your price, 541 when it was planned: the price comes back later." (a smaller depth
+    shows its hours, chances and Confidence, its profit only counts in the next plan; a Dip frozen before 1.259 keeps its
+    Confidence at most as planned). A commodity's stay in the column they were planned in, after
     a slide or not (`pick.dip.slid`, `.usual`; 1.246, FRV-852; a Dip frozen before it counts as after a slide), and its
     amount stays the bought one. Behind more than 24 hours of buyers the rule makes no
     Dip: the pick stays until the next plan, its step says "no longer a Dip: 30h of buyers under it" in orange, its
