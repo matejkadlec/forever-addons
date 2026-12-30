@@ -44,13 +44,13 @@ local function RoutePrice(route, view)
 end
 
 -- The materials of a number of crafts on a row, per craft: parts, cost, approx, refUsed. False when one has no price
--- (row.missing; parts: the ones before it)
-local function PriceParts(row, view, crafts)
+-- (row.missing; parts: the ones before it). byProduct: the recipes that craft the materials (nil: the pass's)
+local function PriceParts(row, view, crafts, byProduct)
     local craft = row.craft
     local cost, parts = 0, {}
     row.parts, row.cost, row.approx, row.refUsed, row.missing = parts, nil, nil, nil, nil
     -- another character's craft crafts its materials from that character's own recipes (FRV-12)
-    local own = craft.other and (TC.passByChar[craft.char] or {}) or nil
+    local own = byProduct or craft.other and (TC.passByChar[craft.char] or {}) or nil
     for i, g in ipairs(craft.reagents) do
         local m = MaterialUnit(g.key, g.n * crafts, view, nil, own)
         if not m then
@@ -71,22 +71,22 @@ end
 -- you make one craft of 90g, so the dearer units five of them would reach do not count. row.batch = those crafts,
 -- row.batchCost = what they cost, row.batchMore = what one more would (nil at BATCH): what BatchStands asks. No budget: BATCH
 -- crafts, as the lines of the history are priced ("Past 3 days"), which compare scans, not budgets
-local function PriceBatch(row, view, budget)
+local function PriceBatch(row, view, budget, byProduct)
     row.batch, row.batchCost, row.batchMore = nil, nil, nil
-    if not PriceParts(row, view, BATCH) then return false end
+    if not PriceParts(row, view, BATCH, byProduct) then return false end
     local n, cost, more = BATCH, BATCH * row.cost, nil
     if budget and cost > budget then
         -- fewer cost no more each, so what the budget pays for at this price it pays for; then one more at a time
         n, more = math_max(1, math_min(BATCH - 1, math_floor(budget / row.cost))), cost
         while n + 1 < BATCH do
-            PriceParts(row, view, n + 1)
+            PriceParts(row, view, n + 1, byProduct)
             if (n + 1) * row.cost > budget then
                 more = (n + 1) * row.cost
                 break
             end
             n = n + 1
         end
-        PriceParts(row, view, n)
+        PriceParts(row, view, n, byProduct)
         cost = n * row.cost
     end
     row.batch, row.batchCost, row.batchMore = n, cost, more
@@ -99,8 +99,8 @@ local function BatchStands(row, budget)
     return (row.batch == 1 or row.batchCost <= budget) and not (row.batchMore and row.batchMore <= budget)
 end
 
--- budget: FM.PlanFunds' (nil: priced for BATCH crafts)
-local function CraftRow(craft, view, budget)
+-- budget: FM.PlanFunds' (nil: priced for BATCH crafts); byProduct: as PriceParts (a row made without a pass)
+local function CraftRow(craft, view, budget, byProduct)
     local row = { key = craft.key, craft = craft, learned = craft.learned }
     local sell, sellSrc, p, atFloor = SellPrice(craft.key, view)
     row.atFloor = atFloor
@@ -108,7 +108,7 @@ local function CraftRow(craft, view, budget)
     row.qty = p and p.qty or 0
     row.own = p and p.own or 0
     row.sell, row.sellSrc = sell, sellSrc
-    if not PriceBatch(row, view, budget) then return row end
+    if not PriceBatch(row, view, budget, byProduct) then return row end
     -- recipe still to learn: the cheapest way (trainer, vendor or the pattern on the AH)
     if not craft.learned then
         -- the routes open at your skill now; for a recipe above it, every route
@@ -398,6 +398,6 @@ end
 
 -- Handed on to the files after this one
 TC.CraftRow, TC.AddLostDeposit, TC.Track, TC.EntryMinutes = CraftRow, AddLostDeposit, Track, EntryMinutes
-TC.RefitRows = RefitRows
+TC.RefitRows, TC.PriceBatch = RefitRows, PriceBatch
 TC.PruneHistory, TC.AddHistory, TC.Averages, TC.SoldPer12h = PruneHistory, AddHistory, Averages, SoldPer12h
 TC.SoldLatest, TC.PackPer12h = SoldLatest, PackPer12h

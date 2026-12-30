@@ -190,12 +190,12 @@ end
 -- price now, that price (row.capped), the units bought in the last 8 hours (row.buyers8), row.sellSrc = "blend" and the
 -- price to list it at (row.listAt, FM.RisenListPrice, FRV-783: any other row lists at row.sell). Your own listing's price
 -- stays. judgeNow: the pass's time. boughtThen(key): those units at an older scan (Backfill), whose row is judged against
--- the history of now, as the rows of the pass
+-- the history of now, as the rows of the pass. now: the time to judge at without a pass (trade/RecipeLine.lua)
 TC.judgeNow = 0
-JudgeSell = function(row, boughtThen)
+JudgeSell = function(row, boughtThen, now)
     if not row.sell or row.sellSrc == "own" then return end
     local bought
-    row.usual, row.usualDays, row.history, bought = JudgedBy(row.key, TC.judgeNow)
+    row.usual, row.usualDays, row.history, bought = JudgedBy(row.key, now or TC.judgeNow)
     if not row.history or row.sell <= row.history then return end
     if boughtThen then bought = boughtThen(row.key) end
     local judged = FM.JudgedPrice(row.sell, row.history, bought, 1, row.floor)

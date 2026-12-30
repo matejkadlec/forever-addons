@@ -599,14 +599,15 @@ local function FromUse(spell)
 end
 
 -- Product, basic reagents and the least units per craft (quantityMin) of a recipe from the profession window's
--- schematic, nil when it has no item product
-local function FromSchematic(spell)
+-- schematic, nil when it has no item product; anyResult: also of a recipe that makes no item (an enchant), without a key
+local function FromSchematic(spell, anyResult)
     local api = C_TradeSkillUI and C_TradeSkillUI.GetRecipeSchematic
     if not api then return nil end
     local ok, s = pcall(api, spell, false)
     if not ok or type(s) ~= "table" then return nil end
     local product = s.outputItemID
-    if not (IsNumber(product) and product > 0) then return nil end
+    if not (IsNumber(product) and product > 0) then product = nil end
+    if not product and not anyResult then return nil end
     local basic = Enum and Enum.CraftingReagentType and Enum.CraftingReagentType.Basic or 1
     local reagents, byKey = {}, {}
     for _, slot in ipairs(type(s.reagentSlotSchematics) == "table" and s.reagentSlotSchematics or {}) do
@@ -625,10 +626,11 @@ local function FromSchematic(spell)
         end
     end
     if #reagents == 0 then return nil end
-    return { key = tostring(product), reagents = reagents, least = Least(s.quantityMin) }
+    return { key = product and tostring(product) or nil, reagents = reagents, least = Least(s.quantityMin) }
 end
 
-FM.RecipeSchematic = FromSchematic -- a known recipe no list has is built from it too (trade/sources/, FRV-638)
+-- A known recipe no list has is built from it too (trade/sources/, FRV-638), and the profession window's lines (FRV-1258)
+FM.RecipeSchematic = FromSchematic
 
 -- The same from ForeverArtisan's recipe of that spell (its recipe ID is the spell ID; makes is the sure, whole number
 -- of units a craft makes, trade/sources/)

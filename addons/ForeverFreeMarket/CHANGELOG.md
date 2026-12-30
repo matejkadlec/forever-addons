@@ -1,5 +1,10 @@
 # Changelog: Forever Free Market
 
+## 1.254.0
+
+- **Profession window:** "To Craft" shows for every recipe as soon as you open the window, enchants and recipes you just learned included, without opening the marketplace first. "no price yet" is gone: a material without a price is named ("no price for Strange Dust")
+- **Profession window:** "Profit" shows only for what you can sell on the Auction House. Enchants and soulbound items have "To Craft" alone, and an item nobody has listed yet says "never seen on the AH"
+
 ## 1.253.3
 
 - **Picks, Materials:** a craft pick's tooltip shows what you have and what you need of each material, "80/80" or "17/20", what to do about the rest ("craft 3", "buy 9 at Edna Mullby") and how many crafts it is enough for. The first line gives the answer: "You can make 8 of 10 now. Missing: 9 Salt (Edna Mullby, Trade District)"

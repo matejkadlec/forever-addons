@@ -2,10 +2,12 @@
 -- (FRV-499, FRV-939; no cart beside them any more, FRV-1205), the whole AddOn loaded on the richer frames of tests/lib/ui_stubs.lua with a faked window.
 -- Rules:
 --   * the numbers are those of the recipe's row on the Craft tab, found by the recipe's spell, a variant's too, or on the
---     Learn tab for one not learned yet; another character's row is none; a part without a price reads "no price yet", as
---     does a recipe without a row; a loss is red with a minus
+--     Learn tab for one not learned yet; another character's row is none; a loss is red with a minus
+--   * a recipe without a row (FRV-1258: just learned, an enchant, the marketplace never opened) has the numbers its row would
+--     have, worked out without a pass and kept until the prices change; materials without a price are named
+--   * Profit only for what the AH takes: none for an enchant or a soulbound item, "never seen on the AH" without a price
 --   * a recipe without reagents, a linked, guild or NPC window, the setting off, the marketplace off: no lines;
---     before the session's first numbers one line that says how to get them
+--     without any prices one line that says how to get them
 --   * the lines stand where Auctionator writes its two, which are hidden while ours show and back when ours are off; without
 --     it (or with its lines off) at the same place, under the reagents or the slots below them
 -- How it looks in the real window and in a fight is the in-game test's job.
@@ -17,6 +19,9 @@ local AH = require("ah_window")
 local ADDON = "addons/ForeverFreeMarket"
 local BELT = "6468"
 local SPELL = 7954
+
+local DUST, ESSENCE, MOTE, ROD, OIL, SALT = "10940", "10938", "279001", "6218", "20744", "4289"
+local MOTE_SPELL, BRACER_SPELL, ROD_SPELL, OIL_SPELL = 1290001, 7418, 7421, 25124
 
 -- A belt's row on the Craft tab
 local function Row()
@@ -36,6 +41,46 @@ local function Load()
     env.FireEvent("ADDON_LOADED", "ForeverFreeMarket")
     env.FireEvent("PLAYER_LOGIN")
     return FM, env
+end
+
+-- Prices and recipes without a pass: the latest scan's listings, the window's data of the recipes, one of them (the belt) in
+-- the sources too. w.fp { [key] = { { unit, qty } } }; Scan(): a new scan with them
+local function Prices(FM, env)
+    local w = { fp = { [DUST] = { { 100, 50 } }, [ESSENCE] = { { 700, 40 } }, [MOTE] = { { 60, 30 } } }, bind = { [ROD] = 1 }, asked = 0, known = {} }
+    local NAMES = { [DUST] = "Strange Dust", [ESSENCE] = "Lesser Magic Essence", [MOTE] = "Mote of Magic", [ROD] = "Runed Copper Rod" }
+    for key, name in pairs(NAMES) do FM.R().names[key] = name end
+    local function Slot(key, n) return { reagentType = 1, quantityRequired = n, reagents = { { itemID = tonumber(key) } } } end
+    w.recipes = {
+        [MOTE_SPELL] = { outputItemID = tonumber(MOTE), quantityMin = 3, reagentSlotSchematics = { Slot(DUST, 1) } },
+        [BRACER_SPELL] = { quantityMin = 1, reagentSlotSchematics = { Slot(ESSENCE, 1) } },
+        [ROD_SPELL] = { outputItemID = tonumber(ROD), quantityMin = 1, reagentSlotSchematics = { Slot(DUST, 1), Slot(ESSENCE, 1) } },
+        [OIL_SPELL] = { outputItemID = tonumber(OIL), quantityMin = 1, reagentSlotSchematics = { Slot(DUST, 2) } },
+    }
+    env.C_TradeSkillUI = env.C_TradeSkillUI or {}
+    env.C_TradeSkillUI.GetRecipeSchematic = function(spell) w.asked = w.asked + 1 return w.recipes[spell] end
+    env.C_Item = env.C_Item or {}
+    env.C_Item.IsItemDataCachedByID = function(id) return w.known[tostring(id)] ~= false end
+    env.C_Item.GetItemInfo = function(id)
+        if w.known[tostring(id)] == false then return nil end
+        return "Item " .. id, nil, 1, 1, 1, "", "", 20, "", 1, 0, 0, 0, w.bind[tostring(id)] or 0
+    end
+    env.GetItemInfo = env.C_Item.GetItemInfo
+    FM.VendorUnit = function(key) if key == SALT then return 45, { where = "Edna" } end return nil end
+    FM.sources = { me = "me", crafts = {}, later = {}, byKey = {}, byChar = { me = {} }, vendors = {}, profs = {} }
+    FM.PlanFunds = function() return { budget = w.budget or 1000000 } end
+    function w.Scan()
+        local fp = {}
+        for key, ladder in pairs(w.fp) do
+            local parts = {}
+            for i, level in ipairs(ladder) do parts[i] = "x:" .. FM.Enc(level[2]) .. ":" .. FM.Enc(level[1] * level[2]) .. ":0" end
+            fp[key] = table.concat(parts, ",")
+        end
+        env.clock = env.clock + 60
+        FM.R().last = { t = env.clock, fp = fp }
+    end
+    w.Scan()
+    FM.trade = nil
+    return w
 end
 
 -- A frame with its bottom edge at low
@@ -82,7 +127,7 @@ H.test("recipe line: the numbers of the recipe's row on the Craft tab, else on t
     H.same({ FM.RecipeRow(SPELL) }, { mine, "latest" }, "your character's variant, not the other character's row")
     H.eq(FM.RecipeRow(99), nil, "a recipe without a row")
     H.eq(FM.RecipeRow(nil), nil, "no recipe selected")
-    H.same({ FM.RecipeNumbers(mine) }, { 11200, 4000 }, "to craft, profit")
+    H.same(FM.RecipeNumbers(SPELL), { row = mine, tab = "latest", key = BELT, cost = 11200, profit = 4000, sale = "profit" }, "to craft, profit")
     local learn = Row()
     learn.craft.spell, learn.learned = 8000, false
     FM.trade.learn = { learn }
@@ -95,13 +140,14 @@ H.test("recipe line: it follows the selection, the window's owner, the settings 
     local FM, env = Load()
     FM.trade = nil
     local w = Window(FM, env)
-    H.eq(w.Text(), "Open the marketplace once / for cost and profit.", "no numbers yet")
+    H.eq(w.Text(), "Scan the AH once for prices", "no prices at all")
+    Prices(FM, env)
     FM.trade = { crafts = { Row() } }
     FM.RecipeLineUpdate()
     H.eq(w.line.text:GetText(), "To Craft: |cFFFFFFFF<11200>|r\nProfit: |cFFFFFFFF<4000>|r", "the row's numbers, as Auctionator writes them")
     H.eq(env.ForeverMarketRecipeCart, nil, "and no cart")
     w.Select(99)
-    H.eq(w.Text(), "To Craft: no price yet / Profit: no price yet", "a recipe Forever Free Market does not know")
+    H.eq(w.Text(), nil, "a recipe whose reagents the client has not told yet")
     w.Select(SPELL)
     H.eq(w.Text(), "To Craft: <11200> / Profit: <4000>", "and back")
     w.page.SchematicForm.Reagents:Hide()
@@ -128,9 +174,120 @@ H.test("recipe line: it follows the selection, the window's owner, the settings 
     FM.trade = { crafts = { bare } }
     FM.RecipeLineUpdate()
     H.eq(w.line.text:GetText():match("\n(.*)"), "Profit: |cFFFF2020-<1234>|r", "a loss: red, with a minus")
-    bare.cost, bare.profit = nil, nil
+    bare.profit, bare.sell = nil, nil
     FM.RecipeLineUpdate()
-    H.eq(w.Text(), "To Craft: no price yet / Profit: no price yet", "a part without a price")
+    H.eq(w.Text(), "To Craft: <11200> / Profit: never seen on the AH", "nobody lists it and no sale is known")
+end)
+
+H.test("recipe line: a recipe without a row has its numbers at once, no pass started", function()
+    local FM, env = Load()
+    local p = Prices(FM, env)
+    local passes = 0
+    FM.RequestPass, FM.EnsureTrade = function() passes = passes + 1 end, function() passes = passes + 1 end
+    local w = Window(FM, env)
+    w.Select(MOTE_SPELL)
+    -- 3 for one craft, sold a copper under the cheapest: 3 x 59 less 5%, less the dust
+    H.eq(w.Text(), "To Craft: <100> / Profit: <68>", "one craft's cost and profit")
+    w.Select(BRACER_SPELL)
+    H.eq(w.Text(), "To Craft: <700>", "an enchant: no Profit line")
+    w.Select(ROD_SPELL)
+    H.eq(w.Text(), "To Craft: <800>", "a soulbound item: no Profit line")
+    w.Select(OIL_SPELL)
+    H.eq(w.Text(), "To Craft: <200> / Profit: never seen on the AH", "it can be sold, but no price is known")
+    H.eq(passes, 0, "no pass")
+    H.eq(FM.trade, nil, "and no rows")
+    -- a soulbound product's row has no Profit line either
+    local rod = Row()
+    rod.key, rod.craft.spell, rod.sell, rod.profit = ROD, ROD_SPELL, nil, nil
+    FM.trade = { crafts = { rod } }
+    w.Select(ROD_SPELL)
+    H.eq(w.Text(), "To Craft: <11200>", "with a row")
+end)
+
+H.test("recipe line: materials without a price are named", function()
+    local FM, env = Load()
+    local p = Prices(FM, env)
+    p.fp[DUST] = nil
+    p.Scan()
+    local w = Window(FM, env)
+    local mouse, tip = nil, {}
+    w.line.EnableMouse = function(_, on) mouse = on end
+    env.GameTooltip = setmetatable({ AddLine = function(_, text) tip[#tip + 1] = text end }, { __index = function() return function() end end })
+    w.Select(BRACER_SPELL)
+    H.eq(mouse, false, "nothing to say on hover")
+    w.Select(MOTE_SPELL)
+    H.eq(w.Text():match("^[^/]*"), "To Craft: no price for Strange Dust", "one: by its name")
+    p.fp[ESSENCE] = nil
+    p.Scan()
+    w.Select(ROD_SPELL)
+    H.eq(w.Text(), "To Craft: no price for 2 materials", "several: their number")
+    H.eq(mouse, true, "their names on hover")
+    UI.Fire(w.line, "OnEnter")
+    H.same({ #tip, tip[1]:match("Strange Dust"), tip[2]:match("Lesser Magic Essence") }, { 2, "Strange Dust", "Lesser Magic Essence" }, "a line each")
+    H.same(FM.RecipeNumbers(ROD_SPELL).missing, { DUST, ESSENCE }, "all of them, not only the first")
+end)
+
+H.test("recipe line: the numbers are those of the row a pass would make", function()
+    local FM, env = Load()
+    local p = Prices(FM, env)
+    local TC = FM.TradeCalc
+    -- a belt of leather this character makes from scraps cheaper than the AH sells it, a vendor's salt, and dust whose five
+    -- crafts reach a dearer listing the budget does not pay for
+    local LEATHER, SCRAPS = "2318", "2934"
+    p.fp[LEATHER], p.fp[SCRAPS], p.fp[BELT], p.fp[DUST] = { { 500, 90 } }, { { 20, 900 } }, { { 9000, 5 } }, { { 100, 4 }, { 4000, 50 } }
+    p.budget = 3000
+    p.Scan()
+    local leather = { key = LEATHER, spell = 2881, learned = true, makes = 1, reagents = { { key = SCRAPS, n = 3 } } }
+    local belt = { key = BELT, spell = SPELL, learned = true, makes = 1,
+        reagents = { { key = LEATHER, n = 6 }, { key = SALT, n = 1 }, { key = DUST, n = 2 } } }
+    FM.sources = { me = "me", crafts = { belt, leather }, later = {}, byKey = {}, byChar = { me = { [LEATHER] = leather, [BELT] = belt } }, vendors = {}, profs = {} }
+    local now = FM.Now()
+    TC.passCrafts = FM.sources.byChar.me
+    local row = TC.CraftRow(belt, FM.FpView(FM.R().last), p.budget)
+    TC.judgeNow = now
+    TC.JudgeSell(row)
+    TC.passCrafts, TC.judgeNow = {}, 0 -- (as before the session's first pass)
+    H.eq(row.parts[1].src .. " " .. row.parts[2].src, "craft vendor", "the leather crafted, the salt from the vendor")
+    local n = FM.RecipeNumbers(SPELL)
+    H.same({ n.cost, n.profit }, { row.cost, row.profit }, "cost and profit")
+    -- a recipe of another character's variant list is yours when it is this character's
+    FM.sources = { me = "me", crafts = {}, later = {}, byKey = {}, byChar = { me = FM.sources.byChar.me }, vendors = {}, profs = {}, variants = { [BELT] = {
+        { key = BELT, spell = SPELL, other = true, char = "alt", learned = true, makes = 1, reagents = { { key = SALT, n = 1 } } }, belt } } }
+    n = FM.RecipeNumbers(SPELL)
+    H.same({ n.cost, n.profit }, { row.cost, row.profit }, "found among the variants")
+end)
+
+H.test("recipe line: worked out once, until the prices change, and again when the client tells an item", function()
+    local FM, env = Load()
+    local p = Prices(FM, env)
+    local w = Window(FM, env)
+    w.Select(MOTE_SPELL)
+    local asked = p.asked
+    for _ = 1, 5 do w.Select(MOTE_SPELL) end
+    H.eq(p.asked, asked, "kept")
+    p.fp[DUST] = { { 40, 50 } }
+    p.Scan()
+    w.Select(MOTE_SPELL)
+    H.eq(w.Text(), "To Craft: <40> / Profit: <128>", "a new scan: new numbers")
+    -- the client does not know yet whether the oil can be sold: no word on Profit until it does
+    p.known[OIL] = false
+    w.Select(OIL_SPELL)
+    H.eq(w.Text(), "To Craft: <80>", "not known yet")
+    p.known[OIL] = nil
+    env.FireEvent("GET_ITEM_INFO_RECEIVED", tonumber(OIL), true)
+    H.eq(w.Text(), "To Craft: <80>", "(in the next frame, once for all items)")
+    env.FlushTimers()
+    H.eq(w.Text(), "To Craft: <80> / Profit: never seen on the AH", "without a click")
+    -- the window opened right after login: the reagents come later
+    local mote = p.recipes[MOTE_SPELL]
+    p.recipes[MOTE_SPELL] = nil
+    p.Scan()
+    w.Select(MOTE_SPELL)
+    H.eq(w.Text(), nil, "no reagents yet")
+    p.recipes[MOTE_SPELL] = mote
+    env.FireEvent("TRADE_SKILL_LIST_UPDATE")
+    env.FlushTimers()
+    H.eq(w.Text(), "To Craft: <40> / Profit: <128>", "without a click")
 end)
 
 H.test("recipe line: Auctionator's two lines are never shown with ours, its frame and Search stay", function()
@@ -151,15 +308,17 @@ H.test("recipe line: Auctionator's two lines are never shown with ours, its fram
     local function Both(what)
         H.same({ other.Total:IsShown(), w.Text() ~= nil, other:IsShown(), other.SearchButton:IsShown() }, { false, true, true, true }, what)
     end
-    for _, id in ipairs({ SPELL, 99, SPELL }) do
+    Prices(FM, env)
+    FM.trade = { crafts = { Row() } }
+    for _, id in ipairs({ SPELL, BRACER_SPELL, SPELL }) do -- (an enchant has one line)
         other.Total:SetText("To Craft: 1g")
         w.Select(id)
-        Both("recipe " .. id)
+        H.same({ other.Total:IsShown(), w.Text() ~= nil, other.SearchButton:IsShown() }, { false, true, true }, "recipe " .. id)
         H.eq(On(), other, "at its place")
     end
-    FM.trade = nil
+    FM.trade, FM.R().last = nil, nil
     w.Select(SPELL)
-    Both("no numbers yet: the hint alone")
+    Both("no prices yet: the hint alone")
     UI.Fire(w.page, "OnShow")
     Both("the window opened again")
     other:Hide() -- its lines switched off in its settings
