@@ -232,4 +232,4 @@ end
 
 -- Handed on to the files after this one
 S.BagClass, S.NormalBags, S.InboxItemIDs = BagClass, NormalBags, InboxItemIDs
-S.CanCheckInbox, S.Money = CanCheckInbox, Money
+S.CanCheckInbox, S.Money, S.SubjectPatterns = CanCheckInbox, Money, SubjectPatterns

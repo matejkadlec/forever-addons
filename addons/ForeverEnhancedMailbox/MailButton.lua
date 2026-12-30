@@ -64,7 +64,10 @@ local function ShowArrowTooltip(button)
     end
     GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
     local mode = ns.RunMode()
-    if mode then
+    if ns.IsClearing() then
+        GameTooltip:SetText(L.ARROW_STOP_LETTERS_TITLE)
+        GameTooltip:AddLine(L.ARROW_STOP_LETTERS, 1, 1, 1, true)
+    elseif mode then
         GameTooltip:SetText(L.ARROW_STOP_TITLE)
         GameTooltip:AddLine(STOP_LINES[mode] or L.ARROW_STOP_ITEMS, 1, 1, 1, true)
         if ns.IsWaiting() then
@@ -215,14 +218,14 @@ function ns.ShowMenu(owner)
     end)
 end
 
--- Show or hide the arrow and set its look: hidden while the AddOn is off, a stop sign while a run goes, greyed while
--- Blizzard's Open All runs
+-- Show or hide the arrow and set its look: hidden while the AddOn is off, a stop sign while a run goes or empty
+-- letters are being deleted, greyed while Blizzard's Open All runs
 function ns.RefreshButton()
     if not arrow then
         return
     end
     arrow:SetShown(ns.IsEnabled())
-    local running = ns.IsRunning()
+    local running = ns.IsRunning() or ns.IsClearing()
     local textures = running and TEXTURES.stop or TEXTURES.arrow
     arrow:SetNormalTexture(textures.normal)
     arrow:SetPushedTexture(textures.pushed)
@@ -243,7 +246,7 @@ local function OnArrowClick(self, button)
             return
         end
     end
-    if ns.IsRunning() then
+    if ns.IsRunning() or ns.IsClearing() then
         ns.Stop("stopped")
     elseif mode then
         ns.Start(mode)

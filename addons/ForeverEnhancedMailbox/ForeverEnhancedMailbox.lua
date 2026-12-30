@@ -6,7 +6,8 @@ local addonName, ns = ...
 -- gold and items" (both, mail by mail; FRV-351), all only from the mail types switched on (AH sold, won, expired,
 -- cancelled, outbid, other mail; "kinds" in the code), and "Collect selected" (everything of the mails ticked on their
 -- inbox rows, Selection.lua; FRV-352). Every run leaves COD mail and mail from a GM alone, never deletes or returns a
--- mail, and (but a selected one) waits for the next inbox list when the server holds more. Items and gold are also
+-- mail, and (but a selected one) waits for the next inbox list when the server holds more. Only an empty letter from the
+-- game is ever deleted, and only with the setting for it on (Letters.lua, FRV-1259). Items and gold are also
 -- collected without a click once per visit to the mailbox (FRV-661, FRV-603). Around it: inbox rows colored by the
 -- days the mail has left (RowColors.lua, FRV-657) and a recipient list on Send Mail (Recipients.lua, FRV-658).
 -- This file holds the messages, the changes of settings and the events. Inbox.lua holds the inbox as the collection
@@ -251,6 +252,9 @@ engine:SetScript("OnEvent", function(self, event, ...)
     elseif event == "MAIL_SHOW" then
         HookMailFrame()
         S.ArmAuto()
+        -- (a new visit: nothing of the one before counts)
+        S.letters = nil
+        ns.ArmLetters()
     elseif event == "MAIL_SUCCESS" then
         if S.run and S.run.last and ns.IsAnswerTo(S.run.last, Num((...))) then
             S.run.signals.success = true
@@ -265,6 +269,7 @@ engine:SetScript("OnEvent", function(self, event, ...)
             S.run.waiting.updated = true
         end
         S.AutoUpdated()
+        ns.LettersUpdated()
     elseif event == "MAIL_CLOSED" then
         S.auto = nil
         ns.Stop("closed")
@@ -278,7 +283,7 @@ engine:SetScript("OnEvent", function(self, event, ...)
     elseif event == "ADDON_ACTION_BLOCKED" or event == "ADDON_ACTION_FORBIDDEN" then
         -- the game refused a call of this AddOn: stop with a clean line instead of trying again
         local blocked = ...
-        if S.run and not IsSecret(blocked) and blocked == addonName then
+        if (S.run or ns.IsClearing()) and not IsSecret(blocked) and blocked == addonName then
             ns.Stop("blocked")
         end
     end

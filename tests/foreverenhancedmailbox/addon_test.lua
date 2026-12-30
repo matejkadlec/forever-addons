@@ -11,13 +11,14 @@ local H = require("harness")
 -- (FRV-351), the selection's checkboxes on the inbox's 7 rows and Collect selected (FRV-352: pages, mails leaving,
 -- a selected mail that changed). Since 1.3: Collect gold by itself when the mailbox opens (FRV-603), free room only in
 -- normal bags (FRV-656), the rows' background colors (FRV-657) and the settings page (FRV-659). Since 1.6: a
--- right-click on the arrow, a sound at the end, the boxes' switch (FRV-593). The client's answers
+-- right-click on the arrow, a sound at the end, the boxes' switch (FRV-593). Since 1.7: empty letters from the game
+-- deleted (FRV-1259). The client's answers
 -- are faked here; whether the live client answers like this is the in-game test's job.
 
 local FOLDER = "addons/ForeverEnhancedMailbox"
 local FILES = { "JimsForeverAddOns.lua", "JimsForeverSettings.lua", "Locale.lua", "Core.lua",
     "CoreSelection.lua", "CoreRun.lua", "CoreInbox.lua", "RecipientList.lua", "SettingsList.lua",
-    "ForeverEnhancedMailbox.lua", "Inbox.lua", "Collect.lua", "Commands.lua", "MailButton.lua",
+    "ForeverEnhancedMailbox.lua", "Inbox.lua", "Collect.lua", "Letters.lua", "Commands.lua", "MailButton.lua",
     "Selection.lua", "RowColors.lua", "Recipients.lua", "GoldSubject.lua", "SettingsPanel.lua" }
 
 -- A value the fake client hides (issecretvalue is true only for it)
@@ -39,7 +40,8 @@ local function Printed(env, text)
 end
 
 -- A mail of the fake inbox: { sender, subject, money, cod, gm, text (a letter: the server keeps the mail when it is
--- empty), invoice (GetInboxInvoiceInfo's type), days (days left, 29 unless set), items = { [slot] = { itemID, count,
+-- empty), fromGame (it cannot be answered), returned, noDelete (it can only be returned), reportable (a player's mail), hide =
+-- { [field] = true } (values the client hides), invoice (GetInboxInvoiceInfo's type), days (days left, 29 unless set), items = { [slot] = { itemID, count,
 -- name } } }
 local function Mail(fields)
     fields.sender = fields.sender or "Auction House"
@@ -127,8 +129,15 @@ local function Load(options)
         for slot = 1, 16 do
             if not first and mail.items[slot] then first = mail.items[slot] end
         end
-        return "package", "stationery", mail.sender, mail.subject, mail.money, cod, mail.days or 29,
-            count > 0 and count or nil, false, false, mail.text == true, true, mail.gm == true,
+        if mail.onRead then mail.onRead(seen.headerReads[mail]) end
+        local function Show(field, value)
+            if mail.hide and mail.hide[field] then return SECRET end
+            return value
+        end
+        return "package", "stationery", Show("sender", mail.sender), Show("subject", mail.subject),
+            Show("money", mail.money), Show("cod", cod), Show("days", mail.days or 29),
+            Show("items", count > 0 and count or nil), false, Show("returned", mail.returned == true),
+            mail.text == true, Show("canReply", not mail.fromGame), Show("isGM", mail.gm == true),
             first and (first.count or 1) or nil, first and ("item:" .. first.itemID) or nil
     end
     -- (mail.readableAt: until then the game lists none of its attachments; mail.namedAt: until then it does not name them)
@@ -204,8 +213,24 @@ local function Load(options)
             end
         end
     end
+    -- the delete call: the mail leaves with the server's answer (env.keepsLetters: never)
+    seen.deletes = {}
+    env.DeleteInboxItem = function(index)
+        local mail = env.mails[index]
+        seen.deletes[#seen.deletes + 1] = { mail = mail, index = index, at = env.clock }
+        if env.pending then seen.violations[#seen.violations + 1] = "deleted while a command was pending" end
+        env.pending = { kind = "delete", mail = mail, at = env.clock, number = 0 }
+    end
+    env.InboxItemCanDelete = function(index) return env.mails[index] ~= nil and not env.mails[index].noDelete end
+    env.CanComplainInboxItem = function(index) return env.mails[index] ~= nil and env.mails[index].reportable == true end
+    env.UNKNOWN = "Unknown"
+    env.UnitNameUnmodified = function() return "Elfiehu", "Ntress" end
+    env.UnitGUID = function() return "Player-6842-00CB83C3" end
+    env.UnitFactionGroup = function() return "Alliance", "Alliance" end
+    env.UnitClass = function() return "Hunter", "HUNTER", 3 end
+    env.UnitLevel = function() return 60 end
     -- what the AddOn must never call
-    for _, name in ipairs({ "DeleteInboxItem", "ReturnInboxItem", "TakeInboxTextItem", "AutoLootMailItem" }) do
+    for _, name in ipairs({ "ReturnInboxItem", "TakeInboxTextItem", "AutoLootMailItem" }) do
         env[name] = function() seen.violations[#seen.violations + 1] = name end
     end
     env.C_Mail = {
@@ -388,7 +413,14 @@ local function Answer(env)
     if not pending or env.clock < pending.at + env.latency or env.neverAnswer then return end
     env.pending = nil
     local mail = pending.mail
-    if not mail or mail.stuck then
+    if pending.kind == "delete" and not env.keepsLetters then
+        for index, other in ipairs(env.mails) do
+            if other == mail then table.remove(env.mails, index) break end
+        end
+        env.FireEvent("MAIL_INBOX_UPDATE")
+        return
+    end
+    if not mail or mail.stuck or pending.kind == "delete" then
         -- a mail that does not empty: answered, nothing changed
         env.FireEvent("MAIL_INBOX_UPDATE")
         return
@@ -1340,15 +1372,18 @@ H.test("the take functions are called as globals at call time: a hook made after
     H.eq(hooked, 4, "every call went through the hooks")
 end)
 
-H.test("the AddOn holds no call that deletes or returns a mail or takes its letter", function()
+H.test("the AddOn holds one call that deletes a mail, none that returns one or takes its letter", function()
+    local deletes = {}
     for _, file in ipairs(FILES) do
         local handle = assert(io.open(FOLDER .. "/" .. file, "rb"))
         local text = handle:read("*a")
         handle:close()
-        for _, name in ipairs({ "DeleteInboxItem", "ReturnInboxItem", "TakeInboxTextItem", "AutoLootMailItem" }) do
+        for _, name in ipairs({ "ReturnInboxItem", "TakeInboxTextItem", "AutoLootMailItem" }) do
             H.eq(text:find(name, 1, true), nil, file .. " names " .. name)
         end
+        for _ in text:gmatch("DeleteInboxItem") do deletes[#deletes + 1] = file end
     end
+    H.same(deletes, { "Letters.lua" }, "named once, in the one place that checks the letter first")
 end)
 
 --------------------------------------------------------------------------------
@@ -1445,17 +1480,18 @@ H.test("/fem debug prints the state, the last step and the inbox", function()
     H.eq(#Printed(env, "state: inbox open true, Open All running false, command pending false, free bag slots 20 (keep 0)"),
         1, "state")
     H.eq(#Printed(env, "options (All characters): top up stacks on, wait for the next mails on; when the mailbox opens: "
-        .. "items off, gold off; selection boxes on, right-click none, end sound off"), 1, "options")
+        .. "items off, gold off; delete empty letters off; selection boxes on, right-click none, end sound off"), 1, "options")
     H.eq(#Printed(env, "last step: TakeInboxMoney(1): 1s from Auction House: success"), 1, "last step")
     H.eq(#Printed(env, "last run: Collected 1s from 1 mail."), 1, "last run")
     H.eq(#Printed(env, "1. Tester | COD | money 0c | Linen x5 [1] | COD 90s, left alone"), 1, "the COD mail")
 end)
 
--- The settings of a player who changed nothing (1.3; since 1.6 with the three of FRV-593)
+-- The settings of a player who changed nothing (1.3; since 1.6 with the three of FRV-593, since 1.7 with FRV-1259's)
 local function Defaults(changes)
     local settings = { enabled = true, keepFree = 5, stacks = true, refresh = true, autoItems = true, autoGold = true,
         hint = true, rowColors = true, rowColorsExpiring = false, expireDays = 3, recipients = true, recipientsAlts = true,
-        recentCount = 5, goldSubject = true, rightClick = "none", endSound = false, selectBoxes = true }
+        recentCount = 5, goldSubject = true, rightClick = "none", endSound = false, selectBoxes = true,
+        deleteLetters = false }
     for key, value in pairs(changes) do settings[key] = value end
     return settings
 end
@@ -1469,7 +1505,7 @@ H.test("the saved settings are cleaned at load", function()
         "1.0's settings kept, the new ones added")
     ns = Load({ settings = { enabled = "yes", keepFree = 99, hint = nil, stacks = 1, refresh = "no", kinds = "all",
         autoItems = "on", autoGold = 0, rowColors = "x", expireDays = "soon", recentCount = {}, rightClick = "selected",
-        endSound = 1, selectBoxes = "no" } })
+        endSound = 1, selectBoxes = "no", deleteLetters = 1 } })
     H.same(ns.GetDB(), Defaults({ keepFree = 20, kinds = ALL_KINDS }), "defaults for broken values, 99 slots as 20")
     -- "Keep free bag slots" 0, the default until 1.2, stays; the mail types keep their saved key
     ns = Load({ settings = { enabled = true, keepFree = 0, hint = true, stacks = false, refresh = false,
@@ -3672,4 +3708,349 @@ H.test("a new list during another collection: a tick stays on its mail or goes, 
             end
         end
     end
+end)
+
+--------------------------------------------------------------------------------
+-- Empty letters from the game (FRV-1259)
+--------------------------------------------------------------------------------
+
+-- A letter the game sent that holds nothing
+local function Letter(fields)
+    fields = fields or {}
+    fields.sender = fields.sender or "Greatfather Winter"
+    fields.subject = fields.subject or "Thank you!"
+    fields.text = true
+    if fields.fromGame == nil then fields.fromGame = true end
+    return Mail(fields)
+end
+
+-- The settings of these tests: no automatic collection, the letters on
+local function LettersOn(fields)
+    local settings = { keepFree = 0, autoItems = false, autoGold = false, deleteLetters = true }
+    for key, value in pairs(fields or {}) do settings[key] = value end
+    return settings
+end
+
+-- The senders and subjects of the deleted mails
+local function Deleted(seen)
+    local texts = {}
+    for i, entry in ipairs(seen.deletes) do
+        texts[i] = entry.mail and (entry.mail.sender .. ": " .. entry.mail.subject) or "nothing"
+    end
+    return texts
+end
+
+local function LetterLines(env)
+    local found = {}
+    for _, line in ipairs(env.printed) do
+        local plain = Plain(line)
+        if plain:find("empty letter", 1, true) then found[#found + 1] = plain end
+    end
+    return found
+end
+
+H.test("Greatfather Winter's letter goes by itself when the mailbox opens, with one chat line", function()
+    local ns, env, seen = Load({ settings = LettersOn(), mails = { Letter() } })
+    OpenMailbox(env)
+    Run(ns, env, 0.9, true)
+    H.eq(#seen.deletes, 0, "not before it looked empty for a second")
+    Run(ns, env, 5, true)
+    H.same(Deleted(seen), { "Greatfather Winter: Thank you!" }, "deleted once")
+    H.eq(#env.mails, 0, "gone")
+    H.same(env.printed and LetterLines(env), { "[FEM] Deleted 1 empty letter (Greatfather Winter)." }, "one line")
+    H.eq(#env.printed, 1, "and no other")
+    H.eq(ns.engine.scripts.OnUpdate, nil, "nothing ticks any more")
+end)
+
+H.test("switched off, which is the default, also after an update, nothing is ever deleted", function()
+    for name, settings in pairs({ default = {}, update = { autoItems = true, autoGold = true, keepFree = 5 },
+        broken = { deleteLetters = "yes" }, off = LettersOn({ deleteLetters = false }),
+        addon = LettersOn({ enabled = false }) }) do
+        local ns, env, seen = Load({ settings = settings, mails = { Letter(), Letter({ money = 100 }) } })
+        H.eq(ns.GetDB().deleteLetters, name == "addon", name .. ": the setting")
+        OpenMailbox(env)
+        Run(ns, env, 40, true)
+        ns.Start("all")
+        Run(ns, env, 20, true)
+        H.eq(#seen.deletes, 0, name)
+        H.eq(#seen.violations, 0, name .. ": no forbidden call")
+    end
+end)
+
+H.test("what is no empty letter from the game stays", function()
+    local cases = {
+        { "a player's read letter", { sender = "Bob Builder", fromGame = false } },
+        { "a mail that can be reported", { sender = "Bob Builder", reportable = true } },
+        { "your own character's", { sender = "Shapri Estess" } },
+        { "the character you are on", { sender = "Elfiehu Ntress" } },
+        { "your own by the first name", { sender = "Shapri" } },
+        { "a returned mail", { returned = true } },
+        { "a GM's", { gm = true } },
+        { "a COD mail", { cod = 100 } },
+        { "gold left", { money = 1 } },
+        { "an item left", { items = { [1] = { itemID = 2589 } } } },
+        { "a pending sale", { sender = "Auction House", subject = "Sale Pending: Linen Cloth",
+            invoice = "seller_temp_invoice" } },
+        { "a pending sale by its invoice alone", { invoice = "something new" } },
+        { "an expired auction whose item did not fit", { sender = "Auction House", subject = "Auction expired: Linen Cloth",
+            items = { [1] = { itemID = 2589 } } } },
+        { "an expired auction, emptied", { sender = "Auction House", subject = "Auction expired: Linen Cloth" } },
+        { "a mail that can only be returned", { noDelete = true } },
+        { "a sender the game has not loaded", { sender = "Unknown" } }
+    }
+    for _, field in ipairs({ "sender", "subject", "money", "cod", "days", "items", "returned", "canReply", "isGM" }) do
+        cases[#cases + 1] = { "a hidden " .. field, { hide = { [field] = true } } }
+    end
+    for _, case in ipairs(cases) do
+        local ns, env, seen = Load({ settings = LettersOn(), mails = { Letter(case[2]) } })
+        env.ForeverEnhancedMailboxDB.characters["7000|shapri estess"] = { name = "Shapri Estess", realm = "7000",
+            faction = "Horde" }
+        OpenMailbox(env)
+        Run(ns, env, 10, true)
+        H.eq(#seen.deletes, 0, case[1])
+        H.eq(#env.mails, 1, case[1] .. " is still there")
+        H.eq(#env.printed, 0, case[1] .. ": nothing printed")
+    end
+end)
+
+H.test("a hidden invoice, and your own name that cannot be read, delete nothing", function()
+    local ns, env, seen = Load({ settings = LettersOn(), mails = { Letter() } })
+    local invoice = env.GetInboxInvoiceInfo
+    env.GetInboxInvoiceInfo = function() return SECRET end
+    OpenMailbox(env)
+    Run(ns, env, 5, true)
+    H.eq(#seen.deletes, 0, "a hidden invoice")
+    env.GetInboxInvoiceInfo = invoice
+    env.UnitNameUnmodified = function() return SECRET end
+    env.FireEvent("MAIL_INBOX_UPDATE")
+    Run(ns, env, 5, true)
+    H.eq(#seen.deletes, 0, "without the names of your characters")
+    env.UnitNameUnmodified = function() return "Elfiehu", "Ntress" end
+    env.FireEvent("MAIL_INBOX_UPDATE")
+    Run(ns, env, 5, true)
+    H.eq(#seen.deletes, 1, "both known")
+end)
+
+H.test("a letter whose item was just taken goes after the collection, at its pace, one call at a time", function()
+    local ns, env, seen = Load({ settings = LettersOn({ autoItems = true, autoGold = true }), mails = {
+        Letter({ sender = "Thrall", items = { [1] = { itemID = 2589 } } }),
+        Letter(), Letter({ subject = "Again" }),
+        Mail({ sender = "Bob Builder", subject = "Hi", text = true })
+    } })
+    OpenMailbox(env)
+    Run(ns, env, 20, true)
+    H.eq(#seen.takes, 1, "the item first")
+    H.same(Deleted(seen), { "Thrall: Thank you!", "Greatfather Winter: Thank you!", "Greatfather Winter: Again" }, "then the letters")
+    H.eq(seen.deletes[1].at > env.clock - 20 + 1, true, "after the collection")
+    for i = 2, 3 do
+        H.eq(seen.deletes[i].at - seen.deletes[i - 1].at >= 0.299, true, "0.3 s apart")
+    end
+    H.eq(#seen.violations, 0, "never while a command is pending")
+    H.eq(#env.mails, 1, "Bob's stays")
+    H.same(LetterLines(env), { "[FEM] Deleted 3 empty letters (Thrall, Greatfather Winter)." }, "one line")
+    H.eq(#Summaries(env), 1, "beside the collection's")
+end)
+
+H.test("gold that is collected by itself goes first; a collection in between does not lose the count", function()
+    local ns, env, seen = Load({ settings = LettersOn({ autoGold = true }), mails = { Letter(),
+        Letter({ subject = "B" }), Mail({ subject = "Gold", money = 100 }) } })
+    OpenMailbox(env)
+    Run(ns, env, 0.95, true)
+    H.eq(#seen.takes + #seen.deletes, 0, "nothing yet")
+    Run(ns, env, 10, true)
+    H.eq(seen.takes[1].index, 3, "the gold while both letters were still there")
+    H.eq(#seen.deletes, 2, "both letters")
+    -- a run the player starts between two letters
+    ns, env, seen = Load({ settings = LettersOn(), mails = { Letter(), Letter({ subject = "B" }),
+        Mail({ subject = "Gold", money = 100 }) } })
+    OpenMailbox(env)
+    while #seen.deletes == 0 do Run(ns, env, 0.05, true) end
+    Run(ns, env, 0.15, true)
+    ns.Start("gold")
+    H.eq(ns.IsRunning(), true, "it starts")
+    Run(ns, env, 10, true)
+    H.eq(#seen.deletes, 2, "the other letter after it")
+    H.same(LetterLines(env), { "[FEM] Deleted 2 empty letters (Greatfather Winter)." }, "both in the line")
+end)
+
+H.test("while a mail is open nothing is deleted; the letter goes after it is closed", function()
+    local ns, env, seen = Load({ settings = LettersOn(), mails = { Letter({ subject = "A" }), Letter({ subject = "B" }) } })
+    env.InboxFrame.openMailID = 2
+    OpenMailbox(env)
+    Run(ns, env, 10, true)
+    H.eq(#seen.deletes, 0, "one is read: none goes, the indexes stay")
+    env.InboxFrame.openMailID = 0
+    Run(ns, env, 5, true)
+    H.eq(#seen.deletes, 2, "closed")
+    -- opened between two letters
+    ns, env, seen = Load({ settings = LettersOn(), mails = { Letter({ subject = "A" }), Letter({ subject = "B" }) } })
+    env.OpenMailFrame = env.CreateFrame(nil, "OpenMailFrame")
+    env.OpenMailFrame:Hide()
+    OpenMailbox(env)
+    while #seen.deletes == 0 do Run(ns, env, 0.05, true) end
+    env.OpenMailFrame:Show()
+    Run(ns, env, 5, true)
+    H.eq(#seen.deletes, 1, "the second waits")
+    H.eq(ns.IsClearing(), false, "no stop sign while it waits")
+    H.eq(#LetterLines(env), 1, "what went is told")
+    env.OpenMailFrame:Hide()
+    Run(ns, env, 5, true)
+    H.eq(#seen.deletes, 2, "then goes")
+end)
+
+H.test("a header that names its item late is no empty letter", function()
+    local ns, env, seen = Load({ settings = LettersOn(), mails = { Letter() } })
+    OpenMailbox(env)
+    Run(ns, env, 0.8, true)
+    env.mails[1].items[1] = { itemID = 2589 }
+    Run(ns, env, 10, true)
+    H.eq(#seen.deletes, 0, "the item is there")
+end)
+
+H.test("the inbox changing between the look and the call deletes nothing wrong", function()
+    -- each time the mail at the index is read a second time within one step, another one stands there
+    local changes = {
+        gold = function(env) env.mails[1].money = 500 end,
+        item = function(env) env.mails[1].items[1] = { itemID = 2589 } end,
+        moved = function(env) table.insert(env.mails, 1, Mail({ sender = "Bob Builder", subject = "Hi", text = true })) end,
+        other = function(env) env.mails[1] = Letter({ subject = "Another" }) end
+    }
+    for name, change in pairs(changes) do
+        local letter = Letter()
+        local ns, env, seen = Load({ settings = LettersOn(), mails = { letter } })
+        OpenMailbox(env)
+        Run(ns, env, 0.9, true)
+        local delete = env.DeleteInboxItem
+        local wrong = 0
+        env.DeleteInboxItem = function(index)
+            local mail = env.mails[index]
+            if mail.money > 0 or next(mail.items) or not mail.fromGame then wrong = wrong + 1 end
+            delete(index)
+        end
+        -- (the look of a frame reads each mail once; the reading before the call is the second)
+        local clock, reads = nil, 0
+        letter.onRead = function()
+            if clock ~= env.clock then clock, reads = env.clock, 0 end
+            reads = reads + 1
+            if reads == 1 and env.clock >= 1795400001 and not letter.changed then
+                letter.changed = env.clock
+                change(env)
+            end
+        end
+        Run(ns, env, 10, true)
+        H.eq(letter.changed ~= nil, true, name .. ": it changed")
+        -- (a letter that took the place of the one looked at has to look empty for a second of its own)
+        if name == "other" then
+            H.eq(#seen.deletes == 1 and seen.deletes[1].at - letter.changed >= 0.999, true, "not in the other one's place")
+        end
+        H.eq(wrong, 0, name .. ": nothing that holds something or comes from a player")
+        if name == "gold" or name == "item" then H.eq(#seen.deletes, 0, name .. ": it stays") end
+    end
+end)
+
+H.test("the stop sign, /fem stop, the mailbox closing, the Send Mail tab, Open All and /fem off stop it", function()
+    local stops = {
+        { "the stop sign", function(env)
+            H.eq(env.ForeverEnhancedMailboxButton.normalTexture, "Interface\\Buttons\\UI-GroupLoot-Pass-Up", "a stop sign")
+            env.ForeverEnhancedMailboxButton.scripts.OnClick(env.ForeverEnhancedMailboxButton)
+        end, "you stopped it" },
+        { "/fem stop", function(env) Slash(env, "stop") end, "you stopped it" },
+        { "closing", function(env) env.FireEvent("MAIL_CLOSED") end, "the mailbox closed" },
+        { "Send Mail", function(env) env.InboxFrame.shown = false env.InboxFrame.hooks.OnHide(env.InboxFrame) end,
+            "you left the inbox" },
+        { "Open All", function(env) env.OpenAllMail:StartOpening() end, "Open All started" },
+        { "a loading screen", function(env) env.FireEvent("PLAYER_LEAVING_WORLD") end, "a loading screen came" },
+        { "/fem off", function(env) Slash(env, "off") end, "Forever Enhanced Mailbox was turned off" }
+    }
+    for _, stop in ipairs(stops) do
+        local ns, env, seen = Load({ settings = LettersOn(), mails = { Letter({ subject = "A" }), Letter({ subject = "B" }),
+            Letter({ subject = "C" }) } })
+        OpenMailbox(env)
+        while #seen.deletes < 2 do Run(ns, env, 0.05, true) end
+        H.eq(ns.IsClearing(), true, stop[1] .. ": it runs")
+        stop[2](env)
+        H.eq(ns.IsClearing(), false, stop[1] .. ": stopped")
+        Run(ns, env, 10, true)
+        env.FireEvent("MAIL_INBOX_UPDATE")
+        Run(ns, env, 10, true)
+        H.eq(#seen.deletes, 2, stop[1] .. ": the third stays")
+        H.same(LetterLines(env), { "[FEM] Deleted 1 empty letter (Greatfather Winter), stopped: " .. stop[3] .. "." },
+            stop[1] .. ": the line")
+        H.eq(ns.engine.scripts.OnUpdate, nil, stop[1] .. ": nothing ticks any more")
+    end
+end)
+
+H.test("a collection the player stopped deletes no letter after it", function()
+    local ns, env, seen = Load({ settings = LettersOn({ autoGold = true }), mails = { Letter(),
+        Mail({ subject = "A", money = 1 }), Mail({ subject = "B", money = 2 }) } })
+    OpenMailbox(env)
+    Run(ns, env, 1.1, true)
+    H.eq(ns.IsRunning(), true, "it collects")
+    Slash(env, "stop")
+    Run(ns, env, 10, true)
+    H.eq(#seen.deletes, 0, "stopped is stopped")
+end)
+
+H.test("a call the game blocks is made once in the session; one without an effect once in the visit", function()
+    local ns, env, seen = Load({ settings = LettersOn(), mails = { Letter({ subject = "A" }), Letter({ subject = "B" }) } })
+    local calls = 0
+    env.DeleteInboxItem = function()
+        calls = calls + 1
+        env.FireEvent("ADDON_ACTION_BLOCKED", "ForeverEnhancedMailbox", "DeleteInboxItem()")
+    end
+    for _ = 1, 2 do
+        OpenMailbox(env)
+        Run(ns, env, 10, true)
+        env.FireEvent("MAIL_CLOSED")
+    end
+    H.eq(calls, 1, "one call")
+    H.same(LetterLines(env), { "[FEM] No empty letter deleted, stopped: the game blocked the mail call." }, "one line")
+    -- a call that raises an error
+    ns, env = Load({ settings = LettersOn(), mails = { Letter() } })
+    env.DeleteInboxItem = function() error("no") end
+    OpenMailbox(env)
+    Run(ns, env, 10, true)
+    H.same(LetterLines(env), { "[FEM] No empty letter deleted, stopped: the mail call failed." }, "an error")
+    -- the server answers and the letter stays
+    ns, env, seen = Load({ settings = LettersOn(), mails = { Letter() } })
+    env.keepsLetters = true
+    OpenMailbox(env)
+    Run(ns, env, 10, true)
+    env.FireEvent("MAIL_INBOX_UPDATE")
+    Run(ns, env, 10, true)
+    H.eq(#seen.deletes, 1, "not again in this visit")
+    H.eq(#env.printed, 0, "nothing is claimed")
+    -- and no answer at all
+    ns, env, seen = Load({ settings = LettersOn(), mails = { Letter() } })
+    env.neverAnswer = true
+    OpenMailbox(env)
+    Run(ns, env, 20, true)
+    H.same(LetterLines(env), { "[FEM] No empty letter deleted, stopped: the server did not answer for 10 seconds." },
+        "10 seconds")
+end)
+
+H.test("the ticks stay on their mails when a letter above them goes", function()
+    local mails = { Letter(), Mail({ subject = "M1", money = 1 }), Letter({ subject = "B" }), Mail({ subject = "M2", money = 2 }),
+        Mail({ subject = "M3", money = 3 }) }
+    local ns, env, seen = Load({ settings = LettersOn(), mails = mails })
+    Tick(env, 4)
+    H.eq(Boxes(env):sub(1, 5), "-o-xo", "M2 ticked")
+    OpenMailbox(env)
+    Run(ns, env, 10, true)
+    H.eq(#seen.deletes, 2, "both letters went")
+    H.eq(Boxes(env):sub(1, 4), "oxo.", "still M2")
+    ns.Start("selected")
+    Run(ns, env)
+    H.same(TakeTexts(seen), { "M2 money" }, "and it is what is collected")
+end)
+
+H.test("/fem debug says of each empty mail whether it goes and why not", function()
+    local ns, env = Load({ settings = LettersOn(), mails = { Letter(), Letter({ sender = "Bob Builder", fromGame = false }),
+        Mail({ subject = "Gold", money = 5 }) } })
+    Slash(env, "debug")
+    H.eq(#Printed(env, "empty letter: goes"), 1, "the letter")
+    H.eq(#Printed(env, "empty letter: stays, from a player"), 1, "Bob's")
+    H.eq(#Printed(env, "empty letter:"), 2, "nothing on the gold")
+    H.eq(#Printed(env, "delete empty letters on"), 1, "the setting")
+    H.eq(ns.IsClearing(), false, "it only reads")
 end)

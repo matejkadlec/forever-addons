@@ -250,6 +250,26 @@ local function Alts(me)
     return alts
 end
 
+-- The name keys of all your characters the AddOn or the game knows, whatever their realm and faction ({ [name key] = true }),
+-- nil while the one you are on cannot be read (ns.IsOwnName, FRV-1259)
+function ns.OwnNames()
+    local me = store and ReadOwn()
+    if not me then
+        return nil
+    end
+    local names = { [ns.NameKey(me.name)] = true }
+    for _, saved in pairs(store.characters) do
+        names[ns.NameKey(saved.name)] = true
+    end
+    for _, entry in ipairs((Listed())) do
+        local key = ns.NameKey(entry.name)
+        if key then
+            names[key] = true
+        end
+    end
+    return names
+end
+
 -- The recipients mailed from the characters of this realm and faction
 local function Recents(me)
     local group = me.realm .. "|" .. me.faction

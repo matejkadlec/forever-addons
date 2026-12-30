@@ -2,7 +2,7 @@
 
 An AddOn for **WoW: Forever** that collects your mail for you, in the default inbox. It also colors the mails that are about to expire, and gives Send Mail a list of your alts and the people you mailed last.
 
-It never pays for a COD mail, never touches mail from a GM, and never deletes or returns a mail.
+It never pays for a COD mail, never touches mail from a GM, and never returns a mail. It never deletes mail from players; empty letters from the game only if you switch it on.
 
 ## First steps
 
@@ -27,6 +27,8 @@ The small arrow right of Open All opens a menu:
 - The inbox shows up to 100 mails. When the server holds more, the AddOn waits for the next ones and goes on (not for Collect selected)
 - One chat line at the end says what was collected, and what is left and why
 
+**Empty letters:** with `Automatically delete empty letters` on (it is off by default), letters from the game that hold no gold and no item, such as a quest giver's thanks, are deleted once the collection has ended, also when you have not read them. A letter that is open waits until you close it, and one chat line says how many went and who sent them. Mail from players, a GM or the Auction House and returned mail always stays. A deleted letter does not come back.
+
 ## Inbox and Send Mail
 
 - **Row colors:** green with 3 days or more left, orange with less, red with less than 1 day. The 3 days can be changed
@@ -41,7 +43,7 @@ The small arrow right of Open All opens a menu:
 | `/fem` or `/fem help` | Shows the commands |
 | `/fem on`, `/fem off` | Switches the AddOn on or off, without a reload |
 | `/fem gold`, `/fem items`, `/fem all`, `/fem selected` | Starts a collection while the inbox is open; `all` is gold and items |
-| `/fem stop` | Stops the collection |
+| `/fem stop` | Stops the collection, or the deleting of empty letters |
 | `/fem clear` | Unticks every mail |
 | `/fem keep <n>` | Sets how many bag slots stay free, 0 to 20 |
 | `/fem types` | Lists the mail types |
@@ -53,7 +55,7 @@ The small arrow right of Open All opens a menu:
 
 ## Settings
 
-`/fem options`, or `Esc -> Options -> AddOns -> Jim's Forever AddOns -> Enhanced Mailbox`, for all your characters or for one of them, with `Defaults`, `Import` and `Export`. The automatic start, the mail types, the boxes, the row colors, the recipient list, the "gold" subject and the tooltip line can each be switched off there. Two things are off by default: a right-click on the arrow that starts a collection at once, and a sound when a collection ends. Every setting has a tooltip.
+`/fem options`, or `Esc -> Options -> AddOns -> Jim's Forever AddOns -> Enhanced Mailbox`, for all your characters or for one of them, with `Defaults`, `Import` and `Export`. The automatic start, the mail types, the boxes, the row colors, the recipient list, the "gold" subject and the tooltip line can each be switched off there. Four things are off by default: a right-click on the arrow that starts a collection at once, a sound when a collection ends, coloring only the mails that are about to expire, and deleting empty letters. Every setting has a tooltip.
 
 ## Good to know
 
