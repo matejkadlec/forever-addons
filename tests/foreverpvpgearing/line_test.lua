@@ -123,6 +123,46 @@ H.test("Honor nearly full with a pinned aim that waits: the alert names what lea
     H.eq(Alert(24000), "nothing", "they would leave less")
 end)
 
+H.test("the fastest way to Honor: the same sentence for the plan and the Battlegrounds tab (FRV-1254)", function()
+    local ns = Load()
+    local own = { hours = 0.25, honor = 300, marks = 2, games = 5 }
+    local function Way(more)
+        local way = { hours = 0.25, honor = 300, marks = 2, gain = 380, pays = 1522, own = own }
+        for key, value in pairs(more or {}) do way[key] = value end
+        return way
+    end
+    local play = { best = 2, own = 2, [2] = Way(), [3] = Way({ pays = 1311 }), [1] = Way({ estimate = true, pays = 903 }) }
+    local step = Step({ TRINKET }, 2100, nil, { earn = 1.4, games = { [2] = 5.6 } })
+    local best = "Fastest Honor for you: Warsong Gulch, and hand in every 3 marks (about 1,520 an hour)"
+    H.eq(ns.FastestText(play, step), best)
+    H.eq(ns.FastestLine(play, step, {}), best, "below the aim")
+    H.eq(ns.QueueAdvice(step, ns.AllRates({}), nil, nil, nil, play), best, "on the Battlegrounds tab")
+    H.eq(ns.StepLine(step, Context({ play = play })), "Insignia of the Alliance: 2,100 Honor to go: Warsong Gulch pays you "
+        .. "best (about 1,520 an hour with its marks handed in), about 1 h 25 min", "the aim's sentence")
+    -- the marks it lacks come first, what lacks no Honor needs no way to it
+    H.eq(ns.FastestLine(play, Step({ BOOTS }, 2100, { [ARATHI] = 3 }), {}), nil, "marks missing")
+    H.eq(ns.FastestLine(play, Step({ BOOTS }, 0, nil), { {} }), nil, "no Honor missing")
+    H.eq(ns.FastestLine(play, nil, { {} }), nil, "no aim")
+    -- a rank: turn-ins bring none of its points
+    local waits = Step({ BOW }, 2100, nil, { rank = 14, wait = 5, earn = 2, games = { [2] = 5 } })
+    H.eq(ns.FastestText(play, waits), best .. ". Handing in marks brings no Rank Points")
+    waits.missing.honor = 0
+    H.eq(ns.FastestLine(play, waits, { {} }), "Handing in marks brings no Rank Points", "beside marks to hand in")
+    H.eq(ns.FastestLine(play, waits, {}), nil, "none to hand in")
+    -- all four for the turn-in that takes each
+    play.best, play.all = "all", { hours = 2, honor = 1500, gain = 2000, pays = 1071, estimate = true,
+        games = { [1] = 1, [2] = 1, [3] = 3, [1157] = 2 } }
+    H.eq(ns.FastestText(play, step), "Fastest Honor for you: play all four battlegrounds for 3 marks of each, and hand them "
+        .. "in together (about 1,070 an hour), an estimate")
+    H.eq(ns.StepLine(step, Context({ play = play })), "Insignia of the Alliance: 2,100 Honor to go: all four battlegrounds for "
+        .. "3 marks of each pay you best (about 1,070 an hour), about 1 h 25 min (an estimate)")
+    play.rankBest = 3
+    waits.missing.honor = 2100
+    H.eq(ns.FastestText(play, waits), "Fastest Honor with Rank Points for you: Arathi Basin, and hand in every 3 marks (about "
+        .. "1,310 an hour). Handing in marks brings no Rank Points", "one of the four gives no Rank Points")
+    H.eq(ns.FastestText({ best = "any", own = 0, any = Way() }, step), nil, "nothing known yet")
+end)
+
 H.test("a rank missing: the Rank Points to it, this week's cap, the weeks", function()
     local ns = Load()
     local function Line(wait, over, step)
@@ -520,11 +560,12 @@ end)
 H.test("the other alerts in the chat, and none while the AddOn is off", function()
     local _, _, Chat = Started({ alertAim = false }, nil, function(new)
         new.honor, new.bags[2] = 23000, { ARATHI, 29 }
+        new.UnitLevel = function() return 60 end
     end)
     local text = Chat()
     Has(text, "[FPG] Your Honor is nearly full (23,000 of 25,000). Buy now: |Hitem:274445")
-    Has(text, "[FPG] Your Arathi Basin marks are nearly full: 29 of 30. The plan needs them: buy with them, or hand in 3 at "
-        .. "Alliance Brigadier General (Stormwind) before more are lost")
+    Has(text, "[FPG] Your Arathi Basin marks are nearly full: 29 of 30. Now: hand in 3 Arathi Basin marks for 100 Honor at "
+        .. "Alliance Brigadier General (Stormwind)")
     local _, _, Off = Started({ enabled = false }, nil, function(new) new.honor = 25000 end)
     H.eq(Off(), "", "off")
 end)

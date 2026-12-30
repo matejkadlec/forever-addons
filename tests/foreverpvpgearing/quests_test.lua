@@ -323,6 +323,48 @@ local function Shown(tab, name)
     end
 end
 
+H.test("the Legacy perk For Great Honor: more for what was not measured yet (FRV-1254)", function()
+    local ns = Load()
+    H.eq(ns.QuestReward({ honor = 500 }, nil, 10).honor, 550)
+    H.eq(ns.QuestReward({ honor = 75 }, nil, 10).honor, 82, "rounded down, as he got it")
+    H.eq(ns.QuestReward({ honor = 100 }, { honor = 104 }, 10).honor, 104, "a measured one has it already")
+    H.eq(ns.QuestReward({ honor = true }, nil, 10).honor, true, "how much is not known")
+    H.eq(ns.MarkWorth({ faction = "Alliance", level = 60, honorPerk = 10 }).all, 550)
+
+    -- the perk's node, then another number for it, read from the client
+    local function Perk(node, rank)
+        local new, env = Load(nil, nil, function(env)
+            env.UnitFactionGroup = function() return "Alliance" end
+            env.perkRank = rank
+            env.C_Traits = {
+                GetConfigIDByTreeID = function(tree) return tree == 1189 and env.perkRank and 7 or nil end,
+                GetTreeNodes = function() return { 5, node } end,
+                GetNodeInfo = function(_, id)
+                    return { entryIDs = { id }, activeRank = id == node and env.perkRank or 1 }
+                end,
+                GetEntryInfo = function(_, entry) return { definitionID = entry } end,
+                GetDefinitionInfo = function(id) return { spellID = id == node and 1225501 or 1 } end
+            }
+        end)
+        env.FireEvent("PLAYER_ENTERING_WORLD", true, false)
+        env.Advance(3)
+        return new.GetCharacter(), env
+    end
+    H.eq(Perk(110319, 5).honorPerk, 10, "all five ranks")
+    H.eq(Perk(999, 2).honorPerk, 4, "its node numbered anew")
+    H.eq(Perk(110319, P.SECRET).honorPerk, nil, "hidden")
+    H.eq(Perk(110319, 0).honorPerk, nil, "without it")
+    local char, env = Perk(110319, nil)
+    H.eq(char.honorPerk, nil, "not told at the login")
+    env.perkRank = 3
+    env.Advance(5)
+    H.eq(char.honorPerk, 6, "asked again 5 s later")
+    env.perkRank = 0
+    env.FireEvent("TRAIT_CONFIG_UPDATED", 7)
+    env.Advance(1)
+    H.eq(char.honorPerk, 0, "the tree was reset")
+end)
+
 H.test("the tab: rows to read, a click for the way or the link, lines that open", function()
     local _, env, tab = Opened(function(new) new.done[7081] = true end)
     local week = Shown(tab, "Field of Honor week 8")

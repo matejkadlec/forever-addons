@@ -1,5 +1,15 @@
 # Changelog: Forever PvP Gearing
 
+## 1.8.0
+
+- Handing in marks is now a part of the plan. Below your aim you see your fastest way to Honor, such as "Fastest Honor for you: Warsong Gulch, and hand in every 3 marks (about 1,585 an hour)". It compares each battleground, its marks counted, with playing all four for 3 marks of each, by your own games. Point at the line to see them side by side
+- Below it stands which marks to hand in now, for how much Honor and where. Click it for the way. Marks for a later purchase are offered too when your games until then bring them back anyway. The marks your aim needs are never offered, and no purchase of your plan comes later by it
+- The time until you have the Honor counts the marks you hand in, so it is often shorter
+- From 27 marks of a battleground on it tells you to hand in 3 before the next game there would be lost
+- When your aim waits for its rank, it says that handing in marks brings no Rank Points
+- What a turn-in pays counts your Legacy perk For Great Honor
+- The Battlegrounds tab, `/fpg plan`, the alert and the marks at the top say the same
+
 ## 1.7.1
 
 - The Battlegrounds tab shows its numbers from your first game on, instead of `?` until the third. Numbers from fewer than 3 games are grey, and the row's tooltip says that they will still change a lot. A battleground you have not played shows `-`

@@ -25,7 +25,7 @@ It only reads the game: it never buys, queues or uses an item for you.
 * **What to queue for,** and what each battleground gives you: win rate, Honor an hour, Rank Points and marks, from your own games. This week's Call to Arms battleground is named too
 * **Gear that Honor does not buy:** for Tarnished Undermine Reals, from quests and for reputation
 * **Every PvP quest on one tab:** Field of Honor, marks for Honor and the battlegrounds' own quests, with what to do, where, what they pay and how far you are
-* **Marks you do not need:** how much Honor they give and who takes them
+* **Your fastest way to Honor:** one battleground again and again or all four, with their marks handed in, by your own games. And which marks to hand in now, for how much Honor and where
 * **The three best enchants** for each slot, with materials, cost and which of your characters can make them
 * **All your characters** on one tab with their Honor, marks, rank and next reward
 * **A small tracker** on the screen, and alerts when you can buy your reward or your Honor or marks are nearly full

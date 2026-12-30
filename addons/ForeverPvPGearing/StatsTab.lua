@@ -323,8 +323,8 @@ local function RefreshGames(tab, games)
     tab.empty:SetShown(#last == 0)
 end
 
--- The marks the plan does not need, while the aim still lacks Honor (FRV-1167): at most two lines below the advice, the
--- rest in the last one's tooltip; the Rank Points' line follows them
+-- The marks to hand in now, while the aim still lacks Honor (FRV-1167): at most two lines below the advice, the rest in
+-- the last one's tooltip; the Rank Points' line follows them
 local function RefreshOffers(tab, shown)
     local aim = ns.StepToDo(shown.plan)
     -- while items load the plan does not know yet which marks it needs
@@ -371,7 +371,7 @@ function ns.RefreshStatsTab(tab, shown)
     tab.controls.reset:SetEnabled(#games > 0)
     tab.call = ns.CallToArms()
     tab.advice:SetText(ns.QueueAdvice(ns.StepToDo(shown.plan), shown.info.rates, shown.char.rank, shown.info.week,
-        tab.call))
+        tab.call, shown.info.state.play))
     tab.pace:SetText(ns.PaceLine(shown.plan, shown.char.weeks, ns.WeekEnd(), ns.LineContext(shown.info, ns.ItemName)))
     RefreshOffers(tab, shown)
     PlaceBody(tab)

@@ -247,10 +247,13 @@ L.LINE_MARK = "%d %s mark"
 L.LINE_PAY = "%s: %s"
 L.LINE_MARKS = "%s to go, about %s (about %s at your rates)"
 L.LINE_MARKS_ESTIMATE = "%s to go, about %s (about %s, partly an estimate)"
-L.LINE_HONOR = "%s to go: %s pays you best (about %s an hour), about %s"
-L.LINE_HONOR_ONLY = "%s to go: about %s Honor an hour in %s, the only one I know yet: about %s"
+L.LINE_HONOR = "%s to go: %s pays you best (about %s an hour%s), about %s"
+-- behind "an hour" when the marks of its games are handed in for Honor
+L.LINE_WITH_MARKS = " with its marks handed in"
+L.LINE_HONOR_ALL = "%s to go: all four battlegrounds for %d marks of each pay you best (about %s an hour), about %s"
+L.LINE_HONOR_ONLY = "%s to go: about %s Honor an hour in %s%s, the only one I know yet: about %s"
 -- for a rank, when the battleground that pays best gives no Rank Points
-L.LINE_HONOR_RANK = "%s to go: %s pays you best of those with Rank Points (about %s an hour), about %s"
+L.LINE_HONOR_RANK = "%s to go: %s pays you best of those with Rank Points (about %s an hour%s), about %s"
 L.LINE_HONOR_RANK_ANY = "%s to go: play any battleground but %s, which gives no Rank Points: about %s (an estimate)"
 L.LINE_HONOR_ANY = "%s to go: about %s (an estimate, I know none of your battlegrounds yet)"
 L.LINE_GAMES_OF = "%d %s"
@@ -389,7 +392,7 @@ L.REWARD_COMMA = ", "
 L.REWARD_AND = " and "
 
 -- Marks to hand in (Marks.lua): the marks, their Honor, who takes them
-L.OFFER = "Exchange %s for %s at %s"
+L.OFFER = "Now: hand in %s for %s at %s"
 L.OFFER_MARKS = "%d %s marks"
 L.OFFER_ALL = "%d marks of each battleground"
 L.OFFER_TAKER = "%s (%s)"
@@ -406,9 +409,25 @@ L.OFFER_BANK = "Some of these marks are in your bank"
 L.OFFER_ALSO = "Also: %s"
 L.MARKS_BEFORE_LOST = ". Do it before more are lost"
 L.MARKS_FULL = "Your %s marks are nearly full (%d of %d). %s"
-L.MARKS_NEEDED = "The plan needs them: buy with them, or hand in %d at %s before more are lost"
+L.MARKS_AIM = "Your aim needs them, so keep them"
+L.MARKS_NEEDED = "A later step of your plan needs them. Hand in %d at %s before your next game there, or its marks can be lost"
 L.MARKS_LEVEL = "They can be handed in from level %d on"
 L.MARKS_NO_ROOM = "Your Honor has no room for what they pay: spend Honor first"
+
+-- The fastest way to Honor (Advice.lua, ns.FastestText): the way, what it pays an hour
+L.FASTEST = "Fastest Honor for you: %s (about %s an hour)"
+L.FASTEST_RANK = "Fastest Honor with Rank Points for you: %s (about %s an hour)"
+L.FASTEST_ONLY = "The only battleground I know yet: %s (about %s Honor an hour)"
+L.FASTEST_MARKS = "%s, and hand in every %d marks"
+L.FASTEST_ALL = "play all four battlegrounds for %d marks of each, and hand them in together"
+L.FASTEST_NO_RANK = "Handing in marks brings no Rank Points"
+-- The ways compared, in the tooltips
+L.WAYS_HEADER = "Your ways to Honor, an hour with the queue:"
+L.WAYS_LINE = "%s: %s"
+L.WAYS_KEPT = "%s: %s with its marks handed in, %s without"
+L.WAYS_ALL = "All four for %d marks of each"
+L.WAYS_ABOUT = "about %s"
+L.WAYS_FEW = "\"About\": fewer than %d games. The plan counts your average of all battlegrounds with them"
 
 -- The Quests tab (Quests.lua). A row's second line: what to do, who has it and where
 L.QUESTS_HINT = "Click a quest for the way to who has it. Shift+click: link it in the chat"
@@ -642,16 +661,7 @@ L.ADVICE_MARKS = "Queue %s: you need %d of its marks (%s)"
 L.ADVICE_GAME = "about %d game"
 L.ADVICE_GAMES = "about %d games"
 L.ADVICE_ESTIMATE = ", an estimate"
-L.ADVICE_BEST = {
-    one = "%s pays you best: %s Honor an hour in one game",
-    several = "%s pays you best: %s Honor an hour over your last %d games"
-}
-L.ADVICE_BEST_RANK = {
-    one = "%s pays you best of those with Rank Points: %s Honor an hour in one game",
-    several = "%s pays you best of those with Rank Points: %s Honor an hour over your last %d games"
-}
 L.ADVICE_RANK_ANY = "Queue any battleground but %s for your rank: it gives no Rank Points"
-L.ADVICE_ONLY = "About %s Honor an hour in %s, the only one I know yet"
 L.ADVICE_UNKNOWN = "Which battleground pays you best is not known yet: play one to the end, below the Honor cap"
 L.ADVICE_CALL_IT = ", and it is this week's Call to Arms"
 L.ADVICE_CALL_THIS = ". %s is also this week's Call to Arms"

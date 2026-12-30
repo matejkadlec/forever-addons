@@ -26,15 +26,24 @@ local STANDING_END = 42999
 --------------------------------------------------------------------------------
 
 -- What a quest pays: the shipped reward (Data/Weekly.lua, Data/Quests.lua) with the Honor and Rank Points the player's
--- own turn-in was measured to give (measured: an entry of ForeverPvPGearingDB.rewards) in place of its own. nil: nothing
--- is known
-function ns.QuestReward(shipped, measured)
-    if type(measured) ~= "table" or not (measured.honor or measured.rank) then
+-- own turn-in was measured to give (measured: an entry of ForeverPvPGearingDB.rewards) in place of its own. perk: the
+-- percent more Honor the character's Legacy perk For Great Honor gives (char.honorPerk, FRV-1254; nil: none), which only
+-- the shipped number lacks. nil: nothing is known
+function ns.QuestReward(shipped, measured, perk)
+    local more = shipped and type(shipped.honor) == "number" and (perk or 0) > 0
+    local known = type(measured) == "table" and (measured.honor or measured.rank)
+    if not (known or more) then
         return shipped
     end
     local reward = {}
     for key, value in pairs(shipped or {}) do
         reward[key] = value
+    end
+    if more then
+        reward.honor = math_floor(shipped.honor * (100 + perk) / 100 + 0.0001)
+    end
+    if not known then
+        return reward
     end
     reward.honor, reward.rank = measured.honor or reward.honor, measured.rank or reward.rank
     return reward
@@ -149,7 +158,7 @@ local function WeekRows(input)
     local before
     for number, week in ipairs(ns.WEEKLY_QUESTS) do
         local row = { quest = week.quest, name = string_format(L.WEEKLY_TITLE, number), npc = ns.WEEKLY_GIVER,
-            reward = ns.QuestReward(week.reward, input.rewards[week.quest]) }
+            reward = ns.QuestReward(week.reward, input.rewards[week.quest], char.honorPerk) }
         row.kind, row.state = StateOf(quests[week.quest], quests[week.quest] == "on" and input.Progress(week.quest))
         local waits = row.kind == "take" or row.kind == "unknown"
         if waits and (char.level or 0) < ns.WEEKLY_LEVEL then
@@ -179,7 +188,7 @@ local function MarkRows(input)
     local L, char, rows = ns.L, input.char, {}
     local every, needed = math_huge, false
     local function Add(key, todo, held, needs)
-        local turnIn = ns.MarkTurnIn(key, char.faction, char.level, input.rewards, input.Done)
+        local turnIn = ns.MarkTurnIn(key, char.faction, char.level, input.rewards, input.Done, char.honorPerk)
         local turnIns = math_floor(held / ns.TURN_IN_MARKS)
         local row = { quest = turnIn.quest, name = turnIn.name, npc = ns.TURN_IN_GIVERS[char.faction], kind = "take",
             reward = turnIn.reward }
@@ -195,7 +204,7 @@ local function MarkRows(input)
         rows[#rows + 1] = Line(row, todo)
     end
     for _, mark in ipairs(ns.MARKS) do
-        local held, needs = input.held[mark.item] or 0, (input.needs[mark.item] or 0) > 0
+        local held, needs = input.held[mark.item] or 0, input.needs[mark.item] ~= nil
         every, needed = math_min(every, held), needed or needs
         Add(mark.item, string_format(L.QUEST_TODO_MARKS, ns.TURN_IN_MARKS, L.BATTLEGROUNDS[mark.battleground]), held, needs)
     end
@@ -257,7 +266,7 @@ local function BattleRows(input, battleground, done)
                 shipped = ns.QuestReward(shipped, { honor = one.honor })
             end
             local row = { quest = one.quest, name = entry.name, npc = taken and entry.taker or entry.giver,
-                reward = ns.QuestReward(shipped, input.rewards[one.quest]) }
+                reward = ns.QuestReward(shipped, input.rewards[one.quest], input.char.honorPerk) }
             row.kind, row.state = StateOf(state, taken and input.Progress(one.quest))
             local waits = row.kind == "take" or row.kind == "unknown"
             local people = entry.standing and ns.REPUTATIONS[entry.standing[1]][char.faction]

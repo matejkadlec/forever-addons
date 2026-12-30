@@ -223,7 +223,7 @@ H.test("the advice: else the battleground that pays best, else what is not known
         -- more in an hour inside, less with its queue
         list[#list + 1] = { AB, "win", 59 - 2 * i, 10, 400, 0, { queue = 1200 } }
     end
-    local best = "Warsong Gulch pays you best: 1,530 Honor an hour over your last 9 games"
+    local best = "Fastest Honor for you: Warsong Gulch (about 1,530 an hour)"
     H.eq(ns.QueueAdvice(Aim(), ns.AllRates(Games(list))), best, "with the queue")
     H.eq(ns.QueueAdvice(nil, ns.AllRates(Games(list))), best, "no aim left")
     local cap = ". You reached this week's cap of Rank Points: more games give Honor and marks only"
@@ -241,21 +241,21 @@ H.test("FRV-1162: the advice calls the battleground best that has the highest Ho
     local ns = Load()
     local list = UnreadQueue()
     H.eq(ns.QueueAdvice(Aim(), ns.AllRates(Games(list))),
-        "Warsong Gulch pays you best: 2,380 Honor an hour over your last 3 games", "its queue was read")
+        "Fastest Honor for you: Warsong Gulch (about 2,380 an hour)", "its queue was read")
     -- 900 Honor an hour with the queue: below Arathi Basin's 1,071 without one, above its 746
     for i = 10, 12 do list[i][5] = 166.4 end
     H.eq(ns.QueueAdvice(Aim(), ns.AllRates(Games(list))),
-        "Warsong Gulch pays you best: 900 Honor an hour over your last 3 games", "Arathi Basin's wait counts")
+        "Fastest Honor for you: Warsong Gulch (about 900 an hour)", "Arathi Basin's wait counts")
     for i = 10, 12 do list[i][5] = 100 end
     H.eq(ns.QueueAdvice(Aim(), ns.AllRates(Games(list))),
-        "Arathi Basin pays you best: ~746 Honor an hour over your last 9 games", "the best is the estimate")
+        "Fastest Honor for you: Arathi Basin (about 746 an hour)", "the best is the estimate")
 end)
 
 H.test("the advice from the first game on: the only battleground known, then the best by what its own games gave", function()
     local ns = Load()
     local list = { { AB, "loss", 9, 20, 400, 1 } }
     local function Advice() return ns.QueueAdvice(Aim(), ns.AllRates(Games(list))) end
-    local only = "About 1,200 Honor an hour in Arathi Basin, the only one I know yet"
+    local only = "The only battleground I know yet: Arathi Basin (about 1,200 Honor an hour)"
     H.eq(Advice(), only .. ", an estimate", "one game")
     list[2], list[3] = { AB, "loss", 8, 20, 400, 1 }, { AB, "loss", 7, 20, 400, 1 }
     H.eq(Advice(), only, "three")
@@ -264,12 +264,12 @@ H.test("the advice from the first game on: the only battleground known, then the
     list[3][2] = "loss"
     -- the plan counts it with 1,200 Honor a game, the text says what the game gave
     list[4] = { WSG, "win", 6, 20, 2000, 3 }
-    H.eq(Advice(), "Warsong Gulch pays you best: 6,000 Honor an hour in one game, an estimate", "another, one game")
+    H.eq(Advice(), "Fastest Honor for you: Warsong Gulch (about 6,000 an hour), an estimate", "another, one game")
     list[5], list[6] = { WSG, "win", 5, 20, 5, 3, { capped = true } }, { WSG, "win", 4, 20, 5, 3, { capped = true } }
-    H.eq(Advice(), "Warsong Gulch pays you best: 6,000 Honor an hour in one game, an estimate",
+    H.eq(Advice(), "Fastest Honor for you: Warsong Gulch (about 6,000 an hour), an estimate",
         "three, but two at the Honor cap do not tell")
     list[5], list[6] = { WSG, "win", 5, 20, 1000, 3 }, nil
-    H.eq(Advice(), "Warsong Gulch pays you best: 4,500 Honor an hour over your last 2 games, an estimate", "two")
+    H.eq(Advice(), "Fastest Honor for you: Warsong Gulch (about 4,500 an hour), an estimate", "two")
     -- the marks of a game as the plan counts them: one won game's 3 and two of the estimate, 2
     H.eq(ns.QueueAdvice(Aim({ [WARSONG] = 7 }), ns.AllRates(Games({ { WSG, "win", 9, 20, 400, 3 } }))),
         "Queue Warsong Gulch: you need 7 of its marks (about 3 games, an estimate)", "marks")
@@ -577,12 +577,12 @@ H.test("FRV-1255: who waits for a rank is not sent where no Rank Points are", fu
     end
     local list = { { AV, "win", 9, 20, 1000, 0, { rank = 0 } }, { AB, "loss", 8, 20, 400, 0 } }
     local function Advice(aim, rank) return ns.QueueAdvice(aim, ns.AllRates(Games(list)), rank) end
-    local best = "Alterac Valley pays you best: 3,000 Honor an hour in one game, an estimate"
+    local best = "Fastest Honor for you: Alterac Valley (about 3,000 an hour), an estimate"
     H.eq(Advice(Aim()), best, "the aim needs no rank")
     H.eq(Advice(Waiting(nil, { wait = 0 })), best, "its rank is reached")
     H.eq(Advice(Waiting(), { total = 5, weekCap = 5 }), best
         .. ". You reached this week's cap of Rank Points: more games give Honor and marks only", "none can come this week")
-    local other = "Arathi Basin pays you best of those with Rank Points: 1,200 Honor an hour in one game, an estimate"
+    local other = "Fastest Honor with Rank Points for you: Arathi Basin (about 1,200 an hour), an estimate"
     H.eq(Advice(Waiting()), other, "its rank is ahead")
     local far = Waiting()
     far.wait = nil
@@ -596,6 +596,6 @@ H.test("FRV-1255: who waits for a rank is not sent where no Rank Points are", fu
     H.eq(Advice(Aim({ [20560] = 5 })), marks, "without a rank to wait for")
     -- should it give some again, the first game that did tells
     list[1][7].rank = 100
-    H.eq(Advice(Waiting()), "About 3,000 Honor an hour in Alterac Valley, the only one I know yet, an estimate", "it gave some")
+    H.eq(Advice(Waiting()), "The only battleground I know yet: Alterac Valley (about 3,000 Honor an hour), an estimate", "it gave some")
     H.eq(ns.StatRowTip(ns.StatRows(Games(list), 0)[3]):find("no Rank Points"), nil, "nor does the table say so")
 end)

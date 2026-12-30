@@ -262,24 +262,6 @@ local function LackedMarks(aim, rates, play)
     return lacked
 end
 
--- What a battleground (ns.PlayFor) pays: "Arathi Basin pays you best: ..." when others are known too, else that it is the
--- only one known. The Honor an hour is what its own games gave, not the plan's number, which fills up fewer than three
--- games with the average of all; an estimate while fewer than three tell it (those at the Honor cap do not), and while the
--- plan has fewer than three played to their end (one left early is no such game, FRV-1140). "~750" as in the table when
--- its queue was never read; of the only one the text says "about" anyway. One that is only the best of those with Rank
--- Points is called that
-local function BestText(play, rates, battleground)
-    local L, best = ns.L, rates[battleground]
-    local honor, name = best.honor, L.BATTLEGROUNDS[battleground]
-    local pays = ns.Thousands(honor.queued)
-    local texts = battleground == play.best and L.ADVICE_BEST or L.ADVICE_BEST_RANK
-    local text = play.own > 1 and string_format(honor.count == 1 and texts.one or texts.several, name,
-        best.waitEstimate and string_format(L.ESTIMATED, pays) or pays, honor.count)
-        or string_format(L.ADVICE_ONLY, pays, name)
-    local estimate = play[battleground].estimate or honor.count < ns.RATE_KNOWN
-    return estimate and text .. L.ADVICE_ESTIMATE or text
-end
-
 -- What the advice adds of this week's Call to Arms (ns.CallToArms, nil: not told), for the battleground it names: ", and it
 -- is this week's Call to Arms", else which one is. weekText: what it added of the Field of Honor week before, capped: no
 -- more Rank Points can come this week
@@ -294,14 +276,14 @@ local function CallAdvice(call, battleground, weekText, capped)
 end
 
 -- The line above the table: "Queue Arathi Basin: you need 6 of its marks (about 4 games)" while the aim (nil: none) lacks
--- marks, else the battleground that pays the most Honor an hour, for an aim that waits for its rank of those with Rank
--- Points (said too when the marks come from one without), else that none is known yet; and at the week's cap of
+-- marks, else the way that pays the most Honor an hour (ns.FastestText), for an aim that waits for its rank of those with
+-- Rank Points (said too when the marks come from one without), else that none is known yet; and at the week's cap of
 -- Rank Points, that more games give none. The open Field of Honor week (ns.OpenWeek, nil: none) is named with its
 -- battleground, and so is this week's Call to Arms (call: ns.CallToArms), which does not change the advice. rates:
--- ns.AllRates, rank: the character's, nil when it is not told
-function ns.QueueAdvice(aim, rates, rank, week, call)
-    local L, text = ns.L, nil
-    local play, capped = ns.PlayRates(rates, rank), ns.AtWeekCap(rank)
+-- ns.AllRates, rank: the character's, nil when it is not told, play: what the plan goes by (nil: ns.PlayRates of these)
+function ns.QueueAdvice(aim, rates, rank, week, call, play)
+    local L, text, capped = ns.L, nil, ns.AtWeekCap(rank)
+    play = play or ns.PlayRates(rates, rank)
     local best = ns.PlayFor(play, aim)
     local lacked = LackedMarks(aim, rates, play)
     if lacked then
@@ -316,7 +298,7 @@ function ns.QueueAdvice(aim, rates, rank, week, call)
     elseif best == "any" then
         text = string_format(L.ADVICE_RANK_ANY, L.BATTLEGROUNDS[play.best])
     else
-        text = BestText(play, rates, best)
+        text = ns.FastestText(play, aim)
     end
     local advised = lacked and lacked.battleground or best
     local weekText = ns.WeekAdvice(week, advised)

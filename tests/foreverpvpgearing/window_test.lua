@@ -133,7 +133,7 @@ H.test("opened and closed by /fpg and the key binding, its place saved", functio
 end)
 
 H.test("the status bar: Honor, rank and marks, orange near their limits", function()
-    local _, env = Started(nil, function(env) env.honor = 22500 end)
+    local _, env = Started(nil, function(env) env.honor, env.UnitLevel = 22500, function() return 60 end end)
     env.SlashCmdList.FPG("")
     local status = env.ForeverPvPGearingFrame.status
     H.eq(status.honor.text:GetText(), "Honor 22,500 of 25,000")
@@ -141,8 +141,8 @@ H.test("the status bar: Honor, rank and marks, orange near their limits", functi
     H.eq(status.marks[1].text:GetText(), "Warsong Gulch: 12 of 30")
     H.eq(status.marks[2].text:GetText(), "Arathi Basin: 28 of 30")
     status.marks[2].scripts.OnEnter(status.marks[2])
-    H.same(env.tip, { "Nearly full: you cannot carry more than 30. The plan needs them: buy with them, or hand in 3 at "
-        .. "Alliance Brigadier General (Stormwind) before more are lost" }, "why it is orange")
+    H.same(env.tip, { "Nearly full: you cannot carry more than 30. Now: hand in 12 Arathi Basin marks for 400 Honor at "
+        .. "Alliance Brigadier General (Stormwind)" }, "why it is orange")
     env.tip = {}
     status.marks[1].scripts.OnEnter(status.marks[1])
     H.same(env.tip, {}, "nothing to say")
@@ -153,17 +153,19 @@ H.test("the status bar: Honor, rank and marks, orange near their limits", functi
 end)
 
 H.test("the list: the aim with its line, the next steps, what is owned", function()
-    local _, env = Started(nil, function(env) env.bags[4] = { HANDS_EPIC, 1 } end)
+    local _, env = Started(nil, function(env)
+        env.bags[4], env.UnitLevel = { HANDS_EPIC, 1 }, function() return 60 end
+    end)
     env.SlashCmdList.FPG("")
     local rows = Rows(env)
     H.eq(rows[1], "# Your aim")
     H.eq(rows[2], "Insignia of the Alliance | Trinket, Rank 2, 5,250 Honor + 1g 50s")
     H.eq(rows[3], "Insignia of the Alliance: you can buy it now: Master Sergeant Biggins, Champion's Hall, Stormwind "
         .. "(75.2, 67.3)")
-    -- FRV-690: 28 marks, and the plan needs them
-    H.eq(rows[4], "# Also to do")
-    H.eq(rows[5], "Your Arathi Basin marks are nearly full (28 of 30). The plan needs them: buy with them, or hand in 3 "
-        .. "at Alliance Brigadier General (Stormwind) before more are lost")
+    -- FRV-690, FRV-1254: 28 marks, which the games until a later step bring back
+    H.eq(rows[4], "Now: hand in 27 Arathi Basin marks for 900 Honor at Alliance Brigadier General (Stormwind). Do it before "
+        .. "more are lost")
+    H.eq(rows[5], "Now: hand in 12 Warsong Gulch marks for 400 Honor at Alliance Brigadier General (Stormwind)")
     H.eq(rows[6], "# Next")
     H.eq(rows[7]:match("^%d+%."), "2.", "numbered as /fpg plan does")
     H.same({ rows[#rows - 1], rows[#rows] }, { "# Done", "Item 272772 | Hands" }, "owned")
