@@ -1,5 +1,9 @@
 # Changelog: Forever Spec Bars
 
+## 1.0.11
+
+- Internal: the code that reads the game has a file of its own
+
 ## 1.0.10
 
 - Internal: only the texts that describe the AddOn changed, nothing changes in the game
