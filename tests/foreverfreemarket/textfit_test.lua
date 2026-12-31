@@ -439,7 +439,8 @@ local MESSAGES = {
         "Checking the price at the AH...", "The AH is busy (its throttle): a moment.", "Price of the last scan, 23h ago.", LONG },
     buy = { "The AH did not answer the check of this item. Refresh tries again.", "The lowest bid on this auction is 99999g 99s 99c.",
         "Only auctions without a buyout: click one on the right to bid on it.", "Checking the price at the AH...",
-        "The AH did not take the click. Checking the listing...", LONG }, -- (only its old size fits beside the bid box)
+        "The AH did not take the click. Checking the listing...",
+        "Selection ended: the rest of that row is gone or not clear. Click an auction.", LONG }, -- (only its old size fits beside the bid box)
 }
 
 H.test("the message under the list of Selling, Buying and Cancelling is larger, and none is cut that fitted before (FRV-1257)", function()

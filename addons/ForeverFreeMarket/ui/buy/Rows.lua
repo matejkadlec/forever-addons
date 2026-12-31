@@ -101,7 +101,8 @@ local BID_NAME = "ForeverMarketBuyBid"
 -- upToSet, held = the checked price Up to stays at, at = the time of its row's price, follow = that time when you asked
 -- for a new one }); askedT[ask] = FM.Now() of the tab's last request of it (ask: AskId below, the key or one variant of it); rows = the item rows shown, in their order (the
 -- order of Check all); keys = their keys as a set; asks[ask] = { key, bonus } of each;
--- picked, pickedTo = the auctions selected in the panel and the max price typed since (FRV-756, below), lines = the panel's lines as drawn; form.cleared = every price
+-- picked, pickedTo = the auctions selected in the panel and the max price typed since (FRV-756, below), lines = the panel's lines as drawn; known = { p, ids }: the
+-- auctions the row's lists showed, ended = the empty U.picked of a selection whose rest was not found (FollowPicked); form.cleared = every price
 -- level was unselected; offer = what a click on Buy buys (Offer
 -- below); bid = the bid box's auction and amount ({ id, copper, typed }), bidOffer = what a click on Bid bids (BidOffer
 -- below); first = the check of the row just selected ({ id, at = the time of the price it had, since }, FirstCheck below),
@@ -446,7 +447,7 @@ local function Select(row)
     FM.PurchaseHear()
     U.lost, U.listAt = nil, nil
     U.selected, U.selKey, U.selBonus = row and row.id or nil, row and row.key or nil, row and row.bonus or nil
-    U.form, U.picked, U.pickedTo, U.advance, U.first = nil, nil, nil, nil, nil
+    U.form, U.picked, U.pickedTo, U.advance, U.first, U.known = nil, nil, nil, nil, nil, nil
 end
 
 -- Whether a click could buy something of a row: units to buy, and listings of others at or under its Up to; unseen: units
@@ -514,7 +515,8 @@ function FM.BuyTabRows(levels, columns, lookup)
     local listId = ListId()
     local groups = FM.BuyGroups(listId, SearchText())
     local leftOnly = Settings().buyLeftOnly ~= false
-    local waits = U.picked and next(U.picked) and U.selected -- auctions you selected wait: their row stays also at Need 0
+    -- auctions you selected wait, or the bar says that the selection ended: their row stays also at Need 0
+    local waits = U.picked and (next(U.picked) or U.picked == U.ended) and U.selected
     local out, items, keys, asks, pos = {}, {}, {}, {}, 0
     for _, group in ipairs(groups) do
         local rows = {}

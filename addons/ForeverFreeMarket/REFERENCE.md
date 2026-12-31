@@ -5942,8 +5942,12 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
     A line that holds several auctions at one price (`quantity`) counts as many as the row still needs, at least one;
     units you type are shared out over the selected lines (one each, the rest to the cheapest); with none selected
     they are the cheapest ones again; with a price typed
-    the selected ones above it are not bought, until the price allows them again. One that the AH's answer does not list any
-    more leaves the selection, and Buy takes no click for half a second; one whose purchase failed stays while it is listed;
+    the selected ones above it are not bought, until the price allows them again. **A row of equal auctions** you bought one of and
+    still want units of (1.273.2, FRV-1301): the AH gives what is left of it a new auction ID, which only the next answer tells.
+    That one stays selected in its place: the same variant, price and units left, and in no list shown before. When it is not
+    listed, or another auction looks the same, the selection loses it; with nothing else selected Buy takes nothing until you
+    click an auction or type units ("Selection ended: the rest of that row is gone or not clear. Click an auction.").
+    Any other one that the AH's answer does not list any more leaves the selection, and Buy takes no click for half a second; one whose purchase failed stays while it is listed;
     a newer snapshot takes none away, and the first
     part of a long list only those under the price it reached. While no selected one can be bought for such a reason Units
     is locked.
@@ -6033,7 +6037,8 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
       without a search (`FM.ReadNames`). Until then the "of the ..." of a listing is known only from the answer to a search of that
       variant alone. Any other one of an item that can have variants reads "loading" and Buy leaves it out ("The names of these
       auctions are still loading: Buy goes on once it is known what they are."): on a row of the whole item a click on it still buys
-      it, on a variant's row it takes no click, since it may be another variant
+      it, on a variant's row it takes no click, since it may be another variant. Once another item was searched the row is looked up
+      again as any other, by itself or by "Check" (1.273.2, FRV-1303)
     * Where the client does not say whether it knows the auction the rule of 1.229.17 holds: "The AH did not take the click.
       Checking the listing...", the item is searched again at once, then "Checked again: click Buy."; an auction counts as gone
       only from a search sent 1 s after the click, and after two such clicks in a row the button is "Open in the AH"
