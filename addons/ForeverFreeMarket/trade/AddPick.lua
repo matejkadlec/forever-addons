@@ -214,7 +214,8 @@ end
 -- Two stretches of a Level up route, or two crafts, that share a material are sent one after the other: the units you hold
 -- are the first one's, the second buys its own. r.snipeHeld[character] = the sends of the last day, oldest first: { k = the
 -- item, n = how many, t = when, c = whose recipe (nil: this character's), m = { [material] = the units it takes }, w = what
--- it takes to craft itself on the way: { [material] = { n = units, y = one craft's, m = { [its material] = units } } }, or nil }
+-- it crafts itself on the way: { [material] = { n = units, y = one craft's, u = the units the items take, with those you held or
+-- buy, m = { [its material] = units } } }, or nil }
 local SENT_SECS = 24 * 3600
 
 local function Sends(make)
@@ -253,7 +254,10 @@ function FM.SentKept()
     for _, e in ipairs(Sends() or {}) do
         local left, free = Left(e, e.k, e.n), {}
         for key, way in pairs(type(e.w) == "table" and e.w or {}) do
-            local gone = left - math_min(left, Left(e, key, way.n, way.y))
+            -- its crafts still to do: those not done, at most as many as the items left take (whole crafts). Its materials go by
+            -- them, not by the items made: those can be made of units you held (free is under 0 then)
+            local takes = math_ceil((way.u or way.n) * left / way.y - 1e-6) * way.y / way.n
+            local gone = left - math_min(takes, Left(e, key, way.n, way.y))
             for sub, units in pairs(way.m) do free[sub] = (free[sub] or 0) + units * gone end
         end
         for key, units in pairs(left > 0 and e.m or {}) do
@@ -283,7 +287,7 @@ local function Takes(preview)
         local craft = part.src == "craft" and part or part.craftAlt
         local units = mats[part.key] and tonumber(mats[part.key].craft) or 0
         if units > 0 and type(craft) == "table" and type(craft.parts) == "table" and not (ways and ways[part.key]) then
-            local way = { n = units, y = math_max(1, tonumber(craft.sure or craft.makes) or 1), m = {} }
+            local way = { n = units, y = math_max(1, tonumber(craft.sure or craft.makes) or 1), u = (tonumber(part.n) or 1) * runs, m = {} }
             for _, sub in ipairs(craft.parts) do
                 local n = (tonumber(sub.n) or 1) * units / way.y
                 way.m[sub.key] = (way.m[sub.key] or 0) + n

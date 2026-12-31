@@ -7689,7 +7689,8 @@ per purchase.
     40, sends 20. "Of what you hold, kept for what you sent before: ..." in the chat, "(you have 50, 30 of them kept for what
     you sent before)" in the dialog. A number in Items to make that has nothing to buy at the AH keeps its units too (the line
     says so); another number typed in the same window takes its place. The units are free again as the items are crafted (those of
-    a material crafted on the way, a bolt's cloth, as that is crafted: the bolts stay kept), once the
+    a material crafted on the way, a bolt's cloth, as that is crafted: the bolts stay kept, and items made of bolts you held free
+    no cloth the other bolts need), once the
     material leaves the sniper with units still to buy, when its count is started again (Shift+right-click), or after 24 hours
   * An item without a number while required (saved before 1.141, or added with the cursor in its box): it stays in the list,
     neither paused nor removed, but is not searched, gets no hit and is never bought; its row reads "set max units"
@@ -8701,9 +8702,9 @@ Picks skip).
   chose it. A character without an entry is on All characters. `/ffm forget` removes it, `/ffm wipe confirm` keeps it
 * `snipeHeld` (1.269, FRV-1305, optional) `{ [character] = { { k, n, t, c, m, w }, ... } }`: the materials sent to the sniper for a
   number of items in the last 24 hours, oldest first: k = the item, n = how many, t = when, c = the character whose recipe it is
-  (none for your own), m = `{ [material] = units }` those items take, w = `{ [material] = { n, y, m } }` for a material crafted on
-  the way (none without one): n = its units, y = what one craft makes for sure, m = the units of its own materials, which m
-  above counts too. Read by `FM.SentKept` (One send after another), which drops the older ones
+  (none for your own), m = `{ [material] = units }` those items take, w = `{ [material] = { n, y, u, m } }` for a material crafted on
+  the way (none without one): n = its units, y = what one craft makes for sure, u = the units of it the items take (more than n
+  when you held or buy some), m = the units of its own materials, which m above counts too. Read by `FM.SentKept` (One send after another), which drops the older ones
 * `craftsFor` (1.188, FRV-739, optional) `{ [key] = { ["t,char"] = { [pick's item] = crafts } } }`: of a batch of the craft
   log (`crafts`, its time and character) the crafts made for a pick that makes the item itself as a material, no progress of
   the item's own pick. A batch without an entry counts for the item's own pick, as all did before; an entry goes with its

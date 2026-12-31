@@ -373,8 +373,8 @@ end)
 
 H.test("craft snipe: a material crafted on the way frees its own materials once it is crafted (FRV-1305)", function()
     -- a cloak takes one silk and a bolt of two more; one craft makes that many bolts
-    local function Sent(n, makes)
-        local held = { [LEATHER] = 100, [SILK] = 40, [THREAD] = 100 }
+    local function Sent(n, makes, bolts)
+        local held = { [LEATHER] = 100, [SILK] = 40, [THREAD] = 100, [BOLT] = bolts }
         local w = World(held, { key = BOLT, n = 1, unit = 1000 / makes, src = "craft", makes = makes, parts = { { key = SILK, n = 2, unit = 500, src = "ah" } } })
         Threshold(w, false)
         local crafted = {}
@@ -406,6 +406,19 @@ H.test("craft snipe: a material crafted on the way frees its own materials once 
     H.same(Kept(), { 5, 11 }, "3 crafts of bolts")
     crafted[BOLT] = 6
     H.same(Kept(), { 5, 5 }, "all made")
+    crafted[BOLT], crafted[CLOAK] = 0, 2
+    H.same(Kept(), { 3, 7 }, "2 cloaks of other bolts: 3 to make, 2 crafts of 2 silk each and the cloaks' 3")
+    -- 4 bolts held, 6 to make: cloaks made of those you held free only their own silk
+    w, held, crafted, Kept = Sent(10, 1, 4)
+    H.same(Kept(), { 10, 22 }, "10 cloaks: the 6 bolts' 12 silk and the cloaks' 10")
+    crafted[CLOAK] = 4
+    H.same(Kept(), { 6, 18 }, "4 cloaks of the 4 bolts: all 6 bolts are still to make")
+    crafted[BOLT] = 3
+    H.same(Kept(), { 6, 12 }, "3 of them made")
+    crafted[CLOAK], crafted[BOLT] = 8, 0
+    H.same(Kept(), { 2, 6 }, "8 cloaks, no bolt made: the 2 left take 2")
+    crafted[CLOAK] = 10
+    H.same(Kept(), {}, "all cloaks made")
 end)
 
 H.test("craft snipe: a stretch you hold all of keeps it from the next one; another number in the window counts alone (FRV-1305)", function()

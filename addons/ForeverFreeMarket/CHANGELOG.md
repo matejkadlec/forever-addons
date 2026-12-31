@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.269.1
+## 1.269.2
 
 - **Learn, Level up, Craft, Items:** what you ask for yourself is no longer stopped by your skill, character level or reputation. Shift+click with "Items to make", "Snipe materials..." and "Add item to Picks..." now take a recipe you cannot learn yet, so you can buy the materials of a leveling route ahead. "You can't learn its recipe now" is gone
   - An orange line says what the recipe takes: "You can make it from Alchemy 130 (you have 58). Recipe: Pattern on the AH, 2g 49s."
