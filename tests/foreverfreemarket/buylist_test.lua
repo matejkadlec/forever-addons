@@ -544,11 +544,43 @@ H.test("while the deep scan's list still loads the bar says that a click may nee
     w.Show(Sword())
     local text = "The game is still loading the scan's list (3 to 6 minutes after a scan): a click on Buy may need a second try."
     H.eq(w.Line():find("^Next: ") ~= nil, true, "(quiet)")
-    w.FM.deep.listAt = w.env.clock
+    w.ah.Fire("REPLICATE_ITEM_LIST_UPDATE")
     w.Wait(0.2)
     H.same({ w.Line(), w.Button() }, { text, "Buy 1" }, "said")
     w.Wait(3)
     H.eq(w.Line(), text, "for 5 s after the last update")
     w.Wait(3)
     H.eq(w.Line():find("^Next: ") ~= nil, true, "then gone")
+    -- it stays while the scan waits for its list, reads and saves it
+    for _, state in ipairs({ "waiting", "walking", "saving", "idle" }) do
+        for _ = 1, 8 do
+            w.FM.deep.state = state
+            w.ah.Fire("REPLICATE_ITEM_LIST_UPDATE")
+            w.Wait(1)
+            H.eq(w.Line(), text, state)
+        end
+    end
+end)
+
+H.test("a stackable item while the scan's list loads: what the bar warns of stays beside the line", function()
+    local w = World()
+    w.Show({ key = tostring(CLOTH), need = 60, upTo = 100 })
+    H.eq(w.Line():find("Only 40 at or under Up to", 1, true), 1, "(short) " .. w.Line())
+    w.ah.Fire("REPLICATE_ITEM_LIST_UPDATE")
+    w.FM.BuyUpdateBar()
+    H.same({ w.Line():find("Only 40 at or under Up to", 1, true) ~= nil, w.Line():find("still loading the scan's list", 1, true) ~= nil }, { true, true }, w.Line())
+end)
+
+H.test("several auctions of an item that does not load: Buy waits 3 s once, not for each", function()
+    local w = World({ itemData = 1 })
+    w.Show(Sword(3))
+    w.ah.notLoaded[SWORD] = "never"
+    w.Wait(4)
+    for n = 1, 3 do
+        H.eq(w.Button(), "Buy 1", "click " .. n)
+        w.Press()
+        w.Answered()
+        w.Wait(0.1)
+    end
+    H.same(w.Bought(), { 11, 12, 13 }, "one after another")
 end)

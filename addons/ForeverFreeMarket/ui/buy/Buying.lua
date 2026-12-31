@@ -75,6 +75,7 @@ local function Loading(row, auction)
     local id = auction and auction.auctionID or row.id -- (Buy and Bid can be for two auctions)
     if not FM.AuctionReady or FM.AuctionReady(row.key, auction and auction.auctionID, auction and auction.bonus) then
         U.load[id] = nil
+        if U.loadPast == row.id then U.loadPast = nil end
         return false
     end
     local now, asked = GetTime(), U.loadAsked
@@ -84,7 +85,9 @@ local function Loading(row, auction)
         U.loadAsked = { key = row.key, at = now }
         FM.SearchLoadItem(row.key)
     end
-    return now - load.since < LOAD_WAIT
+    -- (the item waited for in vain once: its next auction does not wait again)
+    if now - load.since >= LOAD_WAIT then U.loadPast = row.id end
+    return U.loadPast ~= row.id
 end
 local LOADING = "Loading the item..."
 
@@ -535,6 +538,8 @@ function FM.BuyBidClick()
     return Went(FM.PurchaseBid(p), p)
 end
 
+local SCAN_LOADS = WHITE .. "The game is still loading the scan's list (3 to 6 minutes after a scan): a click on Buy may need a second try.|r"
+
 -- The bar's second line: the purchase on its way, what the last one did (until your next click), what the next click buys or
 -- why there is none
 -- waits: Units is locked for the auctions you selected (PickedWait); color: that of why, bidColor: of bidWhy (yellow without)
@@ -558,8 +563,8 @@ local function StatusText(offer, why, at, bidWhy, waits, color, bidColor)
         if not (alone and FM.ahOpen) or FM.PurchaseBlocked() or U.lost or waits or why == LOADING then parts[#parts + 1] = FM.InColor(color or YELLOW, why) end
     elseif FailedText(offer.key, offer.bonus) then
         parts[#parts + 1] = ORANGE .. "The AH did not answer: these prices are " .. FM.FormatAge(FM.Now() - at) .. " old.|r"
-    elseif FM.ScanListLoads() then
-        parts[#parts + 1] = WHITE .. "The game is still loading the scan's list (3 to 6 minutes after a scan): a click on Buy may need a second try.|r"
+    elseif offer.kind == "i" and FM.ScanListLoads() then
+        parts[#parts + 1] = SCAN_LOADS
     elseif offer.kind == "i" then
         parts[#parts + 1] = GREY .. "Next: |r" .. (offer.auction.link or Name(offer.key)) .. GREY .. " for |r" .. Money(offer.auction.unit)
             .. (offer.units > 1 and (GREY .. ", one per click, " .. Count(offer.units) .. " to go|r") or "")
@@ -573,7 +578,11 @@ local function StatusText(offer, why, at, bidWhy, waits, color, bidColor)
         end
         local p = BP.PriceOf(offer.key, offer.bonus)
         local old = FM.ListingsOld(offer.key, offer.bonus, p)
-        parts[#parts + 1] = GREY .. (old and "Prices " .. FM.OLD_LIST_TEXT[old] or "Checked " .. FM.FormatAge(FM.Now() - at) .. " ago") .. "|r"
+        local loads = FM.ScanListLoads()
+        if old or not loads then
+            parts[#parts + 1] = GREY .. (old and "Prices " .. FM.OLD_LIST_TEXT[old] or "Checked " .. FM.FormatAge(FM.Now() - at) .. " ago") .. "|r"
+        end
+        if loads then parts[#parts + 1] = SCAN_LOADS end
     end
     return table.concat(parts, GREY .. "  ·  |r")
 end

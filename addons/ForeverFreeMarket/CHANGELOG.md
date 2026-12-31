@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.263.0
+## 1.263.1
 
 - **Buying:** clicks on Buy and Bid no longer lead nowhere in the minutes after a deep scan. The game goes on loading the scan's list for 3 to 6 minutes and ignores clicks meanwhile. Forever Free Market now keeps the item you are buying loaded, and Buy waits up to 3 seconds for it ("Loading the item...")
 - **Buying, Upgrades:** when the game ignores a click all the same, one more click is all it takes: Buy stays on, nothing is searched again and nothing gets locked. After five ignored clicks in a row a button "Open in the AH" shows beside Buy

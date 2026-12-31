@@ -191,10 +191,12 @@ function FM.AuctionReady(key, auctionID, bonus)
     return FM.ItemReady(FM.ItemIDFromKey(key), itemKey, link)
 end
 
--- Whether the deep scan's list changed a moment ago: it goes on for minutes after it came (docs/forever-api-notes.md)
+-- Whether a full scan's list changed a moment ago, whoever asked for it and whether it is still being read: it goes on for minutes
+-- after it came (docs/forever-api-notes.md)
+local updatedAt
+FM.On("REPLICATE_ITEM_LIST_UPDATE", function() updatedAt = GetTime() end)
 function FM.ScanListLoads()
-    local at = FM.deep and FM.deep.listAt
-    return at ~= nil and GetTime() - at < LIST_QUIET
+    return updatedAt ~= nil and GetTime() - updatedAt < LIST_QUIET
 end
 
 ---------------------------------------------------------------- the logs

@@ -112,7 +112,7 @@ local BID_NAME = "ForeverMarketBuyBid"
 -- allSent = another tab's button asked for it; lost = { key, bonus } of the auction Buy or Bid is for while the client's list
 -- is another item's, listAt = when the tab searched for that reason last; word = { text, till }: why your last click did nothing;
 -- load[auction ID, or a commodity's row] = { since, seen }: Buy or Bid is for it and the client has not loaded its item,
--- loadAsked = { key, at } of the last request to load one
+-- loadAsked = { key, at } of the last request to load one, loadPast = the row whose item was waited for in vain
 local U = { selected = nil, selKey = nil, form = nil, askedT = {}, rows = {}, keys = {}, asks = {}, shown = false,
     again = {}, load = {} }
 FM.buyState = U -- for the tests

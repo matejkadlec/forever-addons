@@ -970,7 +970,7 @@ clock:Hide()
 local function NewVisit()
     Select(nil)
     U.shown, U.sent, U.again, U.all, U.allSent, U.resume, U.said, U.recheckAt = false, nil, {}, nil, nil, nil, nil, nil
-    U.lost, U.listAt, U.load = nil, nil, {}
+    U.lost, U.listAt, U.load, U.loadPast = nil, nil, {}, nil
 end
 FM.On("AUCTION_HOUSE_SHOW", function()
     NewVisit()
