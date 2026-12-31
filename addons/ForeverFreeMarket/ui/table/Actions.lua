@@ -479,8 +479,11 @@ local function ShowRowMenu(button, row)
             local frozen = FM.FrozenPickEntry and FM.FrozenPickEntry(key)
             -- a Level up stretch (FRV-539): its crafts' items as the Amount
             local amount = tab.levelUp and FM.LevelUpAmount and FM.LevelUpAmount(row) or nil
+            local crafter, as
+            if tab.levelUp then crafter, as = FM.LevelUpCrafter(row) end -- (the route's character, FRV-1305)
+            from = as or from
             local addPick = Add((FM.IsExcluded(key) or frozen) and "Add item to Picks..." or (GREEN .. "Add item to Picks...|r"),
-                function() FM.AddPickOpen(key, from, "pick", amount) end)
+                function() FM.AddPickOpen(key, from, "pick", amount, crafter) end)
             if FM.IsExcluded(key) then
                 Disable(addPick, "ignored: Items > Ignored")
             elseif frozen then
@@ -488,7 +491,7 @@ local function ShowRowMenu(button, row)
                 Disable(addPick, "Its plan is frozen on Picks", "Unfreeze it there first: right-click its row > Unfreeze this plan.")
             end
             local flip = from == "flip" or from == "vendor"
-            local snipe = Add(flip and "Snipe this item..." or "Snipe materials...", function() FM.AddPickOpen(key, from, "snipe") end)
+            local snipe = Add(flip and "Snipe this item..." or "Snipe materials...", function() FM.AddPickOpen(key, from, "snipe", amount, crafter) end)
             if from == "vendor" then
                 -- a Vendor flip (FRV-327) is bought from its vendor, never on the AH
                 Disable(snipe, "Bought from a vendor", "A Vendor flip buys the item from its vendor: nothing to snipe on the AH.")
@@ -552,8 +555,10 @@ local function Snipe(row, mode, tab)
     local targets, of, trace, status, from = SnipeTargets(row, mode, tab)
     if status == "craft" then
         GameTooltip:Hide()
-        -- (a Level up stretch: its number of items, as "Add item to Picks...")
-        return FM.SnipeAskItems(of.key, from, mode, tab.id, tab.levelUp and FM.LevelUpAmount(row) or nil)
+        -- (a Level up stretch: its number of items and its route's character, as "Add item to Picks...")
+        local crafter, as
+        if tab.levelUp then crafter, as = FM.LevelUpCrafter(row) end
+        return FM.SnipeAskItems(of.key, as or from, mode, tab.id, tab.levelUp and FM.LevelUpAmount(row) or nil, crafter)
     end
     if status == "auction" then
         -- all it buys at the AH is sold per auction (FRV-192): both clicks add nothing and say why

@@ -27,7 +27,7 @@ local RED = "|cFFFF5555"
 -- Empty or 0 closes it and adds nothing, so do Esc and the X. One at a time: a second item takes the place of the first, its
 -- box starts without the number typed for the first
 local amount -- the dialog, made on first use; amount.ask = { key, price, mode, resume } of the item it asks for, a craft's
--- { key, items = true, from, mode, tab }
+-- { key, items = true, from, mode, tab, crafter }
 
 local function CloseAmount()
     if not amount then return end
@@ -55,7 +55,7 @@ local function SubmitAmount()
         return
     end
     if ask.items then
-        local ok, why = FM.SnipeMaterials(ask.key, ask.from, math_floor(n), ask.mode, ask.tab)
+        local ok, why = FM.SnipeMaterials(ask.key, ask.from, math_floor(n), ask.mode, ask.tab, ask.crafter, ask)
         if ok then CloseAmount() else ShowNote(why .. ".") end
         return
     end
@@ -126,11 +126,12 @@ function FM.SnipeAskAmount(key, price, mode, resume)
 end
 
 -- Ask how many items to make of a craft's row (FRV-1233): from = FM.AddPickFrom's ("craft" or "learn"), mode as above, tab =
--- the id of the tab clicked (its price threshold), number = the box's number to start with (a Level up stretch's)
-function FM.SnipeAskItems(key, from, mode, tab, number)
+-- the id of the tab clicked (its price threshold), number = the box's number to start with (a Level up stretch's), crafter =
+-- whose recipe it is (its route's character, nil: any)
+function FM.SnipeAskItems(key, from, mode, tab, number, crafter)
     if type(key) ~= "string" then return end
     if not FM.SniperEnabled() then return FM.PrintPartOff("sniper") end
-    Ask({ key = key, items = true, from = from, mode = mode, tab = tab }, "Items to make", number)
+    Ask({ key = key, items = true, from = from, mode = mode, tab = tab, crafter = crafter }, "Items to make", number)
 end
 
 -- The item the Amount dialog asks for, nil while it is closed (the tests)

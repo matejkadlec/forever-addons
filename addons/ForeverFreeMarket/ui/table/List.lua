@@ -295,6 +295,7 @@ local function BuildRow(b, v)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         if self.kind == "loss" then
             GameTooltip:AddLine("Is not profitable as of now.", 1, 0.33, 0.33, true)
+            if self.why then GameTooltip:AddLine(self.why .. ".", 1, 0.82, 0, true) end -- (its recipe is out of reach, FRV-1305)
         else
             -- (a recipe to learn you set whose week is short, FRV-750: "In profit on only 57% of the last week.")
             GameTooltip:AddLine(self.why and (self.why:gsub("^%l", string.upper) .. ".") or "Below your min. profit setting.",

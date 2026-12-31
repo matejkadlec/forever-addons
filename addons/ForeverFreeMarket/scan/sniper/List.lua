@@ -136,6 +136,8 @@ end
 -- count and the picks it was sniped for start again when it is added again). Returns whether it was in the list
 local function Remove(s, key)
     local i = IndexOf(s.list, key)
+    -- (what it was sent for with a craft's materials goes on without it, FRV-1305)
+    if i and (Left(key) or 0) > 0 and FM.SentDrop then FM.SentDrop(key) end
     if i then table_remove(s.list, i) end
     S.hits[key] = nil
     S.seen[key] = nil

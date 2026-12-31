@@ -2192,8 +2192,10 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     points, the crafts, one craft's materials with their source (AH, vendor, crafted, last seen), where the products go
     (units on the AH after the cut with the buyers a day, units at the vendor), and the stretch's materials, comes back,
     recipe, result and time. A row's click, Shift+click, Ctrl+click and right-click act on its recipe as on Learn; the
-    menu's **Add item to Picks...** opens with the stretch's crafts (times what one makes) as its Amount. A row without
-    a recipe has only Ctrl+Alt+click
+    menu's **Add item to Picks...** and **Snipe materials...** open with the stretch's crafts (times what one makes) as
+    their Amount, also for a recipe above your skill (1.269, FRV-1305, A recipe out of reach below). They go by the recipe
+    of the character the route is for (`FM.LevelUpCrafter`), also while another one knows it. A row without a recipe has
+    only Ctrl+Alt+click
   * A character without a profession: the dropdown is greyed ("No profession") and the list says "Bankalt has no crafting
     profession yet.", or, when ForeverArtisan never read its recipes, whose profession's window to open once. At Target
     skill already the list says so too
@@ -2542,7 +2544,23 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     material key) in `r.setPicks`; on Picks its row menu offers **Edit pick...**, the same dialog with its values.
     Of several added picks the one confirmed last comes first, also when its Confirm was an Edit pick... of an older
     one (1.110, FRV-386: `addedAt`, set on every Confirm; a flip's purchases still count from when it was first
-    added). A number typed in its Amount column moves it nowhere.
+    added). A number typed in its Amount column moves it nowhere. An item has one set pick: a second stretch of a route with
+    the same item opens as Edit pick... with the number set before.
+  * **A recipe out of reach** (1.269, FRV-1305, `trade/picks/Ahead.lua`): your skill, character level and reputation stop
+    nothing you ask for yourself, here, in Snipe materials... and for the sniper's "Items to make"; only the plan's own
+    choice goes by what you can learn now, with the "Over ..." filters as before.
+    * For every recipe not learned yet an orange line says what it takes: "You can make it from Alchemy 130 (you have 58).
+      Recipe: Pattern on the AH, 2g 49s.", with "and level 40 (you are 22)" or ", needs Honored with Timbermaw Hold (you
+      are Friendly)" where that is missing too; "Bankalt can make it from Alchemy 130 (Bankalt has 58)." for another
+      character's. Of several ways to learn it: one without a reputation you lack, then one with a known price, the
+      cheapest, the lowest skill; one whose price nobody knows counts 0 ("price not known yet")
+    * The pick stays in the plan over new plans, scans and a `/reload` while the recipe is out of reach. Its steps are the
+      materials, then the recipe with what it needs ("learn its recipe at Alchemy 130: ..."), then the crafts; the sign after
+      Expected says what is missing. Once nothing is, the next plan has it as any recipe to learn: the recipe first
+    * A loss and few buyers ("hardly anyone buys it") are said, they stop no number. A product the AH never had a price of
+      counts at what a vendor pays
+    * What refuses, each with its own line: a material nobody has a price of ("no price is known for ..."), the AH with too
+      few of a material for one craft, and for the sniper all materials sold per auction, the sniper off or its budget
 * **Snipe materials...** (1.104, FRV-382; **Snipe this item...** on a Flip row; the same dialog, `FM.SnipeNeeds` /
   `FM.SnipeCheck` in trade/AddPick.lua, `FM.SnipeBudgetLeft` in scan/sniper/Budget.lua): **Amount** = how many items to make
   (or buy); per AH material, read only, the units still missing (the plan's need less what you hold in bags, bank and
@@ -2550,7 +2568,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   prefill as Add item to Picks); last the crafting station the plan buys (1.203, FRV-740; in Add item to Picks a line
   without price boxes: the plan's price), or the materials of the one it crafts (1.232, FRV-1064; one the item's crafts
   take too stays one line, "5 more for the Tanning Rack"; what of them a vendor sells follows in a chat line of its own,
-  "... also needs from a vendor: 3 Fine Thread, 2 Simple Wood."); a material sold per auction reads "sold per auction: not sniped". A line "Needs 42g ·
+  "... also needs from a vendor: 3 Fine Thread, 2 Simple Wood.", since 1.269 with the crafts' own vendor materials); a material sold per auction reads "sold per auction: not sniped". A line "Needs 42g ·
   sniper budget left today 120g" (the budget's remaining, or before today's budget started what it would start with).
   **Confirm** sends each material to the sniper with its price and "buy at most N units" added to what it holds of it
   (`FM.SnipeFromPlan`, mode "add"); sniping starts at once where the sniper runs, else the items wait. Confirm is
@@ -3274,7 +3292,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     (the dialogs' alert, `Interface\DialogFrame\UI-Dialog-Icon-AlertNew`): the pick earns less than your
     minimum profit (the Profit of the budget row); hover: "Below your min. profit setting." (the % on a unit, the amount
     on the whole pick, FRV-635), or a recipe to learn you set is in profit on less than 80% of its last week (1.208,
-    FRV-750): "In profit on only 57% of the last week." A red cross (the ready
+    FRV-750): "In profit on only 57% of the last week.", or is still out of reach (1.269, FRV-1305): "You can make it from
+    Alchemy 130 (you have 58). ..." (a red cross then says it too). A red cross (the ready
     check's `UI-LFG-DeclineMark` atlas, the loot roll's Pass where the client has none): the pick loses money now, its
     Expected under 0 ("-26s 09c 8h", the minus in red; for a held plan's pick the Expected at the price now shows
     then); hover: "Is not profitable as of now." A set pick can get either;
@@ -7660,10 +7679,17 @@ per purchase.
     with the focus, no buttons but the X (1.248, FRV-1233; it closes as Esc does); Enter adds the item with that number
     at the price its path gave (a new item reads 0/2 for 2), an empty box or 0 adds nothing and says so in the chat, Esc closes it; one at a time
   * For a craft's row (1.248, FRV-1233: Craft, Learn, Level up, an item of Items, the Watchlist, Favorites or Ignored whose best
-    use is a craft) the same window asks "Items to make", whatever `snipeNoPlan` says: empty, on Level up with the
+    use is a craft, also one whose recipe is out of reach, 1.269) the same window asks "Items to make", whatever `snipeNoPlan` says: empty, on Level up with the
     stretch's number of items. Enter sends the materials for that many (`FM.SnipeMaterials`, the calculation of "Snipe
     materials...", with the price threshold of the tab clicked; Shift+right-click from 0). When nothing can be sent the
     window stays open and a red line under the box says why, in the words of "Snipe materials..."
+  * **One send after another** (1.269, FRV-1305; Items to make and Snipe materials...): what you hold is taken off once. A
+    send keeps the units its items take (`snipeHeld` in Data format, `FM.SentKept`), and the next one that shares a material
+    counts only what is left of yours: with 50 held, a stretch that takes 30 sends nothing and the next one, which takes
+    40, sends 20. "Of what you hold, kept for what you sent before: ..." in the chat, "(you have 50, 30 of them kept for what
+    you sent before)" in the dialog. A number in Items to make that has nothing to buy at the AH keeps its units too (the line
+    says so); another number typed in the same window takes its place. The units are free again as the items are crafted, once the
+    material leaves the sniper with units still to buy, when its count is started again (Shift+right-click), or after 24 hours
   * An item without a number while required (saved before 1.141, or added with the cursor in its box): it stays in the list,
     neither paused nor removed, but is not searched, gets no hit and is never bought; its row reads "set max units"
     (orange, greyed) with a tooltip line, its Buy page's banner says so, and one chat line names such items at the
@@ -8362,7 +8388,7 @@ Picks skip).
   bought out an auction of the item after t (scan/Search.lua: those buyouts are counted only for the session; a
   commodity's purchases are in `buys`). An entry goes 48 hours after t (with the next plan); one keyed by the item alone (1.76.0 to 1.76.3) is
   moved to its `key@character` with the next plan or buyout; none = no key
-* `setPicks` (1.57, FRV-188) `{ [character] = { [key] = { key, n, from, pos, extra, since, at, held, held0, got, gotPlan, planAmount, hours, char, added, prices, addedAt } } }`: the
+* `setPicks` (1.57, FRV-188) `{ [character] = { [key] = { key, n, from, pos, extra, since, at, held, held0, got, gotPlan, planAmount, hours, char, crafter, added, prices, addedAt } } }`: the
   picks whose amount you set, per character: your number, the candidate's kind (`craft`, `vendor`, `flip`; `learn`
   since 1.104, a recipe to learn first, FRV-381), its place
   in its section (in the plan, or out of scope with `extra`), the plan time a craft's crafts count from, when it was
@@ -8371,7 +8397,8 @@ Picks skip).
   (`gotPlan`); since 1.178 (FRV-652) the plan's own total before your first number (`planAmount`, what Reset total
   amount gives back; none for an item you added); since 1.220 (FRV-830) the length its listing got with your number (`hours`,
   2 or 8; none until a plan read it); since 1.225.8 (FRV-892) the character whose recipe a craft is when it is another one
-  (`char`: its crafts count toward your number; none for your own); since 1.104 (FRV-381) a pick added with Add item to Picks... has `added = true` and `prices`, your max
+  (`char`: its crafts count toward your number; none for your own); since 1.269 (FRV-1305) the character of the Level up route it
+  was added from (`crafter`, whose recipe it stays; none from any other tab); since 1.104 (FRV-381) a pick added with Add item to Picks... has `added = true` and `prices`, your max
   price by AH material (`{ [key] = copper }`, a flip's its own item; older entries have neither), and since 1.110
   (FRV-386) `addedAt`, the time of its last Confirm, an Edit pick... too, which orders the added picks at one place
   (an added pick saved before has none: its `at` orders it). An entry goes when you empty its Amount, remove it, mark it
@@ -8671,6 +8698,10 @@ Picks skip).
   characters or This character; `m` = the version of the rule that chose it at the character's first login with 1.75
   (its own values of 1.68 to 1.74 differed from the account's: "char", else "all" and its table went), absent when you
   chose it. A character without an entry is on All characters. `/ffm forget` removes it, `/ffm wipe confirm` keeps it
+* `snipeHeld` (1.269, FRV-1305, optional) `{ [character] = { { k, n, t, c, m }, ... } }`: the materials sent to the sniper for a
+  number of items in the last 24 hours, oldest first: k = the item, n = how many, t = when, c = the character whose recipe it is
+  (none for your own), m = `{ [material] = units }` those items take. Read by `FM.SentKept` (One send after another), which
+  drops the older ones
 * `craftsFor` (1.188, FRV-739, optional) `{ [key] = { ["t,char"] = { [pick's item] = crafts } } }`: of a batch of the craft
   log (`crafts`, its time and character) the crafts made for a pick that makes the item itself as a material, no progress of
   the item's own pick. A batch without an entry counts for the item's own pick, as all did before; an entry goes with its

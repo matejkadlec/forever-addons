@@ -1,5 +1,16 @@
 # Changelog: Forever Free Market
 
+## 1.269.0
+
+- **Learn, Level up, Craft, Items:** what you ask for yourself is no longer stopped by your skill, character level or reputation. Shift+click with "Items to make", "Snipe materials..." and "Add item to Picks..." now take a recipe you cannot learn yet, so you can buy the materials of a leveling route ahead. "You can't learn its recipe now" is gone
+  - An orange line says what the recipe takes: "You can make it from Alchemy 130 (you have 58). Recipe: Pattern on the AH, 2g 49s."
+  - Such a pick stays in Picks over new plans and a reload. Its steps are the materials first, then the recipe with the skill it needs, then the crafts. Its status sign says what is still missing
+  - A loss, few buyers or a product the Auction House has no price for is said, it stops no number. What still refuses says why, for example the material nobody has a price for
+  - Picks chooses by itself only what you can learn now, as before
+- **Learn, Level up:** the row menu's "Snipe materials..." opens with the number of items of the stretch, and a route of one character stays with that character's recipe, also when another one knows it
+- **Sniper:** when you send the materials of one craft after another, what you hold is taken off only once. The second one buys its own, and the chat says what was kept for the first. It is free again once you crafted those items, removed the material from the sniper, started its count again (Shift+right-click) or after a day
+- **Sniper:** the chat also names what you need from a vendor for the items you make
+
 ## 1.268.1
 
 - **Flip, Picks:** more flips of items sold one per auction (gear, recipes and the like), as 46 days of prices showed that they pay:

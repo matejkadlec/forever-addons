@@ -861,6 +861,7 @@ local function Evaluate(c)
         end
         pick, dep = again, ListingDeposit(again)
     end
+    FM.PicksAhead(pick, c) -- a recipe out of reach: learned after its materials are bought (FRV-1305)
     pick.deposit = dep
     pick.listHours = pick.listHours or LISTING_HOURS -- how long its listing runs: a flip's 8h, else FM.PickListing's (FRV-830)
     if craft then

@@ -11,6 +11,8 @@
 --   * Snipe materials: per AH material the units still missing (what you hold in bags, bank and mail counts), at the
 --     same max price; Confirm greyed when the need is over the sniper's budget left today or nothing is left to buy; a
 --     material sold per auction is listed, never sent
+--   * a recipe out of reach (skill, character level, reputation; FRV-1305): what you ask for goes by your number alone, the
+--     plan itself never picks one; its steps are the materials, the recipe with what it needs, the crafts
 --   * the menu in groups with dividers; a group with no entry leaves no divider behind; Track <NPC> without "(learn)",
 --     the NPC's name light blue, its tooltip whether it teaches the recipe or sells the item
 -- What the dialogs look like is the in-game test's job.
@@ -460,6 +462,193 @@ H.test("snipe materials: an item's craft for a click anywhere is its Craft or Le
         FM.trade = trade or nil
         H.same({ (FM.TableCraftUse("201")), (FM.TableCraftUse("202")), (FM.TableCraftUse("203")) }, { "craft", "learn", nil }, "no rows yet")
     end
+end)
+
+---------------------------------------------------------------- a recipe out of reach (FRV-1305)
+
+local MATS = { { key = "911", n = 2, unit = 1 * G, src = "ah" }, { key = "905", n = 1, unit = 50, src = "vendor" } }
+
+-- A recipe to learn of two 911 (1g on the AH) and one 905 (a vendor's) at skill 58, its pattern on the AH at 16g (every item
+-- without a ladder of its own). change(row, route): what keeps it out of reach
+local function Unlearned(change)
+    local row = Craft("204", 5 * G, MATS)
+    row.learned, row.craft.learned = false, false
+    row.craft.profName, row.craft.skillNow = "Alchemy", 58
+    local route = { kind = "trainer", price = 249 * S, req = 50, level = 0, where = "Trainer X, Orgrimmar (54.1, 38.2)" }
+    row.craft.learn = { route }
+    if change then change(row, route) end
+    return row
+end
+
+-- rows: { crafts, learn }: a recipe for a higher skill (craft.later) has a Learn row only
+local function PlanWith(FM, env, row)
+    local out = Rows(not row.craft.later and { row } or nil)
+    out.learn = { row }
+    return NewPlan(FM, env, out)
+end
+
+-- The reputation functions of trade/sources/Reputation.lua, which are not loaded here
+local function Standings(FM)
+    FM.RouteRepLocked = function(_, route) return route.rep and not route.rep.met and route.rep or nil end
+    FM.RepMet = function(rep) return rep.met == true end
+    FM.RepNeedText = function(rep) return "Honored with " .. rep.faction .. " (you are Friendly)" end
+    FM.StandingName = function() return "Honored" end
+end
+
+local REACH = {
+    { what = "above your skill", text = "You can make it from Alchemy 130 (you have 58). Recipe: Trainer X, Orgrimmar, 2g 49s",
+        change = function(_, route) route.req = 130 end },
+    { what = "for a higher skill, from sources.later", text = "You can make it from Alchemy 130 (you have 58). Recipe: Trainer X, Orgrimmar, 2g 49s",
+        change = function(row, route)
+            route.req = 130
+            row.craft.later, row.craft.learnAll, row.craft.learn = true, row.craft.learn, {}
+        end },
+    { what = "above your character level", text = "You can make it from level 40 (you are 22). Recipe: Trainer X, Orgrimmar, 2g 49s",
+        change = function(_, route) route.level = 40 end },
+    { what = "behind a reputation",
+        text = "You have not learned it yet. Recipe: Trainer X, Orgrimmar, 2g 49s, needs Honored with Timbermaw Hold (you are Friendly)",
+        change = function(_, route) route.rep = { faction = "Timbermaw Hold", standing = 6 } end },
+}
+
+H.test("out of reach: each is previewed, its materials sniped and added for the number typed (FRV-1305)", function()
+    for _, case in ipairs(REACH) do
+        local FM, env = Setup({ ["911"] = 20 })
+        Standings(FM)
+        env.UnitLevel = function() return 22 end
+        local row = Unlearned(case.change)
+        local out = PlanWith(FM, env, row)
+        H.eq(PickOf(out, "204"), nil, case.what .. ": the plan itself picks none of it")
+        local preview, why = Preview(FM, "204", "learn", 160)
+        H.eq(preview ~= nil, true, case.what .. ": " .. tostring(why))
+        H.same({ preview.kind, preview.n, preview.pick.made }, { "learn", 160, 160 }, case.what .. ": all 160")
+        H.eq(Plain(FM.LearnNeedText(preview.need)):gsub("(%d+g %d+s) 00c", "%1"), case.text, case.what .. ": what it takes")
+        local lines = FM.AddPickLines(preview)
+        local mat, vial = LineOf(lines, "911"), LineOf(lines, "905")
+        H.same({ mat.need, mat.held, mat.ah, mat.top, vial.vendor }, { 320, 20, 300, 1 * G, 160 }, case.what .. ": its materials")
+        H.same(FM.SnipeNeedsOf(preview).buys, { { key = "911", price = 1 * G, units = 300 } }, case.what .. ": to the sniper, not the recipe")
+        H.same({ FM.AddSetPick("204", "learn", 160, nil, 0) }, { true }, case.what .. ": added")
+        env.FlushTimers()
+        local pick = PickOf(out, "204")
+        H.same({ pick and pick.kind, pick and pick.made }, { "learn", 160 }, case.what .. ": in the plan")
+        local status, _, _, reason = FM.PickStatus(pick)
+        H.same({ status, Plain(reason):gsub("(%d+g %d+s) 00c", "%1") .. "" }, { "warn", case.text }, case.what .. ": orange, with what is missing")
+        -- its steps: the materials, the recipe, the crafts
+        local steps = {}
+        for i, s in ipairs(pick.steps) do steps[i] = Plain(s) end
+        H.same({ Has(steps[pick.learnStep], "learn its recipe"), Has(steps[pick.buyStep], "buy 300"), Has(steps[pick.makeStep], "make 160") },
+            { true, true, true }, case.what .. ": " .. table.concat(steps, " > "))
+        H.eq(pick.useStep < pick.buyStep and pick.buyStep < pick.learnStep and pick.learnStep < pick.makeStep, true,
+            case.what .. ": in this order")
+    end
+end)
+
+H.test("out of reach: a plan without your number is the one it was, with the recipe there or not (FRV-1305)", function()
+    local function Plan(row)
+        local FM, env = Setup()
+        local out = row and PlanWith(FM, env, row) or NewPlan(FM, env, Rows())
+        local list = {}
+        for i, p in ipairs(out.picks) do list[i] = p.key .. ":" .. tostring(p.amount) .. ":" .. tostring(p.invest) end
+        return table.concat(list, " ")
+    end
+    local before = Plan()
+    H.eq(before ~= "", true, "there are picks")
+    for i = 1, 2 do H.eq(Plan(Unlearned(REACH[i].change)), before, REACH[i].what) end
+end)
+
+H.test("out of reach: the added pick stays over new plans and a reload, and goes on once the skill is there (FRV-1305)", function()
+    for i = 1, 2 do
+        local FM, env = Setup()
+        PlanWith(FM, env, Unlearned(REACH[i].change))
+        H.same({ FM.AddSetPick("204", "learn", 10, nil, 0, FM.PlayerName()) }, { true }, "added")
+        env.FlushTimers()
+        for _ = 1, 2 do
+            local pick = PickOf(PlanWith(FM, env, Unlearned(REACH[i].change)), "204")
+            H.same({ pick and pick.made, pick and pick.ahead ~= nil }, { 10, true }, REACH[i].what .. ": kept by a new plan")
+        end
+        H.eq(FM.SetPickEntry("204").crafter, FM.PlayerName(), "with the character of its route")
+        FM.SetPickAmount("204", 12)
+        env.FlushTimers()
+        H.same({ FM.SetPickEntry("204").n, FM.SetPickEntry("204").crafter }, { 12, FM.PlayerName() }, "another number keeps it")
+        -- the skill reached: a recipe to learn as any other, which starts with learning it
+        local pick = PickOf(PlanWith(FM, env, Unlearned(function(_, route) route.req = 50 end)), "204")
+        H.same({ pick.kind, pick.made, pick.ahead, pick.learnStep, (FM.PickStatus(pick)) }, { "learn", 12 }, "in reach")
+        H.eq(Has(Plain(pick.steps[1]), "learn at Trainer X"), true, "learned first: " .. tostring(pick.steps[1]))
+        -- and learned: its craft
+        local known = Craft("204", 5 * G, MATS)
+        pick = PickOf(NewPlan(FM, env, Rows({ known })), "204")
+        H.same({ pick and pick.kind, pick and pick.made }, { "craft", 12 }, "learned: its crafts")
+    end
+end)
+
+H.test("out of reach: a loss, no buyers and no price on the AH stop no number, they are said (FRV-1305)", function()
+    for _, case in ipairs({
+        { "a loss", function(row) row.sell, row.usual, row.profit = 1 * G, 1 * G, 1 * G * 0.95 - row.cost end, "each one loses " },
+        { "no buyers", function(row) row.sold12 = 0 end, "hardly anyone buys it" },
+        { "never listed", function(row) row.sell, row.usual, row.profit, row.qty = nil, nil, nil, nil end, "the AH has no price for it" },
+    }) do
+        local FM, env = Setup()
+        PlanWith(FM, env, Unlearned(function(row, route)
+            route.req = 130
+            case[2](row)
+        end))
+        local preview, why = Preview(FM, "204", "learn", 160)
+        H.eq(preview ~= nil, true, case[1] .. ": " .. tostring(why))
+        H.same({ preview.pick.made, FM.SnipeNeedsOf(preview).buys[1].units }, { 160, 320 }, case[1] .. ": as asked")
+        H.eq(Has(FM.AskedWarning(preview, true), case[3]), true, case[1] .. ": " .. tostring(FM.AskedWarning(preview, true)))
+        H.same({ FM.AddSetPick("204", "learn", 160, nil, 0) }, { true }, case[1] .. ": added")
+        env.FlushTimers()
+        H.eq((PickOf(FM.trade, "204") or {}).made, 160, case[1] .. ": in the plan")
+    end
+end)
+
+H.test("out of reach: what still refuses names its reason: a material without a price (FRV-1305)", function()
+    local FM, env = Setup()
+    PlanWith(FM, env, Unlearned(function(row, route)
+        route.req = 130
+        row.missing, row.cost, row.profit = "912", nil, nil
+    end))
+    local preview, why = Preview(FM, "204", "learn", 160)
+    H.eq(preview, nil, "no numbers")
+    H.eq(Has(why, "no price is known for item:912"), true, tostring(why))
+end)
+
+H.test("out of reach: a way without a price, no way at all, and the cheapest of several (FRV-1305)", function()
+    local FM, env = Setup()
+    local function Text(change)
+        PlanWith(FM, env, Unlearned(change))
+        local preview, why = Preview(FM, "204", "learn", 5)
+        H.eq(preview ~= nil, true, tostring(why))
+        return FM.LearnNeedText(preview.need)
+    end
+    H.eq(Text(function(_, route) route.req, route.unvisited, route.price, route.est = 130, true, nil, true end),
+        "You can make it from about Alchemy 130 (you have 58). Recipe: Trainer X, Orgrimmar, price not known yet", "a trainer not opened yet")
+    H.eq(Text(function(row) row.craft.learn = {} end), "You have not learned it yet. No way to learn its recipe is known", "none known")
+    H.eq(Has(Text(function(row, route)
+        route.req = 130
+        row.craft.learn[2] = { kind = "vendor", price = 100, req = 140, where = "Vendor Y, Ashenvale" }
+    end), "Alchemy 140 (you have 58). Recipe: Vendor Y, Ashenvale, "), true, "the cheaper way")
+end)
+
+H.test("out of reach: a Level up route's character stays its crafter while another one knows the recipe (FRV-1305)", function()
+    local FM, env = Setup()
+    local mine, theirs = Unlearned(REACH[2].change), Craft("204", 5 * G, MATS)
+    mine.craft.char = FM.PlayerName()
+    theirs.craft.other, theirs.craft.char, theirs.craft.charName = true, "Bankalt", "Bankalt"
+    mine.variants = { mine, theirs }
+    theirs.variants = mine.variants
+    local out = Rows({ theirs })
+    out.learn = { mine }
+    NewPlan(FM, env, out)
+    H.eq(Preview(FM, "204", "learn", 5).kind, "craft", "from another tab: who knows it")
+    local preview = FM.PickPreview("204", "learn", 5, nil, View(), FM.PlayerName())
+    H.same({ preview.kind, preview.pick.char }, { "learn" }, "the route's: yours")
+    -- the route is Bankalt's, who has it to learn
+    theirs.learned, theirs.craft.learned, theirs.craft.skillNow, theirs.craft.profName = false, false, 90, "Alchemy"
+    theirs.craft.learn = mine.craft.learnAll
+    preview = FM.PickPreview("204", "learn", 5, nil, View(), "Bankalt")
+    H.same({ preview.kind, preview.pick.char }, { "learn", "Bankalt" }, "Bankalt's")
+    H.eq(Has(FM.LearnNeedText(preview.need), "Bankalt can make it from Alchemy 130 (Bankalt has 90). Recipe: "), true,
+        "the line names Bankalt: " .. FM.LearnNeedText(preview.need))
 end)
 
 ---------------------------------------------------------------- the menu (FRV-383)

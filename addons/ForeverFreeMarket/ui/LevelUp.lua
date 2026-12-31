@@ -392,6 +392,14 @@ function FM.LevelUpAmount(row)
     return math_max(1, math_ceil(row.crafts - 1e-6)) * (row.makes or 1)
 end
 
+-- Whose recipe a stretch's is (the character the route is for) and what it is added as, "craft" or "learn": its row can be
+-- another character's, who knows the recipe already (FRV-1305). nil without a stretch's recipe
+function FM.LevelUpCrafter(row)
+    local craft = type(row) == "table" and type(row.stretch) == "table" and row.stretch.craft
+    if type(craft) ~= "table" then return nil end
+    return craft.char or FM.PlayerName(), craft.learned and "craft" or "learn"
+end
+
 ---------------------------------------------------------------- the texts
 
 -- Why there is no profession to level (FRV-1260): its recipes were never read (their windows not opened on that character

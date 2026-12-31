@@ -774,6 +774,7 @@ function FM.SetPickAmount(key, amount, view)
         gotPlan = old and old.gotPlan or nil, -- what a vendor resell had when the plan kept it (review round 3 of PR 90)
         planAmount = PlanAmount(old, pick, pick.from),
         char = FM.PickMaker(pick), -- another character's recipe: its crafts count toward your number (FRV-892)
+        crafter = old and old.crafter or nil, -- (the character of the Level up route it was added from, FRV-1305)
         -- a pick of "Add item to Picks..." keeps its max prices, its Edit pick... (review round 1 of PR 155) and when it
         -- was confirmed (FRV-386: a number typed is no Confirm)
         added = old and old.added or nil, prices = old and old.prices or nil, addedAt = old and old.addedAt or nil })
@@ -788,8 +789,9 @@ end
 -- "Add item to Picks..." and "Snipe materials..." (FRV-381, FRV-382, ui/AddPick.lua): the pick an item would be with
 -- your number (n nil: the plan's own), as of now: the latest scan's prices, your bags, bank and listings now, the budget
 -- of the plan shown (FM.PreviewPick in trade/picks/Remake.lua). from: "craft", "learn", "flip" or "vendor"; prices: your max
--- prices by material. view: the scan's (a test gives its own). Returns FM.PreviewPick's result, or nil and why
-function FM.PickPreview(key, from, n, prices, view)
+-- prices by material. view: the scan's (a test gives its own); crafter: whose recipe it is (a Level up route's character, nil:
+-- any); kept: your units that are spoken for, by key (FM.SentKept). Returns FM.PreviewPick's result, or nil and why
+function FM.PickPreview(key, from, n, prices, view, crafter, kept)
     if TC.running then return nil, FM.BusyText() end
     local trade = FM.trade
     if not (type(trade) == "table" and not trade.empty and FM.PreviewPick) then
@@ -797,6 +799,7 @@ function FM.PickPreview(key, from, n, prices, view)
     end
     local ctx, why = FM.PicksNow(trade, view)
     if not ctx then return nil, why end
+    ctx.crafter, ctx.kept = crafter, kept
     return FM.PreviewPick(trade, ctx, key, from, n, prices)
 end
 
@@ -815,9 +818,9 @@ end
 -- (prices by material, nil: none) and added = true ("Edit pick..." on Picks). It takes the first place, also a pick
 -- the plan already shows: the dialog priced it as the plan's first pick, so it buys what the dialog showed (the
 -- cheapest listings, all your units); the plan's last picks make room for it (FM.ReplanPicks, RoomClose). held: the units
--- of yours a craft lists with it (the dialog's). With no plan shown yet it waits for the next one, which has it (FRV-721).
--- Returns true, or false and why
-function FM.AddSetPick(key, from, n, prices, held)
+-- of yours a craft lists with it (the dialog's). crafter: the character of the Level up route it is added from (FRV-1305). With
+-- no plan shown yet it waits for the next one, which has it (FRV-721). Returns true, or false and why
+function FM.AddSetPick(key, from, n, prices, held, crafter)
     if TC.running then return false, FM.BusyText() end
     if not (FM.SaveSetPick and FM.SetPickEntry) then return false, "there is no plan" end
     if type(key) ~= "string" or not (from == "craft" or from == "learn" or from == "flip" or from == "vendor") then
@@ -855,7 +858,7 @@ function FM.AddSetPick(key, from, n, prices, held)
         addedAt = now,
         held = math_max(0, math_floor(tonumber(held) or (old and old.held) or 0)),
         held0 = old and old.held0 or (FM.Owned and tonumber((FM.Owned(key))) or 0), got = old and old.got or 0,
-        gotPlan = old and old.gotPlan or nil, char = old and old.char or nil })
+        gotPlan = old and old.gotPlan or nil, char = old and old.char or nil, crafter = crafter or old and old.crafter or nil })
     if not plan then
         FM.PicksSyncLater(key) -- a plan saved at logout does not have it: it joins that one once it shows
         if FM.RefreshTable then FM.RefreshTable() end

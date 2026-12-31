@@ -16,6 +16,7 @@
 --     recipe bound to one place (the Black Anvil), none with a cooldown (FRV-922)
 --   * each candidate is priced by the row of the character's own recipe, not by another character's or recipe's of the
 --     same product (FRV-923); one without a row of its own stays on the route at the product's row
+--   * a stretch goes to Picks and the sniper as the recipe of the character the route is for (FRV-1305)
 
 local H = require("harness")
 
@@ -931,6 +932,18 @@ H.test("level up list: a row's menu adds the stretch's items to Picks, its click
     tab = T.RowSource(rows[1])
     H.eq(FM.AddPickFrom(tab, rows[1].src), "craft", "the Stone: a craft")
     H.eq(FM.LevelUpAmount(rows[2]), math.ceil(rows[2].stretch.crafts - 1e-6), "the stretch's crafts")
+    -- whose recipe goes to Picks and the sniper: the route's character's (FRV-1305), also one above its skill, from a
+    -- trainer not opened yet, and also while another character, whose row the table shows, knows it
+    H.same({ FM.LevelUpCrafter(rows[1]) }, { "Smith", "craft" }, "the Stone, known")
+    H.same({ FM.LevelUpCrafter(rows[2]) }, { "Smith", "learn" }, "the Mace, at 30")
+    local boots
+    for _, row in ipairs(rows) do boots = row.key == "903" and row or boots end
+    H.same({ FM.LevelUpCrafter(boots) }, { "Smith", "learn" }, "the Boots, at 60, their trainer not opened yet")
+    boots.src = { key = "903", learned = true, craft = { key = "903", char = "Alt", learned = true } }
+    H.same({ FM.LevelUpCrafter(boots) }, { "Smith", "learn" }, "Alt knows them: still Smith's")
+    boots.stretch.craft = { key = "903", char = "Alt", learned = false }
+    H.same({ FM.LevelUpCrafter(boots) }, { "Alt", "learn" }, "a route of Alt's")
+    H.eq(FM.LevelUpCrafter({ key = "903" }), nil, "a stretch without a recipe")
     -- a sticky window per stretch
     H.eq(T.RowId(FM.TableUI.TAB_BY_ID.levelup, rows[2]), "levelup:902:32", "its id")
     -- the tooltip: the chance, one craft's materials, where the products go
