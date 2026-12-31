@@ -1641,14 +1641,17 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
     shallow = rp > c['DIP'] * U
     if shallow and not (com and 'dip' in strategies and rp <= c['SHALLOW'] * U):
         return None, why
+    no_buyout = False
     if not anyl:
         if not st.get('fresh'):
             return None, unlisted or 'under usual for over a day: a new price, not a dip'
         if listed >= c['FLOOD'] * (st.get('listed72') or listed):
             return None, unlisted or 'a flood: 1.5 times the usual units listed'
-        # an item's Buy-out has a gate of its own, a thin market's none (FRV-1286); the Dip's comes after it
+        # an item's Buy-out has a gate of its own, a thin market's none (FRV-1286). It refuses the Buy-out alone: a variant
+        # may give the Dip the wider one (SWEEPS)
         gate = c['SWING'][True] if com else c['THIN_SWING'] if thin else c['BUYOUT_SWING']
-        if swings(gate) and not (thin and gate is None):
+        no_buyout = swings(gate) and not (thin and gate is None)
+        if no_buyout and (thin and not thin_dip or swings(c['SWING'][com])):
             return None, unlisted or 'the price swings too much for a usual price'
         # a shallow Dip has no slide guard since 1.136 (FRV-376); SHALLOW_SLIDE measures the one it had
         if shallow and c['SHALLOW_SLIDE'] is not None:
@@ -1661,7 +1664,7 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
     if z < floor:
         return None, 'the target price is under the lowest price the AH allows'
     thin_why = 'a thin market: no Buy-out of its cheap units earns the margin and 1s'
-    if 'buyout' in strategies and not shallow:
+    if 'buyout' in strategies and not shallow and not no_buyout:
         # Buy-out (FRV-279): every unit under the list price bought, listed now; none in a shallow dip. A thin market's
         # (FRV-336) takes a level only while its unit is at most THIN_TOP x usual and the whole buy THIN_GOLD at most
         most = c['BUYOUT'] * batch

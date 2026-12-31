@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.268.0
+## 1.268.1
 
 - **Flip, Picks:** more flips of items sold one per auction (gear, recipes and the like), as 46 days of prices showed that they pay:
   - A Buy-out, where you buy every cheap one and list them right away, is also shown for an item whose price moves up and down more: up to 80% around its middle, 60% until now. A Dip still wants the calmer price

@@ -452,6 +452,13 @@ class FlipGuardsTest(unittest.TestCase):
                 "med24": 10000, "conf": 0.80}
         self.assertEqual(fa.flip_rule([(7000, 10)], dict(item))[0]["kind"], "buyout")
         self.assertEqual(fa.flip_rule([(7000, 10)], dict(item), c=dict(fa.FLIP, BUYOUT_SWING=0.6))[:2], swings)
+        # a Dip's swing wider than the Buy-out's (the sweep of SWING): the Buy-out's gate refuses no Dip
+        wide = dict(item, swing=0.9, listed72=40)
+        wider = dict(fa.FLIP, SWING={False: 1.0, True: None})
+        for market in ([(7000, 20), (10000, 20)], [(7000, 10)]):   # the second is a Buy-out at a swing under 0.8
+            for strategies in (("under", "buyout", "dip"), ("dip",)):
+                self.assertEqual(fa.flip_rule(market, dict(wide), c=wider, strategies=strategies)[0]["kind"], "dip")
+                self.assertEqual(fa.flip_rule(market, dict(wide), strategies=strategies)[:2], swings)
         thin = dict(item, buyers=5, listed72=2)
         for swing in (0.7, None):
             self.assertEqual(fa.flip_rule([(3000, 1)], dict(thin, swing=swing))[0]["thin"], True)
