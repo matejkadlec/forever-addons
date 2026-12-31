@@ -1,5 +1,10 @@
 # Changelog: Forever Free Market
 
+## 1.274.3
+
+- **Buying, a click right after a purchase:** when the list changed just before your click on Buy or Bid, the bar now says that nothing was bought or bid and that the list was checked again. Until now such a click could do nothing without a word
+- **Buying, several units of one row:** while the name of the rest of that row still loads and another item was searched at the Auction House, the row is looked up again, by itself or by "Check". Until now Buy could stay off until you clicked Refresh or a listing
+
 ## 1.274.2
 
 - **Profit, Expected:** the line no longer falls because your goods are at the Auction House and not sold yet. A day now counts the goods you put up for sale by then, whenever they sell: with what they really brought, or with what they should still bring. It falls only when something is really lost: sold under cost, a lost deposit, goods used up
