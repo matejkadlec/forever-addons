@@ -95,7 +95,7 @@ FM.PAYBACK_PACE = 0.375
 -- Profit, PPG, PPD, Pays back and "Adds per day"; a row without a week the price now. The row is the same table as
 -- Craft's and Picks' (row.profit, row.p1g and row.payback stay the price now), so Learn asks these functions. hour =
 -- true: the price now whatever the week says (Craft's tooltip)
--- UNDER: the price now this far under the week's sale price is named in the tooltip; FELL: this far, it may have
+-- UNDER: the price now this far under the week's listings is named in the tooltip; FELL: this far, it may have
 -- fallen for good (FRV-724: from 70% to 95% of the week it came back within 5 days in 72 to 79% of the cases, under
 -- 70% in 34%)
 FM.LEARN_PRICE = { UNDER = 0.05, FELL = 0.3 }
@@ -130,12 +130,14 @@ function FM.LearnPayback(row, hour)
     return cost / profit
 end
 
--- How far the price now is under the week's sale price, as a share of it (0.19: 19% under); nil when it is not
--- FM.LEARN_PRICE.UNDER under it, without a week or without a price now
+-- How far the price now is under the week's listed price, as a share of it (0.19: 19% under); nil when it is not
+-- FM.LEARN_PRICE.UNDER under it, without a week or without a price now. Not against what buyers paid (w.sell, FRV-1291):
+-- the price now is a listing, and the two limits were measured on listings, as Picks' wait (FM.ListedWeek)
 function FM.LearnPriceUnder(row)
     local w = row.week
-    if type(w) ~= "table" or type(w.sell) ~= "number" or w.sell <= 0 or type(row.sell) ~= "number" then return nil end
-    local under = 1 - row.sell / w.sell
+    local listed = type(w) == "table" and (w.listed or w.sell)
+    if type(listed) ~= "number" or listed <= 0 or type(row.sell) ~= "number" then return nil end
+    local under = 1 - row.sell / listed
     return under >= FM.LEARN_PRICE.UNDER - 1e-9 and under or nil
 end
 

@@ -1,11 +1,12 @@
 # Changelog: Forever Free Market
 
-## 1.271.0
+## 1.271.1
 
 - **Learn:** the profit of the last 7 days counts what buyers paid. Until now each day counted at its cheapest listing, also in a night when nobody bought. Timbermaw Brawlers read 86g while buyers paid 78g, so a craft showed 20g of profit instead of 13g. Pays back, PPD, PPG and Profitable follow it
   - The row tooltip's "Last 7 days" shows both: "Buyers paid 78g 35s (23 sold, 3.3 a day)" and "Listed from 85g 89s"
   - A day without a sale counts at what buyers paid over the week. A listing cheaper than that still counts as it is, and one odd sale hardly moves the week
   - With fewer than 5 sold in the 7 days it stays at the listings, and the tooltip says so: "few sales: at the listed price"
+  - "Price now is 19% under" compares with the week's listings, as before, and now says so
 - **Picks:** a recipe to learn is judged by the same week, so one that pays only at the listings is no pick any more. Everything else on Picks is as before
 
 ## 1.270.1

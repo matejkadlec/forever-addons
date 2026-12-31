@@ -2026,9 +2026,10 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   `row.p1g` and `row.payback` stay it.
   * The tooltip's Result per craft has both: "Profit: 10g 07s (last 7 days) · now -5g 05s", so does PPD, and PPG
     with Extended Result tooltip
-  * The price now 5% or more under the week's sale price (`FM.LEARN_PRICE`), in green: "Price now is 19% under its week:
-    make now, list later"; more than 30% under, in orange: "...: it may have fallen for good" (FRV-724: such a price came
-    back within 5 days in 34% of the cases, one at 70 to 95% in 72 to 79%)
+  * The price now 5% or more under the week's listed price (`FM.LEARN_PRICE`; "Listed from", not what buyers paid: the
+    price now is a listing too), in green: "Price now is 19% under the week's listings: make now, list later"; more than
+    30% under, in orange: "...: it may have fallen for good" (FRV-724: such a price came back within 5 days in 34% of the
+    cases, one at 70 to 95% in 72 to 79%)
   * In profit on under 80% of the weighted days (`FM.WEEK.SHARE`), in orange: "In profit on 3 of 7 days (weighted 43%):
     under 80%, not counted as profitable"
   **Your own pace** (FRV-752): `FM.PAYBACK_PACE` is the pace of a seller who is always listed. `FM.OwnPace` measures which

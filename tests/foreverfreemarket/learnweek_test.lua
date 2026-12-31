@@ -4,7 +4,7 @@
 -- Rules:
 --   * a Learn row with a week (row.week, FM.RecipeWeek) shows its profit in Pays back, PPD, PPG, "Adds per day" and the
 --     tooltip; one without a week the price now. row.profit, row.p1g and row.payback stay the price now (Craft, Picks)
---   * the tooltip has the price now beside the week, and says when it is 5% or more under the week's sale price: up to
+--   * the tooltip has the price now beside the week, and says when it is 5% or more under the week's listed price: up to
 --     30% "make now, list later", beyond "it may have fallen for good"; Craft's tooltip of the same row stays as it was
 --   * Profitable: a PPG of at least 1c by the shown numbers, and a week in profit on 80% of its weighted days
 --   * the week's price is what buyers paid (FRV-1291, tests/fixtures/week_paid_cases.txt, shared with tools/fm_analyze.py):
@@ -139,7 +139,7 @@ H.test("learn week: the tooltip has the week and the price now; Craft's stays at
     local row = Helm(Week(1064500, 910500))
     local tt = Tip(FM, row, "learn")
     H.eq(tt:Find("Profit:"), "Profit:  " .. M(1064500 * 0.95 - 910500) .. " (last 7 days) · now " .. M(-50495), "both profits")
-    H.eq(tt:Find("Price now is"), "Price now is 19% under its week: make now, list later", "a low hour")
+    H.eq(tt:Find("Price now is"), "Price now is 19% under the week's listings: make now, list later", "a low hour")
     H.eq(tt:Find("PPD:"), "PPD:  ? (its buyers are not known yet)", "PPD with why it is not known (FRV-1144)")
     row.buyersDay, FM.CraftRowSeconds = 4, function() return 36 end
     tt = Tip(FM, row, "learn")
@@ -152,11 +152,19 @@ H.test("learn week: the tooltip has the week and the price now; Craft's stays at
     tt = Tip(FM, Helm(), "learn")
     H.eq(tt:Find("Profit:"), "Profit:  " .. M(-50495), "no week: as before")
     row.sell = 660000
-    H.eq(Tip(FM, row, "learn"):Find("Price now is"), "Price now is 38% under its week: it may have fallen for good", "under 70%")
+    H.eq(Tip(FM, row, "learn"):Find("Price now is"), "Price now is 38% under the week's listings: it may have fallen for good", "under 70%")
     row.sell = 1064500 * 0.7
-    H.eq(Tip(FM, row, "learn"):Find("Price now is"), "Price now is 30% under its week: make now, list later", "at 70%: still a low hour")
+    H.eq(Tip(FM, row, "learn"):Find("Price now is"), "Price now is 30% under the week's listings: make now, list later", "at 70%: still a low hour")
     row.sell = 1064500 * 0.96
     H.eq(Tip(FM, row, "learn"):Find("Price now is"), nil, "4% under: nothing to say")
+    -- what buyers paid does not move that line: the price now is a listing (FRV-1291)
+    row.sell, row.week = 600000, Week(780000, 610000)
+    row.week.paid, row.week.sold, row.week.listed = true, 23, 900000
+    H.eq(Tip(FM, row, "learn"):Find("Price now is"),
+        "Price now is 33% under the week's listings: it may have fallen for good", "a third under the listings, 23% under the paid price")
+    row.sell = 840000
+    H.eq(Tip(FM, row, "learn"):Find("Price now is"),
+        "Price now is 7% under the week's listings: make now, list later", "under the listings, over the paid price")
     row.week = Week(1064500, 910500, 4, 0.43)
     H.eq(Tip(FM, row, "learn"):Find("In profit on"),
         "In profit on 3 of 7 days (weighted 43%): under 80%, not counted as profitable", "its share")

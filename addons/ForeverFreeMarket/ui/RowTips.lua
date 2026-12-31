@@ -795,7 +795,7 @@ function FM.TipResult(tt, row, pick, learn)
         local under = FM.LearnPriceUnder(row)
         if under then
             local fell = under > FM.LEARN_PRICE.FELL + 1e-9
-            Note(tt, string_format("Price now is %d%% under its week: %s", math_floor(under * 100 + 0.5),
+            Note(tt, string_format("Price now is %d%% under the week's listings: %s", math_floor(under * 100 + 0.5),
                 fell and "it may have fallen for good" or "make now, list later"), fell and ORANGE or GREEN)
         end
         if FM.WeekTooFew(week) then

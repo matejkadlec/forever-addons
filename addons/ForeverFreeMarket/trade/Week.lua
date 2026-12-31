@@ -37,7 +37,7 @@ FM.WEEK = {
     DAY_FLOOR = 0.5, -- and at least this much
     COST_CLIP = 2, -- a material's price of a day: at most this much of its usual price (FRV-885: on the maintainer's data
     -- each day over it was lifted by single listings, a day up to it could be a real rise); a low one stays
-    -- what buyers paid (FM.PaidPrices, measured in FRV-1291 on 17,624 recipe-days: nearer to the next 3 days' sales in
+    -- what buyers paid (FM.PaidPrices, measured in FRV-1291 on 17,174 recipe-days: nearer to the next 3 days' sales in
     -- every group from 5 units a week up, the most where few sell)
     PAID_MIN = 5, -- the units sold in the 7 days, at least; fewer: the listings, one odd sale would be the price
     PAID_ODD = 1.3, -- a sale over this much of the week's median sale does not count, one under the median by as much
