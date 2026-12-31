@@ -1,5 +1,9 @@
 # Changelog: Forever Free Market
 
+## 1.264.1
+
+- Internal: the search queue's look at Blizzard's pages is a file of its own
+
 ## 1.264.0
 
 - **Picks, Craft, Learn:** the profession dropdown now starts with "Any profession (this character)", the default, and "Any profession (all characters)", in place of "All professions". Each of them sets the character dropdown beside it too, and changing that one changes the entry shown, so the two always say the same
