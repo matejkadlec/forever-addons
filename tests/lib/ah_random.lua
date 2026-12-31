@@ -4,6 +4,8 @@
 --   Random.Run(profile, seed, steps)   one run: its findings, each { kind, detail, at, tail }, and its world. The same
 --                                      profile, seed and steps give the same run on every machine
 --   Random.PROFILES, Random.ORDER      what the AH does wrong in each profile
+-- The profile afterscan ("after a scan", FRV-1270) is a run of its own: a deep scan, then ten minutes of the test clock (not a
+-- number of steps) while the client loads its list, forgets items and ignores calls for those it does not have.
 -- The tests' runs: tests/foreverfreemarket/ahrandom_test.lua; a sweep by hand: tests/ahrandom.sh.
 -- The rules (kind: rule), whatever the AH does:
 --   error     no Lua error
@@ -20,9 +22,16 @@
 --   stuck     after 45 quiet seconds nothing waits any more
 --   works     ... and each tab does its job again: one purchase, one post, one cancel
 --   books     your auctions' rows are the server's after a fresh read, and so are the buyouts the AddOn counted
+-- Those of afterscan alone:
+--   ignored   a click whose call the client ignored: within a second the tab says something about it
+--   unbought  an auction the player can pay is bought after five clicks on Buy, a second apart; when Buy is off, a Refresh
+--             brings it back
+--   twice     never more purchases than clicks on Buy
+--   nameless  no tab and no chat line shows "[]" for an item's name
 
 local AH = require("test_ah")
 local Sc = require("ah_scene")
+local UI = require("ui_stubs")
 
 local Random = {}
 
@@ -45,10 +54,16 @@ local PROFILES = {
     evening = { late = { search = 0.03, bid = 0.05, quote = 0.03, confirm = 0.03, post = 0.04, cancel = 0.05, owned = 0.03 }, lateFor = { 4, 20 },
         lost = { search = 0.02, bid = 0.02, post = 0.02, cancel = 0.02 }, dropChance = 0.05, foreignError = 0.01, ghost = 0.2, lag = 1.5,
         again = { 0.3, 0.9 }, againNew = true },
+    -- after a scan: the client loads the scan's list for minutes, forgets items and ignores calls for those it does not have
+    -- (FRV-1264; what is measured of it and what is assumed: AH.DEFAULTS). scan = seconds the run goes on after the scan was asked for.
+    -- With the assumed numbers an item stays for 2.5 s while the list loads. On the code before FRV-1265 and FRV-1267 the client then
+    -- ignored 12 of 80 buyouts and 316 of 331 searches (seeds 1 to 4); in the game it was 9 of 16 and 28 of 71 in the worst minute
+    afterscan = { scan = 600, replicates = true, forgets = { holds = 400, seconds = 22, load = { 0.05, 0.3 } }, needsItem = { search = true, bid = true },
+        listUpdates = { seconds = { 210, 400 }, every = 0.25, flood = 40 } },
 }
 
 Random.PROFILES = PROFILES
-Random.ORDER = { "measured", "slow", "lossy", "drops", "mute", "errors", "ghosts", "evening" }
+Random.ORDER = { "measured", "slow", "lossy", "drops", "mute", "errors", "ghosts", "evening", "afterscan" }
 
 local GOODS = { 9001, 9002, 9003 }
 local SINGLES = { 9101, 9102, 9103, 2488 }
@@ -64,11 +79,30 @@ local READ = { "AHPageShown", "AHPageView", "BuyShowSelection", "BuySelect", "Bu
     "AuctionsNextButton", "AuctionsNextUndercut", "PurchasePending", "PurchaseHeld", "AHBusyReason", "ItemBoughtSince",
     "sellState", "sellSent", "searchQueue" }
 
+-- Every text a frame of ours and what hangs on it shows now (its cells, a list's rows, a bar's line)
+local function Texts(frame, out, seen)
+    if seen[frame] or frame.shown == false then return out end
+    seen[frame] = true
+    if type(frame.text) == "string" and frame.text ~= "" then out[#out + 1] = Sc.Plain(frame.text) end
+    local function Into(value, deep)
+        if type(value) ~= "table" or seen[value] then return end
+        if rawget(value, "scripts") and rawget(value, "hooks") then return Texts(value, out, seen) end
+        if deep and #value > 0 then -- (a list of frames)
+            for _, v in ipairs(value) do Into(v, false) end
+        end
+    end
+    for key, value in pairs(frame) do
+        if key ~= "parent" and key ~= "elementData" then Into(value, true) end
+    end
+    return out
+end
+
 function Random.Run(profile, seed, steps)
     steps = steps or 150
     assert(PROFILES[profile], "no such profile: " .. tostring(profile))
     local options = Copy(PROFILES[profile])
-    options.seed = seed
+    local scan = options.scan
+    options.scan, options.seed = nil, seed
     options.second = seed % 60
     options.settings = { undercutOnOpen = seed % 2 == 0 }
     local w = AH.New(options)
@@ -95,6 +129,9 @@ function Random.Run(profile, seed, steps)
         base[id] = 40000 + 9000 * i
         for k = 0, rng.int(2, 4) do w.OtherPosts(id, base[id] + rng.int(0, 2) * 500, 1, "Seller" .. k) end
     end
+    if scan then -- rows of several equal auctions: the rest of one gets another number with each that is bought (FRV-1264)
+        for _, id in ipairs(SINGLES) do w.OtherPosts(id, base[id] + 1000, 3, "Row", { together = true }) end
+    end
     w.Give(GOODS[1], 60)
     w.Give(GOODS[2], 40)
     w.Give(SINGLES[1], 2)
@@ -111,12 +148,21 @@ function Random.Run(profile, seed, steps)
         rows[#rows + 1] = { key = tostring(id), need = need[id], upTo = base[id] + 40 }
     end
     for _, id in ipairs(SINGLES) do
-        need[id] = rng.int(1, 2)
+        need[id] = scan and 12 or rng.int(1, 2)
         rows[#rows + 1] = { key = tostring(id), need = need[id], upTo = base[id] + 3000 }
     end
     w.Open("buy")
     FM.BuyShowSelection("Random", rows)
     w.Run(2)
+
+    -- the deep scan, as its button starts it, until its list came
+    local scanned
+    if scan then
+        w.Safe("StartDeepScan", FM.StartDeepScan, true)
+        w.Until(function() return (w.fired.REPLICATE_ITEM_LIST_UPDATE or 0) > 0 end, 60)
+        scanned = w.Calls("ReplicateItems")[1]
+        assert(scanned and w.fired.REPLICATE_ITEM_LIST_UPDATE, "no deep scan ran")
+    end
 
     ------------------------------------------------------------ the player's hands
     local page = "buy"
@@ -137,12 +183,22 @@ function Random.Run(profile, seed, steps)
     -- button itself says when it is grey (its tooltip), where the tab has no line for it
     local function LookAndClick(button, what, times, why)
         if not button or button.enabled == false or (button.IsVisible and not button:IsVisible()) then return end
+        if scan then w.Safe("OnEnter", UI.Fire, button, "OnEnter") end -- (the mouse comes to it before it clicks)
         w.Run(rng.between(0.15, 0.35))
         for n = 1, times or 1 do
             local before = Line()
-            local said = #env.printed
+            local said, ignored = #env.printed, #w.ignored
             local how, click = w.Click(button, what)
             w.Run(0.12)
+            if scan and #w.ignored > ignored and w.ignored[ignored + 1].call == "PlaceBid" then
+                local function Told()
+                    local line = Line()
+                    return line ~= "" and line ~= before and not line:find("^Buying ") and not line:find("^Bidding ") or line:find("ignored the click", 1, true) ~= nil or w.Said(said):find("%S") ~= nil
+                end
+                if not w.Until(Told, 0.88) then
+                    Finding("ignored", what .. ": the client ignored the click and a second later nothing was said (the line stays \"" .. before:gsub("%d+", "N") .. "\")")
+                end
+            end
             if n == 1 and click.sent == 0 then
                 local after = why and how == "disabled" and why() or Line()
                 local words = w.Said(said) .. " " .. (after ~= before and after or "")
@@ -264,6 +320,44 @@ function Random.Run(profile, seed, steps)
         end },
         { 8, function() w.Run(rng.between(0.5, 4)) end },
     }
+    -- The player wants this one: a row of single auctions is chosen and Buy clicked, up to five times, a second apart; while it
+    -- is off he waits for it
+    local function WantOne()
+        Go("buy")
+        local id = rng.pick(SINGLES)
+        local row
+        for _, r in ipairs(BuyRows()) do
+            if r.key == tostring(id) then row = r end
+        end
+        if not row or Sc.Bought(w, id) >= need[id] then return end
+        w.Safe("BuySelect", FM.BuySelect, row)
+        w.Run(0.3)
+        local bought, clicks = Sc.Bought(w, id), 0
+        while clicks < 5 do
+            local function On()
+                local b = Sc.Buy(w)
+                return b.enabled and b.text:find("^Buy %d") ~= nil
+            end
+            local on = w.Until(On, 10)
+            if not on then -- (a list from before the auction was posted: he asks for a new one. It can wait for the deep scan, which
+                -- reads its list for up to 40 s after it came)
+                w.Click(Sc.Buy(w).refresh, "Refresh (wanted)")
+                on = w.Until(On, 45)
+            end
+            local payable
+            for _, a in ipairs(S.Truth(id)) do payable = payable or a.owner ~= "me" and a.unit <= base[id] + 3000 end
+            if not payable then return end -- (every one he would pay for is gone: nobody trades meanwhile)
+            if not on then
+                Finding("unbought", "an auction the player can pay: Buy stays off for 55 s, also after a Refresh (" .. Sc.Buy(w).text .. ", " .. Sc.Buy(w).line:gsub("%d+", "N") .. ")")
+                return
+            end
+            LookAndClick(Sc.Buy(w).bar.buy, "Buy (wanted)", 1)
+            clicks = clicks + 1
+            if w.Until(function() return Sc.Bought(w, id) > bought end, 1) then return end
+        end
+        Finding("unbought", "an auction the player can pay is not bought after five clicks (" .. Sc.Buy(w).line:gsub("%d+", "N") .. ")")
+    end
+    if scan then ACTIONS[#ACTIONS + 1] = { 14, WantOne } end
     local total = 0
     for _, a in ipairs(ACTIONS) do total = total + a[1] end
 
@@ -332,8 +426,26 @@ function Random.Run(profile, seed, steps)
         end
         return false
     end
+    -- afterscan: a name is never "[]", nothing is bought without a click
+    local chatNamed = 0
+    local function CheckScan()
+        local view = FM.AHPageView(page)
+        for _, text in ipairs(view and view.frame and Texts(view.frame, {}, {}) or {}) do
+            if text:find("[]", 1, true) then Finding("nameless", "\"[]\" for a name on the tab " .. page) end
+        end
+        for i = chatNamed + 1, #env.printed do
+            if w.Plain(env.printed[i]):find("[]", 1, true) then Finding("nameless", "\"[]\" for a name in the chat") end
+        end
+        chatNamed = #env.printed
+        local clicks = 0
+        for _, click in ipairs(w.clicks) do
+            if click.how == "clicked" and click.what:find("^Buy") then clicks = clicks + 1 end
+        end
+        if #S.bought > clicks then Finding("twice", "more purchases than clicks on Buy") end
+    end
     local outsideSeen = 0
     local function Check()
+        if scan then CheckScan() end
         if #w.errors > 0 then
             for _, e in ipairs(w.errors) do Finding("error", e.what:gsub("%d+", "N") .. ": " .. tostring(e.err):match("^[^\n]*"):gsub("%d+", "N")) end
         end
@@ -354,7 +466,9 @@ function Random.Run(profile, seed, steps)
         outsideSeen = #w.outside
     end
 
-    for _ = 1, steps do
+    local step = 0
+    while scan and env.clock < scanned.at + scan or not scan and step < steps do
+        step = step + 1
         local roll, at = rng.next() * total, 0
         for _, a in ipairs(ACTIONS) do
             at = at + a[1]
@@ -371,6 +485,7 @@ function Random.Run(profile, seed, steps)
     local o = w.o
     o.late, o.lost, o.mute, o.dropChance, o.foreignError, o.ghost, o.lag = {}, {}, {}, 0, 0, 0, 0
     w.o.silent, w.nextSilent = {}, {}
+    o.forgets, o.needsItem, o.listUpdates = false, {}, false
     w.nextDrop, w.nextLate, w.nextLost, w.nextMute, w.nextRefuse = nil, {}, {}, {}, {}
     w.Trace("(the faults stop: 45 quiet seconds)")
     w.Run(45)

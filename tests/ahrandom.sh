@@ -2,7 +2,7 @@
 # A sweep of random runs through Buying, Selling and Cancelling at the test Auction House (tests/lib/ah_random.lua, FRV-1038).
 # tests/run.sh runs only a few seeds of each profile; this counts what more of them find. It fails for no finding.
 # Usage: tests/ahrandom.sh <profile>|all <first seed> <last seed> [folder for a trace of each kind of finding]
-#   Profiles: measured, slow, lossy, drops, mute, errors, ghosts, evening ("all": two of them at a time).
+#   Profiles: measured, slow, lossy, drops, mute, errors, ghosts, evening, afterscan ("all": two of them at a time).
 set -uo pipefail
 
 if [ $# -lt 3 ]; then
@@ -21,7 +21,7 @@ if [ "$profile" != all ]; then
 fi
 sums=$(mktemp -d) || exit 1
 trap 'rm -rf "$sums"' EXIT
-profiles="measured slow lossy drops mute errors ghosts evening"
+profiles="measured slow lossy drops mute errors ghosts evening afterscan"
 printf '%s\n' $profiles | xargs -P 2 -I{} sh -c 'lua5.1 tests/tools/ahrandom.lua "$@" > "$0/$1.txt"' "$sums" {} "$first" "$last" 150 ${out:+"$out"}
 status=$?
 for name in $profiles; do cat "$sums/$name.txt"; done
