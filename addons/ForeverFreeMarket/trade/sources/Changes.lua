@@ -55,7 +55,7 @@ local function SkillChanged()
         local ok, sig = pcall(FM.SkillSignature)
         if not ok or sig == built.skillSig then return end
         skillPassAt = GetTime()
-        FM.sources = nil
+        FM.ForgetSources()
         if FM.DataMoved then FM.DataMoved("skill") end
     end)
 end
@@ -190,11 +190,11 @@ local function RecipesChangedSoon(force, window)
         local arrived = false
         for id in pairs(arrivedItems) do arrived = KnownNow(id) == true or arrived end
         arrivedItems = {}
-        if arrived then FM.sources = nil end
+        if arrived then FM.ForgetSources() end
         if arrived and type(FM.trade) ~= "table" then arrived = false end
         if not (forced or changed or arrived) then return end
         FM.recipesVersion = FM.recipesVersion + 1
-        FM.sources = nil
+        FM.ForgetSources()
         if FM.PicksLearned then FM.PicksLearned() end -- a pick to learn whose recipe you know now is completed (FRV-626)
         if FM.DataMoved then FM.DataMoved("recipes", not (forced or changed)) end
         -- no trigger ticked for it: no pass comes, the open table says what waits for Refresh (FM.TabWaits)

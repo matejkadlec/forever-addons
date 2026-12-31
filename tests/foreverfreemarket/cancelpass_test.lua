@@ -106,8 +106,8 @@ for _, cause in ipairs(CAUSES) do
         FM.FreezePick(M.BELT)
         FM.SetPickAmount(M.VEST, 7)
         w.env.FlushTimers()
-        local ended, stops = false, 0
-        for at = 0, 400 do
+        local ended, stops, at = false, 0, 0
+        while at < 5000 do
             local trade, before, kept = FM.trade, M.Text(FM, FM.trade), Kept(FM)
             cause[2](w)
             H.eq(FM.TradeBusy(), true, "it computes")
@@ -129,6 +129,7 @@ for _, cause in ipairs(CAUSES) do
             local starts = w.starts
             w.env.FlushTimers()
             H.eq(w.starts, starts, "step " .. at .. ": no slice, no new start of it")
+            at = at + (at < 30 and 1 or 7) -- (the first ones, then every seventh: the pass has several hundred, FRV-867)
         end
         H.eq(ended and stops > 10, true, "every step of a pass: " .. stops .. " stopped")
     end)

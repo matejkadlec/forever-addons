@@ -176,7 +176,7 @@ H.test("pass and changed sources: it starts again at once, the rows, plan and hi
     End(FM, env)
     local want, history, plans = M.Text(FM, FM.trade), History(FM), #FM.R().plans
     H.eq(#history, 3, "(a line of each scan)")
-    for step = 1, 14 do
+    for step = 2, 14 do -- (in step 1 the sources are being built: the test below)
         FM, env = LoadScanned()
         local first, second = 0, 0
         local alive = {} -- whether each sliced list of the pass still counts
@@ -190,7 +190,7 @@ H.test("pass and changed sources: it starts again at once, the rows, plan and hi
         FM.RequestPass("inputs")
         Until(FM, env, step)
         ChangeRecipes(env)
-        FM.sources = nil
+        FM.ForgetSources()
         FM.RequestPass("recipes", function() second = second + 1 end)
         H.same({ FM.TradeProgress() }, { 0, true }, "step " .. step .. ": the loader starts from 0 and says so")
         H.eq(FM.trade.crafts[1], "the rows before", "the rows before stay")
@@ -218,13 +218,62 @@ H.test("pass and changed sources: a plan on the rows kept becomes a whole pass",
     End(FM, env)
     env.Frame()
     FM.RequestPass("inputs")
+    env.Frame()
     H.eq(StepNow(FM), 12, "(only the plan's steps)")
-    FM.sources = nil
+    FM.ForgetSources()
     FM.RequestPass("inputs")
     End(FM, env)
     local passes = Passes(FM, 1)
     H.same({ #passes, passes[1].flags, passes[1].again }, { 1, "ap", "inputs" }, "started again, no row kept")
     H.same({ passes[1].steps[1][1], #passes[1].steps }, { 1, 15 }, "every step")
+end)
+
+H.test("pass and changed sources: while they are built the build alone starts again, the rows are of the new ones (FRV-867)", function()
+    local FM, env = Load()
+    ChangeRecipes(env)
+    FM.RequestPass("refresh")
+    End(FM, env)
+    local want = M.Text(FM, FM.trade)
+    -- after every one of the build's first frames
+    local frames, built = -1, false
+    while not built do
+        frames = frames + 1
+        FM, env = Load()
+        FM.FRAME_BUDGET.quiet, FM.FRAME_BUDGET.loader = 0, 0
+        local done = 0
+        FM.RequestPass("refresh")
+        for _ = 1, frames do env.Frame() end
+        built = FM.sources ~= nil -- (from here on it starts again as a whole: the test above)
+        local again = built and "recipes" or ""
+        ChangeRecipes(env)
+        FM.ForgetSources()
+        FM.RequestPass("recipes", function() done = done + 1 end)
+        FM.FRAME_BUDGET.quiet, FM.FRAME_BUDGET.loader = 4, 8
+        End(FM, env)
+        local passes = Passes(FM)
+        H.same({ #passes, passes[1].again, passes[1].took, done }, { 1, again, built and "" or "recipes", 1 }, frames .. " frames: one pass")
+        H.eq(M.Text(FM, FM.trade) == want, true, frames .. " frames: never the recipes of before")
+    end
+    H.eq(frames > 10, true, "(the build takes several frames)")
+end)
+
+H.test("pass and changed sources: dropped again and again while they are built, the pass still ends (FRV-867)", function()
+    local FM, env = Load()
+    FM.FRAME_BUDGET.quiet, FM.FRAME_BUDGET.loader = 0, 0
+    FM.RequestPass("refresh")
+    local n = 0
+    while not FM.sources and n < 5000 do
+        n = n + 1
+        env.Frame()
+        if not FM.sources then
+            FM.ForgetSources()
+            FM.RequestPass("recipes")
+        end
+    end
+    H.eq(FM.sources ~= nil, true, "the third build runs through")
+    FM.FRAME_BUDGET.quiet, FM.FRAME_BUDGET.loader = 4, 8
+    End(FM, env)
+    H.eq(#Passes(FM), 1, "one pass")
 end)
 
 H.test("pass and a new snapshot: both scans keep their line of the history, the rows are the new one's", function()
@@ -290,8 +339,9 @@ H.test("pass and changed sources: three new starts at most, then one whole pass 
     local done = 0
     FM.RequestPass("refresh")
     for i = 1, 8 do
-        for _ = 1, 3 do env.Frame() end
-        FM.sources = nil
+        -- the first three make it start again, the others come after its plan was started
+        Until(FM, env, i <= 3 and 2 or 14)
+        FM.ForgetSources()
         FM.RequestPass(i % 2 == 0 and "skill" or "recipes", function() done = done + 1 end)
     end
     H.eq(done, 0, "(none is done)")
@@ -324,7 +374,7 @@ H.test("pass and changed sources: the completed picks that left for the plan giv
     FM.SnipeFollowPlan = function(picks) told = picks end
     FM.RequestPass("refresh")
     Until(FM, env, 14)
-    FM.sources = nil
+    FM.ForgetSources()
     FM.RequestPass("skill")
     End(FM, env)
     H.eq(calls, 2, "(the plan was started twice)")
@@ -348,7 +398,7 @@ H.test("the first pass waits for Questie's data: one pass, its requests served, 
     for _ = 1, 5 do env.Frame() end
     H.same({ FM.TradeBusy(), FM.TradeProgress() }, { true, 0, false }, "it waits, its loader at 0")
     H.eq(built, 0, "nothing read yet")
-    FM.sources = nil
+    FM.ForgetSources()
     FM.RequestPass("skill", function() done = done + 1 end)
     End(FM, env)
     local passes = Passes(FM)
@@ -357,7 +407,8 @@ H.test("the first pass waits for Questie's data: one pass, its requests served, 
     H.eq(#FM.trade.picks > 0, true, "with its plan")
     -- the next one waits for nothing
     FM.RequestPass("refresh")
-    H.eq(StepNow(FM), 1, "it starts within the call")
+    env.Frame()
+    H.eq(StepNow(FM), 1, "it starts in the next frame (FRV-867)")
     End(FM, env)
 end)
 

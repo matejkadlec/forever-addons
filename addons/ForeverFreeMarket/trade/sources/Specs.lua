@@ -203,7 +203,7 @@ local function SpecLook()
     if specSeen >= SPEC_LOOKS then
         specSet, specText, specNew = set, text, nil
         FM.specVersion = (FM.specVersion or 0) + 1 -- (FM.RowsSignature)
-        FM.sources = nil
+        FM.ForgetSources()
         -- what the character can learn is an input of the rows and the plan
         if FM.PlanWait and not FM.AutoTrigger("spec") then FM.PlanWait("your specialization changed") end
         if FM.DataMoved then FM.DataMoved("spec") end

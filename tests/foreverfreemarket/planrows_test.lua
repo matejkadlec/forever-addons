@@ -388,6 +388,7 @@ H.test("plan on kept rows: the loader waits 0.5 s for a plan alone, 0.2 s for a 
         return due
     end
     FM.RequestPass("inputs")
+    env.NextTimer() -- (it starts in the frame after the one that asked, FRV-867)
     H.eq(FM.TradeBusyDelay(), 0.5, "a plan on the rows kept")
     H.same({ DueAfter(0.25), DueAfter(0.49), DueAfter(0.51) }, { false, false, true }, "its loader")
     M.Settle(FM, env)

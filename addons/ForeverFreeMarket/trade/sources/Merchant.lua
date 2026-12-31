@@ -56,7 +56,7 @@ local function RecordReaction(r, npc, reaction)
     end
     if mine[npc] ~= reaction then
         mine[npc] = reaction
-        FM.sources = nil
+        FM.ForgetSources()
     end
 end
 

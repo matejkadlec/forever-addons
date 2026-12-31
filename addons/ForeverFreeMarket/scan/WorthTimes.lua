@@ -78,7 +78,7 @@ end
 -- What the reading reads, each kept by its own file for whoever asks next, one after the other
 local function MakeReady()
     local r, char = FM.R(), FM.PlayerName()
-    if FM.Sources then FM.Sources() end -- the recipes and vendors: one piece until FRV-867
+    if FM.BuildSources and not FM.sources then FM.BuildSources(FM.PieceBreak) end -- the recipes and vendors
     FM.PieceBreak(true)
     if FM.PostDepositKnown then FM.PostDepositKnown(r, 1, FM.PieceBreak) end
     FM.PieceBreak(true)

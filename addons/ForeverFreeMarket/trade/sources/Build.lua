@@ -367,6 +367,71 @@ local function LearnPrice(craft)
     return best
 end
 
+-- The keys of a table, in the order of pairs
+local function Names(t)
+    local names = {}
+    for name in pairs(t) do names[#names + 1] = name end
+    return names
+end
+
+-- The characters' crafts (perChar: Build) as one row per product
+local function OnePerProduct(chars, perChar)
+    -- one row per product (FRV-12): the characters in their order (the logged-in one first, then the latest seen), a
+    -- learned recipe over one to learn, among recipes to learn the cheapest; the first one keeps a tie
+    local byKey, byChar = {}, {}
+    for _, c in ipairs(chars) do
+        local own = perChar[c.key]
+        if own then
+            byChar[c.key] = own.byKey
+            for _, craft in ipairs(own.crafts) do
+                local old = byKey[craft.key]
+                if not old or (craft.learned and not old.learned)
+                    or (not craft.learned and not old.learned and LearnPrice(craft) < LearnPrice(old)) then
+                    byKey[craft.key] = craft
+                end
+            end
+        end
+    end
+    local crafts = {}
+    for _, c in ipairs(chars) do
+        for _, craft in ipairs(perChar[c.key] and perChar[c.key].crafts or {}) do
+            if byKey[craft.key] == craft then crafts[#crafts + 1] = craft end
+        end
+    end
+    -- every character's own craft of a product (FRV-622), where more than one has it
+    local variants = {}
+    for _, c in ipairs(chars) do
+        local own = perChar[c.key]
+        for _, list in ipairs(own and { own.crafts, own.laterList } or {}) do
+            for _, craft in ipairs(list) do
+                -- (a recipe for a higher skill of a product the same character has another recipe of: the first counts)
+                if not (craft.later and own.byKey[craft.key]) then
+                    local all = variants[craft.key] or {}
+                    variants[craft.key] = all
+                    all[#all + 1] = craft
+                end
+            end
+        end
+    end
+    for key, all in pairs(variants) do
+        if #all < 2 then variants[key] = nil end
+    end
+    -- a product one of your characters can already make (or learn now) needs no recipe for later; of the recipes for
+    -- later the first character's
+    local later, laterSeen, laterByChar = {}, {}, {}
+    for _, c in ipairs(chars) do
+        -- each character's own recipes for a higher skill, for its Level up route (FRV-539, trade/Leveling.lua)
+        laterByChar[c.key] = perChar[c.key] and perChar[c.key].laterList or nil
+        for _, craft in ipairs(perChar[c.key] and perChar[c.key].laterList or {}) do
+            if not byKey[craft.key] and not laterSeen[craft.key] then
+                laterSeen[craft.key] = true
+                later[#later + 1] = craft
+            end
+        end
+    end
+    return { crafts = crafts, byKey = byKey, byChar = byChar, later = later, laterByChar = laterByChar, variants = variants }
+end
+
 -- Builds FM.sources = { crafts = {...}, byKey, byChar, later, laterByChar, vendors = {key -> {best, offers}}, profs = {...}, multi,
 -- unread }.
 -- FRV-12: the recipes of every character FM.CraftCharacters names (the logged-in one, and your other characters of
@@ -379,7 +444,9 @@ end
 -- has, in the characters' order, the recipes for a higher skill too (FRV-622: trade/calc/ prices each, the character
 -- dropdown and the filters choose, trade/Crafters.lua). profs: one entry per character and profession (value: the
 -- profession dropdown's, its short name); unread: professions ForeverArtisan knows a character has but whose recipes it never read (the window never opened on it)
-function FM.BuildSources()
+-- pause: called between two recipes and between the parts of the work, where it may wait for the next frame (FM.BuildSources).
+-- ForeverArtisan writes its lists meanwhile, so a loop that pauses goes over the names they had (Names)
+local function Build(pause)
     local me = FM.PlayerName()
     local chars = FM.CraftCharacters and FM.CraftCharacters() or { { key = me, name = me, current = true } }
     local mySpecs = FM.SettledSpecs()
@@ -418,6 +485,7 @@ function FM.BuildSources()
             charRecipes[#charRecipes + 1] = { c = c, prof = { name = name, short = own and own[2] or name, line = line },
                 data = { recipes = {} }, window = list }
         end
+        pause()
     end
     -- ForeverArtisan's names of the recipe spells (FRV-458): a pattern's recipe is named by them, so it is found under
     -- the name ForeverArtisan keys the recipe by (its recipes' key, in the client's language)
@@ -430,14 +498,17 @@ function FM.BuildSources()
         end
     end
     patternCache.artisan = artisan
+    pause()
     local index -- item names to keys (NameIndex), made when a pattern's lines or a vendor's cost are read
     local function KeyOfName(name)
         index = index or NameIndex(charRecipes)
         return index[name]
     end
-    local vendors, contactRoutes, opened = ReadContacts(profNames, KeyOfName)
+    local vendors, contactRoutes, opened = ReadContacts(profNames, KeyOfName, pause)
+    pause()
     local routesByChar = {} -- each character's ways to learn (RoutesFor)
     local patterns = PatternKeys()
+    pause()
     -- the patterns vendors sell (FRV-199) or something drops (FRV-535), from QuestieDB: nil while it is read, false
     -- without it. By recipe (FRV-458):
     -- [profession] = { bySpell, byName }, an entry of a spell named as ForeverArtisan names it (read with ByRecipe)
@@ -454,6 +525,7 @@ function FM.BuildSources()
             if name then t.byName[name] = e end
         end
         sold[profName] = t
+        pause()
     end
     local function SoldSpell(e) return e.spell end
 
@@ -477,6 +549,7 @@ function FM.BuildSources()
                 end
             end
         end
+        pause()
     end
 
     -- each character's crafts on their own: [key] = { crafts, byKey, laterList, laterByKey }
@@ -650,7 +723,10 @@ function FM.BuildSources()
                 end
             end
         end
-        for recipeName, r in pairs(data.recipes) do Consider(recipeName, r) end
+        for _, recipeName in ipairs(Names(data.recipes)) do
+            Consider(recipeName, data.recipes[recipeName])
+            pause()
+        end
         -- the recipes ForeverArtisan does not list (FRV-199): from a vendor you opened, else from a pattern QuestieDB
         -- names; by the client's data of the spell it teaches (FRV-458, DataRecipe), else from its lines (a vendor's
         -- saved ones, the client's tooltip of a QuestieDB one) in English
@@ -678,6 +754,7 @@ function FM.BuildSources()
                         extra[recipeName] = PatternRecipe(lines, index)
                     end
                 end
+                pause()
             end
         end
         for recipeName, r in pairs(extra) do
@@ -706,6 +783,7 @@ function FM.BuildSources()
                 if type(recipeID) == "number" then r.id = recipeID end
             end
             Consider(recipeName, r)
+            pause()
         end
         -- the learned recipes no list has, as their window showed them (FRV-638); one a list has by now stays the list's
         -- (Keep: the learned craft already there wins)
@@ -719,65 +797,54 @@ function FM.BuildSources()
         end
     end
 
-    -- one row per product (FRV-12): the characters in their order (the logged-in one first, then the latest seen), a
-    -- learned recipe over one to learn, among recipes to learn the cheapest; the first one keeps a tie
-    local byKey, byChar = {}, {}
-    for _, c in ipairs(chars) do
-        local own = perChar[c.key]
-        if own then
-            byChar[c.key] = own.byKey
-            for _, craft in ipairs(own.crafts) do
-                local old = byKey[craft.key]
-                if not old or (craft.learned and not old.learned)
-                    or (not craft.learned and not old.learned and LearnPrice(craft) < LearnPrice(old)) then
-                    byKey[craft.key] = craft
-                end
-            end
+    pause()
+    local out = OnePerProduct(chars, perChar)
+    out.vendors, out.opened, out.profs, out.unread, out.me, out.specs = vendors, opened, profs, unread, me, mySpecs
+    return out
+end
+
+local dropped = 0 -- how often the sources were dropped (FM.ForgetSources)
+local BUILD_TRIES = 3
+local function Through() end
+
+-- Builds FM.sources and returns them. pause (FM.PieceBreak, inside FM.InPieces alone; FRV-867): the work may take several
+-- frames. FM.sources stays as it is until they are done; what they are made of changed meanwhile (they were dropped, a skill
+-- rose): from the start again, the last of BUILD_TRIES in one go, so they are never made of two states. Without it, for
+-- whoever needs them at once, they are there when it returns
+function FM.BuildSources(pause)
+    for try = 1, BUILD_TRIES do
+        -- skillSig: the skills these sources were built with (FRV-291: a skill-up builds them again,
+        -- trade/sources/Changes.lua)
+        local of, skills, waited = dropped, FM.SkillSignature(), false
+        local built = Build(pause and try < BUILD_TRIES and function() waited = pause() or waited end or Through)
+        if not waited or dropped == of and FM.SkillSignature() == skills then
+            built.built, built.skillSig = FM.Now(), skills
+            FM.sources = built
+            return built
         end
     end
-    local crafts = {}
-    for _, c in ipairs(chars) do
-        for _, craft in ipairs(perChar[c.key] and perChar[c.key].crafts or {}) do
-            if byKey[craft.key] == craft then crafts[#crafts + 1] = craft end
+end
+
+-- The sources are out of date: whoever needs them next builds them. They are built again in the background, so that is
+-- seldom a click or a tooltip (FRV-867; not the first ones of a session: a pass or the first reading of what you hold makes
+-- those). A pass that runs builds its own, a fight, a scan and an import have their frames for themselves: it waits for them
+local REBUILD_HOLD = 1 -- seconds until it looks again
+local coming = false
+function FM.ForgetSources()
+    local had = FM.sources ~= nil
+    FM.sources = nil
+    dropped = dropped + 1
+    if coming or not had then return end
+    coming = true
+    local function Goes()
+        if FM.sources then
+            coming = false
+            return false
         end
+        if FM.TradeBusy and FM.TradeBusy() or FM.BackgroundHeld and FM.BackgroundHeld() then return REBUILD_HOLD end
+        return true
     end
-    -- every character's own craft of a product (FRV-622), where more than one has it
-    local variants = {}
-    for _, c in ipairs(chars) do
-        local own = perChar[c.key]
-        for _, list in ipairs(own and { own.crafts, own.laterList } or {}) do
-            for _, craft in ipairs(list) do
-                -- (a recipe for a higher skill of a product the same character has another recipe of: the first counts)
-                if not (craft.later and own.byKey[craft.key]) then
-                    local all = variants[craft.key] or {}
-                    variants[craft.key] = all
-                    all[#all + 1] = craft
-                end
-            end
-        end
-    end
-    for key, all in pairs(variants) do
-        if #all < 2 then variants[key] = nil end
-    end
-    -- a product one of your characters can already make (or learn now) needs no recipe for later; of the recipes for
-    -- later the first character's
-    local later, laterSeen, laterByChar = {}, {}, {}
-    for _, c in ipairs(chars) do
-        -- each character's own recipes for a higher skill, for its Level up route (FRV-539, trade/Leveling.lua)
-        laterByChar[c.key] = perChar[c.key] and perChar[c.key].laterList or nil
-        for _, craft in ipairs(perChar[c.key] and perChar[c.key].laterList or {}) do
-            if not byKey[craft.key] and not laterSeen[craft.key] then
-                laterSeen[craft.key] = true
-                later[#later + 1] = craft
-            end
-        end
-    end
-    -- skillSig: the skills these sources were built with (FRV-291: a skill-up builds them again,
-    -- trade/sources/Changes.lua)
-    FM.sources = { crafts = crafts, byKey = byKey, byChar = byChar, later = later, laterByChar = laterByChar,
-        vendors = vendors, opened = opened, profs = profs, variants = variants,
-        unread = unread, me = me, built = FM.Now(), specs = mySpecs, skillSig = FM.SkillSignature() }
-    return FM.sources
+    FM.InPieces(function() FM.BuildSources(FM.PieceBreak) end, Goes, function() coming = false end)
 end
 
 function FM.Sources()

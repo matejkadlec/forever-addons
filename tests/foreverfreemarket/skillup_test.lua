@@ -302,7 +302,7 @@ H.test("skill up: a skill-up is a change of the data that builds the sources aga
     env.FireEvent("SKILL_LINES_CHANGED")
     env.FlushTimers()
     H.same(passes, { "skill" }, "told once")
-    H.eq(FM.sources, nil, "the sources are built again in it")
+    H.eq(FM.sources ~= s, true, "the sources are built again")
     H.eq(FM.BuildSources().byKey["15407"].skillNow, 231, "at the new skill")
     H.eq(FM.SkillUpText(FM.sources.byKey["15407"]):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""),
         "Skill up: Green (gray at 235)", "and its color follows")

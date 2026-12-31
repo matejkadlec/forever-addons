@@ -765,7 +765,7 @@ function FM.ForgetCharacter(key)
     -- its auction list counted as your listings, its recipes and units in the rows and the plan
     FM.listingsVersion = (FM.listingsVersion or 0) + 1
     FM.dataVersion = (FM.dataVersion or 0) + 1
-    FM.sources = nil
+    if FM.ForgetSources then FM.ForgetSources() end
     if FM.PlanWait and not FM.AutoTrigger("forget") then FM.PlanWait("a character is gone") end
     if FM.DataMoved then FM.DataMoved("forget") end
     if FM.RefreshTable then FM.RefreshTable() end

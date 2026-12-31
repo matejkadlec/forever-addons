@@ -148,12 +148,14 @@ end
 FM.OWN_PACE = { DAYS = 14, POSTS = 3, ITEMS = 5, SOLD = 50, MIN = 0.1, MAX = 1 }
 
 -- crafted[key] = true: the items you know a recipe for. Returns the factor (nil when not known) and what it was
--- measured on { items, sold, rule }. Reads the logs, writes nothing
-function FM.OwnPace(crafted, nowMinutes)
+-- measured on { items, sold, rule }. Reads the logs, writes nothing. pause: called once the logs are read and after each
+-- item, where the work may wait for the next frame
+function FM.OwnPace(crafted, nowMinutes, pause)
     local P = FM.OWN_PACE
     local since = nowMinutes - P.DAYS * 1440
     local book = FM.ListingsRecord(nowMinutes, { r = FM.R(), from = since, noBatches = true })
     local seen = { items = 0, sold = 0, rule = 0 }
+    if pause then pause(true) end
     for key, list in pairs(book.byKey) do
         -- single items only: a stacking product's buyers (potions, thousands a day) would drown the gear's, and no
         -- listing of yours could ever reach the rule there
@@ -166,6 +168,7 @@ function FM.OwnPace(crafted, nowMinutes)
                 seen.sold = seen.sold + book.SoldIn(key, since, nowMinutes)
                 seen.rule = seen.rule + FM.PAYBACK_PACE * perDay * (nowMinutes - first) / 1440
             end
+            if pause then pause() end
         end
     end
     if seen.items < P.ITEMS or seen.sold < P.SOLD or seen.rule <= 0 then return nil, seen end
@@ -174,14 +177,29 @@ end
 
 -- The pass's own pace (its Learn step): measured once per step of the rows' time (FM.RowsStep) while the same items are
 -- crafted, as 14 days of logs take about 30 ms to read and one step hardly moves them; so rows kept have the pace a whole
--- pass would give them (FRV-767). Returns what FM.OwnPace does
+-- pass would give them (FRV-767). Returns what FM.OwnPace does. pause (FM.PieceBreak, FRV-867): the work may take several
+-- frames; an error in it still leaves only the pace unknown (a coroutine of its own: Lua 5.1 cannot pause inside a pcall)
+local function InTurns(pause, fn, crafted, nowMinutes)
+    if not pause then return pcall(fn, crafted, nowMinutes) end
+    local co = coroutine.create(fn)
+    local function Stop(step)
+        if step or FM.FrameTimeLeft() == false then coroutine.yield() end
+    end
+    local ok, pace, seen = coroutine.resume(co, crafted, nowMinutes, Stop)
+    while ok and coroutine.status(co) ~= "dead" do
+        pause(true)
+        ok, pace, seen = coroutine.resume(co)
+    end
+    return ok, pace, seen
+end
+
 local paceKept = {}
-function FM.OwnPaceNow(crafted, nowMinutes)
+function FM.OwnPaceNow(crafted, nowMinutes, pause)
     local r, step, n = FM.R(), FM.RowsStep(nowMinutes), 0
     for _ in pairs(crafted) do n = n + 1 end
     local k = paceKept
     if k.r ~= r or k.step ~= step or k.n ~= n then
-        local ok, pace, seen = pcall(FM.OwnPace, crafted, nowMinutes)
+        local ok, pace, seen = InTurns(pause, FM.OwnPace, crafted, nowMinutes)
         k = { r = r, step = step, n = n, pace = ok and pace or nil, seen = ok and seen or nil }
         paceKept = k
     end

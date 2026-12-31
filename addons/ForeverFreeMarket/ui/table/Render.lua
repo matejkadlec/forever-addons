@@ -494,6 +494,35 @@ function FM.RefreshTable(v)
     FM.TimingOwnOut(own)
 end
 
+-- A pass was asked for (trade/calc/Pass.lua) or takes a request along: what says so, the loader, the status in the title bar,
+-- the empty list's text, the footer and Refresh's glow, over the rows as they are drawn (FRV-867: no row changes at a
+-- pass's start). A view that has no rows yet is drawn
+function FM.TableBusy()
+    local own = FM.TimingOwnIn()
+    for _, v in ipairs(T.views) do
+        local f = v.frame
+        if f and f:IsVisible() then
+            local tab = CurrentTab(v)
+            if tab.graph then
+                ShowStatus() -- the Profit graph is of no pass
+            elseif not v.rowsCache then
+                Redraw(v)
+            else
+                local total = #v.rowsCache
+                v.waits = FM.TabWaits and FM.TabWaits(tab) or nil
+                if v == view then
+                    if FM.TableRefreshGlow then FM.TableRefreshGlow(v.waits ~= nil) end
+                    ShowStatus()
+                end
+                T.ShowFooter(v, FooterText(total, tab, v))
+                ShowEmpty(v, tab, total)
+                ShowBusy(f, tab, v)
+            end
+        end
+    end
+    FM.TimingOwnOut(own)
+end
+
 -- The marketplace's rows in view and its footer drawn again, no new rows and no new order (FRV-1219: Items while its numbers
 -- are worked out, trade/Database.lua)
 function FM.RefreshTableRows()
@@ -612,8 +641,8 @@ function FM.TableRefresh(tabId)
     elseif tab.database then
         FM.DatabaseRefresh()
     else
-        FM.sources = nil
-        FM.RequestPass("refresh")
+        FM.ForgetSources()
+        if FM.RequestPass("refresh") then return FM.TableBusy() end -- (its end draws the rows)
     end
     FM.RefreshTable()
 end

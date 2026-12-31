@@ -206,12 +206,16 @@ end
 -- marked otherSide and left out of a recipe's ways (BuildSources): its lines still tell of a recipe learned otherwise
 -- An offer with a stock limit that was sold out at your visit (limited 0, FRV-714) is in offers, never in unlimited, and
 -- best only when the item has no other
-local function ReadContacts(profSkill, keyOf)
+-- pause: called after each trainer and vendor, where the work may wait for the next frame (FM.BuildSources, FRV-867);
+-- ForeverArtisan writes its entries meanwhile, so they are listed first
+local function ReadContacts(profSkill, keyOf, pause)
     local vendors, routes, opened = {}, {}, {}
     local db = _G.ForeverArtisanContactsDB
     local entries = type(db) == "table" and db.entries
     if type(entries) ~= "table" then return vendors, routes, opened end
-    for _, entry in pairs(entries) do
+    local list = {}
+    for _, entry in pairs(entries) do list[#list + 1] = entry end
+    for _, entry in ipairs(list) do
         local otherSide = type(entry) == "table" and FM.OtherSides and FM.OtherSides(entry) or nil
         if type(entry) == "table" and entry.kind == "trainer" and not otherSide then
             for _, skill in ipairs(List(entry.skills)) do
@@ -322,6 +326,7 @@ local function ReadContacts(profSkill, keyOf)
                 end
             end
         end
+        if pause then pause() end
     end
     return vendors, routes, opened
 end

@@ -286,7 +286,7 @@ end
 -- A read whose ranks changed builds what is built on them again: the sources (vendor prices, FRV-411) and the rows, as a
 -- profession change does (a change of the data, FRV-673); the cost tooltips read the prices again (FM.dataVersion)
 local function Refresh()
-    FM.sources = nil
+    if FM.ForgetSources then FM.ForgetSources() end
     FM.dataVersion = (FM.dataVersion or 0) + 1
     if FM.DataMoved then FM.DataMoved("legacy") end
 end

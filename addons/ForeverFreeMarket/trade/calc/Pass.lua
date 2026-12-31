@@ -20,6 +20,7 @@ local Reading, UsualNow, FlipRow, FlipRowNow = TC.Reading, TC.UsualNow, TC.FlipR
 local AddDeposit = TC.AddDeposit
 local Safe, pass, PassStart, HOLD_SECONDS, GoesOn = TC.Safe, TC.pass, TC.PassStart, TC.HOLD_SECONDS, TC.GoesOn
 local PassEnd, PassPart, Sliced, RECORD_STEP, Chain = TC.PassEnd, TC.PassPart, TC.Sliced, TC.RECORD_STEP, TC.Chain
+local Pieces = TC.Pieces
 local JudgeSell, Backfill, HOLDINGS = TC.JudgeSell, TC.Backfill, TC.HOLDINGS
 local LearnInfo = TC.LearnInfo
 local FollowLater = TC.FollowLater
@@ -69,8 +70,8 @@ end
 
 -- The craft numbers "Past 3 days" averages stay the latest scan's alone (FRV-196): a row a material's reference
 -- price raised, or one the budget prices for fewer crafts than the others (FRV-1143), is priced again without either for the
--- history line (its sell price judged the same way)
-local function LadderRows(rows, view)
+-- history line (its sell price judged the same way). pause: between two rows (Pieces)
+local function LadderRows(rows, view, pause)
     local ladderView
     local out = {}
     for i, row in ipairs(rows) do
@@ -82,13 +83,14 @@ local function LadderRows(rows, view)
         else
             out[i] = row
         end
+        pause()
     end
     return out
 end
 
 -- The materials of this pass's recipes listed in the latest snapshot: their reference prices are read sliced
--- before the rows (each one parses the item's records)
-local function ListedMaterials(sources, view)
+-- before the rows (each one parses the item's records). pause: between two recipes (Pieces)
+local function ListedMaterials(sources, view, pause)
     local keys, seen = {}, {}
     for _, list in ipairs({ sources.crafts or {}, sources.later or {} }) do
         for _, craft in ipairs(list) do
@@ -97,9 +99,117 @@ local function ListedMaterials(sources, view)
                 if p and p.ladder[1] then keys[#keys + 1] = g.key end
                 seen[g.key] = true
             end
+            pause()
         end
     end
     return keys
+end
+
+-- "Past 3 days": each recipe at the averages of its stored numbers (out.past), and their spread on the rows of now
+local function PastRows(out, sources, nowMinutes, pause)
+    local avg, scans, estimated, since = Averages(nowMinutes, pause)
+    out.pastScans, out.pastEstimated, out.pastSince = scans, estimated, since and (FM.EPOCH + since * 60)
+    local past = {}
+    for _, craft in ipairs(sources.crafts) do
+        local a = avg[craft.key]
+        local row = { key = craft.key, craft = craft, learned = craft.learned, avg = a, qty = a and a.qty or 0 }
+        if a then
+            -- profit of the average prices (an average of ratios would let one cheap scan dominate), at what
+            -- one craft makes on average (FRV-412)
+            local makes = FM.CraftYield(craft)
+            row.sell, row.maxMat = a.sell, a.maxMat
+            if a.cost then
+                row.minSell = a.cost / (makes * (1 - AH_CUT))
+                row.breakEven = row.minSell
+                -- as a pair with max mat buy (see DeriveCraft)
+                if a.maxMat and a.sell then row.minSell = math_max(row.minSell, a.sell / MARGIN) end
+            end
+            if a.cost and a.sell and a.cost > 0 then
+                row.profit = a.sell * makes * (1 - AH_CUT) - a.cost
+                row.p1g = row.profit / a.cost * 10000
+            end
+            a.p1g, a.minSell = row.p1g, row.minSell
+        end
+        past[#past + 1] = row
+    end
+    out.past = past
+    for _, row in ipairs(out.crafts) do
+        local a = avg[row.key]
+        if a then
+            row.sellMin, row.sellMax, row.avgN = a.sellMin, a.sellMax, a.n
+            row.rawMin, row.rawMax, row.avgQty = a.rawMin, a.rawMax, a.qty
+        end
+    end
+end
+
+-- Every other character's own craft of the rows' products (FRV-622): the crafts to price (jobs) and the products they are of
+-- (bases), a product's characters in their order (slots)
+local function VariantJobs(out, sources)
+    local baseOf, jobs, bases = {}, {}, {}
+    for _, list in ipairs({ out.crafts, out.learn }) do
+        for _, row in ipairs(list) do baseOf[row.key] = baseOf[row.key] or row end
+    end
+    for key, crafts in pairs(sources.variants or {}) do
+        local base = baseOf[key]
+        if base then
+            local slots = {}
+            bases[#bases + 1] = { row = base, slots = slots, n = #crafts }
+            for i, craft in ipairs(crafts) do
+                if craft == base.craft then
+                    slots[i] = base
+                else
+                    jobs[#jobs + 1] = { base = base, craft = craft, slots = slots, i = i }
+                end
+            end
+        end
+    end
+    return jobs, bases
+end
+
+-- What a vendor sells for less than the AH (the vendor resells before their buyers and usual prices are read)
+local function VendorCandidates(sources, view)
+    local candidates = {}
+    for key, v in pairs(sources.vendors) do
+        local offer = v.best
+        local p = view.Get(key)
+        if offer and not FM.SoldOut(offer) and p and p.ladder[1] then
+            local floor = FM.MinListPrice(key, p)
+            local sell = math_max(floor, p.ladder[1][1] - 1)
+            local profit = sell * (1 - AH_CUT) - offer.unit
+            if profit >= VENDOR_MIN_PROFIT then
+                candidates[#candidates + 1] = { key = key, offer = offer, offers = v.offers, sell = sell, sellSrc = "ah",
+                    floor = floor, atFloor = p.ladder[1][1] - 1 < floor,
+                    profit = profit, p1g = profit / offer.unit * 10000, minSell = offer.unit / (1 - AH_CUT),
+                    vendorUnit = offer.unit, qty = p.qty, own = p.own }
+            end
+        end
+    end
+    return candidates
+end
+
+-- The items a flip is looked for in, every one of the scan, and of them those a later step asks for without a row here
+-- ([key] = true): your set picks, the picks shown now, the Dips you hold
+local function FlipKeys(r, held)
+    local keys, later = {}, {}
+    for key in pairs(r.last.fp) do keys[#keys + 1] = key end
+    for _, e in ipairs(FM.SetPickList and FM.SetPickList() or {}) do later[e.key] = true end
+    for _, e in ipairs(held and held.picks or {}) do later[e.key or 0] = true end
+    for _, e in pairs(type(r.dipWaits) == "table" and r.dipWaits or {}) do
+        if type(e) == "table" and e.k then later[e.k] = true end
+    end
+    return keys, later
+end
+
+-- A new plan (out): the sniped items traced for its picks follow it (FRV-143, scan/sniper/List.lua). A completed pick that left
+-- buys nothing more, unless the plan chose its item again
+local function TellSniper(out, completed)
+    local list = {}
+    for _, key in ipairs(completed) do
+        if not (out.pickRank and out.pickRank[key]) then list[#list + 1] = { key = key, buys = {} } end
+    end
+    for _, p in ipairs(list[1] and out.picks or {}) do list[#list + 1] = p end
+    local ok, e = pcall(FM.SnipeFollowPlan, list[1] and list or out.picks, out.pickAt)
+    if not ok and geterrorhandler then geterrorhandler()(e) end
 end
 
 ---------------------------------------------------------------- a request while a pass runs (FRV-568)
@@ -113,7 +223,7 @@ end
 --     stored once: anew with the same snapshot, before the pass gives up with a newer one
 --   * at most RESTARTS times: the pass then runs to its end, and everything is computed after it (a change every few
 --     seconds never keeps the table from its numbers)
---   * the pass has read nothing yet (it waits for Questie's data, or starts again in the next frame): it reads it all
+--   * the pass has read nothing yet (it waits for Questie's data, or starts in the next frame): it reads it all
 -- Several requests become one: the pass's own plan, its new start or the one that follows
 
 local RESTARTS = 3
@@ -154,7 +264,7 @@ end
 -- The pass that runs gives up its work and starts again in the next frame
 local function StartAgain()
     pass.run, pass.rowsOf, pass.due = nil, nil, false
-    pass.step, pass.part, pass.again, pass.stale, pass.made = 0, 0, true, false, false
+    pass.step, pass.part, pass.again, pass.stale, pass.made, pass.building = 0, 0, true, false, false, false
     if pass.planning then -- the plan it was making is asked for still
         TC.planRequested, TC.planAuto = TC.planRequested or pass.asked, TC.planAuto or pass.auto
         pass.planning = false
@@ -170,6 +280,7 @@ local function Join(onDone, why, planOnly)
     -- session. Its rows have what they have with or without this request; the next pass reads it)
     -- (the time counts as of its start: its rows are those of that moment)
     local same, moved = true, nil
+    if pass.building then pass.rowsOf.sources = FM.sources end -- (dropped meanwhile: its build starts again by itself)
     if not reads then same, moved = Unchanged(pass.rowsOf, pass.plan, YoursCount(why), "items") end
     local changed = not same
     if changed and pass.restarts >= RESTARTS then return Queue(onDone, why, true) end
@@ -215,6 +326,16 @@ local function NoNumbers()
     if FM.RefreshTable then FM.RefreshTable() end
 end
 
+-- The old numbers are shown while the new ones are computed: a copy of them, marked so
+local function ShowBefore()
+    local shown = {}
+    if FM.trade and not FM.trade.empty then
+        for k, v in pairs(FM.trade) do shown[k] = v end
+    end
+    shown.busy = true
+    FM.trade = shown
+end
+
 -- The pass, started by FM.RequestPass alone. why: what asked for it (FM.TIMING_WHY). planOnly: a new plan is all that is
 -- asked for, the rows may stay (FRV-565). waited: it was asked for while another one ran, whose end it waited for (Join).
 -- onDone runs once, after the pass that serves the request. Whether it makes a plan: planRequested, planAuto. noLight: why the plan
@@ -243,11 +364,12 @@ ComputeTrade = function(onDone, why, planOnly, waited, noLight)
     -- the session's first pass waits for Questie's data, which its sources are made of (FRV-568): read while the pass ran,
     -- it made the pass start again, or until 1.169 run a second time. After login both are held like the pass's own work
     local function Alive() return pass.start == Start and GoesOn(pass.run) end
+    ShowBefore()
+    if FM.TableBusy then FM.TableBusy() end -- the loader and the status, over the rows as they are drawn
     if FM.QuestieWhenRead and FM.QuestieWhenRead(FM.TimingFrame(timing, pass.start), Alive) then
-        if FM.RefreshTable then FM.RefreshTable() end -- the loader
         FM.TimingHold(timing)
     else
-        pass.start()
+        FM.NextFrame(pass.start, timing, Alive) -- whoever asks (a click, a saved scan, an import) goes on at once (FRV-867)
     end
     FM.TimingOut(timing)
 end
@@ -281,14 +403,7 @@ function FM.StartTrade(planOnly)
     local nowMinutes = Minutes(now)
     local latestMinutes = Minutes(r.last.t)
     local view = FpView(r.last)
-    -- keep showing the old numbers while the new ones are computed
-    local shown = {}
-    if FM.trade and not FM.trade.empty then
-        for k, v in pairs(FM.trade) do shown[k] = v end
-    end
-    shown.busy = true
-    FM.trade = shown
-    if FM.RefreshTable then FM.RefreshTable() end
+    ShowBefore() -- (once more: what the pass keeps of them, held, stays as it is at its start)
     -- listingsVersion: your posts and auction lists the picks were planned with, stockVersion: your bags and bank
     -- (FRV-98, trade/sources/Owned.lua; FM.EnsureTrade), recipesVersion: the recipes you know (FRV-208, trade/sources/Changes.lua);
     -- nowMinutes: the pass's time, for the buyers a row tooltip counts as Picks does (FM.TipDemand, FRV-68)
@@ -372,70 +487,47 @@ function FM.StartTrade(planOnly)
     end
 
     local steps = {
-        function(done)
-            sources = FM.BuildSources()
-            out.rowsOf.sources = sources
-            TC.passCrafts = sources.byChar and (sources.byChar[sources.me] or {}) or sources.byKey
-            TC.passByChar = sources.byChar or {}
-            -- the materials' reference prices (FRV-196), cached for the rows, Picks and the item tooltips
-            Sliced(ListedMaterials(sources, view), 40, Safe(function(key)
-                FM.MaterialRef(key, view.t)
-            end), done)
+        function(done, fail)
+            local keys
+            pass.building = true
+            Pieces(function(pause)
+                sources = FM.BuildSources(pause)
+                pass.building, out.rowsOf.sources = false, sources
+                TC.passCrafts = sources.byChar and (sources.byChar[sources.me] or {}) or sources.byKey
+                TC.passByChar = sources.byChar or {}
+                keys = ListedMaterials(sources, view, pause)
+            end, function()
+                -- the materials' reference prices (FRV-196), cached for the rows, Picks and the item tooltips
+                Sliced(keys, 40, Safe(function(key)
+                    FM.MaterialRef(key, view.t)
+                end), done)
+            end, fail)
         end,
-        function(done)
+        function(done, fail)
             out.crafts = {}
-            for _, craft in ipairs(sources.crafts) do out.crafts[#out.crafts + 1] = CraftRow(craft, view, budget) end
-            done()
+            Pieces(function(pause)
+                for _, craft in ipairs(sources.crafts) do
+                    out.crafts[#out.crafts + 1] = CraftRow(craft, view, budget)
+                    pause()
+                end
+            end, done, fail)
         end,
-        function(done)
+        function(done, fail)
             -- a price now over the item's last days counts as far as it finds buyers
             TC.judgeNow = now
             if FM.ResetWeeks then FM.ResetWeeks(now) end
             Sliced(out.crafts, 30, Safe(function(row) JudgeSell(row) end), function()
                 -- a scan's numbers are kept for "Past 3 days"; the Market Data's prices are no scan (FRV-817)
-                if not view.pack then AddHistory(latestMinutes, "", LadderRows(out.crafts, view)) end
-                done()
+                if view.pack then return done() end
+                Pieces(function(pause) AddHistory(latestMinutes, "", LadderRows(out.crafts, view, pause)) end, done, fail)
             end)
         end,
         function(done)
             Backfill(sources, latestMinutes, nowMinutes, done)
         end,
-        function(done)
+        function(done, fail)
             PruneHistory(Track().h, nowMinutes)
-            local avg, scans, estimated, since = Averages(nowMinutes)
-            out.pastScans, out.pastEstimated, out.pastSince = scans, estimated, since and (FM.EPOCH + since * 60)
-            local past = {}
-            for _, craft in ipairs(sources.crafts) do
-                local a = avg[craft.key]
-                local row = { key = craft.key, craft = craft, learned = craft.learned, avg = a, qty = a and a.qty or 0 }
-                if a then
-                    -- profit of the average prices (an average of ratios would let one cheap scan dominate), at what
-                    -- one craft makes on average (FRV-412)
-                    local makes = FM.CraftYield(craft)
-                    row.sell, row.maxMat = a.sell, a.maxMat
-                    if a.cost then
-                        row.minSell = a.cost / (makes * (1 - AH_CUT))
-                        row.breakEven = row.minSell
-                        -- as a pair with max mat buy (see DeriveCraft)
-                        if a.maxMat and a.sell then row.minSell = math_max(row.minSell, a.sell / MARGIN) end
-                    end
-                    if a.cost and a.sell and a.cost > 0 then
-                        row.profit = a.sell * makes * (1 - AH_CUT) - a.cost
-                        row.p1g = row.profit / a.cost * 10000
-                    end
-                    a.p1g, a.minSell = row.p1g, row.minSell
-                end
-                past[#past + 1] = row
-            end
-            out.past = past
-            for _, row in ipairs(out.crafts) do
-                local a = avg[row.key]
-                if a then
-                    row.sellMin, row.sellMax, row.avgN = a.sellMin, a.sellMax, a.n
-                    row.rawMin, row.rawMax, row.avgQty = a.rawMin, a.rawMax, a.qty
-                end
-            end
-            done()
+            Pieces(function(pause) PastRows(out, sources, nowMinutes, pause) end, done, fail)
         end,
         function(done)
             -- sales of products and materials (sliced: each one parses the item's records)
@@ -458,53 +550,43 @@ function FM.StartTrade(planOnly)
             end
             done()
         end,
-        function(done)
+        function(done, fail)
             -- Learn tab: every recipe still to learn, now or at a higher skill (sliced: usual prices parse records)
             local rows = {}
             for _, row in ipairs(out.crafts) do
                 if row.learned == false then rows[#rows + 1] = row end
             end
-            for _, craft in ipairs(sources.later or {}) do
-                local row = CraftRow(craft, view, budget)
-                JudgeSell(row)
-                rows[#rows + 1] = row
+            local function Learn()
+                Sliced(rows, 20, Safe(function(row)
+                    LearnInfo(row)
+                    row.ownPace = out.ownPace
+                    -- a recipe behind a reputation counts the route that buys it; the days of every payback (FRV-510)
+                    FM.LearnRoute(row, view, nowMinutes)
+                    if not row.sold12 then row.sold12, row.soldWide = Sold(row.key, WINDOW_12H) end
+                end), function()
+                    out.learn = rows
+                    done()
+                end)
             end
-            -- your own pace on the gear any of your characters crafts (FRV-752), which PPD counts on Craft too (FRV-1144)
-            out.ownPace, out.ownPaceOf = FM.OwnPaceNow(CraftedKeys(sources), nowMinutes)
-            for _, row in ipairs(out.crafts) do row.ownPace = out.ownPace end
-            Sliced(rows, 20, Safe(function(row)
-                LearnInfo(row)
-                row.ownPace = out.ownPace
-                -- a recipe behind a reputation counts the route that buys it; the days of every payback (FRV-510)
-                FM.LearnRoute(row, view, nowMinutes)
-                if not row.sold12 then row.sold12, row.soldWide = Sold(row.key, WINDOW_12H) end
-            end), function()
-                out.learn = rows
-                done()
-            end)
+            Pieces(function(pause)
+                for _, craft in ipairs(sources.later or {}) do
+                    local row = CraftRow(craft, view, budget)
+                    JudgeSell(row)
+                    rows[#rows + 1] = row
+                    pause()
+                end
+                pause(true) -- (14 days of your logs, in a frame of their own)
+                -- your own pace on the gear any of your characters crafts (FRV-752), which PPD counts on Craft too (FRV-1144)
+                out.ownPace, out.ownPaceOf = FM.OwnPaceNow(CraftedKeys(sources), nowMinutes, pause)
+                for _, row in ipairs(out.crafts) do row.ownPace = out.ownPace end
+                pause(true)
+            end, Learn, fail)
         end,
         function(done)
             -- every other character's own row of these products (FRV-622): priced from its own recipes, with the item's
             -- market numbers of the row above; row.variants = the product's rows in the characters' order, one list
             -- shared by all of them (trade/Crafters.lua chooses among them)
-            local baseOf, jobs, bases = {}, {}, {}
-            for _, list in ipairs({ out.crafts, out.learn }) do
-                for _, row in ipairs(list) do baseOf[row.key] = baseOf[row.key] or row end
-            end
-            for key, crafts in pairs(sources.variants or {}) do
-                local base = baseOf[key]
-                if base then
-                    local slots = {}
-                    bases[#bases + 1] = { row = base, slots = slots, n = #crafts }
-                    for i, craft in ipairs(crafts) do
-                        if craft == base.craft then
-                            slots[i] = base
-                        else
-                            jobs[#jobs + 1] = { base = base, craft = craft, slots = slots, i = i }
-                        end
-                    end
-                end
-            end
+            local jobs, bases = VariantJobs(out, sources)
             Sliced(jobs, 20, Safe(function(job)
                 local row, base = CraftRow(job.craft, view, budget), job.base
                 JudgeSell(row)
@@ -530,24 +612,8 @@ function FM.StartTrade(planOnly)
         end,
         function(done)
             -- vendor resell: cheaper at a vendor than on the AH, with buyers in the last days
-            local candidates = {}
-            for key, v in pairs(sources.vendors) do
-                local offer = v.best
-                local p = view.Get(key)
-                if offer and not FM.SoldOut(offer) and p and p.ladder[1] then
-                    local floor = FM.MinListPrice(key, p)
-                    local sell = math_max(floor, p.ladder[1][1] - 1)
-                    local profit = sell * (1 - AH_CUT) - offer.unit
-                    if profit >= VENDOR_MIN_PROFIT then
-                        candidates[#candidates + 1] = { key = key, offer = offer, offers = v.offers, sell = sell, sellSrc = "ah",
-                            floor = floor, atFloor = p.ladder[1][1] - 1 < floor,
-                            profit = profit, p1g = profit / offer.unit * 10000, minSell = offer.unit / (1 - AH_CUT),
-                            vendorUnit = offer.unit, qty = p.qty, own = p.own }
-                    end
-                end
-            end
             local rows = {}
-            Sliced(candidates, 40, Safe(function(row)
+            Sliced(VendorCandidates(sources, view), 40, Safe(function(row)
                 row.sold3d = Sold(row.key, HISTORY_MIN)
                 if not row.sold3d or row.sold3d < 0.5 then return end
                 -- one odd listing far above the usual price is no market: list at most at the usual price,
@@ -589,19 +655,11 @@ function FM.StartTrade(planOnly)
         end,
         function(done)
             -- AH flips over every item of the scan (sliced: each one parses the item's records, FM.FlipSignals)
-            local keys = {}
-            for key in pairs(r.last.fp) do keys[#keys + 1] = key end
+            local keys, later = FlipKeys(r, held)
             local flips = {}
             -- the items whose flip the vendors took (FRV-233), [key] = why: trade/picks/'s "Not in the picks" reason;
             -- those whose flip an AH search since the snapshot shows gone (FRV-390, FlipRowNow), the same
             local vendorWhy, goneWhy = {}, {}
-            -- items a later step asks for without a row here: your set picks, the picks shown now, the Dips you hold
-            local later = {}
-            for _, e in ipairs(FM.SetPickList and FM.SetPickList() or {}) do later[e.key] = true end
-            for _, e in ipairs(held and held.picks or {}) do later[e.key or 0] = true end
-            for _, e in pairs(type(r.dipWaits) == "table" and r.dipWaits or {}) do
-                if type(e) == "table" and e.k then later[e.k] = true end
-            end
             Sliced(keys, FLIP_SLICE, Safe(function(key)
                 local p = view.Get(key)
                 if not FlipItem(key, p) then return end
@@ -707,17 +765,7 @@ function FM.StartTrade(planOnly)
         FM.trade = out
         FollowLater(out) -- the AH searches that came while it ran (FRV-390)
         if out.picks and not err and FM.DropSavedPlan then FM.DropSavedPlan() end -- the session has its plan (FRV-633)
-        -- a new plan: the sniped items traced for its picks follow it (FRV-143, scan/sniper/List.lua)
-        if plan and not err and out.pickAt and FM.SnipeFollowPlan then
-            -- (a completed pick that left buys nothing more, unless the plan chose its item again)
-            local list = {}
-            for _, key in ipairs(completed) do
-                if not (out.pickRank and out.pickRank[key]) then list[#list + 1] = { key = key, buys = {} } end
-            end
-            for _, p in ipairs(list[1] and out.picks or {}) do list[#list + 1] = p end
-            local ok, e = pcall(FM.SnipeFollowPlan, list[1] and list or out.picks, out.pickAt)
-            if not ok and geterrorhandler then geterrorhandler()(e) end
-        end
+        if plan and not err and out.pickAt and FM.SnipeFollowPlan then TellSniper(out, completed) end
         if FM.RefreshTable then FM.RefreshTable() end
         RunDones(dones)
         FM.TimingDone(timing, (kept and "k" or "") .. (plan and "p" or "") .. (err and "e" or ""))

@@ -159,9 +159,10 @@ function FM.PieceBreak(step)
     return true
 end
 
--- Runs work in pieces from the next frame on, then done(). alive as in FM.NextFrame: false drops the rest (no done()), a
--- number holds it that many seconds. An error in the work is reported and ends it with done()
-function FM.InPieces(work, alive, done)
+-- Runs work in pieces from the next frame on (now: from this one), then done(). alive as in FM.NextFrame: false drops the rest
+-- (no done()), a number holds it that many seconds. An error in the work is reported and ends it with done(err). run: the
+-- pieces are slices of it (a step of a pass, FRV-867)
+function FM.InPieces(work, alive, done, run, now)
     local co = coroutine.create(work)
     local function Go()
         local outer = working
@@ -169,10 +170,11 @@ function FM.InPieces(work, alive, done)
         local ok, err = coroutine.resume(co)
         working = outer
         if not ok and geterrorhandler then geterrorhandler()(err) end
-        if coroutine.status(co) ~= "dead" then return FM.NextFrame(Go, nil, alive) end
-        if done then done() end
+        if coroutine.status(co) ~= "dead" then return FM.NextFrame(Go, run, alive) end
+        if done then done(not ok and (err or "error") or nil) end
     end
-    FM.NextFrame(Go, nil, alive)
+    if now then return Go() end
+    FM.NextFrame(Go, run, alive)
 end
 
 local afterFight, fightOrder = {}, {} -- [key] = the work that waits for the end of the fight; the keys in their order
