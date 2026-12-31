@@ -25,7 +25,8 @@ ns.WEEKLY_QUESTS = {
         reward = { honor = 300, rank = 750, legacy = 1 } },
     { quest = 96919, kind = "arena", count = 25,
         reward = { honor = 300, rank = 1000 } },
-    { quest = 96920 },
+    { quest = 96920, kind = "kills", count = 200, battleground = 1,
+        reward = { honor = 300, rank = 1000 } },
     { quest = 96921,
         reward = { legacy = 1, more = true } }
 }

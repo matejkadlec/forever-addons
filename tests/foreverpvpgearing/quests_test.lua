@@ -137,8 +137,9 @@ H.test("Field of Honor: weeks 1 to 8 done, week 9 with its day; and after the re
     H.eq(#rows[1].rows, 8, "they open")
     H.eq(rows[2].name .. ": " .. rows[2].state, "Field of Honor week 9: opens on " .. os.date("%a %d %b", WEEK_END))
     H.eq(rows[3].state, "opens on " .. os.date("%a %d %b", WEEK_END + WEEK))
-    H.eq(rows[2].line, "What it asks for is not known yet. " .. WIZZIK)
-    H.eq(ns.RewardText(rows[2].reward), "not known yet")
+    H.eq(rows[2].line, "200 enemy players killed in Alterac Valley. " .. WIZZIK)
+    H.eq(ns.RewardText(rows[2].reward), "300 Honor, 1,000 Rank Points")
+    H.eq(rows[3].line, "What it asks for is not known yet. " .. WIZZIK)
     -- the week after it
     local input = Input(ns, { weeks = 8 })
     input.weekEnd, input.season = WEEK_END + WEEK, 9

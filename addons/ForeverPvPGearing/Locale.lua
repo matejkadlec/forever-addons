@@ -348,17 +348,21 @@ L.ALERT_NAMES = {
     vendor = "Highlight your aim at the vendor"
 }
 
--- Field of Honor, the weekly quests (Weekly.lua). The objectives by the kind in Data/Weekly.lua: how many, the battleground
+-- Field of Honor, the weekly quests (Weekly.lua). The objectives by the kind in Data/Weekly.lua: how many ("25", or
+-- "3 of 25" for one in the quest log), the battleground
 L.WEEKLY_NAME = "Field of Honor:"
 L.WEEKLY_OBJECTIVES = {
-    duels = "win %d duels",
-    battles = "%d %s battles",
-    kills = "%d enemy players killed in %s",
-    arena = "%d players killed in the Battle Ring at Gurubashi Arena"
+    duels = "win %s duels",
+    battles = "%s %s battles",
+    kills = "%s enemy players killed in %s",
+    arena = "%s players killed in the Battle Ring at Gurubashi Arena"
 }
 L.WEEKLY_OPEN = "week %d is open (%s): %s"
-L.WEEKLY_ON = "week %d is in your quest log (%s). Hand it in to %s"
-L.WEEKLY_ON_LOG = "week %d is in your quest log. Hand it in to %s"
+L.WEEKLY_PROGRESS = "%d of %d"
+L.WEEKLY_ON = "week %d is not finished yet: %s"
+-- all of it counted, while the client does not call it finished
+L.WEEKLY_ON_ALL = "week %d is in your quest log: %s"
+L.WEEKLY_ON_UNKNOWN = "week %d is in your quest log, not finished yet"
 L.WEEKLY_READY = "week %d is finished. Hand it in to %s"
 L.WEEKLY_OPEN_ONLY = "week %d is open: %s"
 -- The Plan tab's line, by the quest's state

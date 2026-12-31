@@ -176,7 +176,8 @@ local TELL = {
         ns.Print(L.ALERT_RANK, string_format(L.ALERT_RANK_VALUE, state.rank.level))
     end,
     weekly = function(due)
-        ns.Print(L.WEEKLY_NAME, ns.WeekText(due.week, ns.ToDo))
+        local quest = due.week.quest
+        ns.Print(L.WEEKLY_NAME, ns.WeekText(due.week, ns.ToDo, ns.QuestProgress(quest), ns.QuestGoal(quest)))
     end
 }
 

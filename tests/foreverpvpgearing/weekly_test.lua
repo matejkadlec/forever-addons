@@ -35,7 +35,7 @@ H.test("the shipped weeks: ten quests, their battlegrounds and people known to t
     H.eq(#ns.WEEKLY_QUESTS, 10)
     for number, week in ipairs(ns.WEEKLY_QUESTS) do
         H.eq(week.quest, Quest(number), "in the order of the client's quest line")
-        H.eq(week.kind ~= nil, number <= 8, "what week " .. number .. " asks for")
+        H.eq(week.kind ~= nil, number <= 9, "what week " .. number .. " asks for")
         if week.kind then
             H.eq(type(ns.L.WEEKLY_OBJECTIVES[week.kind]), "string", week.kind)
             H.eq(week.battleground ~= nil, week.kind == "battles" or week.kind == "kills", "a battleground")
@@ -92,24 +92,25 @@ H.test("the week's line and tooltip", function()
     H.eq(Text(0), "week 1 is open (win 10 duels): " .. WIZZIK)
     H.eq(Text(2), "week 3 is open (25 enemy players killed in Warsong Gulch): " .. WIZZIK)
     H.eq(Text(7), "week 8 is open (25 players killed in the Battle Ring at Gurubashi Arena): " .. WIZZIK)
-    H.eq(Text(3, { [4] = "on" }), "week 4 is in your quest log (3 Arathi Basin battles). Hand it in to " .. WIZZIK)
+    H.eq(Text(3, { [4] = "on" }), "week 4 is not finished yet: 3 Arathi Basin battles")
     H.eq(Text(3, { [4] = "ready" }), "week 4 is finished. Hand it in to " .. WIZZIK)
-    H.eq(Text(8), "week 9 is open: " .. WIZZIK)
-    H.eq(Text(8, { [9] = "on" }), "week 9 is in your quest log. Hand it in to " .. WIZZIK)
+    H.eq(Text(8), "week 9 is open (200 enemy players killed in Alterac Valley): " .. WIZZIK)
+    H.eq(Text(9), "week 10 is open: " .. WIZZIK, "one of which nothing is known")
+    H.eq(Text(9, { [10] = "on" }), "week 10 is in your quest log, not finished yet")
+    H.eq(Text(9, { [10] = "ready" }), "week 10 is finished. Hand it in to " .. WIZZIK)
     -- in the chat the objective is light blue, and nothing else
     local function Chat(...) return P.Marked(ns.WeekText(ns.OpenWeek(Char(...), 10), ns.ToDo)) end
     H.eq(Chat(0), "week 1 is open (<blue>win 10 duels<white>): " .. WIZZIK)
-    H.eq(Chat(3, { [4] = "on" }), "week 4 is in your quest log (<blue>3 Arathi Basin battles<white>). Hand it in to "
-        .. WIZZIK)
+    H.eq(Chat(3, { [4] = "on" }), "week 4 is not finished yet: <blue>3 Arathi Basin battles<white>")
     H.eq(Chat(3, { [4] = "ready" }), "week 4 is finished. Hand it in to " .. WIZZIK)
-    H.eq(Chat(8), "week 9 is open: " .. WIZZIK)
-    H.eq(Chat(8, { [9] = "on" }), "week 9 is in your quest log. Hand it in to " .. WIZZIK)
+    H.eq(Chat(9), "week 10 is open: " .. WIZZIK)
+    H.eq(Chat(9, { [10] = "on" }), "week 10 is in your quest log, not finished yet")
     -- the Plan tab's line and its tooltip
     local function Task(...) return ns.WeekTask(ns.OpenWeek(Char(...), 10)) end
     H.eq(Task(7), "Field of Honor: week 8 is open (Quests tab)")
     H.eq(Task(7, { [8] = "on" }), "Field of Honor: week 8 is in your quest log (Quests tab)")
     H.eq(Task(7, { [8] = "ready" }), "Field of Honor: week 8 is finished, hand it in (Quests tab)")
-    H.eq(Task(8), "Field of Honor: week 9 is open (Quests tab)", "one of which nothing is known")
+    H.eq(Task(9), "Field of Honor: week 10 is open (Quests tab)", "one of which nothing is known")
     local week = ns.OpenWeek(Char(3), 10)
     H.same(ns.WeekTip(week, nil), { "Field of Honor week 4", "Reward: 300 Honor, 750 Rank Points, 1 Legacy Point",
         "3 Arathi Basin battles", "Take the quest first: only what you do after that counts",
@@ -120,7 +121,35 @@ H.test("the week's line and tooltip", function()
         "measured")
     H.eq(ns.WeekTip(week, { [Quest(4)] = { rank = 800 } })[2], "Reward: 300 Honor, 800 Rank Points, 1 Legacy Point",
         "a part measured")
-    H.eq(ns.WeekTip(ns.OpenWeek(Char(8), 10), {})[2], "Reward: not known yet", "week 9")
+    H.eq(ns.WeekTip(ns.OpenWeek(Char(8), 10), {})[2], "Reward: 300 Honor, 1,000 Rank Points", "week 9")
+end)
+
+H.test("a week in the quest log says what is left, never to hand it in (FRV-1273)", function()
+    local ns = Load()
+    local function Text(number, state, progress, goal)
+        return ns.WeekText(ns.OpenWeek(Char(number - 1, { [number] = state }), 10), nil, progress, goal)
+    end
+    local lefts = { "win 3 of 10 duels", "1 of 3 Warsong Gulch battles", "3 of 25 enemy players killed in Warsong Gulch",
+        "1 of 3 Arathi Basin battles", "3 of 25 enemy players killed in Arathi Basin", "1 of 3 Darkspear Islands battles",
+        "3 of 25 enemy players killed in Darkspear Islands", "3 of 25 players killed in the Battle Ring at Gurubashi Arena",
+        "3 of 200 enemy players killed in Alterac Valley" }
+    for number, left in ipairs(lefts) do
+        local count = ns.WEEKLY_QUESTS[number].count
+        H.eq(Text(number, "on", { have = count == 3 and 1 or 3, need = count }), "week " .. number
+            .. " is not finished yet: " .. left)
+    end
+    H.eq(Text(9, "on", { have = 0, need = 200 }), "week 9 is not finished yet: 0 of 200 enemy players killed in Alterac Valley")
+    H.eq(Text(9, "on"), "week 9 is not finished yet: 200 enemy players killed in Alterac Valley", "no progress told")
+    H.eq(Text(9, "on", { have = 1, need = 2, goals = true }), "week 9 is not finished yet: 200 enemy players killed in "
+        .. "Alterac Valley", "goals are not kills")
+    -- all counted, but the client does not call it finished: neither is claimed
+    H.eq(Text(9, "on", { have = 200, need = 200 }), "week 9 is in your quest log: 200 of 200 enemy players killed in "
+        .. "Alterac Valley")
+    H.eq(Text(9, "ready", { have = 200, need = 200 }), "week 9 is finished. Hand it in to " .. WIZZIK)
+    -- one the AddOn does not know: the client's own words
+    H.eq(Text(10, "on", { have = 2, need = 5 }, "2/5 Win a duel"), "week 10 is not finished yet: 2/5 Win a duel")
+    H.eq(Text(10, "on", { have = 2, need = 5 }), "week 10 is in your quest log, not finished yet")
+    H.eq(Text(10, "off", nil, "0/5 Win a duel"), "week 10 is open: " .. WIZZIK, "not taken yet")
 end)
 
 H.test("the advice names the week a battleground serves", function()
@@ -231,11 +260,11 @@ end)
 
 -- A hunter of level 60 at Rank 5; env.done = the weeks done, env.log = { [quest] = "on" or "ready" }, env.total = the
 -- Rank Points, env.bags = { { item, count }, ... }. env.other = a finished quest beside the weeks (false: none),
--- env.listed and env.flagged = the clock from which on the client lists finished quests and answers for one
+-- env.goals = { [quest] = its objectives as the client lists them }, env.listed and env.flagged = the clock from which on the client lists finished quests and answers for one
 local function Client(env)
     env.honor, env.total, env.done, env.log, env.instance = 1000, 5300, 3, {}, 0
     env.bags = { { 6948, 1 }, { ALTERAC, 7 } }
-    env.other, env.listed, env.flagged = 5261, 0, 0
+    env.other, env.listed, env.flagged, env.goals = 5261, 0, 0, {}
     env.UnitFactionGroup = function() return "Alliance" end
     env.UnitLevel = function() return 60 end
     -- the season's seventh week in Europe
@@ -255,7 +284,8 @@ local function Client(env)
             return list
         end,
         IsOnQuest = function(id) return env.log[id] ~= nil end,
-        ReadyForTurnIn = function(id) return env.log[id] == "ready" or nil end
+        ReadyForTurnIn = function(id) return env.log[id] == "ready" or nil end,
+        GetQuestObjectives = function(id) return env.goals[id] end
     }
     env.C_Container = {
         GetContainerNumSlots = function(bag) return bag == 0 and 5 or 0 end,
@@ -468,6 +498,41 @@ local function SavedWith(done)
     H.eq(ns.GetCharacter().quests[Quest(1)], done > 0 and "done" or "off", "read")
     return env.ForeverPvPGearingDB
 end
+
+-- The client's list of objectives with this one
+local function Goal(have, need, text)
+    return { { text = have .. "/" .. need .. " " .. text, type = "monster", finished = have >= need, numFulfilled = have,
+        numRequired = need } }
+end
+
+H.test("the reminder of a week in the quest log: what is left, to hand it in only once it is finished (FRV-1273)", function()
+    local KILLS = "Kill 200 players in Alterac Valley"
+    -- the one line of a login with week done + 1 in the log
+    local function Told(done, state, goals, data, before)
+        local _, env, told = LateLogin(done, 2, 2, data, nil, function(new)
+            new.log[Quest(done + 1)], new.goals[Quest(done + 1)] = state, goals
+            if before then before(new) end
+        end)
+        H.eq(#told, 1, "once")
+        return (P.Plain({ printed = { told[1][2] } })), env
+    end
+    local START = "[FPG] Field of Honor: week "
+    H.eq(Told(8, "on", Goal(0, 200, KILLS)), START .. "9 is not finished yet: 0 of 200 enemy players killed in Alterac Valley")
+    H.eq(Told(8, "on", nil), START .. "9 is not finished yet: 200 enemy players killed in Alterac Valley", "not told yet")
+    H.eq(Told(8, "ready", Goal(200, 200, KILLS)), START .. "9 is finished. Hand it in to " .. WIZZIK)
+    H.eq(Told(3, "on", Goal(1, 3, "Arathi Basin battles")), START .. "4 is not finished yet: 1 of 3 Arathi Basin battles")
+    H.eq(Told(9, "on", Goal(2, 5, "Win a duel")), START .. "10 is not finished yet: 2/5 Win a duel")
+    H.eq(Told(9, "on", nil), START .. "10 is in your quest log, not finished yet")
+    -- a hidden text is left out
+    H.eq(Told(9, "on", Goal(2, 5, "Win a duel"), nil, function(new)
+        new.issecretvalue = function(value) return value == "2/5 Win a duel" end
+    end), START .. "10 is in your quest log, not finished yet", "secret")
+    -- saved as finished, given up and taken again since: what this login tells counts
+    local _, env = Told(8, "ready", Goal(200, 200, KILLS))
+    H.eq(env.ForeverPvPGearingDB ~= nil, true)
+    H.eq(Told(8, "on", Goal(0, 200, KILLS), env.ForeverPvPGearingDB),
+        START .. "9 is not finished yet: 0 of 200 enemy players killed in Alterac Valley", "not what was saved")
+end)
 
 -- When the client tells the finished quests: at once, the list and the answers together, and the answers after the list
 local LATE = { { 0, 0 }, { 2, 2 }, { 12, 12 }, { 1, 9 } }
