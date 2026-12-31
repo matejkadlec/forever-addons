@@ -1090,7 +1090,7 @@ FM.On("PLAYER_LOGOUT", function()
         end
         saved.plan.picks = {}
         for i, p in ipairs(trade.picks) do saved.plan.picks[i] = FM.FrozenCopy(p) end
-    elseif waiting and type(r.last) == "table" then
+    elseif waiting and (type(r.last) == "table" or FM.PackReading and FM.PackReading()) then -- (its prices may be the pack's: FRV-1225)
         saved = waiting
         saved.elsewhere, saved.moved = elsewhere or nil, saved.moved or FM.DataUnread() or nil
     end

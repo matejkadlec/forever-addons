@@ -11,6 +11,10 @@ local _, FM = ...
 -- realms in KNOWN were told so already and need no scan. Until the house is known no pack is used, and a scan that does
 -- not fit the house drops it again.
 --
+-- When it is read (FRV-1225): from the frame after the login on, in pieces, for about a second (FM.PackReading). Until then
+-- there is no pack (FM.pack is nil) and every pass waits (trade/calc/Steps.lua, FM.BackgroundHeld), so no row is made without
+-- its prices only to be made again.
+--
 -- What it is used for, your own data always first (a scan, a search or the Data Feed of the same item and time):
 --   * FM.PackItem(key): the item's numbers, which the rules ask where your own records say nothing yet: a day without a
 --     scan (trade/calc/Usual.lua, FlipRule.lua), buyers and sales (FlipRule.lua, CraftRows.lua), a material's 8 hours
@@ -54,6 +58,9 @@ local CHECK_WITHIN, MIN_COMPARED = 86400, 500
 local KNOWN = { ["6842-Alliance"] = "eu-110" }
 
 FM.pack = nil -- the pack of your house in use (FM.ReadPack)
+local reading = false -- the pack is being read (Login)
+local scanned -- a deep scan of yours was saved meanwhile
+local PIECE = 20 -- items between two looks at the frame's time (FM.PieceBreak)
 local waiting -- { [house key] = text } of the houses that can be yours, until your first scan tells which
 local why = "it is not installed" -- no pack in use: the reason
 
@@ -233,12 +240,14 @@ end
 -- units within 5% of it, the units listed and the usual price, as an old record's is estimated. Its gear is worked out when
 -- asked for: the cheapest of an item, as one whose suffix was not read (an item your own snapshot behind it tells "of the ..."
 -- variants of is answered from that, FM.GearLast)
-local function StandIn(pack, own)
+local function StandIn(pack)
     local ok, pool = pcall(OwnAt, FM.R(), pack.t)
     if not ok or type(pool) ~= "table" then pool = {} end
     local Enc, Dec, Ladder = FM.Enc, FM.Dec, FM.TradeCalc.ApproxLadder
-    local fp = {}
+    local fp, looked = {}, 0
     for key, body in pairs(pack.lines) do
+        looked = looked + 1
+        if looked % PIECE == 0 then FM.PieceBreak() end
         local low, near, listed, usual = string_match(body, "^(%w+),?(%w*),?(%w*)|%w*,?(%w*)")
         local min = low and Dec(low)
         if min and min > 0 then
@@ -260,15 +269,13 @@ local function StandIn(pack, own)
         local level = info and info.ladder[1]
         return level and "=" .. Enc(level[1]) .. ":" .. Enc(level[2]) .. ":3" or ""
     end })
-    return { t = pack.t, fp = fp, gear = gear, source = "pack", own = own }
+    return { t = pack.t, fp = fp, gear = gear, source = "pack" }
 end
 
--- The stand-in in place of your snapshot when that is missing or too old; whether it is
-local function PlaceStandIn(r, pack)
+-- Whether the pack's prices take the place of your snapshot: it is missing or too old
+local function NeedsStandIn(r, pack)
     local own = FM.OwnLast(r)
-    if own and pack.t - (tonumber(own.t) or 0) < FM.STAND_IN_AGE then return false end
-    r.last = StandIn(pack, own)
-    return true
+    return not (own and pack.t - (tonumber(own.t) or 0) < FM.STAND_IN_AGE)
 end
 
 -- What the Upgrades tab's line on its snapshot of time t adds while that is a stand-in: how old its "of the ..." gear is
@@ -289,9 +296,11 @@ end
 
 -- The cheapest unit price of each item in a snapshot, as far as it tells a house apart: { [item ID] = copper }, count
 local function TellingPrices(last)
-    local prices, n = {}, 0
+    local prices, n, looked = {}, 0, 0
     for key, fps in pairs(type(last) == "table" and type(last.fp) == "table" and last.fp or {}) do
         local min
+        looked = looked + 1
+        if looked % PIECE == 0 then FM.PieceBreak() end
         for count, buyout in string_gmatch(fps, "[^:,]*:([^:,]*):([^:,]*):%d") do
             count, buyout = FM.Dec(count) or 1, FM.Dec(buyout) or 0
             local unit = count > 0 and math_floor(buyout / count + 0.5) or 0
@@ -333,7 +342,8 @@ local function OtherHouse(pack, text, last)
     return same / compared < MIN_SHARE
 end
 
--- The pack of the house that is yours in use from now on; text: its pack
+-- The pack of the house that is yours in use from now on; text: its pack. In pieces all of it is made ready first and taken
+-- into use at once: nothing sees half a pack
 local function Use(r, key, text)
     local pack, reason = FM.ReadPack(text, FM.Now())
     if pack and pack.key ~= key then pack, reason = nil, "it is the pack of " .. pack.key .. ", not of " .. key end
@@ -342,8 +352,17 @@ local function Use(r, key, text)
         why = "it is ignored: " .. reason
         return false
     end
+    local last = NeedsStandIn(r, pack) and StandIn(pack) or nil
+    if FM.realm ~= r then -- (your data was deleted meanwhile)
+        why = "your data changed while it was read: it is used after your next /reload"
+        return false
+    end
     r.packHouse, FM.pack, why = key, pack, nil
-    pack.standsIn = PlaceStandIn(r, pack)
+    pack.standsIn = last ~= nil and NeedsStandIn(r, pack) -- (a Data Feed import may have brought a newer snapshot by now)
+    if pack.standsIn then
+        last.own = FM.OwnLast(r)
+        r.last = last
+    end
     FM.dataVersion = FM.dataVersion + 1 -- the rows and the caches read the data again
     return true
 end
@@ -354,6 +373,10 @@ local UNKNOWN = "which Auction House is yours is not known yet: your next deep s
 -- is of. With a pack in use since login: whether it fits that house, else it is dropped until the next login
 function FM.PackScanned(r)
     if not FM.realm or FM.realm ~= r then return end
+    if reading then
+        scanned = true -- looked at once the pack is read
+        return
+    end
     if waiting then
         local key = FindHouse(waiting, r.last)
         if key then Use(r, key, waiting[key]) else why = "your deep scan fits none of the houses in it" end
@@ -423,6 +446,7 @@ local function RealmID(faction)
     return server and server .. "-" .. faction or nil
 end
 
+-- Reads the pack of your house (in pieces, FM.InPieces)
 local function Login()
     -- off with both the marketplace and the sniper: nothing reads a price
     if not (FM.MarketEnabled() or FM.SniperEnabled()) then why = "the marketplace and the sniper are off" return end
@@ -430,10 +454,16 @@ local function Login()
     if not r or FM.realm ~= r then why = "your realm is not known yet" return end
     local data, reason = LoadIndex()
     if not data then why = reason return end
+    FM.PieceBreak(true) -- the region's folder in a frame of its own: the client reads its file in one go
     local region, faction = Region(), UnitFactionGroup and UnitFactionGroup("player")
     if FM.IsSecret(faction) then faction = nil end
     if not region or not faction then why = "the client does not tell your region or faction" return end
     local texts, n = TakeTexts(data, region, faction)
+    -- every other house's prices leave the memory with the AddOn's global
+    data, _G.ForeverFreeMarketMarketData = nil, nil
+    FM.PieceBreak(true)
+    -- a house still to be told is told by your newest snapshot, which a Data Feed import may be about to bring
+    while not r.packHouse and FM.feedImporting and FM.PieceBreak(true) do end
     if n == 0 then why = "it has no house of your region (" .. region:upper() .. ") and faction" return end
     local own = FM.OwnLast(r)
     local key = r.packHouse or KNOWN[RealmID(faction) or ""]
@@ -456,14 +486,22 @@ local function Login()
 end
 
 FM.On("PLAYER_LOGIN", function()
-    local ok, err = pcall(Login)
-    -- every other house's prices leave the memory with the AddOn's global
-    _G.ForeverFreeMarketMarketData = nil
-    if not ok then
-        waiting, FM.pack, why = nil, nil, "it could not be read"
-        if geterrorhandler then geterrorhandler()(err) end
-    end
+    reading, scanned, why = true, nil, "it is being read"
+    FM.InPieces(Login, nil, function(err)
+        reading = false
+        _G.ForeverFreeMarketMarketData = nil
+        if err then waiting, FM.pack, why = nil, nil, "it could not be read" end
+        if scanned then FM.PackScanned(FM.R()) end
+        -- a marketplace opened meanwhile without any prices has them now
+        if FM.pack and FM.TableAnyShown and FM.TableAnyShown() then
+            FM.EnsureTrade()
+            if FM.RefreshTable then FM.RefreshTable() end
+        end
+    end)
 end)
+
+-- Whether the pack is being read, a moment after the login: whoever makes rows waits for it
+function FM.PackReading() return reading end
 
 ---------------------------------------------------------------- what the player is told
 
