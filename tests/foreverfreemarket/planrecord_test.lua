@@ -109,6 +109,7 @@ local function Plan(settings)
     H.SoldBefore(FM) -- batches larger than a first one (FRV-956)
     FM.InitializeSavedData()
     env.clock = FM.EPOCH + NOW_MINUTES * 60
+    env.date = function(format, t) return os.date("!" .. format, t) end -- UTC: the reasons name times, the record is the same on every machine
     env.GetMoney = function() return 3000000 end
     FM.Owned = function(key) local n = OWNED[key] or 0 return n, n, n, n end
     FM.VendorUnit = function(key) if VENDOR[key] then return VENDOR[key], { where = "Vendor Vic, Town" } end return nil end
