@@ -34,7 +34,7 @@ The question behind it: Picks and the Flip tab cover what sells within a day (Un
 | The client's item tables (wago.tools, product `wowf`, build 1.60.1.71037) | required level, item level and class of 4,353 of the 5,994 items seen | Random suffix gear has no row and stays out (1,613 items) |
 | The who list | players online by level | Not verified in game (FRV-318) |
 
-- **Liquid goods** in every table below: 10+ buyers a day (commodities 100+, the Flip's minimum) and a price of 20c+: 2,105 items, 913 of them commodities. The 100 biggest carry 44% of the buyers' gold
+- **Liquid goods** in every table below: 10+ buyers a day (commodities 100+, the Flip's minimum until ForeverFreeMarket 1.264; `fm_analyze.py holds` keeps it) and a price of 20c+: 2,105 items, 913 of them commodities. The 100 biggest carry 44% of the buyers' gold
 - **What the data cannot show:** a trend over 30 days, a weekday effect (two or three samples each), more than one slide and one recovery. The verdict is for these 20 days
 
 ---

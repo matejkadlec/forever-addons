@@ -1,5 +1,14 @@
 # Changelog: Forever Free Market
 
+## 1.265.0
+
+- **Flip, Picks:** more flips of commodities (materials, potions and other goods sold by the unit), as 46 days of prices showed that they pay:
+  - A commodity whose price moves up and down a lot is flipped too when it is cheap (Dip and Buy-out). Until now it was left out as "the price swings too much for a usual price". An item sold per auction still is
+  - A shallow Dip buys units up to 84% of the usual price, 82% until now
+  - A commodity needs 50 buyers a day, 100 until now
+  - The Backtest lines of the tooltips are measured again with these rules
+- **Price watch:** "% under its usual price" follows the same rule, so it also tells you about a commodity whose price moves a lot
+
 ## 1.264.5
 
 - **Picks:** a new plan is made with less work and leaves far less memory for the game to clean up, so the game stutters less while it is computed. What it picks, and at which prices, is the same as before
