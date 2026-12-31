@@ -190,7 +190,9 @@ Needed only for the first release of an AddOn, and for an Alpha (a tag ending in
 
 "Forever Free Market [Market Data]" (CurseForge project 1906897, FRV-818) carries the auction house prices the feed server collects to every player, so a new one has a week of prices on the first day. The `Market Data` workflow ([`.github/workflows/market-data.yml`](../.github/workflows/market-data.yml) with [`.github/scripts/release_market_data.py`](../.github/scripts/release_market_data.py)) fetches every house's pack from the server, checks each, builds the zip, loads it in Lua 5.1 and uploads it. No tag, no GitHub release and no `CHANGELOG.md` belong to it: its version is the time it was built (`2026.12.27.1005`, UTC), and `Due releases` and `RELEASE_HOLD` do not know it. What is in the zip: [the feed's README](../services/forever-market-feed/README.md#the-market-data-addon).
 
-It runs only when you start it. **There is no schedule yet:** the marketplace reads the data since the version of FRV-817 (the first section of its `CHANGELOG.md` that names Market Data), and 2 to 4 files a day are switched on with your go-ahead (FRV-1172).
+**It runs by itself** (FRV-1172): 4 times a day, planned for 2:41, 8:41, 14:41 and 20:41 UTC (an hour later in the Czech Republic in winter, two in summer), and each run uploads a file of the type `release`, so the CurseForge app gives it to everyone. GitHub starts a run later than planned, now and then by hours, and can leave one out. The marketplace reads the data since 1.245.1.
+
+**A player gets a new file** through the CurseForge app; the game then reads its prices at the next `/reload` or login. The first installation, and a file with an auction house that was not there before, need a restart of the game, as every new AddOn or new file does.
 
 ### Its token, once
 
@@ -226,20 +228,24 @@ The upload uses the same `CURSEFORGE_API_TOKEN` as every AddOn.
 
 ### A file
 
+The schedule needs nothing from you. By hand, for a check or a file right now:
+
 1. **Dry run:** Actions -> Market Data -> Run workflow, branch `master`, `Upload` unticked. Its summary shows the houses per region, the time of the newest prices, the size, and the day by which the file must be replaced. The zip is the run's artifact for 7 days (GitHub wraps it in a zip of its own)
 2. **Upload:** the same with `Upload` ticked and the type:
-   - `alpha`, the default: the file is on the website, and the CurseForge app gives it to nobody. That is the right type until the marketplace reads the data. CurseForge reviews a new project once it has a file
-   - `release`: once the first version of the marketplace that reads the data (FRV-817, in its `CHANGELOG.md`) is a Release. With the first approved `release` file the marketplace names the data as an AddOn it needs, so the CurseForge app installs both (FRV-1172); not before, since a required project without a file for everybody would stand in the way of the marketplace's own installation
+   - `alpha`, the default: the file is on the website, and the CurseForge app gives it to nobody: for a test
+   - `release`: what the schedule uploads, for everyone
+
+Once the first `release` file is approved, the marketplace can name the data as an AddOn it needs, so the CurseForge app installs both; not before, since a required project without a file for everybody would stand in the way of the marketplace's own installation.
 
 ### 30 days
 
-Blizzard's terms allow no data older than 30 days. A file's oldest day is 7 days old when it is built, so it must be **replaced or archived about 3 weeks later**; the run's summary names the day. While there is no schedule nobody else does it: upload a new one, or archive the file on the project's Files tab.
+Blizzard's terms allow no data older than 30 days. A file's oldest day is 7 days old when it is built, so it must be **replaced or archived about 3 weeks later**; the run's summary names the day. The schedule keeps that by itself: each file replaces the one before within hours. Only when no run has uploaded for about 3 weeks (the schedule stopped, or every run red) is it yours again: upload a new file, or archive the last one on the project's Files tab.
 
 ### Stopping it, and a bad file
 
-- **Stop:** nothing runs by itself today. Once there is a schedule: Actions -> Market Data -> the three dots -> Disable workflow. The last file stays on CurseForge, so mind its 30 days
-- **A bad file:** archive it on the project's Files tab, then upload a good one with a new run. The players' apps then take the newest file that is left
-- **A failed run** uploaded nothing, and the last good file stays: every step before the upload stops the run. Run it again. Only an upload `without a file ID`, with an `HTTP 5..` answer or a broken connection may have arrived all the same: look at the Files tab. A second file does no harm, the newer one counts
+- **Stop:** Actions -> Market Data -> the three dots -> Disable workflow; Enable workflow on the same page starts it again. The last file stays on CurseForge, so mind its [30 days](#30-days). `RELEASE_HOLD` does not stop it
+- **A bad file:** stop the schedule when the next file would be bad too, archive the bad one on the project's Files tab, then upload a good one with a new run. The players' apps then take the newest file that is left
+- **A failed run** uploaded nothing, and the last good file stays: every step before the upload stops the run. It is red under Actions, and GitHub tells you as your notification settings for Actions say. The next scheduled run tries again by itself; when several in a row are red, the table below says what to do. Only an upload `without a file ID`, with an `HTTP 5..` answer or a broken connection may have arrived all the same: look at the Files tab. A second file does no harm, the newer one counts
 
 | The run says | Do |
 | --- | --- |

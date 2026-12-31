@@ -190,7 +190,7 @@ class ZipTests(Case):
                          ("alpha", [9], "Forever Free Market [Market Data] 2026.12.27.1005"))
         self.assertIn("as of 2026-12-27 09:00 UTC", metadata["changelog"])
         self.assertIn("Source: Blizzard Battle.net API", metadata["changelog"])
-        self.assertIn("no released version", metadata["changelog"])
+        self.assertIn("This is an Alpha", metadata["changelog"])
 
 
 class HousesTests(Case):
@@ -323,6 +323,12 @@ class UploadTests(Case):
         with open(self.zip_path(), "rb") as handle:
             self.assertIn(handle.read(), body)
 
+    def test_a_release_as_the_schedule_uploads_it(self):
+        self.assertIsNone(self.run_all(UPLOAD="true", RELEASE_TYPE="release"), self.output)
+        (_, body), = self.curse.uploads
+        self.assertIn(b'"releaseType": "release"', body)
+        self.assertNotIn(b"Alpha", body)
+
     def test_a_dry_run_uploads_nothing(self):
         for upload in ("", "false"):
             self.assertIsNone(self.run_all(UPLOAD=upload))
@@ -343,10 +349,22 @@ class WorkflowTests(unittest.TestCase):
         self.assertNotIn("continue-on-error", self.text)
         self.assertNotIn("always()", self.text)
 
-    def test_only_his_button_uploads(self):
+    def test_the_schedule_uploads_a_release_2_to_4_times_a_day(self):
+        crons = re.findall(r"(?m)^    - cron: '(.*)'$", self.text)
+        self.assertEqual(len(crons), 1)
+        minute, hours, *days = crons[0].split(" ")
+        self.assertEqual(days, ["*", "*", "*"])
+        self.assertRegex(minute, r"^\d+$")
+        self.assertRegex(hours, r"^\d+(,\d+)*$")
+        self.assertTrue(2 <= len(set(hours.split(","))) <= 4, hours)
+        # inputs are empty in a scheduled run
+        self.assertIn("      UPLOAD: ${{ github.event_name == 'schedule' || inputs.upload == true }}\n", self.text)
+        self.assertIn("      RELEASE_TYPE: ${{ github.event_name == 'schedule' && 'release' || inputs.type }}\n", self.text)
+
+    def test_only_the_schedule_and_his_button_upload(self):
         head = self.text[:self.text.index("\njobs:")]
-        self.assertRegex(head, r"(?m)^on:\n  workflow_dispatch:\n")
-        self.assertNotRegex(head, r"(?m)^  (schedule|push|pull_request\w*|workflow_call):")
+        triggers = head[head.index("\non:\n"):head.index("\npermissions:")]
+        self.assertEqual(re.findall(r"(?m)^  (\w+):", triggers), ["schedule", "workflow_dispatch"])
         self.assertRegex(head, r"upload:\n        description: .*\n        default: false\n")
         self.assertRegex(head, r"default: alpha\n")
         self.assertRegex(self.text, r"- name: Upload to CurseForge\n        if: env.UPLOAD == 'true'\n")

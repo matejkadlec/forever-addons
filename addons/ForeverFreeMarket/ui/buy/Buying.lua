@@ -97,6 +97,8 @@ end
 local LOADING = "Loading the item..."
 local NAMES_LOAD = "The names of these auctions are still loading: Buy goes on once it is known what they are."
 
+local ENDED = "Selection ended: the rest of that row is gone or not clear. Click an auction."
+
 -- The item of the auction or the units a click is for is kept loaded: looked at every half second (Drive) and as the mouse
 -- comes to Buy or Bid
 local function KeepLoaded()
@@ -156,28 +158,94 @@ local function Chosen(buys, bids)
     return one
 end
 
+-- The selected rows you bought from that the list does not show any more (gone: their auction IDs): what is left of one has
+-- another ID (FRV-1264). It takes the row's place in the selection (FRV-1301): the auction at its price, of its variant and with the
+-- units that are left, which no list before showed. Returns whether the rest of one is gone or cannot be told from others,
+-- and whether one waits for a name that is still loading
+local function FollowRest(gone, auctions)
+    local known = U.known and U.known.ids or {}
+    local ended, waits = false, false
+    local function Alike(a, b)
+        local x, y = U.picked[a], U.picked[b]
+        return x.unit == y.unit and (x.bonus or "") == (y.bonus or "") and FM.AuctionRest(a) == FM.AuctionRest(b)
+    end
+    for i, id in ipairs(gone) do
+        local pick, rest = U.picked[id], FM.AuctionRest(id)
+        local fits, loads, wanted = {}, false, 0
+        for _, e in ipairs(auctions) do
+            if e.unit == pick.unit and e.qty == rest and not known[e.auctionID] and not U.picked[e.auctionID] then
+                if FM.ListingLoads(e) then
+                    loads = true
+                elseif (e.bonus or "") == (pick.bonus or "") then
+                    fits[#fits + 1] = e
+                end
+            end
+        end
+        for k = i, #gone do -- (the rests of two rows alike: whichever is whose)
+            if Alike(id, gone[k]) then wanted = wanted + 1 end
+        end
+        if loads and not pick.loads then
+            waits = true
+        elseif fits[1] and #fits <= wanted and not pick.loads then
+            U.picked[id], U.picked[fits[1].auctionID] = nil, pick
+            pick.n, pick.left = math_min(pick.n, rest), rest
+        else
+            U.picked[id], ended = nil, true
+        end
+    end
+    return ended, waits
+end
+
+-- The auctions a list of the selected row's item showed: none of them is the rest of a row you buy from later
+local function Known(p, auctions)
+    U.known = U.known or { ids = {} }
+    if U.known.p == p then return end
+    U.known.p = p
+    for _, e in ipairs(auctions or FM.PurchaseAuctions(p)) do U.known.ids[e.auctionID] = true end
+end
+
 -- The selection follows the AH's answers: an auction that is not listed any more leaves it, one with fewer units left
--- counts those. With the last one gone the cheapest is next again, and a click on its way to one of them buys nothing.
+-- counts those. With the last one gone the cheapest is next again, and a click on its way to one of them buys nothing. The rest
+-- of a row you bought from stays selected (FollowRest); when it is not found and nothing else is selected Buy takes nothing until you
+-- choose again (U.ended).
 -- live: p is a search's answer; a snapshot lists no auctions, so it takes none away. The first part of a longer list
 -- (p.partial) tells only of the auctions under the price it reached (p.upTo, nil when it is not sorted by price)
 local function FollowPicked(p, bonus, live)
     local buys, bids = Picked(p, bonus)
-    if not (buys and live and next(U.picked)) then return buys, bids end
-    local there, lost = {}, false
+    if not (buys and live and next(U.picked)) then
+        if live then Known(p) end
+        return buys, bids
+    end
+    local pending, auctions = FM.PurchasePending(), FM.PurchaseAuctions(p)
+    local there, gone, lost, waits = {}, {}, false, false
     for _, b in ipairs(buys) do
         there[b.e.auctionID] = true
         b.pick.n = math_min(b.pick.n, b.left)
+        b.pick.bonus, b.pick.loads = b.e.bonus, FM.ListingLoads(b.e)
     end
     for _, b in ipairs(bids) do there[b.auctionID] = true end
     for id, pick in pairs(U.picked) do
         local told = not p.partial or pick.unit and p.upTo and pick.unit < p.upTo
-        if not there[id] and told then U.picked[id], lost = nil, true end
+        if not there[id] then
+            if not told or pending and pending.auctionID == id then -- (its purchase has no answer yet)
+                waits = true
+            elseif pick.unit and (FM.AuctionRest(id) or 0) > 0 then
+                gone[#gone + 1] = id
+            else
+                U.picked[id], lost = nil, true
+            end
+        end
     end
-    if lost then PauseClicks() end
+    local ended, loads = FollowRest(gone, auctions)
+    if not (waits or loads) then Known(p, auctions) end
+    if lost or ended then PauseClicks() end
     if not next(U.picked) then
-        U.picked, U.pickedTo = nil, nil
-        return nil
+        U.picked, U.pickedTo = ended and {} or nil, nil
+        U.ended = U.picked
+        if not ended then return nil end
+        return {}, {}
     end
+    if gone[1] then return Picked(p, bonus) end
     return buys, bids
 end
 
@@ -202,7 +270,15 @@ local function PickedTake(buys)
     return FM.BuyTake(ladder, units, nil, FM.PlayerGold())
 end
 
--- The ladder without the auctions whose variant is still loading, which Buy leaves out (FM.PurchaseNext); second whether one is
+-- The first listing at or under upTo (nil: any price) that Buy leaves out because its variant is still loading, nil without one
+local function FirstLoading(p, upTo)
+    for _, e in ipairs(p.list or {}) do
+        if FM.ListingLoads(e) and not e.ghost and not (upTo and e.unit > upTo) then return e end
+    end
+    return nil
+end
+
+-- The ladder without the auctions whose variant is still loading, which Buy leaves out (FM.PurchaseNext)
 local function WithoutLoading(p, ladder)
     local waits
     for _, e in ipairs(p.list or {}) do
@@ -211,13 +287,13 @@ local function WithoutLoading(p, ladder)
             waits[e.unit] = (waits[e.unit] or 0) + e.qty
         end
     end
-    if not waits then return ladder, false end
+    if not waits then return ladder end
     local out = {}
     for _, level in ipairs(ladder) do
         local left = level[2] - (waits[level[1]] or 0)
         if left > 0 then out[#out + 1] = { level[1], left } end
     end
-    return out, true
+    return out
 end
 
 -- What the bar's units cost, in the order Buy takes them: an auction whose late answer can still come goes before cheaper ones
@@ -225,8 +301,8 @@ end
 local function BarTake(p, bonus, ladder, units, upTo)
     local first = p and p.kind == "i" and FM.PurchaseNext(p, upTo, bonus)
     local again = first and ladder and FM.PurchaseAgain(first.auctionID)
-    local waits = false
-    if p and p.kind == "i" and ladder and bonus == nil then ladder, waits = WithoutLoading(p, ladder) end
+    -- (a variant's ladder has none of them)
+    if p and p.kind == "i" and ladder and bonus == nil then ladder = WithoutLoading(p, ladder) end
     if again then
         local order = { { first.unit, 1 } }
         for _, level in ipairs(ladder) do
@@ -236,7 +312,7 @@ local function BarTake(p, bonus, ladder, units, upTo)
         ladder = order
     end
     local take = FM.BuyTake(ladder, units, upTo, FM.PlayerGold())
-    take.loads = waits and take.units < 1 -- (nothing else at or under Up to)
+    take.loads = take.units < 1 and p ~= nil and p.kind == "i" and FirstLoading(p, upTo) ~= nil -- (nothing else at or under Up to)
     take.first = again and take.units > 0 and first.auctionID or nil -- (its line gets the first mark, FM.BuyListingLines)
     return take
 end
@@ -249,6 +325,8 @@ local function PickedDone(p)
     if p.result == "lost" or ghost then PauseClicks() end -- (Buy goes on to another one)
     local pick = U.picked and U.picked[p.auctionID]
     if not pick or not (p.result == "bought" or p.result == "lost" or ghost) then return end
+    -- (a row you bought from before: the list has what is left of it under another ID, FollowPicked)
+    if p.result == "lost" and (FM.AuctionRest(p.auctionID) or 0) > 0 then return end
     if p.result == "bought" then pick.n = pick.n - 1 end
     if p.result == "lost" or ghost then pick.n = 0 end
     if pick.n < 1 or FM.AuctionLeft({ auctionID = p.auctionID, qty = p.listed }) < 1 then U.picked[p.auctionID] = nil end
@@ -282,6 +360,7 @@ local function Offer(row, form, p, at, raw)
                 or bids[1] and "No buyout: this auction only takes bids."
                 or buys[1] and (buys[1].over and "Nothing you selected is at or under Up to." or "Type how many units to buy.")
                 or next(U.picked) and "The auctions you selected are not in the listings shown yet."
+                or U.picked == U.ended and ENDED
                 or "Nothing selected: click an auction on the right."
         end
         if gold and first.unit > gold then return nil, "Your gold does not pay this auction." end
@@ -304,10 +383,11 @@ local function Offer(row, form, p, at, raw)
             if FM.PurchaseAuctions(p, row.bonus, upTo)[1] then
                 none = "The AH lists these auctions but does not find them: click one on the right to try it again."
             end
-            for _, e in ipairs(p.list or {}) do
-                if FM.ListingLoads(e) and not e.ghost and not (upTo and e.unit > upTo) then return nil, NAMES_LOAD, nil, WHITE end
-            end
-            return nil, none
+            local loads = FirstLoading(p, upTo)
+            if not loads then return nil, none end
+            no, color = NotListed(row, loads) -- (another item's list never tells their names)
+            if no then return nil, no, loads, color end
+            return nil, NAMES_LOAD, nil, WHITE
         end
         if gold and auction.unit > gold then return nil, "Your gold does not pay this auction." end
         no, color = NotListed(row, auction)
@@ -600,7 +680,7 @@ local function StatusText(offer, why, at, bidWhy, waits, color, bidColor)
         if not alone then parts[#parts + 1] = FM.InColor(bidColor or YELLOW, bidWhy) end -- why Bid is off, for the auction you clicked
     elseif why then
         -- what the last purchase did says more than that the next price is being checked
-        if not (alone and FM.ahOpen) or FM.PurchaseBlocked() or U.lost or waits or why == LOADING then parts[#parts + 1] = FM.InColor(color or YELLOW, why) end
+        if not (alone and FM.ahOpen) or FM.PurchaseBlocked() or U.lost or waits or why == LOADING or why == ENDED then parts[#parts + 1] = FM.InColor(color or YELLOW, why) end
     elseif FailedText(offer.key, offer.bonus) then
         parts[#parts + 1] = ORANGE .. "The AH did not answer: these prices are " .. FM.FormatAge(FM.Now() - at) .. " old.|r"
     elseif offer.kind == "i" and FM.ScanListLoads() then

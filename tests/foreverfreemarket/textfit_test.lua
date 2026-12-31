@@ -438,7 +438,9 @@ local MESSAGES = {
         "After the 5% cut under what it cost you (99999g 99s 99c each).", "Under half the cheapest listing (99999g 99s 99c): Post asks once more.",
         "Checking the price at the AH...", "The AH is busy (its throttle): a moment.", "Price of the last scan, 23h ago.", LONG },
     buy = { "The AH did not answer the check of this item. Refresh tries again.", "The lowest bid on this auction is 99999g 99s 99c.",
-        "Only auctions without a buyout: click one on the right to bid on it.", "Checking the price at the AH...", LONG },
+        "Only auctions without a buyout: click one on the right to bid on it.", "Checking the price at the AH...",
+        "The AH did not take the click. Checking the listing...",
+        "Selection ended: the rest of that row is gone or not clear. Click an auction.", LONG }, -- (only its old size fits beside the bid box)
 }
 
 H.test("the message under the list of Selling, Buying and Cancelling is larger, and none is cut that fitted before (FRV-1257)", function()
@@ -480,11 +482,25 @@ H.test("the message under the list of Selling, Buying and Cancelling is larger, 
     env.Settle()
     bar = FM.AHPageView("buy").frame.buyBar
     bar:Show()
-    for _, text in ipairs(MESSAGES.buy) do
-        FM.buyState.word = { text = text, till = env.GetTime() + 3 }
-        FM.BuyUpdateBar()
-        Look(bar.line, text, "Buying")
+    local function Messages(bid, lineEnd)
+        local where = bid and "Buying, the bid box" or "Buying"
+        for _, text in ipairs(MESSAGES.buy) do
+            FM.buyState.word = { text = text, till = env.GetTime() + 3 }
+            FM.BuyUpdateBar()
+            H.same({ bar.bid:IsShown(), bar.bidBox:IsShown() }, { bid, bid }, "(the bid box)")
+            H.eq(bar:GetRight() - bar.line:GetRight(), lineEnd, where .. ": where the line ends")
+            Look(bar.line, text, where)
+        end
     end
+    Messages(false, 184)
+    -- one auction without a buyout, selected
+    FM.live[KEY] = { t = env.clock, kind = "i", ladder = {}, qty = 0, own = 0, list = {},
+        bids = { { auctionID = 7, minBid = 300, qty = 1 } } }
+    H.eq(FM.BuyShowSelection("List", { { key = KEY, need = 1 } }), true, "(its row)")
+    env.Settle()
+    FM.buyState.picked = { [7] = { n = 1 } }
+    Messages(true, 436)
+    H.eq(bar.line:GetRight() <= bar.bidBox:GetLeft(), true, "it ends before the bid box")
     -- Cancelling: its one line under the list
     H.eq(FM.AHTabSelect("auctions"), true, "(Cancelling)")
     env.Settle()

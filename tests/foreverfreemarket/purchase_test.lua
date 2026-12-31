@@ -437,6 +437,13 @@ H.test("purchase: a commodity's call the client drops was never asked, nothing w
     w.Others(1)
     H.same({ w.ended, FM.PurchaseHeld(), w.Cancelled() }, { { "dropped", "dropped" }, nil, 1 }, "the confirm: its price is given back")
     H.eq(#w.bought, 0, "neither bought anything")
+    -- the confirm dropped while its call runs: the price's own answer still holds the throttle
+    w.Settle()
+    w.Commodity(8, 800, 120)
+    w.nextDrop = true
+    w.Quote(800, 8)
+    H.same({ #w.Confirmed(), w.ended[3], FM.PurchasePending(), FM.PurchaseHeld(), w.Cancelled() }, { 2, "dropped", nil, nil, 2 },
+        "during the confirm's call: free at once, its price given back")
     -- one that was sent has its answer coming: that event is another request's
     w.Settle()
     w.Commodity(8, 800, 120)
@@ -1033,6 +1040,7 @@ H.test("purchase: one at a time with the sniper and Blizzard's buy window, both 
     local budget = FM.SnipeBudgetLeft()
     -- the tab's purchase on its way: the sniper's wheel starts nothing
     H.eq(w.Commodity(8, 800, 120), true, "the tab's")
+    H.eq(FM.PurchaseHeld(), "another purchase waits for its answer", "the tab says why it starts no other one")
     w.Step()
     H.eq(#w.Started(), 1, "the sniper starts none")
     w.Quote(800, 8)
@@ -1073,6 +1081,17 @@ H.test("purchase: one at a time with the sniper and Blizzard's buy window, both 
     w.Till("COMMODITY_PRICE_UPDATED") -- ours
     w.Till("COMMODITY_PRICE_UPDATED")
     H.eq(#w.Confirmed(), 2, "and its quote is not confirmed")
+end)
+
+H.test("purchase: Blizzard's buy window open when the price arrives: ours is let go, no confirm and no cancel", function()
+    local w = Load()
+    w.info = Info({ { 100, 50 } })
+    w.Commodity(8, 800, 120)
+    w.env.AuctionHouseFrame = { BuyDialog = { IsShown = function() return true end } }
+    w.Quote(800, 8)
+    H.same({ w.ended, w.FM.PurchasePending(), #w.Confirmed(), w.Cancelled() }, { { "other" }, nil, 0, 0 }, "let go")
+    w.Run(20)
+    H.same({ w.ended, #w.bought }, { { "other" }, 0 }, "nothing is bought later")
 end)
 
 H.test("purchase: the sniper searches nothing while the Buy tab's waits for the server, and goes on after it", function()
