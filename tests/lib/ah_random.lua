@@ -162,7 +162,6 @@ function Random.Run(profile, seed, steps)
         w.Until(function() return (w.fired.REPLICATE_ITEM_LIST_UPDATE or 0) > 0 end, 60)
         scanned = w.Calls("ReplicateItems")[1]
         assert(scanned and w.fired.REPLICATE_ITEM_LIST_UPDATE, "no deep scan ran")
-        w.scanned = scanned.at
     end
 
     ------------------------------------------------------------ the player's hands
@@ -440,7 +439,7 @@ function Random.Run(profile, seed, steps)
         chatNamed = #env.printed
         local clicks = 0
         for _, click in ipairs(w.clicks) do
-            if click.what:find("^Buy") then clicks = clicks + 1 end
+            if click.how == "clicked" and click.what:find("^Buy") then clicks = clicks + 1 end
         end
         if #S.bought > clicks then Finding("twice", "more purchases than clicks on Buy") end
     end
