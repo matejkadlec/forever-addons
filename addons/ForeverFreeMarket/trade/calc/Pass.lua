@@ -374,6 +374,34 @@ ComputeTrade = function(onDone, why, planOnly, waited, noLight)
     FM.TimingOut(timing)
 end
 
+-- A step of the pass: the AH flips over every item of the scan (sliced: each one parses the item's records, FM.FlipSignals)
+local function AhFlips(out, r, held, view, now, Sold, done)
+    local keys, later = FlipKeys(r, held)
+    local flips = {}
+    -- the items whose flip the vendors took (FRV-233), [key] = why: trade/picks/'s "Not in the picks" reason;
+    -- those whose flip an AH search since the snapshot shows gone (FRV-390, FlipRowNow), the same
+    local vendorWhy, goneWhy = {}, {}
+    Sliced(keys, FLIP_SLICE, Safe(function(key)
+        local p = view.Get(key)
+        if not FlipItem(key, p) then return end
+        -- judged on the newest AH search since the snapshot, as Picks judges it (FRV-390)
+        local row, why, gone = FlipRowNow(key, p, now, view.t)
+        if row then
+            row.sold12, row.soldWide = Sold(key, WINDOW_12H)
+            flips[#flips + 1] = row
+        elseif later[key] then
+            Reading(key)
+        end
+        if why then vendorWhy[key] = why end
+        if gone then goneWhy[key] = gone end
+    end), function()
+        out.flips = flips
+        out.flipVendorWhy = vendorWhy
+        out.flipGoneWhy = goneWhy
+        done()
+    end)
+end
+
 -- The work of the pass that runs, from its first step: ComputeTrade starts it, and starts it again when what its rows
 -- are made of changed while it ran (StartAgain)
 function FM.StartTrade(planOnly)
@@ -654,31 +682,7 @@ function FM.StartTrade(planOnly)
             end)
         end,
         function(done)
-            -- AH flips over every item of the scan (sliced: each one parses the item's records, FM.FlipSignals)
-            local keys, later = FlipKeys(r, held)
-            local flips = {}
-            -- the items whose flip the vendors took (FRV-233), [key] = why: trade/picks/'s "Not in the picks" reason;
-            -- those whose flip an AH search since the snapshot shows gone (FRV-390, FlipRowNow), the same
-            local vendorWhy, goneWhy = {}, {}
-            Sliced(keys, FLIP_SLICE, Safe(function(key)
-                local p = view.Get(key)
-                if not FlipItem(key, p) then return end
-                -- judged on the newest AH search since the snapshot, as Picks judges it (FRV-390)
-                local row, why, gone = FlipRowNow(key, p, now, view.t)
-                if row then
-                    row.sold12, row.soldWide = Sold(key, WINDOW_12H)
-                    flips[#flips + 1] = row
-                elseif later[key] then
-                    Reading(key)
-                end
-                if why then vendorWhy[key] = why end
-                if gone then goneWhy[key] = gone end
-            end), function()
-                out.flips = flips
-                out.flipVendorWhy = vendorWhy
-                out.flipGoneWhy = goneWhy
-                done()
-            end)
+            AhFlips(out, r, held, view, now, Sold, done)
         end,
         function(done)
             SetRows()

@@ -284,9 +284,9 @@ local function Live(parts)
     local r = FM.R()
     local now = FM.Now()
     local c = live
-    if c and c.r == r and ((parts and c.parts == parts)
-        or (c.version == FM.dataVersion and now >= c.at and now - c.at < KEEP
-            and (not parts or (parts.own and parts.all and c.print == Print(parts))))) then
+    -- (the same reading can be shown for long, FRV-868: what its items bring is judged again after KEEP all the same)
+    if c and c.r == r and c.version == FM.dataVersion and now >= c.at and now - c.at < KEEP
+        and (not parts or c.parts == parts or (parts.own and parts.all and c.print == Print(parts))) then
         return c.result
     end
     if not parts then

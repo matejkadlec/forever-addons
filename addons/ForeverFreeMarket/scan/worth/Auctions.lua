@@ -7,14 +7,12 @@ local Dec = FM.Dec
 local type = type
 local ipairs = ipairs
 local pairs = pairs
-local tonumber = tonumber
 local math_max = math.max
 local math_min = math.min
-local string_find = string.find
 local table_concat = table.concat
 local table_sort = table.sort
 
-local PostDeposit = WP.PostDeposit
+local PostDeposit, Until = WP.PostDeposit, WP.Until
 
 local AH_CUT = 0.05
 local POST_HOURS = { [1] = 2, [2] = 8, [3] = 24 } -- posts store the duration index
@@ -70,7 +68,11 @@ end
 -- deposit = per unit, commodity, post }, ... } the auctions still running with their price (FRV-473: trade/Expected.lua;
 -- post = when the auction was posted, nil for one of a list without its post)
 local function Auctions(r, char, now, mailT, add, look, notes)
-    local lookT = look or mailT or FM.loginAt or now
+    local lookT = look or mailT or FM.loginAt
+    if not lookT then
+        lookT = now
+        Until(now) -- (as good as this moment alone)
+    end
     local owned = type(r.owned) == "table" and r.owned[char]
     local listT = type(owned) == "table" and owned.t or nil
     -- until when the list tells which of your posts still run (FRV-470): it was asked for then (a post holds when the
@@ -82,25 +84,20 @@ local function Auctions(r, char, now, mailT, add, look, notes)
         asked = (owned.full == 0 and 0) or (type(owned.q) == "number" and owned.q) or listT
         slack = type(owned.q) == "number" and POST_IN_LIST or 60
     end
-    local running, inList = {}, {}
-    local rows = {} -- the list's rows: { aid, key, qty, unit, status, left }
+    -- the list's rows, and what the logs say of this character's auctions (Logs.lua)
+    local saved = WP.OwnedRows(owned)
+    local rows, inList, soldAid, runningAid = saved.rows, saved.inList, saved.soldAid, saved.runningAid
+    local logs = WP.AuctionLogs(r, char, now - POSTS_BACK, now)
+    local running = {}
     local soldRows = {} -- the sales the list shows (their mail hasn't gone out yet), one row per sale
-    local soldAid, runningAid = {}, {} -- auction ID -> the units of its sold rows, and of its running row
     local total = 0
     -- posts of the last days: their duration and deposit, by auction ID
     local posts, byAid = {}, {}
-    for i = #(r.posts or {}), 1, -1 do
-        local f = FM.Split(r.posts[i], ",")
-        local t = FM.Unstamp(f[1])
-        if not t or now - t > POSTS_BACK then break end
-        if f[2] == char and f[3] then
-            local post = { t = t, key = f[3], qty = Dec(f[4]) or 1, unit = Dec(f[5]), duration = tonumber(f[6]),
-                kind = f[7], aid = f[8], known = FM.PostDepositKnown and FM.PostDepositKnown(r, i) or nil, taken = 0 }
-            -- its auctions: an item post's units each, a commodity post's one
-            post.auctions = (post.kind == "i" or post.kind == "b") and post.qty or 1
-            posts[#posts + 1] = post
-            if post.aid and post.aid ~= "" and not byAid[post.aid] then byAid[post.aid] = post end
-        end
+    for _, post in ipairs(logs.posts) do
+        if now - post.least > POSTS_BACK then break end
+        Until(post.least + POSTS_BACK)
+        posts[#posts + 1] = post
+        if post.aid and post.aid ~= "" and not byAid[post.aid] then byAid[post.aid] = post end
     end
     -- a post's deposit, worked out once and only for a post an auction needs (an unknown one asks for the item's data)
     local function DepositOf(post)
@@ -108,29 +105,6 @@ local function Auctions(r, char, now, mailT, add, look, notes)
             post.deposit = PostDeposit(post.key, post.qty, post.duration, post.kind, post.known, post.t)
         end
         return post.deposit
-    end
-    if listT and type(owned.list) == "string" then
-        for entry in owned.list:gmatch("[^,]+") do
-            local f = FM.Split(entry, ":")
-            local n = #f
-            if n >= 6 then
-                -- aid:key:qty:buyout:status:left (read from the end)
-                local aid, key = f[1], table_concat(f, ":", 2, n - 4)
-                local qty, buyout, status, left = Dec(f[n - 3]) or 1, Dec(f[n - 2]) or 0, f[n - 1], Dec(f[n]) or 0
-                inList[aid] = true
-                -- a sold row holds the sale's total: lists since 1.38 (v = 2) store its price per unit, older ones the
-                -- total itself (FRV-106: counted as the unit price it made a stack's money many times over); a stack
-                -- sold in parts has a row per part, all with the auction's ID
-                local unit = buyout
-                if status == "s" and owned.v ~= 2 and qty > 1 then unit = buyout / qty end
-                rows[#rows + 1] = { aid = aid, key = key, qty = qty, unit = unit, status = status, left = left }
-                if status == "s" then
-                    soldAid[aid] = (soldAid[aid] or 0) + qty
-                else
-                    runningAid[aid] = (runningAid[aid] or 0) + qty
-                end
-            end
-        end
     end
     -- the auctions to tie to their posts: the list's (by its time), then those of the change lines whose auction is
     -- not in it (by the list before the line, its prev, or, for a sold row a list showed (an osold marked "s"), by
@@ -142,102 +116,84 @@ local function Auctions(r, char, now, mailT, add, look, notes)
         auctions[#auctions + 1] = { aid = aid, key = key, price = price, seen = seen }
     end
     for _, row in ipairs(rows) do Auction(row.aid, row.key, row.unit, listT) end
-    -- the mails you read of each item, oldest first: sales (invoices) and returns (expired, cancelled)
-    local nameKeys = FM.NameKeys(r)
-    local mails = {} -- key -> { { t = sent, qty, sale, used }, ... }
-    local function Mail(name, qty, t, sale)
-        local key = FM.MailKey(nameKeys, name)
-        if key and t then
-            mails[key] = mails[key] or {}
-            local list = mails[key]
-            list[#list + 1] = { t = t, qty = qty, sale = sale, used = 0 }
-        end
-    end
-    -- the logs hold every character's lines: only the ones that name this one are taken apart
-    local named = "," .. char .. ","
-    for _, line in ipairs(r.invoices or {}) do
-        local f = string_find(line, named, 1, true) and FM.Split(line, ",")
-        if f and f[2] == char and f[3] == "seller" and f[4] then Mail(f[4], Dec(f[6]) or 1, FM.Unstamp(f[1]), true) end
+    -- the mails you read of an item, oldest first; what this reading takes of them is marked (used)
+    local NONE = {}
+    local function MailsOf(key)
+        local list = logs.mails[key]
+        if list then list.touched = true end
+        return list or NONE
     end
     -- what the lists saw change since shortly before the last mailbox look or the list; a change's mail went out
     -- after the list before it (prev, 1.15.14 on; before: up to MAIL_LATE earlier) and by the list that saw it, a
     -- sale's up to MAIL_LATE later (the list shows it sold until then)
     local changes, logged = {}, {}
     local oldest = math_min(lookT, listT or now) - MAIL_LATE -- a sale stays on its way until MAIL_LATE after the list
-    for _, line in ipairs(r.events or {}) do
-        local f = string_find(line, named, 1, true) and FM.Split(line, ",") or {}
-        local kind, t = f[3], FM.Unstamp(f[1])
-        if f[2] == char and f[4] and t then
-            -- an auction of the last days that the list no longer has: its post's auction is accounted for. It ran in
-            -- the list before the line's (prev), unless it is a sold row the line's own list showed first: that list
-            -- saw it (a post made after the list before can be sold before the next one)
-            if (kind == "osold" or kind == "opart" or kind == "ocancel" or kind == "ogone") and now - t <= POSTS_BACK
-                and f[7] and not inList[f[7]] then
-                Auction(f[7], f[4], Dec(f[6]) or 0, (kind == "osold" and f[9] == "s") and t or FM.Unstamp(f[8]) or t)
+    for _, m in ipairs(logs.moves) do
+        local kind, t, aid = m.kind, m.t, m.aid
+        -- an auction of the last days that the list no longer has: its post's auction is accounted for. It ran in
+        -- the list before the line's (prev), unless it is a sold row the line's own list showed first: that list
+        -- saw it (a post made after the list before can be sold before the next one)
+        if now - t <= POSTS_BACK then
+            Until(t + POSTS_BACK)
+            if aid and not inList[aid] then Auction(aid, m.key, m.price, (kind == "osold" and m.shown) and t or m.prev or t) end
+        end
+        if t >= oldest then
+            local prev, qty, unit = m.prev, m.qty, m.price
+            local post = aid and byAid[aid]
+            local stack = post and post.kind == "c" and post.unit and post.unit > 0
+            -- an osold line is a sale a list showed (its sold row: marked "s" since 1.38; a line of before holds
+            -- the row's total in the price's place, for a stack its post's unit price times the units), or an
+            -- auction that was gone from a list and could not have run out: that one may be sold, or the list was
+            -- a broken one (taken as the AH closed it was empty: 95 running auctions "sold" on 2026-11-22)
+            local shown = kind == "osold" and (m.shown or (stack and qty > 1 and unit == post.unit * qty)) or false
+            -- a commodity sells at its post's unit price
+            if stack then unit = post.unit end
+            -- left out: an auction that is in the list after all, running or shown sold (its units there and the
+            -- line's are more than were posted, or no post tells), and the same line written twice by two lists
+            -- around a broken one (a count that fell, opart, is never written twice: the same line again is
+            -- another sale; since 1.38.5 a sold row's line carries which of the auction's rows of these units
+            -- and price it is, so a second part of the same size and price is a sale of its own, FRV-109)
+            local id = table_concat({ kind, aid or "", qty, unit, m.nth }, ":")
+            local runs = (kind == "osold" or kind == "ogone") and aid and runningAid[aid]
+            -- for a line of an auction that was merely gone, the sales the list shows of it count as there too:
+            -- its sold rows are those units
+            if kind == "ogone" or (kind == "osold" and not shown) then
+                local rows = aid and soldAid[aid]
+                if rows then runs = (runs or 0) + rows end
             end
-            if kind == "mexpired" or kind == "mcancelled" then
-                local name, count = f[4]:match("^(.-) %((%d+)%)$")
-                Mail(name or f[4], tonumber(count) or 1, t)
-            elseif (kind == "osold" or kind == "opart" or kind == "ocancel" or kind == "ogone") and t >= oldest then
-                local prev = FM.Unstamp(f[8])
-                local aid = f[7]
-                local qty, unit = Dec(f[5]) or 1, Dec(f[6]) or 0
-                local post = aid and byAid[aid]
-                local stack = post and post.kind == "c" and post.unit and post.unit > 0
-                -- an osold line is a sale a list showed (its sold row: marked "s" since 1.38; a line of before holds
-                -- the row's total in the price's place, for a stack its post's unit price times the units), or an
-                -- auction that was gone from a list and could not have run out: that one may be sold, or the list was
-                -- a broken one (taken as the AH closed it was empty: 95 running auctions "sold" on 2026-11-22)
-                local shown = kind == "osold" and (f[9] == "s" or (stack and qty > 1 and unit == post.unit * qty)) or false
-                -- a commodity sells at its post's unit price
-                if stack then unit = post.unit end
-                -- left out: an auction that is in the list after all, running or shown sold (its units there and the
-                -- line's are more than were posted, or no post tells), and the same line written twice by two lists
-                -- around a broken one (a count that fell, opart, is never written twice: the same line again is
-                -- another sale; since 1.38.5 a sold row's line carries which of the auction's rows of these units
-                -- and price it is, so a second part of the same size and price is a sale of its own, FRV-109)
-                local id = table_concat({ kind, aid or "", qty, unit, f[10] or "" }, ":")
-                local runs = (kind == "osold" or kind == "ogone") and aid and runningAid[aid]
-                -- for a line of an auction that was merely gone, the sales the list shows of it count as there too:
-                -- its sold rows are those units
-                if kind == "ogone" or (kind == "osold" and not shown) then
-                    local rows = aid and soldAid[aid]
-                    if rows then runs = (runs or 0) + rows end
-                end
-                local again = runs and (not post or qty + runs > post.qty)
-                -- a sold row's line comes again only while its row is listed (Repeats): the same line of another row
-                -- is another sale of the same size and price
-                local refs = kind ~= "opart" and aid and aid ~= "" and logged[id]
-                local mail = FM.Unstamp(f[11])
-                local twice = Repeats(refs, t, shown, mail)
-                if not twice then
-                    logged[id] = logged[id] or {}
-                    table.insert(logged[id], { t = t, mail = mail })
-                end
-                if not again and not twice then
-                    -- money on its way only for a sale that was seen: a row shown sold, or a count that fell. A
-                    -- vanished auction counts with its units, like an ended one, until the mail tells which it was
-                    local sale = kind == "opart" or shown
-                    local maybe = kind == "osold" and not shown
-                    -- an auction that was gone although it could not have run out: until when it can still be
-                    -- running (its post, else the newest post of the item before the line)
-                    local ends
-                    if maybe then
-                        local of = post
-                        if not of then
-                            for _, p in ipairs(posts) do
-                                if p.key == f[4] and p.t <= t then
-                                    of = p
-                                    break
-                                end
+            local again = runs and (not post or qty + runs > post.qty)
+            -- a sold row's line comes again only while its row is listed (Repeats): the same line of another row
+            -- is another sale of the same size and price
+            local refs = kind ~= "opart" and aid and aid ~= "" and logged[id]
+            local mail = m.mail
+            local twice = Repeats(refs, t, shown, mail)
+            if not twice then
+                logged[id] = logged[id] or {}
+                table.insert(logged[id], { t = t, mail = mail })
+            end
+            if not again and not twice then
+                -- money on its way only for a sale that was seen: a row shown sold, or a count that fell. A
+                -- vanished auction counts with its units, like an ended one, until the mail tells which it was
+                local sale = kind == "opart" or shown
+                local maybe = kind == "osold" and not shown
+                -- an auction that was gone although it could not have run out: until when it can still be
+                -- running (its post, else the newest post of the item before the line)
+                local ends
+                if maybe then
+                    local of = post
+                    if not of then
+                        for _, p in ipairs(posts) do
+                            if p.key == m.key and p.t <= t then
+                                of = p
+                                break
                             end
                         end
-                        ends = of and of.t + (POST_HOURS[of.duration or 3] or 24) * 3600 or nil
                     end
-                    changes[#changes + 1] = { t = t, kind = kind, key = f[4], qty = qty, unit = unit,
-                        aid = aid, sale = sale, any = kind == "ogone" or maybe, from = prev and prev - 60 or t - MAIL_LATE,
-                        to = t + ((sale or maybe) and MAIL_LATE or 60), ends = ends }
+                    ends = of and of.t + (POST_HOURS[of.duration or 3] or 24) * 3600 or nil
                 end
+                changes[#changes + 1] = { t = t, kind = kind, key = m.key, qty = qty, unit = unit,
+                    aid = aid, sale = sale, any = kind == "ogone" or maybe, from = prev and prev - 60 or t - MAIL_LATE,
+                    to = t + ((sale or maybe) and MAIL_LATE or 60), ends = ends }
             end
         end
     end
@@ -315,12 +271,11 @@ local function Auctions(r, char, now, mailT, add, look, notes)
         changes[#changes + 1] = { t = listT, kind = "osold", key = e.key, qty = e.qty, unit = e.unit, aid = e.aid,
             sale = true, from = listT - 60, to = listT + MAIL_LATE, post = e.post }
     end
-    for _, list in pairs(mails) do table_sort(list, function(a, b) return a.t < b.t end) end
     table_sort(changes, function(a, b) return a.t < b.t end)
     -- each change takes the oldest fitting mails of its item (ogone: a sale or a return)
     for _, c in ipairs(changes) do
         local need = c.qty
-        for _, m in ipairs(mails[c.key] or {}) do
+        for _, m in ipairs(MailsOf(c.key)) do
             if need <= 0 then break end
             if m.used < m.qty and m.t >= c.from and m.t <= c.to and (c.any or (not m.sale) == (not c.sale)) then
                 local n = math_min(need, m.qty - m.used)
@@ -347,7 +302,7 @@ local function Auctions(r, char, now, mailT, add, look, notes)
     -- from its own time: a post the list did not tell of can be older than it) is theirs, the oldest first
     local function Take(key, from, want)
         local got = 0
-        for _, m in ipairs(mails[key] or {}) do
+        for _, m in ipairs(MailsOf(key)) do
             if got >= want then break end
             if m.t >= from and m.used < m.qty then
                 local n = math_min(want - got, m.qty - m.used)
@@ -375,6 +330,7 @@ local function Auctions(r, char, now, mailT, add, look, notes)
     -- have been a broken one, and a look into the mailbox that brings nothing of it back says nothing
     for _, c in ipairs(changes) do
         local running = c.ends and c.ends > now
+        if running then Until(c.ends) end
         if c.open > 0 and (c.sale and lookT < c.t + MAIL_LATE or c.t > lookT or running) then
             if c.sale then
                 -- the unit price (commodities) or the auction's buyout (one item), and a sold auction's deposit: its
@@ -400,6 +356,7 @@ local function Auctions(r, char, now, mailT, add, look, notes)
     for _, a in ipairs(running) do
         if a.qty > 0 then
             if a.ends > now then
+                Until(a.ends)
                 add(a.key, a.qty, "auctions")
                 total = total + a.deposit
                 if notes then notes.deposits = notes.deposits + a.deposit end

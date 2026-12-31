@@ -15,7 +15,7 @@ local string_sub = string.sub
 local table_concat = table.concat
 local table_sort = table.sort
 
-local PostDeposit, RULE, WORTH_MAX = WP.PostDeposit, WP.RULE, WP.WORTH_MAX
+local IsNumber, PostDeposit, RULE, WORTH_MAX = WP.IsNumber, WP.PostDeposit, WP.RULE, WP.WORTH_MAX
 
 ---------------------------------------------------------------- readings
 
@@ -186,12 +186,19 @@ function FM.RecordWorth(force, atLogout)
     if FM.BagIndex and next(FM.BagIndex()) == nil then return end
     local now = FM.Now()
     if not force and now - lastAt < MIN_GAP then return end
-    local gold, held, seen, all, saw, parts = FM.WorthNow(true)
-    if not gold then return end
+    if not IsNumber(GetMoney and GetMoney()) then return end
     -- nor while a running auction's deposit waits for its item's data (trade/Cost.lua asks the client, FRV-216): a
     -- reading without it would hold less, and the next one would rise back by it. Once more in a few seconds; the
-    -- wait ends by itself (FM.DepositsPending)
-    if FM.DepositsPending and FM.DepositsPending() then
+    -- wait ends by itself (FM.DepositsPending). Asked before the reading too, which would be made for nothing (FRV-868); the
+    -- reading itself is what asks the client first
+    local function Waits() return FM.DepositsPending and FM.DepositsPending() or false end
+    local gold, held, seen, all, saw, parts
+    local waits = Waits()
+    if not waits then
+        gold, held, seen, all, saw, parts = FM.WorthNow(true)
+        waits = Waits()
+    end
+    if waits then
         if not atLogout and C_Timer and C_Timer.After then C_Timer.After(3, function() FM.ReadWorth(force) end) end
         return
     end

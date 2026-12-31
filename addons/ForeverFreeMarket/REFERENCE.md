@@ -5646,9 +5646,23 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
   alive)`, 1.179: `alive()` is asked there, false drops the work, a number holds it that many seconds). Two works
   side by side share the frame's time. Where a frame ends changes no result: the same rows, plan and saved records.
   Without `debugprofilestop` the old fixed counts (`perFrame`) apply.
-  * A block that cannot be cut takes longer than the budget: on the maintainer's data (2026-12-15, outside the game) the
-    recipes and vendors read (step 1, about 0.12 s), the craft rows (0.04 s), the past averages (0.04 to 0.11 s) and
-    single Learn, vendor and flip slices (up to 0.17 s). Until 1.178 the plan too (0.12 to 0.35 s by the gold): next.
+  * A block that cannot be cut takes longer than the budget. Until 1.178 the plan was one (0.12 to 0.35 s by the gold):
+    next. Until 1.271 so were the steps before it: the recipes and vendors read (step 1), the seeds (2), the past averages
+    (5) and single Learn rows (8), 0.06 to 0.17 s each on the maintainer's data, outside the game.
+  * **No step before the plan blocks** (1.272, FRV-867; tests `passframes_test.lua`: the same rows and plan with the frame
+    over after every entry). Steps 1, 2, 3, 5 and 8 run through `Pieces(work, done, fail)` (`trade/calc/Steps.lua`), on
+    `FM.InPieces` (below): recipe by recipe, vendor by vendor, the past scan by scan, your own pace
+    item by item. What still is one block: a single item's records (up to 0.02 s), a table's sort, one plan evaluation, and
+    your listings of 14 days for the own pace (`FM.ListingsRecord`, 0.03 to 0.04 s, once per step of the rows' time). Longest
+    frame of the steps, same data: 1 from 0.17 to 0.02 s, 2 from 0.08 to 0.01, 5 from 0.09 to 0.02, 8 from 0.16 to 0.02 (0.04
+    with that read).
+  * **Who asks for a pass goes on at once** (1.272, FRV-867): a click, a saved scan or a feed import only notes it, its first
+    piece runs in the next frame (0.12 to 0.6 s of that frame until 1.271). The start draws no row again: `FM.TableBusy`
+    sets the loader, the status, the footer and Refresh's glow over the rows as they are.
+  * **Recipes and vendors are read again in the background** (1.272, FRV-867): what makes them out of date (a recipe learned, a
+    skill-up, a vendor's goods, a character forgotten) calls `FM.ForgetSources()`, never `FM.sources = nil`. They are built
+    again in pieces, behind a pass, a fight, a scan and an import; whoever needs them before gets whole ones at once
+    (`FM.Sources()`). A build during which they are forgotten again starts again, at most 3 times.
   * Saving a deep scan is smooth and takes longer: 7,348 items in 394 frames, 6.6 s at 60 frames a second, instead of
     30 frames of up to 0.19 s. The scan counts once it is saved, as before; a logout or `/reload` meanwhile finishes it
     at once (`PLAYER_LOGOUT`, the gold in its record the last one recorded: the client says 0 there).
@@ -5660,8 +5674,8 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
     tooltip needs, then the reading (`FM.RecordWorth`), a look at one moment as before. A log that changes between two
     pieces starts that book again, at most 3 times; who asks for a book meanwhile gets a whole one at once. The pieces wait
     behind a pass, a scan, an import and a fight. Outside the game, on the maintainer's data (2026-12-28):
-    one frame of 0.44 to 0.6 s before (0.96 s in the game); now 0.06 to 0.1 s for the recipes and vendors, still one piece,
-    0.03 to 0.05 s for the reading itself, the rest at most 0.03 s. Consumables or recipes that wait for their use (`FM.OwnUse`) add their own replay to the reading.
+    one frame of 0.44 to 0.6 s before (0.96 s in the game); now 0.06 to 0.1 s for the recipes and vendors (in pieces too since
+    1.272), 0.03 to 0.05 s for the reading itself, the rest at most 0.03 s. Consumables or recipes that wait for their use (`FM.OwnUse`) add their own replay to the reading.
   * **Not in a fight** (FRV-1217): `FM.AfterFight(key, fn)` runs `fn` now, in a fight once at its end (one work a frame).
     The readings of what you hold (`FM.ReadWorth`) and the check of your worn gear go through it; the logout's reading never waits.
   * Own budgets of their own files stay: the deep scan's walk, Level up's route, the Items tab, the clean-up of old
@@ -7386,6 +7400,20 @@ AH (below): loot, quests, trainers, repairs and flights never move it.
   since the last one; a gold of 0 counts once it stood for 5 s. The periods
   and what happened in them are cached until a log changes; gold or bag changes redraw at most every 2 seconds.
   1.15.0-1.15.1 kept an hourly money log (`R.money`, removed at login) and readings of all items (left out).
+* **What you hold is read once per change of it** (1.272, FRV-868; tests `worthkept_test.lua`: after random events and as time
+  goes on the same numbers a new session gives). Until 1.271 each reading, each draw of the tab and each check of your worn
+  gear took the logs apart anew.
+  * The logs (`scan/worth/Logs.lua`): your posts, the mails and what your lists saw change, the list itself, which lines are of
+    which gear. Kept until a log's length, first or last line changes, or a version that tells of a line rewritten in its
+    middle. **Whoever rewrites a line of a log raises its version** (`FM.postsVersion`, `FM.listingsVersion`, `FM.dataVersion`).
+  * The last reading (`FM.WorthNow`) stands while all it is made of does (`Inputs` in `Now.lua`: bags, bank, mail, auctions, logs,
+    lots, your other characters) and until the first moment time alone changes it (an auction or a post runs out, a mail
+    expires: `Until`). Your gold is always today's. **A reading that reads something new has it in `Inputs`, one that goes by
+    the time names the moment with `Until`**, or an old number stays on the screen.
+  * The books of what your units cost go by the recipes you know, no longer by the pass that read them, so a pass with the
+    same recipes replays nothing. The tab draws only when a number or a label on it changed.
+  * On the maintainer's data, outside the game: a reading again 0.01 s (0.037), a gear check 0.002 s (0.03), the frame that
+    ends a pass with the tab shown 0.01 s (0.42).
 
 ## Item history (1.26 the price graph, FRV-76; 1.37 the history, FRV-52: trade/PriceHistory.lua, ui/PriceGraph.lua, ui/Chart.lua)
 

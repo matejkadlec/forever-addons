@@ -244,10 +244,14 @@ end
 -- from Medium Leather for a skinner who sells what he skins). The logged-in character's recipes only, as before 1.99:
 -- another character's (FRV-12, sources.byKey) would count your materials as used for what only it crafts. A character
 -- without professions has no byChar entry and so no recipe (FRV-354), the rule of Calc's passCrafts
+local function OwnCrafts(sources)
+    return sources.byChar and (sources.byChar[sources.me] or {}) or sources.byKey
+end
+
 local function MadeRecipe(key, logged)
     if logged and logged[key] then return logged[key] end
     local sources = FM.sources or (FM.Sources and FM.Sources())
-    local own = sources and (sources.byChar and (sources.byChar[sources.me] or {}) or sources.byKey)
+    local own = sources and OwnCrafts(sources)
     local craft = own and own[key]
     if not (craft and craft.learned and (craft.made or 0) > 0) then return nil end
     local recipe = {}
@@ -580,11 +584,33 @@ local function Tail(list)
     return #list .. ":" .. tostring(list[#list])
 end
 
+-- The recipes MadeRecipe finds, as a number that changes with them: a pass makes the sources anew each time, mostly with the
+-- same recipes (FRV-868: until then every pass had both books replayed)
+local madeOf, madeText, madeNumber = nil, nil, 0
+local function MadeRecipes()
+    local sources = FM.sources or (FM.Sources and FM.Sources())
+    if not sources then return "-" end
+    if madeOf == sources then return madeNumber end
+    local list = {}
+    for key, craft in pairs(OwnCrafts(sources) or {}) do
+        if craft.learned and (craft.made or 0) > 0 then
+            local parts = { key, tostring(craft.makes or 1) }
+            for _, g in ipairs(craft.reagents or {}) do parts[#parts + 1] = tostring(g.key) .. "=" .. tostring(g.n or 1) end
+            list[#list + 1] = table.concat(parts, ":")
+        end
+    end
+    table_sort(list)
+    local text = table.concat(list, ";")
+    if text ~= madeText then madeText, madeNumber = text, madeNumber + 1 end
+    madeOf = sources
+    return madeNumber
+end
+
 local kept = {} -- "char" or "*" -> { r, sig, book }
 
 -- What a character's book is made of (char = nil: of all of them), in one text: another one, another book
 local function BookSig(r, char)
-    local parts = { tostring(FM.dataVersion), tostring(FM.sources), tostring(type(r.heldBase) == "table" and r.heldBase[char or "*"]) }
+    local parts = { tostring(FM.dataVersion), tostring(MadeRecipes()), tostring(type(r.heldBase) == "table" and r.heldBase[char or "*"]) }
     for _, name in ipairs({ "buys", "invoices", "crafts", "posts", "gear", "vendor" }) do parts[#parts + 1] = Tail(r[name]) end
     local neutral = FM.NeutralBucket() -- your posts at a neutral Auction House (FRV-896)
     if neutral then parts[#parts + 1] = Tail(neutral.posts) end

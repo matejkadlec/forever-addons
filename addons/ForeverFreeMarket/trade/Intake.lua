@@ -79,7 +79,7 @@ end
 -- trade/Basis.lua works out what your units cost from the same lists
 local function Intake(r, char, cover, pause)
     local all = char == nil
-    local nameKeys = FM.NameKeys(r)
+    local nameKeys = (FM.KeptNameKeys or FM.NameKeys)(r)
     local buysByKey, buys = Purchases(r, char, cover, pause)
     local posts = Posts(r, char, cover, pause)
     if not buys then return nil end

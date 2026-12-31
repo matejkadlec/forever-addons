@@ -16,6 +16,7 @@ local table_concat = table.concat
 local table_sort = table.sort
 
 local IsNumber = WP.IsNumber
+local Same, AddLog, AddVersions, Names = WP.Same, WP.AddLog, WP.AddVersions, WP.Names
 
 -- How many units of an item stack (nil while unknown)
 local function MaxStack(key)
@@ -72,11 +73,12 @@ local function CancelSold(r, bags)
         list[#list + 1] = m
     end
     local sales = {}
-    for _, line in ipairs(type(r.invoices) == "table" and r.invoices or {}) do
-        if line:find(",seller,", 1, true) then
-            local f = FM.Split(line, ",")
-            local t = byName[f[4]] and f[3] == "seller" and FM.Unstamp(f[1])
-            if t then sales[#sales + 1] = { t = t, name = f[4], qty = Dec(f[6]) or 1 } end
+    local mails = WP.GearLines(r).mails
+    for name in pairs(byName) do
+        for _, i in ipairs(mails[name] or EMPTY_LIST) do
+            local f = FM.Split(r.invoices[i], ",")
+            local t = f[3] == "seller" and FM.Unstamp(f[1])
+            if t then sales[#sales + 1] = { t = t, name = name, qty = Dec(f[6]) or 1 } end
         end
     end
     table_sort(sales, function(a, b) return a.t < b.t end)
@@ -95,7 +97,7 @@ end
 -- The marks that count: { { t, wearer, id, units, value, ref, item, who = the buyer, login = found worn at login (or
 -- a bag found placed), bag = a bag in a bag slot }, ... } in the order they were made; a bag's mark without the
 -- units sold since (CancelSold), and none of it once all are
-local function GearMarks(r)
+local function ReadMarks(r)
     local list, bags = {}, {}
     for _, line in ipairs(type(r.gear) == "table" and r.gear or {}) do
         local f = FM.Split(line, "|")
@@ -117,6 +119,17 @@ local function GearMarks(r)
     return kept
 end
 
+-- The same, read once per change of the marks, the sale mails and the names (FRV-868): read only
+local marks -- { of, list }
+local function GearMarks(r)
+    local of = { r, (select(2, Names(r))) }
+    AddLog(of, r.gear)
+    AddLog(of, r.invoices)
+    AddVersions(of)
+    if not (marks and Same(marks.of, of)) then marks = { of = of, list = ReadMarks(r) } end
+    return marks.list
+end
+
 -- The own-gear units of each purchase: "ref|item" -> { units, list = its marks } (trade/Performance.lua)
 function FM.OwnGear(r)
     local map = {}
@@ -134,11 +147,11 @@ function FM.OwnGear(r)
 end
 
 -- Your AH purchases of the items in want ([itemID] = the names of its equipped units: the mail of a variant with a
--- suffix counts only for a unit worn under that name, another variant is another purchase), all characters, in one
--- pass over the logs: [itemID] = its purchases, oldest first, with the units still yours to wear (left): bought, less your sales of it after the purchase (the oldest units
+-- suffix counts only for a unit worn under that name, another variant is another purchase), all characters, from the
+-- logs' lines of these items alone (WP.GearLines): [itemID] = its purchases, oldest first, with the units still yours to wear (left): bought, less your sales of it after the purchase (the oldest units
 -- sell first) and the units of its own-gear marks, in time order
 local function OpenPurchases(r, want, marks)
-    local nameKeys = FM.NameKeys(r)
+    local logs, nameKeys = WP.GearLines(r)
     local byName = {} -- an equipped unit's name -> its item ID
     for id, names in pairs(want) do
         for name in pairs(names) do byName[name] = id end
@@ -148,27 +161,31 @@ local function OpenPurchases(r, want, marks)
         lists[id] = lists[id] or {}
         lists[id][#lists[id] + 1] = p
     end
-    for _, line in ipairs(type(r.buys) == "table" and r.buys or {}) do
-        local t, key, qty, total, who = line:match("^(%d+),([^,]+),(%d+),(%d+),?([^,]*)$")
-        local id = key and FM.ItemIDFromKey(key)
-        if id and want[id] then
+    for id in pairs(want) do
+        for _, i in ipairs(logs.buys[id] or EMPTY_LIST) do
+            local t, key, qty, total, who = r.buys[i]:match("^(%d+),([^,]+),(%d+),(%d+),?([^,]*)$")
             Add(id, { t = tonumber(t), key = key, item = key, ref = GearRef("b", t, who), qty = tonumber(qty),
                 unit = tonumber(total) / math_max(tonumber(qty), 1) })
         end
-    end
-    for _, line in ipairs(type(r.invoices) == "table" and r.invoices or {}) do
-        local f = FM.Split(line, ",")
-        local name = f[4]
-        local key = FM.MailKey(nameKeys, name)
-        local id
-        if key and nameKeys[name] then id = FM.ItemIDFromKey(key) elseif name then id = byName[name] end
-        local t = id and want[id] and FM.Unstamp(f[1])
-        if t then
+        -- the mails of its own names, and of the names it is worn under that are no item's own; in the log's order
+        local places = {}
+        local function Mails(name)
+            for _, i in ipairs(logs.mails[name] or EMPTY_LIST) do places[#places + 1] = i end
+        end
+        for _, name in ipairs(logs.byID[id] or EMPTY_LIST) do Mails(name) end
+        for name, of in pairs(byName) do
+            if of == id and not nameKeys[name] then Mails(name) end
+        end
+        table_sort(places)
+        for _, i in ipairs(places) do
+            local f = FM.Split(r.invoices[i], ",")
+            local name, t = f[4], FM.Unstamp(f[1])
+            local key = FM.MailKey(nameKeys, name)
             local qty = Dec(f[6]) or 1
-            if f[3] == "seller" then
+            if t and f[3] == "seller" then
                 moves[id] = moves[id] or {}
                 moves[id][#moves[id] + 1] = { t = t, sale = qty }
-            elseif f[3] == "buyer" and not (key and (MaxStack(key) or 1) > 1) then
+            elseif t and f[3] == "buyer" and not (key and (MaxStack(key) or 1) > 1) then
                 -- a won auction (a stacking item's mail is its logged purchase's); what you hold counts it, at what
                 -- it cost, only where its name tells the item (FM.MailKey, trade/Basis.lua)
                 Add(id, { t = t, key = key, item = name, ref = GearRef("i", f[1], f[2]), qty = qty,

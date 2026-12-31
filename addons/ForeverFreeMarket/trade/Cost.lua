@@ -460,7 +460,7 @@ local knownDeposits = setmetatable({}, { __mode = "k" }) -- r -> { sig, list }
 local function BuildKnownDeposits(r, pause)
     local out = {}
     local posts = type(r.posts) == "table" and r.posts or {}
-    local nameKeys = FM.NameKeys(r)
+    local nameKeys = (FM.KeptNameKeys or FM.NameKeys)(r)
     local byOwner = {} -- "char|key" -> its posts in log order
     local all = {}
     for i, line in ipairs(posts) do

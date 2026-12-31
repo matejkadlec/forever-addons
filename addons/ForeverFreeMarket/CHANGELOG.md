@@ -1,5 +1,11 @@
 # Changelog: Forever Free Market
 
+## 1.272.0
+
+- **All tabs:** smoother while the numbers are computed. A click on Refresh, a saved deep scan and an import no longer hold the game for a moment at their start, and the recipes, vendors and Learn are worked out in small steps like the rest. The rows and picks are the same
+- **Profit:** no more hitch at the start and end of computing while this tab is open. What you hold is read again only when something of it changed
+- After you learn a recipe or gain a skill point, the recipes are read again in the background, so the next click or tooltip does not wait for them
+
 ## 1.271.1
 
 - **Learn:** the profit of the last 7 days counts what buyers paid. Until now each day counted at its cheapest listing, also in a night when nobody bought. Timbermaw Brawlers read 86g while buyers paid 78g, so a craft showed 20g of profit instead of 13g. Pays back, PPD, PPG and Profitable follow it

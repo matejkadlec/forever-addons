@@ -73,7 +73,7 @@ local function KeyReader(r)
     local names, found
     return function(name)
         if type(name) ~= "string" or name == "" then return nil end
-        names, found = names or FM.NameKeys(r), found or {}
+        names, found = names or (FM.KeptNameKeys or FM.NameKeys)(r), found or {}
         if found[name] == nil then found[name] = FM.MailKey(names, name) or false end
         return found[name] or nil
     end
