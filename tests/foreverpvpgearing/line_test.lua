@@ -339,7 +339,7 @@ H.test("it can be bought: the vendor and its place", function()
         .. "Gauntlets: you can buy them now: Captain Dirgehammer, Champion's Hall, Stormwind (75.9, 66.9)", "two")
     H.eq(ns.VendorPlace((ns.VendorOf("armor", "Horde"))), "Lady Palanseer, Hall of Legends, Orgrimmar (about 37.2, 64.6)",
         "not seen in game")
-    for _, vendor in pairs(ns.VENDORS) do H.eq(type(ns.L.PLACES[vendor.map]), "string", vendor.name) end
+    for _, vendor in pairs(ns.VENDORS) do H.eq(type(ns.L.PLACES[vendor.place or vendor.map]), "string", vendor.name) end
 end)
 
 H.test("a seal: bought and used, or only used", function()

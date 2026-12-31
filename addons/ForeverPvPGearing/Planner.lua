@@ -44,11 +44,13 @@ local SHOWN_PICKS = 5
 -- What the game has not loaded yet is asked for this often, then the plan goes without it
 local LOAD_TRIES, LOAD_WAIT = 10, 0.5
 local WEEK = 7 * 24 * 3600
+-- The slot of the bow or gun worn
+local RANGED = 18
 
 -- [worn slot] = its name in Data/Items.lua; the hands go by the item (HAND_SLOTS)
 local WORN_SLOTS = { "head", "neck", "shoulder", nil, "chest", "waist", "legs", "feet", "wrist", "hands", "finger",
     "finger", "trinket", "trinket", "back" }
-WORN_SLOTS[18] = "ranged"
+WORN_SLOTS[RANGED] = "ranged"
 local HAND_SLOTS = { INVTYPE_2HWEAPON = "twohand", INVTYPE_WEAPON = "onehand", INVTYPE_WEAPONMAINHAND = "mainhand",
     INVTYPE_WEAPONOFFHAND = "offhand", INVTYPE_SHIELD = "shield", INVTYPE_HOLDABLE = "held" }
 -- [a set bonus's or an enchant's stat] = Pawn's name for it
@@ -365,6 +367,12 @@ end
 -- and how many of them still load or wait for their quest. held: with the bank, pays: what counts for getting them, factor: as BonusWorth gives it
 local function PickList(char, held, pays, weights, factor)
     local picks, pending = {}, 0
+    -- the kind of the ranged weapon worn: which ammo it takes
+    local weapon = ns.LinkItem((char.worn or {})[RANGED])
+    local _, kind = pcall(function()
+        return select(7, C_Item.GetItemInfoInstant(weapon))
+    end)
+    kind = weapon and not IsSecret(kind) and type(kind) == "number" and kind or nil
     local profile = weights.profile or ns.CLASS_WEIGHTS[char.class]
     for _, id in ipairs(ns.PicksOf(char.class, char.faction)) do
         local pick = ns.PICKS[id]
@@ -376,7 +384,8 @@ local function PickList(char, held, pays, weights, factor)
         elseif value then
             picks[#picks + 1] = { id = id, slot = pick.slot, value = value + ns.PickFlat(id, profile) * factor,
                 owned = (held[id] or 0) > 0, unique = pick.unique or (pick.quest and pick.quest[char.faction]),
-                progress = ns.PickProgress(id, char.faction, char, pays) }
+                effect = pick.effect, unfit = kind ~= nil and pick.weapons ~= nil and not pick.weapons[kind],
+                progress = ns.PickProgress(id, char.faction, char, pays, ns.GetStore().picks) }
         elseif not IsGone(id) then
             pending = pending + 1
         end

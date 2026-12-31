@@ -109,15 +109,20 @@ Marks can be handed in for Honor, 3 at a time, to the Alliance Brigadier General
 
 ## Also worth getting
 
-Some of the best gear is not sold for Honor. The list shows what would improve yours, what it adds and what is left for it:
+Some of the best gear is not sold for Honor. A green line below your aim names it, "Also worth getting: Don Julio's Band and 3 more": point at it for all of them, click it to go to them in the list. There they stand by where they come from, the best first, each with what it adds and what is left for it:
+
+- **Reputation:** "Finger, Exalted with the Stormpike Guard: 31,560 reputation to go", and below it who sells it and for how much: "Thanthaldis Snowgleam, Alterac Mountains, about 68g". Select it for `Show the way`, for about how many battlegrounds that takes at the reputation your own games give you (from your third game there on), and for what else gives some
 
 - **Tarnished Undermine Reals:** "43 Tarnished Undermine Real to go: 1 per boss in level 55+ dungeons, once a day per boss; Pix Xizzix, Booty Bay", with `Show the way`. It names one purchase at a time, since you cannot hold enough Reals for many
 - **Quests:** "quest Falrin's Vendetta in Dire Maul: 25 Ogre Warbeads, you have 11"
-- **Reputation:** "Honored with the Stormpike Guard, 2,150 reputation to go"
+
+Select a ring or trinket to see it against both of those you wear: "+11.0 against your Blackstone Ring, +2.6 against your Cutthroat's Signet". A quiver or bandolier has no number, since stat weights cannot tell what attack speed is worth: it is listed for hunters whose weapon it fits, for you to compare.
+
+**Other gear not bought with Honor**, the grey line at the end, opens the rest with the reason it is not in your plan: "4.1 less than your Signet Ring".
 
 When one of them is better than everything Honor buys for its slot, that reward leaves the plan, and **Left out** says why: "Howler's Furs is better: 43 Reals to go". You do not want to farm it? Right-click it and choose `I will not get this`: the Honor reward comes back. `I may get this` takes that back.
 
-An item that would make your gear worse now, because wearing it breaks a set bonus you have, is not listed and takes nothing out of the plan.
+An item that would make your gear worse now, because wearing it breaks a set bonus you have, stands there too and takes nothing out of the plan.
 
 `Include picks not bought with Honor` in the settings, or `/fpg picks`, turns it off.
 
@@ -233,6 +238,7 @@ It needs none of them.
 
 - **The built-in weights are simple.** Only those for hunters come from a player's own weights. Those for the other classes are estimates, chosen by class, not by talents: a feral druid or a shadow priest should pick others with `/fpg weights`, or use Pawn. The plan says so when it uses an estimate
 - **The shipped prices were seen in the game at the Alliance's quartermasters on a hunter.** That the other classes and the Horde pay the same comes from other players, and the names and places of the Horde's quartermasters come from the web. If a vendor stands somewhere else, please [tell me](#bugs-and-ideas)
+- **The vendors of the battlegrounds' factions:** the Stormpike and the League of Arathor vendors were seen in the game, the places of the other six come from the web and say "about". Prices and the reputation needed correct themselves when you open the vendor's window
 - **The quests, the places of who has them and what most of them pay** come from the game's files and from other players, not from my own game yet. That is why the places say "about"
 - **The AddOn reads a PvP vendor's prices while their window is open.** When one asks another price than the AddOn knew, theirs counts from then on, and the chat tells you once
 - **Times are estimates** from your own last games. A battleground you have not played three times to its end counts partly with your average of all battlegrounds and an estimate of its marks, one you never played only with those. Before your first game the plan counts 400 Honor in 20 minutes everywhere

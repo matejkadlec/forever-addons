@@ -47,7 +47,9 @@ L.SLOTS = {
     twohand = "Two-hand",
     ranged = "Ranged",
     shield = "Shield",
-    held = "Held in off-hand"
+    held = "Held in off-hand",
+    quiver = "Quiver",
+    pouch = "Ammo pouch"
 }
 L.QUALITIES = {
     [3] = "Blue",
@@ -240,6 +242,41 @@ L.PICK_QUEST_IS_DONE = "%s is done"
 L.PICK_STANDING = "%s with %s"
 L.PICK_STANDING_LEFT = "%s, %s to go"
 L.PICK_STANDING_REACHED = "%s: reached, you can buy it for about %s"
+-- What no weights tell the worth of
+L.PICK_EFFECTS = {
+    ranged_speed = "15% ranged attack speed"
+}
+-- Why a pick is not listed. An item's name is last
+L.PICK_WHY = {
+    less = "%s less than your %s",
+    same = "no better than your %s",
+    only = "you can have only one of it and %s, which is better for you",
+    slot = "+%s, but %s is better for you",
+    set = "it would break a set bonus you wear",
+    hands = "no better than what you hold now",
+    quiver = "it is for bows and crossbows, not for your weapon",
+    pouch = "it is for guns, not for your weapon"
+}
+L.PICK_AGAINST = "%s against your %s"
+-- Its two lines in the window: slot, standing, faction, what is left; vendor, place, price
+L.PICK_ROW = "%s, %s with %s: %s"
+L.PICK_ROW_SHORT = "%s, %s: %s"
+L.PICK_ROW_REACHED = "reached"
+L.PICK_ROW_PLACE = "%s, %s, about %s"
+L.PICK_ROW_VENDOR = "%s, about %s"
+L.PICK_ROW_GOLD = "about %s"
+-- How a standing is reached
+L.PICK_GAMES = "About %d %s games, at the %s reputation a game gives you"
+L.PICK_GAMES_ONE = "About %d %s game, at the %s reputation a game gives you"
+L.PICK_GAMES_UNKNOWN = "How many %s games that takes is shown after %d games of yours"
+L.PICK_MARKS = "Handing in %d %s marks gives %d reputation too"
+L.PICK_MARKS_QUESTS = "Handing in %d %s marks gives %d reputation too, and so do its quests (Quests tab)"
+-- The line below the aim, and its tooltip
+L.PICKS_TOP = "Also worth getting: %s"
+L.PICKS_TOP_MORE = "Also worth getting: %s and %d more"
+L.PICKS_TOP_TIP = "Better than what you wear, and not bought with Honor"
+L.PICKS_TOP_ROW = "+%s %s: %s"
+L.PICKS_TOP_CLICK = "Click to go to them in the list"
 
 -- What to do for a step, one line (Advice.lua). An item's name is first
 L.LINE_AND = "%s and %s"
@@ -297,6 +334,8 @@ L.PLACES = {
     [1416] = "Alterac Mountains",
     [1455] = "Ironforge",
     [1459] = "inside Alterac Valley",
+    [1440] = "Ashenvale",
+    [1413] = "The Barrens",
     refuge = "Refuge Pointe, Arathi Highlands",
     hammerfall = "Hammerfall, Arathi Highlands",
     northwatch = "Northwatch Hold, The Barrens",
@@ -510,8 +549,17 @@ L.WINDOW_NEXT = "Next"
 L.WINDOW_TASKS = "Also to do"
 L.WINDOW_DONE = "Done"
 L.WINDOW_SKIPPED = "Left out"
-L.WINDOW_PICKS = "Also worth getting"
-L.WINDOW_PICKS_REALS = "Also worth getting (you have %s Reals)"
+L.WINDOW_PICKS = {
+    reputation = "Also worth getting: for reputation",
+    real = "Also worth getting: for Reals",
+    quest = "Also worth getting: from quests"
+}
+L.WINDOW_PICKS_REALS = "Also worth getting: for Reals (you have %s)"
+L.WINDOW_PICKS_OTHER = "Other gear not bought with Honor (%d), and why it is not in your plan"
+L.WINDOW_PICKS_OTHER_TIP = "Click to show or hide it"
+L.WINDOW_PICK_WHY = "Not worth it for you now: %s"
+L.WINDOW_PICK_EFFECT = "It gives %s. Your stat weights cannot tell what that is worth, so compare it with the one you have"
+L.WINDOW_PICK_GOLD = "Costs about %s then"
 L.WINDOW_REALS_FULL = "Your Tarnished Undermine Reals are nearly full: what you loot above the cap is lost"
 L.WINDOW_ROW_GAIN = "+%s"
 L.WINDOW_PICK_SOURCES = {

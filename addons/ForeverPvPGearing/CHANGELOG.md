@@ -1,5 +1,17 @@
 # Changelog: Forever PvP Gearing
 
+## 1.9.0
+
+- Gear that Honor does not buy is no longer hidden far down the list. A green line below your aim names it, for example "Also worth getting: Don Julio's Band and 3 more". Point at it to see all of them, click it to go there
+- That gear now stands by where it comes from: for reputation, for Reals, from quests, each with the best first
+- A reward for reputation says the standing it needs, how much reputation is left, who sells it, where and for about how much. `Show the way` works for these vendors too
+- Select one to see about how many battlegrounds it takes, by the reputation your own games give you. The AddOn counts that from now on, so the number comes after three games there
+- A ring or trinket is compared with both of those you wear
+- Gear that is not worth it for you is folded at the end of the list, each with the reason, for example "4.1 less than your Signet Ring"
+- New in the list: the staff, dagger, mace and axe of the Alterac Valley vendors, the Harpy Hide Quiver and Gnoll Skin Bandolier for hunters, and trinkets of the Warsong Gulch and Darkspear Islands vendors
+- Six pieces the vendors do not offer are gone from the list: mail for Alliance shamans and plate for Horde paladins from Arathi Basin
+- Prices of rewards for reputation now count the 10% you save from Honored on, and correct themselves when you open the vendor's window
+
 ## 1.8.2
 
 - Fixed: at login the chat told you to hand in your Field of Honor week although it was not finished. It now says what is left, for example "week 9 is not finished yet: 0 of 200 enemy players killed in Alterac Valley", and names who takes the quest only once it is finished
