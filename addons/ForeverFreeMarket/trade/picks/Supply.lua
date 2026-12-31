@@ -5,6 +5,7 @@ local PP = FM.PicksPlan
 
 local type = type
 local pairs = pairs
+local next = next
 local ipairs = ipairs
 local math_floor = math.floor
 local math_max = math.max
@@ -26,6 +27,9 @@ local StockOf = PP.StockOf
 -- cast, FRV-520 } or { station = why it is crafted at no camp station now, gone, FRV-1003, FM.CampMats }; for one it
 -- crafts, craftWhy[key] of the newest crafted run: { at, vs } (FRV-69, the line says how much dearer buying was). Trials
 -- chain to a parent.
+-- A plan makes a great many trials and most write three or four of the 15 parts, so a trial starts as one table
+-- and gets a part with the first thing written into it (FRV-1220): write through Put and Add only, and whoever reads a part
+-- takes a missing one as empty (trial.used or EMPTY)
 
 local function NewTrial(parent)
     -- short: the units of used that no listing at or under your max price holds now (FRV-381, Buy)
@@ -34,32 +38,80 @@ local function NewTrial(parent)
     -- price, FRV-196), for the sniper's dynamic price (FRV-558, FM.PickAHCounted)
     -- raised: the part of ahCost the units of the crafts before count more, by key (FRV-1143, Buy)
     -- secs: the seconds of crafting at each camp station, by its name (FRV-1004)
-    return { parent = parent, used = {}, stock = {}, made = {}, madeAt = {}, fromMade = {}, vendor = {}, top = {},
-        crafted = {}, buyWhy = {}, craftWhy = {}, short = {}, cd = {}, ahCost = {}, raised = {}, secs = {} }
+    -- (the nils only make room for the parts a purchase writes, so that writing them does not make the table anew)
+    return { parent = parent, used = nil, ahCost = nil, top = nil }
+end
+
+-- Writes a value into a part of a trial, made with it when it is the part's first
+local function Put(trial, field, key, value)
+    local part = trial[field]
+    if part then
+        part[key] = value
+    else
+        trial[field] = { [key] = value }
+    end
+end
+
+-- What a part of a trial (this one alone) has of a key, nil for nothing
+local function Get(trial, field, key)
+    local part = trial[field]
+    return part and part[key]
+end
+
+-- Adds units (copper, seconds) to a part of a trial
+local function Add(trial, field, key, n)
+    local part = trial[field]
+    if part then
+        part[key] = (part[key] or 0) + n
+    else
+        trial[field] = { [key] = n }
+    end
 end
 
 local function Sum(trial, field, key)
     local n = 0
     while trial do
-        n = n + (trial[field][key] or 0)
+        local part = trial[field]
+        if part then n = n + (part[key] or 0) end
         trial = trial.parent
     end
     return n
 end
 
+-- How Merge joins a part of the newer trial: "sum", "most" (the dearest price), "new" (its reasons and its runs' unit cost
+-- replace the older ones) or "old" (the first cast of a cooldown stays)
+local JOIN = { used = "sum", stock = "sum", made = "sum", fromMade = "sum", vendor = "sum", crafted = "sum", short = "sum",
+    ahCost = "sum", raised = "sum", secs = "sum", top = "most", buyWhy = "new", craftWhy = "new", madeAt = "new", cd = "old" }
+
+-- src is always the newer trial, and nobody uses it afterwards. A part of one key is handed over where dst has none; one of
+-- more is copied key by key, since the order pairs gives a part's keys decides between equals (MainPurchase)
 local function Merge(dst, src)
-    for _, field in ipairs({ "used", "stock", "made", "fromMade", "vendor", "crafted", "short", "ahCost", "raised", "secs" }) do
-        for key, n in pairs(src[field]) do dst[field][key] = (dst[field][key] or 0) + n end
-    end
-    for key, u in pairs(src.top) do
-        if not dst.top[key] or u > dst.top[key] then dst.top[key] = u end
-    end
-    -- src is always the newer trial: its reasons and its runs' unit cost replace the older ones
-    for key, why in pairs(src.buyWhy) do dst.buyWhy[key] = why end
-    for key, why in pairs(src.craftWhy) do dst.craftWhy[key] = why end
-    for key, u in pairs(src.madeAt) do dst.madeAt[key] = u end
-    for owner, recipe in pairs(src.cd or EMPTY) do
-        if dst.cd and not dst.cd[owner] then dst.cd[owner] = recipe end
+    for field, from in pairs(src) do
+        local how = JOIN[field]
+        if how then
+            local to = dst[field]
+            if not to then
+                if next(from, (next(from))) == nil then
+                    dst[field], how = from, "done"
+                else
+                    to = {}
+                    dst[field] = to
+                end
+            end
+            if how == "sum" then
+                for key, n in pairs(from) do to[key] = (to[key] or 0) + n end
+            elseif how == "most" then
+                for key, u in pairs(from) do
+                    if not to[key] or u > to[key] then to[key] = u end
+                end
+            elseif how == "new" then
+                for key, v in pairs(from) do to[key] = v end
+            elseif how == "old" then
+                for key, v in pairs(from) do
+                    if not to[key] then to[key] = v end
+                end
+            end
+        end
     end
 end
 
@@ -117,7 +169,8 @@ end
 -- The unit cost of the plan's own spare units of a material: the newest run that made some
 local function MadeAt(trial, key)
     while trial do
-        if trial.madeAt[key] then return trial.madeAt[key] end
+        local at = trial.madeAt and trial.madeAt[key]
+        if at then return at end
         trial = trial.parent
     end
     return nil
@@ -131,7 +184,10 @@ local function StockValue(key, buyUnit)
     return buyUnit
 end
 
--- Buy n units of a material: the AH ladder unit by unit while it is cheaper than the vendor, the rest at the
+-- What the newest Quote would buy of its material, one table for all of them: the parts of a trial it goes into, nil for none
+local quote = {}
+
+-- Prices n units of a material: the AH ladder unit by unit while it is cheaper than the vendor, the rest at the
 -- vendor. A unit under the material's reference price counts at the reference (FRV-196, FM.BatchRef), at most at
 -- the vendor's price (the vendor is there when the cheap units are gone): the plan buys one scan's cheap units but
 -- does not count on them; top keeps what the ladder asks (the buy step's "up to").
@@ -144,20 +200,31 @@ end
 -- hold at or under it now counts at it (short: bought as it comes, the sniper's target) unless a vendor sells the
 -- material, and the buy step's "up to" is your max price.
 -- Returns what it costs, or nil when the AH runs out and no vendor sells it; nil too while a craft is judged on what you
--- hold alone (P.heldOnly, FRV-453: HeldCraft in FM.ComputePicks)
-local function Buy(key, n, trial)
+-- hold alone (P.heldOnly, FRV-453: HeldCraft in FM.ComputePicks). It writes nothing into the trial: `quote` has what to write
+-- (Buy, TakeQuote), its used, ahCost, top and raised counted on from those of `own` (nil: from nothing)
+local function Quote(key, n, trial, own)
     if PP.P.heldOnly then return nil end
+    quote.short, quote.vendor, quote.raised = nil, nil, nil
     local cost = 0
     local vendorUnit = FM.VendorUnit(key, false)
     local cap = PP.P.caps and PP.P.caps[key]
     -- never buy what you are selling yourself
     local ladder = Yours(key) > 0 and EMPTY or Ladder(key)
     -- the units of the picks before it, then those of this pick's crafts before
-    local skip, short = PP.P.used[key] or 0, Sum(trial, "short", key)
-    local before = Sum(trial, "used", key) - short
-    local counted0 = Sum(trial, "ahCost", key) - short * (cap or 0)
+    local skip, short, before, counted0 = PP.P.used[key] or 0, 0, 0, 0
+    local at = trial
+    while at do -- (one walk for the three sums)
+        local units, costs, over = at.used, at.ahCost, at.short
+        if units then before = before + (units[key] or 0) end
+        if costs then counted0 = counted0 + (costs[key] or 0) end
+        if over then short = short + (over[key] or 0) end
+        at = at.parent
+    end
+    before, counted0 = before - short, counted0 - short * (cap or 0)
     local ref = FM.BatchRef and FM.BatchRef(key, PP.P.view.t, ladder, before + n)
     local bought, again = 0, 0 -- again: what the crafts before count at in this batch
+    local used, ahCost, top = 0, 0, nil
+    if own then used, ahCost, top = Get(own, "used", key) or 0, Get(own, "ahCost", key) or 0, Get(own, "top", key) end
     for _, level in ipairs(ladder) do
         if n <= 0 or (cap and level[1] > cap) then break end
         local over = math_min(skip, level[2])
@@ -172,32 +239,70 @@ local function Buy(key, n, trial)
             local take = math_min(q, n)
             if take > 0 then
                 cost = cost + take * counted
-                trial.used[key] = (trial.used[key] or 0) + take
-                trial.ahCost[key] = (trial.ahCost[key] or 0) + take * counted
-                if not trial.top[key] or level[1] > trial.top[key] then trial.top[key] = level[1] end
+                used, ahCost = used + take, ahCost + take * counted
+                if not top or level[1] > top then top = level[1] end
                 n = n - take
                 bought = bought + take
             end
         end
     end
-    if again > counted0 + 1e-6 then
-        trial.ahCost[key] = (trial.ahCost[key] or 0) + again - counted0
-        trial.raised[key] = (trial.raised[key] or 0) + again - counted0
+    local raised = again > counted0 + 1e-6
+    if raised then
+        ahCost = ahCost + again - counted0
+        quote.raised = (own and Get(own, "raised", key) or 0) + again - counted0
     end
     if n > 0 and cap and not vendorUnit then
         cost = cost + n * cap
-        trial.used[key] = (trial.used[key] or 0) + n
-        trial.ahCost[key] = (trial.ahCost[key] or 0) + n * cap
-        trial.short[key] = (trial.short[key] or 0) + n
+        used, ahCost = used + n, ahCost + n * cap
+        quote.short = n
         bought, n = bought + n, 0
     end
-    if cap and bought > 0 and (not trial.top[key] or cap > trial.top[key]) then trial.top[key] = cap end
+    if cap and bought > 0 and (not top or cap > top) then top = cap end
+    quote.used, quote.top = bought > 0 and used or nil, bought > 0 and top or nil
+    quote.ahCost = (bought > 0 or raised) and ahCost or nil
     if n > 0 then
         if not vendorUnit then return nil end
         cost = cost + n * vendorUnit
-        trial.vendor[key] = (trial.vendor[key] or 0) + n
+        quote.vendor = n
     end
     return cost
+end
+
+-- Buys n units of a material into a trial. Returns what it costs, or nil (Quote)
+local function Buy(key, n, trial)
+    local cost = Quote(key, n, trial, trial)
+    if not cost then return nil end
+    if quote.used then
+        Put(trial, "used", key, quote.used)
+        Put(trial, "top", key, quote.top)
+    end
+    if quote.ahCost then Put(trial, "ahCost", key, quote.ahCost) end
+    if quote.raised then Put(trial, "raised", key, quote.raised) end
+    if quote.short then Add(trial, "short", key, quote.short) end
+    if quote.vendor then Add(trial, "vendor", key, quote.vendor) end
+    return cost
+end
+
+-- Adds the newest Quote, counted from nothing, to a trial
+local function TakeQuote(trial, key)
+    if quote.used then
+        Add(trial, "used", key, quote.used)
+        local top = Get(trial, "top", key)
+        if not top or quote.top > top then Put(trial, "top", key, quote.top) end
+    end
+    if quote.ahCost then Add(trial, "ahCost", key, quote.ahCost) end
+    if quote.raised then Add(trial, "raised", key, quote.raised) end
+    if quote.short then Add(trial, "short", key, quote.short) end
+    if quote.vendor then Add(trial, "vendor", key, quote.vendor) end
+end
+
+-- The trial of one crafted run of a material (Take), used again for the next one: a run is merged or dropped before that, and
+-- its own materials are never crafted, so no run stands inside another
+local runTrial = NewTrial()
+local function RunTrial(parent)
+    for field in pairs(runTrial) do runTrial[field] = nil end
+    runTrial.parent = parent
+    return runTrial
 end
 
 -- Take n units of a material for a plan: your stock, then for a material you can craft, run by run crafting one run
@@ -207,18 +312,26 @@ end
 -- by unit. Returns value, capital or nil.
 local function Take(key, n, part, trial, depth)
     local value, capital = 0, 0
-    local spare = Sum(trial, "made", key) - Sum(trial, "fromMade", key)
+    local made, fromMades, stocks, at = 0, 0, 0, trial
+    while at do -- (one walk for the three sums)
+        local m, f, s = at.made, at.fromMade, at.stock
+        if m then made = made + (m[key] or 0) end
+        if f then fromMades = fromMades + (f[key] or 0) end
+        if s then stocks = stocks + (s[key] or 0) end
+        at = at.parent
+    end
+    local spare = made - fromMades
     local sk = FM.PicksStockKey(key)
     if PP.P.asked then PP.P.asked[sk] = true end -- (what the plan's picks left of it too, which StockOf is not asked for)
     if PP.P.edited then FM.EditedStock(key, sk) end
-    local have = (PP.P.stockLeft[sk] or StockOf(key)) - Sum(trial, "stock", key) + Sum(trial, "made", key)
+    local have = (PP.P.stockLeft[sk] or StockOf(key)) - stocks + made
     if have > 0 then
         local take = math_min(have, n)
-        trial.stock[key] = (trial.stock[key] or 0) + take
+        Add(trial, "stock", key, take)
         -- the spare units of the plan's own crafts first, at what crafting them cost (the run that made them counted
         -- only its own units); the material line counts only the rest as yours
         local fromMade = math_min(take, math_max(0, spare))
-        if fromMade > 0 then trial.fromMade[key] = (trial.fromMade[key] or 0) + fromMade end
+        if fromMade > 0 then Add(trial, "fromMade", key, fromMade) end
         local own = StockValue(key, part.unit)
         value = value + (take - fromMade) * own + fromMade * (fromMade > 0 and MadeAt(trial, key) or own)
         n = n - take
@@ -234,11 +347,14 @@ local function Take(key, n, part, trial, depth)
         -- a recipe crafted at a camp station (FRV-1003, FM.CampMats): where the plan may craft it, or why it buys it
         local camp = PP.P.campMats or EMPTY
         local station, noStation = camp.of and camp.of[key], camp.no and camp.no[key]
+        -- the newest crafted run and the newest bought one, whose reasons are written once, after the loop: per unit what
+        -- crafting cost and what buying did, and why it was not crafted
+        local crafted, craftedAt, craftedVs
+        local bought, boughtAt, boughtVs, boughtWhy, boughtMissing
         while n > 0 do
             local units = math_min(n, makes)
             -- one run crafted, against buying the units still needed, per unit: a run's spare units stay as made for
             -- the next crafts (a recipe that makes 3, a product that needs 1)
-            local run = NewTrial(trial)
             local runValue, runCapital = 0, 0
             local missing
             local cooldown = owner and FM.PicksCooldownWhy(craft, trial)
@@ -249,6 +365,7 @@ local function Take(key, n, part, trial, depth)
             end
             local none = cooldown or refused and not camp.soft
             if none then runValue = nil end
+            local run = not none and RunTrial(trial)
             for _, sub in ipairs(not none and craft.parts or EMPTY) do
                 local v, c = Take(sub.key, sub.n, sub, run, depth + 1)
                 if not v then
@@ -257,30 +374,25 @@ local function Take(key, n, part, trial, depth)
                 end
                 runValue, runCapital = runValue + v, runCapital + c
             end
-            local bought = NewTrial(trial)
-            local cost = Buy(key, units, bought)
+            local cost = Quote(key, units, trial)
             local secs = craft.secs and craft.secs / makes -- seconds of crafting per unit (nil: not known)
             if runValue and (not cost or not refused and FM.CraftBeatsBuying(runValue / makes, cost / units, secs)) then
                 run.parent = nil
                 Merge(trial, run)
-                -- false: nothing left to buy them (no reason in the line, the older run's no longer holds)
-                trial.craftWhy[key] = cost and { at = runValue / makes, vs = cost / units } or false
-                trial.crafted[key] = (trial.crafted[key] or 0) + makes
-                if owner then trial.cd[owner] = craft.recipe or Name(key) end
-                if station then trial.secs[station.name] = (trial.secs[station.name] or 0) + station.cast end
+                crafted, craftedAt, craftedVs = true, runValue / makes, cost and cost / units
+                Add(trial, "crafted", key, makes)
+                if owner then Put(trial, "cd", owner, craft.recipe or Name(key)) end
+                if station then Add(trial, "secs", station.name, station.cast) end
                 if makes > units then
-                    trial.made[key] = (trial.made[key] or 0) + makes - units
-                    trial.madeAt[key] = runValue / makes
+                    Put(trial, "made", key, (Get(trial, "made", key) or 0) + makes - units)
+                    Put(trial, "madeAt", key, runValue / makes)
                 end
                 -- the units used now at their share of the run; the gold for the whole run goes out now
                 value, capital = value + runValue * units / makes, capital + runCapital
             elseif cost then
-                bought.parent = nil
-                Merge(trial, bought)
-                -- why the plan buys: what crafting these units would have cost against buying them, or what ran out
-                -- (or its recipe's cooldown, FRV-520)
-                trial.buyWhy[key] = cooldown and { cooldown = cooldown } or refused
-                    or runValue and { at = runValue / makes, vs = cost / units, secs = secs } or { missing = missing }
+                TakeQuote(trial, key)
+                bought, boughtAt, boughtVs = true, runValue and runValue / makes, cost / units
+                boughtWhy, boughtMissing = cooldown or refused, missing
                 value, capital = value + cost, capital + cost
             else
                 if refused and not cooldown then PP.P.campShort = { key = key, why = refused.station, full = refused.full } end
@@ -288,6 +400,14 @@ local function Take(key, n, part, trial, depth)
                 return nil
             end
             n = n - units
+        end
+        -- false: nothing left to buy them (no reason in the line, the older run's no longer holds)
+        if crafted then Put(trial, "craftWhy", key, craftedVs and { at = craftedAt, vs = craftedVs } or false) end
+        -- why the plan buys: what crafting these units would have cost against buying them, or what ran out
+        -- (or its recipe's cooldown, FRV-520, a text)
+        if bought then
+            Put(trial, "buyWhy", key, type(boughtWhy) == "string" and { cooldown = boughtWhy } or boughtWhy
+                or boughtAt and { at = boughtAt, vs = boughtVs, secs = craft.secs and craft.secs / makes } or { missing = boughtMissing })
         end
         return value, capital
     end
@@ -320,23 +440,23 @@ local function PlanCraft(row, cap, unitsCap, sellAt, anyMargin, dep, extra, camp
     local trial = NewTrial()
     -- its recipe's cooldown (FRV-520): this pick casts it, no material run of it again
     local owner = FM.CooldownOwner and FM.CooldownOwner(row.craft)
-    if owner then trial.cd[owner] = row.craft.recipe or Name(row.key) end
+    if owner then Put(trial, "cd", owner, row.craft.recipe or Name(row.key)) end
     local plan = { runs = 0, value = 0, capital = 0, profit = 0, trial = trial, at = {} } -- at[n]: the value of its first n crafts (FRV-957)
     local maxRuns = math_floor(unitsCap / sure + 1e-9)
     PP.P.campMats = camp
     local at = camp and camp.room and camp.own
     local cast = at and FM.CampCast(row.craft) or 0
-    if at and camp.soft then trial.secs[at] = maxRuns * cast end
+    if at and camp.soft then Put(trial, "secs", at, maxRuns * cast) end
     while plan.runs < maxRuns do
         local run = NewTrial(trial)
         if at and not camp.soft then
-            if (trial.secs[at] or 0) + cast > camp.room[at] then
+            if (Get(trial, "secs", at) or 0) + cast > camp.room[at] then
                 plan.stop = "station"
                 plan.stopText = camp.full[at] .. (plan.runs > 0 and ": no more crafts fit" or camp.others[at]
                     and ": the plan's other crafts there leave no time for it" or ": not one craft fits")
                 break
             end
-            run.secs[at] = cast
+            Put(run, "secs", at, cast)
         end
         PP.P.campShort = nil
         local value, capital, ok = 0, 0, true
@@ -381,7 +501,7 @@ local function PlanCraft(row, cap, unitsCap, sellAt, anyMargin, dep, extra, camp
         -- what the crafts before it count more for in the bigger batch (Buy). It never turns this craft down: at that price
         -- it earns, so they do
         local raised = 0
-        for _, more in pairs(run.raised) do raised = raised + more end
+        for _, more in pairs(run.raised or EMPTY) do raised = raised + more end
         if plan.capital + capital + raised > cap then
             plan.stop = "gold"
             break
@@ -608,4 +728,5 @@ local function Tools(craft, reasons, c, camp)
 end
 
 -- Handed on to the files after this one
-PP.NewTrial, PP.PlanCraft, PP.KeyOfName, PP.Tools = NewTrial, PlanCraft, KeyOfName, Tools
+PP.NewTrial, PP.TrialPut, PP.TrialAdd = NewTrial, Put, Add
+PP.PlanCraft, PP.KeyOfName, PP.Tools = PlanCraft, KeyOfName, Tools

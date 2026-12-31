@@ -1,5 +1,9 @@
 # Changelog: Forever Free Market
 
+## 1.264.5
+
+- **Picks:** a new plan is made with less work and leaves far less memory for the game to clean up, so the game stutters less while it is computed. What it picks, and at which prices, is the same as before
+
 ## 1.264.4
 
 - **Buying, Selling, Cancelling, Upgrades and the check of flips:** a price check no longer hangs for seconds in the minutes after a deep scan. The game ignores one search in four then. Forever Free Market now notices it at once and searches again right away, and it first makes sure that the game has the item loaded ("Loading the item's data...", at most a second)

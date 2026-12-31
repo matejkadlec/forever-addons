@@ -186,15 +186,15 @@ end
 -- the station's time and its materials took some of it, it is judged buying them too (P.campTry, EvaluateKind). Materials your
 -- own pick crafted although their station does not fit: P.campForced
 function FM.CampUsed(camp, plan, st, reasons, row)
-    local trial, of = plan.trial, {}
+    local crafted, of = plan.trial.crafted or EMPTY, {}
     for key in pairs(camp.no) do
-        if (trial.crafted[key] or 0) > 0 then
+        if (crafted[key] or 0) > 0 then
             PP.P.campForced = PP.P.campForced or {}
             PP.P.campForced[key] = true
         end
     end
     for key, m in pairs(camp.of) do
-        local n = trial.crafted[key] or 0
+        local n = crafted[key] or 0
         if n > 0 then
             for _, part in ipairs(row.parts) do
                 local made = part.key == key and FM.CampPart(part)

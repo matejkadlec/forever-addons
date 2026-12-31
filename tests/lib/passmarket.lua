@@ -163,6 +163,13 @@ local function Text(value, out, seen)
     end
 end
 
+-- One value of it the same way
+function M.ValueText(value)
+    local out = {}
+    Text(value, out, {})
+    return table.concat(out)
+end
+
 function M.Text(FM, trade)
     local out = {}
     for _, field in ipairs(ROWS) do

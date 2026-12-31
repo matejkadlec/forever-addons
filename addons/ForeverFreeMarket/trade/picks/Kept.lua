@@ -414,13 +414,14 @@ end
 -- What a pick just judged takes from the pass (pick.took)
 function FM.TrialTook(pick)
     local trial = pick.trial
+    local short = trial.short or EMPTY
     local took = { used = {}, stock = {}, made = {}, invest = pick.invest or 0, deposit = pick.deposit or 0,
         held = ((pick.held or 0) > 0 and not PP.P.noStock) and pick.held or 0,
         tools = (pick.toolCost or 0) > 0 and FM.PickBrings(pick, pick.tools) or nil }
     -- the units no listing holds at your max price (FRV-381) leave the AH's listings to the picks after it
-    for key, n in pairs(trial.used) do took.used[key] = n - (trial.short[key] or 0) end
-    for key, n in pairs(trial.stock) do took.stock[key] = n end
-    for key, n in pairs(trial.made) do took.made[key] = n end
+    for key, n in pairs(trial.used or EMPTY) do took.used[key] = n - (short[key] or 0) end
+    for key, n in pairs(trial.stock or EMPTY) do took.stock[key] = n end
+    for key, n in pairs(trial.made or EMPTY) do took.made[key] = n end
     return took
 end
 

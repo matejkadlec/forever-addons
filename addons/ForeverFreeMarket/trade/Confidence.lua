@@ -331,18 +331,19 @@ end
 -- Returns the chance, its parts (Sum) and the numbers they come from (FM.ConfidenceOf's i; its mark: the item's, while others list
 -- it)
 local function Inputs(m, price, units, opts)
-    local i = { commodity = m.commodity, price = price, units = units, listed = opts.listed or m.listed, perDay = m.perDay }
+    local listed = opts.listed or m.listed
     if m.commodity then
-        i.median = m.median
-    else
-        i.bought, i.answers, i.usual, i.cost = m.bought, m.answers, m.usual, opts.cost
-        i.unsold = Unsold(m.listings, price, Minutes(m.now))
-        local ladder = opts.ladder
-        if ladder == nil then ladder = m.ladder end
-        if ladder then
-            i.under, i.at = Ahead(ladder, price, m.mark)
-            i.mark = ladder[1] and m.mark
-        end
+        return { commodity = m.commodity, price = price, units = units, listed = listed, perDay = m.perDay, median = m.median }
+    end
+    -- (a plan asks for hundreds of thousands: the nils make room for what is written below, so the table never grows, FRV-1220)
+    local i = { commodity = m.commodity, price = price, units = units, listed = listed, perDay = m.perDay, bought = m.bought,
+        answers = m.answers, usual = m.usual, cost = opts.cost, unsold = Unsold(m.listings, price, Minutes(m.now)),
+        under = nil, at = nil, mark = nil }
+    local ladder = opts.ladder
+    if ladder == nil then ladder = m.ladder end
+    if ladder then
+        i.under, i.at = Ahead(ladder, price, m.mark)
+        i.mark = ladder[1] and m.mark
     end
     return i
 end
@@ -365,6 +366,11 @@ function FM.ListingDeposits(key, units, kind)
     return out
 end
 
+-- One price the rule weighs, with room for what it finds of it (the nils, as in Inputs)
+local function Candidate(price)
+    return { price = price, floor = nil, i = nil, z = nil, parts = nil, C = nil, under = nil }
+end
+
 -- The prices the rule weighs, cheapest first: { { price, floor = true for "Sell at least" } }; nil when neither a listing of
 -- others nor a usual price is known. One copper under a price is a candidate only for a price of others: your own auctions
 -- are never undercut. bottom: the least it may be; floor: whether that is "Sell at least". own: your cheapest auction: while no
@@ -384,12 +390,12 @@ local function Candidates(m, others, bottom, floor, own)
     -- others stand at the least an auction may ask (1s): beside them, nobody can go under it
     local beside = not floor and not own and cheapest and cheapest - 1 < bottom and cheapest >= bottom
     local list, seen = {}, {}
-    if own then list[1], seen[own] = { price = own }, true end
+    if own then list[1], seen[own] = Candidate(own), true end
     local function Add(price)
         price = math_floor(price + 0.5)
         if price >= (own or bottom) and price <= most + 0.5 and not seen[price] then
             seen[price] = true
-            list[#list + 1] = { price = price }
+            list[#list + 1] = Candidate(price)
         end
     end
     if m.commodity then
@@ -407,10 +413,10 @@ local function Candidates(m, others, bottom, floor, own)
             end
         end
     end
-    if beside and not seen[bottom] then list[#list + 1] = { price = bottom } end
+    if beside and not seen[bottom] then list[#list + 1] = Candidate(bottom) end
     -- "Sell at least" itself, also where the whole market stands under it
     if floor and not own then
-        if not seen[bottom] then list[#list + 1] = { price = bottom } end
+        if not seen[bottom] then list[#list + 1] = Candidate(bottom) end
         for _, row in ipairs(list) do row.floor = row.price == bottom or nil end
     end
     table_sort(list, function(a, b) return a.price < b.price end)
@@ -450,7 +456,7 @@ function FM.ConfidencePrices(key, units, opts, last)
     local buyers = m.perDay or 0
     local lines, shorter, most = {}, 0, nil
     for _, hours in ipairs(FM.LISTING_LENGTHS) do
-        local best, near, above
+        local best, bestChance, bestGain, near, nearChance, above -- (best, near: rows)
         for _, row in ipairs(list) do
             local chance = ChanceOf(row.z, row.C, hours)
             local open = row.under <= math_max(1, buyers * hours / 24) and chance >= shorter
@@ -458,10 +464,10 @@ function FM.ConfidencePrices(key, units, opts, last)
                 local gain = units * (chance * ((1 - AH_CUT) * row.price - (opts.cost or 0)) - (1 - chance) * (deposits[hours] or 0))
                 local paying = open and not row.floor
                 -- the price that comes closest where none is one: the best chance above "Sell at least", else that
-                if not near or paying and (not above or chance > near.chance) then near = { row = row, chance = chance } end
+                if not near or paying and (not above or chance > nearChance) then near, nearChance = row, chance end
                 above = above or paying
-                if open and chance >= PRICE.LEAST and gain > 0 and (not best or gain * chance > best.gain * best.chance) then
-                    best = { row = row, chance = chance, gain = gain }
+                if open and chance >= PRICE.LEAST and gain > 0 and (not best or gain * chance > bestGain * bestChance) then
+                    best, bestChance, bestGain = row, chance, gain
                 end
             end
         end
@@ -469,14 +475,14 @@ function FM.ConfidencePrices(key, units, opts, last)
         if not above and opts.floor then best = nil end
         local line = { hours = hours }
         local of = best or near
-        if of then line.chance, line.parts, line.i = of.chance, of.row.parts, of.row.i end
+        if of then line.chance, line.parts, line.i = best and bestChance or nearChance, of.parts, of.i end
         if best then
-            line.price, line.gain, shorter = best.row.price, best.gain, best.chance
-            line.late = most and best.gain < most or nil
-            most = math_max(most or best.gain, best.gain)
+            line.price, line.gain, shorter = best.price, bestGain, bestChance
+            line.late = most and bestGain < most or nil
+            most = math_max(most or bestGain, bestGain)
             line.little = line.parts.unknown and true or nil
         else
-            line.why = above and near.chance < PRICE.LEAST and "fair" or "pays"
+            line.why = above and nearChance < PRICE.LEAST and "fair" or "pays"
         end
         lines[hours] = line
         if hours == last then break end
