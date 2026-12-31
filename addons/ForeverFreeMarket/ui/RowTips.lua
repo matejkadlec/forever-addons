@@ -117,8 +117,8 @@ FM.ROW_TIP_TABS = {
     } },
     { id = "flips", label = "Flip", group = "market", sections = {
         { id = "flip", label = "The flip", default = true,
-            tip = "The break-even price, a Dip's chances to be back and how much of a Buy-out sells; a Vendor flip's vendor, its price and the profit per unit." },
-        { id = "sell", label = "Sell", default = true, tip = TIP_SELL },
+            tip = "The break-even price and a Dip's chances to be back; a Vendor flip's vendor, its price and the profit per unit." },
+        { id = "sell", label = "Sell", default = true, tip = TIP_SELL .. " For a flip listed now also what lowers its Confidence the most." },
         { id = "why", label = "Why", default = true,
             tip = "Why it is a flip: the usual price against the price now, the buyers and what is listed." },
         { id = "backtest", label = "Backtest", default = false,
@@ -132,7 +132,7 @@ FM.ROW_TIP_TABS = {
         { id = "market", label = "Market", default = true,
             tip = "Others' listings, the usual price, your cheapest and how old the prices are." },
         { id = "listing", label = "Listing", default = true,
-            tip = "The price to list at, the deposits, how long it takes to sell, how your last listings sold and your profit." },
+            tip = "The price to list at, the deposits, the price and Confidence for 2, 8 and 24 hours, how your last listings sold and your profit." },
     } },
     { id = "auctions", label = "Cancelling", group = "ah", sections = {
         { id = "market", label = "Market", default = true,

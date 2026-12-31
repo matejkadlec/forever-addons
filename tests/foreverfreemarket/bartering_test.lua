@@ -175,7 +175,8 @@ H.test("bartering: a Vendor flip is bought at the converted price", function()
     local offer = v and v.best
     H.eq(offer and offer.unit, 90, "the offer the pass reads: 90c")
     local row = FM.VendorFlipRow({ key = ITEM, offer = offer, offers = v.offers, vendorUnit = offer.unit, sell = 800,
-        profit = 800 * 0.95 - offer.unit, flipMax = 20, flipDep = 5, flipCommodity = true, qty = 60, own = 0 })
+        profit = 800 * 0.95 - offer.unit, flipMax = 20, flipAt = 800, flipChance = 0.6, flipDep = 5,
+        flipCommodity = true, qty = 60, own = 0 })
     H.same({ row.units, row.top, row.cost, row.unitProfit }, { 20, 90, 1800, 800 * 0.95 - 90 }, "20 bought at 90c each")
 end)
 

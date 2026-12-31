@@ -74,7 +74,7 @@ H.test("watch conditions: 10% under its usual price of 1s: 91c is not met, 90c i
     local FM, env = Load()
     local usual = 100
     -- the Flip tab's signals: a usual price of 1s, a fresh dip, a steady price, the usual units listed
-    FM.FlipSignals = function() return { u72 = usual, fresh = true, swing = 0.2, listed72 = 100 } end
+    FM.FlipSignals = function() return { u72 = usual, fresh = true, conf = 0.8, swing = 0.2, listed72 = 100 } end
     H.eq(FM.WatchSave(LEATHER, { b = 10 }, env.clock), true, "saved without a price")
     H.eq(FM.WatchLabel(FM.WatchOf(LEATHER)), "10% under usual", "its label")
     H.eq(#Scan(FM, env, { [LEATHER] = { { 91, 5 } } }), 0, "91c: not met")
@@ -99,7 +99,7 @@ H.test("watch conditions: the dip is the Flip tab's: the same usual price, 25% b
     local FM, env = Load()
     H.eq(FM.WATCH_DIP_PCT, 25, "25% by default")
     H.eq(1 - FM.WATCH_DIP_PCT / 100, FM.FLIP.DIP, "the Flip tab's dip depth")
-    local st = { u72 = 13000, u7d = 12000, buyers = 300, listed72 = 40, swing = 0.2, fresh = true, floor = 1,
+    local st = { u72 = 13000, u7d = 12000, buyers = 300, listed72 = 40, swing = 0.2, fresh = true, conf = 0.8, floor = 1,
         commodity = true }
     -- the market itself 30% under usual: a Dip (or a Buy-out) on the Flip tab
     local ladder = { { 8400, 3 }, { 8450, 4 }, { 8500, 10 }, { 8600, 20 } }
@@ -117,7 +117,7 @@ end)
 -- review round 1 of PR 120: the watch's dip is the Flip tab's test, not one cheap unit
 H.test("watch conditions: one cheap unit is no dip, nor a price under usual for over a day, as on the Flip tab", function()
     local FM, env = Load()
-    local st = { u72 = 12000, buyers = 300, listed72 = 40, swing = 0.2, fresh = true, floor = 1, commodity = true }
+    local st = { u72 = 12000, buyers = 300, listed72 = 40, swing = 0.2, fresh = true, conf = 0.8, floor = 1, commodity = true }
     FM.FlipSignals = function() return st end
     FM.WatchSave(LEATHER, { b = FM.WATCH_DIP_PCT }, env.clock)
     -- one unit at 70% of usual, the market at 99%

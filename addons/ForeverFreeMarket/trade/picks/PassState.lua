@@ -271,7 +271,7 @@ end
 -- for the plan (P.listed)
 function FM.PickLength(row, n, listed, cost, o)
     local key, at = row.key, o.at
-    local dep8 = Deposit8(key, at or row.sell)
+    local dep8 = Deposit8(key, at or row.clear or row.sell) -- (a flip row's clear: the price its rule judged that by, FRV-1025)
     local id = not o.ladder and table_concat({ key, n, listed, math_floor(cost * 100 + 0.5), at or "-", o.later and "later" or "" }, " ")
     PP.P.listed, PP.P.markets = PP.P.listed or {}, PP.P.markets or {}
     if PP.P.asked then PP.P.asked["market " .. key] = true end -- (what a kept look of its candidate goes by, FRV-770)

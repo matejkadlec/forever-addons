@@ -67,7 +67,7 @@ local _, FM = ...
 --   * A row's id comes from its auction (its ID, else its post or event), so a sticky window keeps its row across
 --     redraws (ui/table/Tooltips.lua RowId)
 --   * Sells in (FRV-51): how long Ahead plus the auction's units take to sell at the rate the item sold lately (the
---     units per 12h behind C/24h, FM.SellDuration), against its time left: in time or not, unknown without a rate,
+--     units per 12h behind C/24h, FM.SoldRate), against its time left: in time or not, unknown without a rate,
 --     a view or a time left. Cancelling (the ban icons of the Cancel column, Undercut scan, Cancel undercut) is
 --     ui/AuctionsCancel.lua; a cancelled auction leaves the read at once (scan/Ledger.lua AUCTION_CANCELED; a sold or
 --     expired one, which fires that event too, stays and turns Sold or Expired by the AH's word, FRV-826)
@@ -412,14 +412,14 @@ local function Market(row, view, now, running)
 end
 
 -- Sells in (FRV-51): the seconds Ahead plus the auction's units take at the units the item sold per 12h lately (the
--- rate behind C/24h, FM.SellDuration; none sold: never), and whether that is within its time left (inTime: true,
+-- rate behind C/24h, FM.SoldRate; none sold: never), and whether that is within its time left (inTime: true,
 -- false, nil when the rate, the view or the time left is not known; a read without seconds left runs at most until
 -- row.latest). rates caches each item's rate (false: not measured)
 local function SellsIn(row, now, rates)
-    if row.ahead == nil or not FM.SellDuration then return end
+    if row.ahead == nil or not FM.SoldRate then return end
     local rate = rates[row.key]
     if rate == nil then
-        local ok, _, value = pcall(FM.SellDuration, row.key)
+        local ok, value = pcall(FM.SoldRate, row.key)
         rate = (ok and IsNumber(value) and value >= 0) and value or false
         rates[row.key] = rate
     end
@@ -955,17 +955,14 @@ local function DepositOf(row)
     return nil
 end
 
--- The price a repost of an undercut auction would list at: the Sell tab's List at on the same view (your own cheapest
--- auction left out: it is the one to replace)
+-- What a repost of an undercut auction would list at (FM.SellListing): Selling's rule on the same view, the auction itself left
+-- out: it is the one to replace
 local function RepostAt(row)
-    if not (FM.SellListAt and row.view) then return nil end
-    local ladder, qty = {}, 0
-    for _, level in ipairs(row.view.levels) do
-        ladder[#ladder + 1] = { level[1], level[2] }
-        qty = qty + level[2]
-    end
-    local ok, price = pcall(FM.SellListAt, row.key, { ladder = ladder, qty = qty })
-    return ok and IsNumber(price) and price or nil
+    if not (FM.SellListing and row.view) then return nil end
+    local ladder = {}
+    for _, level in ipairs(row.view.levels) do ladder[#ladder + 1] = { level[1], level[2] } end
+    local ok, listing = pcall(FM.SellListing, row.key, row.units, { view = { ladder = ladder, t = row.view.t }, less = row.units })
+    return ok and listing or nil
 end
 
 -- "just now", "12 min ago", "3h ago"
@@ -1107,10 +1104,10 @@ function FM.AuctionsTooltipLines(tip, row, above)
             -- a repost's price and the sales rate are the item's, which mix its variants
             if row.undercut and not row.variants then
                 local repost = RepostAt(row)
-                if repost and row.cost and repost * (1 - CUT) < row.cost then
-                    Line(tip, "Repost at", Money(repost) .. ORANGE .. "  under what the units cost you: hold|r")
-                elseif repost then
-                    Line(tip, "Repost at", Money(repost) .. GREY .. "  Selling's List at|r")
+                if repost and repost.why then
+                    Line(tip, "Repost at", ORANGE .. FM.NO_PRICE[repost.why] .. ": hold|r")
+                elseif repost and repost.listAt then
+                    Line(tip, "Repost at", Money(repost.listAt) .. GREY .. "  Selling's List at|r")
                 end
             end
             -- Ahead and your units at the rate the item sold lately, against the time left (FRV-51)

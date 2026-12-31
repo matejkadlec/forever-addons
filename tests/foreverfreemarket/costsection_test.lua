@@ -261,9 +261,9 @@ H.test("cost section: the floor is the same for any listing length (case 9)", fu
     local FM, _, state, r = Session()
     Holds(r, state, "1001", 120, "120|50400|b:" .. NOW .. ":120:50400")
     state.Pays("1001", 150, 200)
-    FM.SellDuration = function() return 2 end
+    FM.GetSettings().tableSellLength = "8"
     local at8 = Lines(FM, "1001", true)
-    FM.SellDuration = function() return 3 end
+    FM.GetSettings().tableSellLength = "24"
     H.same(Lines(FM, "1001", true), at8, "the same rows")
 end)
 

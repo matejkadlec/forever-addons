@@ -160,7 +160,7 @@ end
 
 -- flip_cases.txt -> list of { name, ladder = { { unit, units } }, st = { name = value }, lim = { ... } or nil,
 -- expect = { name = value } or nil, none = the reason or nil }. Values: numbers, "none" -> nil, kind stays a string,
--- commodity / fresh / any 1 -> true and 0 -> false
+-- commodity / fresh / any 1 -> true and 0 -> false; st.conf is 0.80 where a case gives none
 function F.FlipCases(path)
     local cases, case = {}, nil
     local flags = { commodity = true, fresh = true, any = true, thin = true }
@@ -195,6 +195,7 @@ function F.FlipCases(path)
             end
         elseif words[1] == "st" then
             case.st = Values(words, 2)
+            case.st.conf = case.st.conf or 0.80 -- the Confidence of a flip listed now (FRV-1025)
         elseif words[1] == "lim" then
             case.lim = Values(words, 2)
         elseif words[1] == "expect" then

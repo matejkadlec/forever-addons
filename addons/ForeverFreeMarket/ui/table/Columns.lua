@@ -219,21 +219,17 @@ local FLIP_COLUMNS = {
         text = function(r)
             return Count(r.units) .. GREY .. (r.kind == "vendor" and " at|r " or " up to|r ") .. Money(r.top)
         end, sort = function(r) return r.cost end },
-    { title = "List at", tip = "List at: the price to list them at, now for 8h (Underpriced and Buy-out: just under the cheapest listing that stays; a Vendor flip: its usual list price) or once the price is back (Dip, the hours estimated from the units of others under it).",
+    { title = "List at", tip = "List at: the price to list them at, now for 8h (Underpriced, Buy-out and Vendor flip: of the prices the listings that stay leave, the one with the most profit x Confidence, as Selling lists them) or once the price is back (Dip, the hours estimated from the units of others under it).",
         width = 144, text = function(r)
             return Money(r.sell) .. GREY .. (r.kind == "dip" and string_format("  wait ~%dh", r.hours or 0) or "  now, 8h") .. "|r"
         end, sort = function(r) return r.sell end },
-    { title = "Sells", tip = "Sells: the chance it sells in that time, measured on the author's realm (an estimate for yours): an Underpriced flip's listing sells about 55% of an item's units in 8h (80% of a commodity's), a Buy-out's or a Vendor flip's 75% of an item's (40% of a commodity's, a Buy-out in a thin market 60%), a Buy-out over one listing that share of one listing; a Dip, how often the price was back within a day in the backtest.",
+    { title = "Conf.", tip = FM.GuideWordTip("conf", "A Dip shows how often the price was back within a day in the backtest."),
         width = 110, text = function(r)
             if r.kind == "dip" then return string_format("%d%% back in a day", math_floor((r.p24 or 0) * 100 + 0.5)) end
-            -- a buy over one listing (FRV-279): the rest counts at half the list price
-            if r.batch and r.units > r.batch then
-                return string_format("%d%% of one listing (%s) in 8h", math_floor((r.chance or 0) * 100 + 0.5), Count(r.batch))
-            end
-            return string_format("%d%% in 8h", math_floor((r.chance or 0) * 100 + 0.5))
+            return string_format("%d%%", math_floor((r.chance or 0) * 100 + 0.5))
         end, sort = function(r) return r.kind == "dip" and r.p24 or r.chance end },
     -- the expected profit; the sort counts a Dip's wait (FM.FlipRule's score: expected x 8 / (8 + the hours))
-    { title = "Profit", tip = "Profit: the expected profit of the whole flip after the 5% AH cut: what sells in the listing's time, the rest listed again at 85% with its deposit lost. A Dip: its chance that the price comes back, and what such a listing then brought in the backtest. Sorted by profit per 8 hours: a Dip's wait counts.",
+    { title = "Profit", tip = "Profit: the expected profit of the whole flip after the 5% AH cut: the share of its units that its Confidence says earns the profit at List at, the rest loses its deposit. A Dip: its chance that the price comes back, and what such a listing then brought in the backtest. Sorted by profit per 8 hours: a Dip's wait counts.",
         width = 76, text = function(r) return P1g(r.expected) end, sort = function(r) return r.score end, default = true },
     { title = "Worst", tip = "Worst: nothing sells in time (Underpriced, Buy-out, Vendor flip) or the price does not come back (Dip): sold later at 85%, the deposit lost.",
         width = 76, text = function(r) return P1g(r.worst) end, sort = function(r) return r.worst end },

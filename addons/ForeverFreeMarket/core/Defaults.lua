@@ -107,8 +107,8 @@ FM.DEFAULTS = {
     tableShiftTips = true, -- market table and Auction House pages: tooltips of buttons, tabs, inputs, dropdowns and
                            -- checkboxes only while Shift is held (FRV-155, FRV-186, FRV-937); false = all on plain hover
                            -- (the default from 1.164 to 1.223; a saved one stays)
-    tableSellLength = "auto", -- "Selling tab length" (FRV-599): what the Sell tab's Length starts at, "auto" (2 or 8 hours by
-                              -- the rule of FM.ListingLength; FM.SellLength), "2", "8" or "24" hours
+    tableSellLength = "auto", -- "Selling tab length" (FRV-599): what the Sell tab's Length starts at, "auto" (the longest
+                              -- that earns its deposit; FM.SellListing), "2", "8" or "24" hours
     tableSellBid = false, -- "Starting bid on the Selling tab" (FRV-810): the post bar has a Bid box for an item sold per auction
     tableSellCheck = true, -- "Check price before selling at a loss" (FRV-1232): the post bar's button reads "Check price" for a
                            -- price it filled in that is under what the units cost (ui/sell/Post.lua Doubt)

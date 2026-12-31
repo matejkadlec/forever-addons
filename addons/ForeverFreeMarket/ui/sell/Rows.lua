@@ -9,15 +9,17 @@ local _, FM = ...
 --     (FRV-504, FRV-744: row.id = key, or key .. "/" .. bonus IDs; trade/Variants.lua); ignored items show in Items >
 --     Ignored only (ui/table/Rows.lua). Units in the bank are named in the
 --     row tooltip: they can't be posted from there
---   * List at: the table's one rule (FM.SellListAt, trade/calc/SellShare.lua) on the newest search of the item (FM.live, when
---     it is newer than the latest snapshot), else on the latest snapshot; your own cheapest auction is never
---     undercut. Over the item's last 7 days it is half way back to them (FM.RisenListPrice, FRV-783; the tooltip says why).
---     Orange: the cheapest listing is under 80% of the usual price (the market is low today). A variant's:
---     the same rule on the listings of that variant alone (FM.VariantPrice); with none, its usual price, else an
---     estimate from the other variants (orange, the tooltip says so): never empty
---   * Length: that of the item's pick on the Picks tab (FM.PickHours, FRV-830), else 2h or 8h, the one that brings more
---     for the row's units at List at (FM.ListingLength, FRV-828; the row tooltip says why), or the one length of Settings > Marketplace > "Selling tab length" (FM.SellLength, FRV-599). The
---     bar's follows the row's (a check of the price can move it) until you choose one; Deposit: the AH's calculator at the AH,
+--   * List at and Length (FRV-1024): the price rule's (FM.SellListing, trade/calc/SellShare.lua, over FM.ConfidencePrices) for
+--     the row's units, what they cost you and their "Sell at least", on the newest search of the item (FM.live, when it is
+--     newer than the latest snapshot), else on the latest snapshot: a price for 2, 8 and 24 hours with its Confidence, the
+--     longest one that earns its deposit, or the one length of Settings > Marketplace > "Selling tab length". Your own
+--     cheapest auction is never undercut (FRV-912). A variant's: the same on the listings of that variant alone
+--     (FM.VariantPrice) and its usual price; without either an estimate from the other variants (orange, the tooltip says
+--     so). Orange too: the cheapest listing is under 80% of the usual price (the market is low today)
+--   * A row the rule has no price for (row.why: no fair chance, or none that pays) says so in place of its numbers. No post
+--     selects it as the next row (SelectNext); selected by hand it goes out at the price you type
+--   * The bar's price and length follow the row's (a check of the price can move them) until you choose one, and its price the
+--     length you choose; Deposit: the AH's calculator at the AH,
 --     trade/Cost.lua's estimate away from it; You get: all units after the 5% cut; Profit: You get less the gold the
 --     units cost (FM.PaidBasis: your pool of the item, trade/Pool.lua; looted units cost nothing, FRV-395; red = a
 --     loss), for the share of units whose cost is known; "-" without one
@@ -308,57 +310,47 @@ local function ProfitOf(key, units, get)
     return math_floor(get * share - gold), known, gold
 end
 
--- What one of these units cost you, as ProfitOf counts it (the average of those whose cost is known); nil when none is
-local function UnitCost(key, units)
-    local goldN, gold, freeN = FM.PaidBasis(key, units)
-    if goldN + freeN <= 0.0005 then return nil end
-    return gold / (goldN + freeN)
-end
-
--- One row: what you hold of an item (or of one variant of it) and what listing it pays. listings: your auctions per item
--- (FM.OwnListings), asked only for a variant
+-- One row: what you hold of an item (or of one variant of it) and what listing it pays. listings: your auctions per item at the
+-- open Auction House (HouseOwn); a variant counts those of all its item's variants, whose buyers are the same
 local function Row(h, listings)
-    local key = h.key
-    local p, at, listAt, src, usual, floor, usualDays, why, ownMin, listed
+    local key, units, kind = h.key, h.units, FM.SearchKind(h.key)
+    local p, at, usual, usualDays, own, upTo, last
+    local yours = listings()[key]
+    local o = { kind = kind, listed = yours and yours.n or 0 }
     if h.variants then
-        local price = FM.VariantPrice(key, h.bonus, AskedSince(key))
-        p, at, listAt, src, usual, floor = price, price.at, price.listAt, price.src, price.usual, price.floor
-        usualDays, why, ownMin = price.days, price.why, price.ownMin
-        -- the Length's rule counts the buyers of the item, all its variants together, and so your listed units: from your
-        -- auctions, as Picks counts them (a check of one variant tells nothing of the others, nor the item's last answer
-        -- or snapshot of what you posted or cancelled since)
-        local yours = listings()[key]
-        listed = yours and yours.n
+        p = FM.VariantPrice(key, h.bonus, AskedSince(key))
+        at, usual, usualDays, own, upTo = p.at, p.usual, p.days, p.ownMin, p.upTo
+        o.usual, o.guess = usual or false, p.guess
+        last = FM.HouseGear(key)
     else
         p, at = PriceOf(key)
-        listed = p and p.own
-        -- what you posted since the search that prices it (FRV-755)
-        local own = FM.OwnCheapest(key, nil, at)
-        listAt, src, usual, floor, usualDays, why = FM.SellListAt(key, p, own)
-        ownMin = p and p.ownMin
-        if own and not (IsNumber(ownMin) and ownMin <= own) then ownMin = own end
+        usual, usualDays = FM.UsualNow(key, FM.Now())
+        -- also what you posted since the search that prices it (FRV-755)
+        own = FM.OwnCheapest(key, nil, at)
+        if p and IsNumber(p.ownMin) and not (own and own <= p.ownMin) then own = p.ownMin end
+        upTo = p and p.partial and p.upTo or nil
+        last = FM.HouseR().last
     end
-    local kind = FM.SearchKind(key)
-    local units = h.units
-    local duration, rate, lengthWhy = FM.SellLength(key, { n = units, price = listAt, cost = UnitCost(key, units),
-        listed = listed, commodity = kind == "c", kind = kind, usual = usual })
-    local row = { id = h.id, key = key, sell = true, units = units, slots = h.slots, p = p, at = at, listAt = listAt, src = src,
-        usual = usual, usualDays = usualDays, why = why, floor = floor, duration = duration, rate = rate, kind = kind, variants = h.variants, bonus = h.bonus,
-        name = h.name, link = h.slots[1] and h.slots[1].link or nil }
-    row.ownMin, row.lengthWhy = ownMin, lengthWhy
+    -- (the Market Data's prices are an estimate, no view)
+    o.view = { ladder = p and p.ladder or {}, upTo = upTo, t = at or last and last.source ~= "pack" and last.t or nil }
+    o.own = own
+    local L = FM.SellListing(key, units, o)
+    local row = { id = h.id, key = key, sell = true, units = units, slots = h.slots, p = p, at = at, listing = L, lines = L.lines,
+        listAt = L.listAt, src = L.src, why = L.why, duration = L.duration, usual = usual, usualDays = usualDays, kind = kind,
+        ownMin = own, variants = h.variants, bonus = h.bonus, name = h.name, link = h.slots[1] and h.slots[1].link or nil }
     local _, sellable, sellableBags = FM.Owned(key)
     row.bank = math_max(0, (sellable or 0) - (sellableBags or 0))
     local cheapest = p and p.ladder and p.ladder[1] and p.ladder[1][1]
     row.cheapest = cheapest
     row.low = (IsNumber(cheapest) and IsNumber(usual) and cheapest < MARKET_LOW * usual) or false
-    row.estimate = src == "est" or nil
-    row.deposit = Deposit(key, units, duration, kind, nil)
-    if listAt then row.youGet = math_floor(listAt * units * (1 - CUT)) end
+    row.estimate = L.src == "est" or nil
+    row.deposit = Deposit(key, units, L.duration, kind, nil)
+    if L.listAt then row.youGet = math_floor(L.listAt * units * (1 - CUT)) end
     row.profit, row.knownN, row.paid = ProfitOf(key, units, row.youGet)
     return row
 end
 
--- Your auctions at the open Auction House (FRV-896)
+-- Your auctions at the open Auction House (FRV-896), with what you posted since they were read last
 local function HouseOwn()
     return FM.InHouse(FM.openHouse, FM.OwnListings)
 end
@@ -366,7 +358,7 @@ end
 -- The rows of the tab (ui/table/Rows.lua filters, searches and sorts them)
 function FM.SellTabRows()
     local rows, byKey = {}, nil
-    local function Listings() -- read once, when the first variant asks
+    local function Listings() -- (read once)
         byKey = byKey or HouseOwn()
         return byKey
     end

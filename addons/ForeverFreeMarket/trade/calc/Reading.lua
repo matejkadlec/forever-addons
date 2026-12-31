@@ -190,18 +190,49 @@ function FM.DayPrices(key, now)
     return DayAverages(DayLows(key, now))
 end
 
+-- How a flip of an item is listed (FRV-1025), for the flip rule (st.list of FM.FlipRule): as Picks lists it (FM.PickLength) and
+-- Selling the units once they are yours, at the price rule's price for 8h (FM.ConfidencePrices, trade/Confidence.lua: never under
+-- what a unit cost) among the listings of others that stay after the buy, with its Confidence. st = its signals. o: listed = your
+-- units on the AH (nil: those known), markets = { [key] = FM.ConfidenceMarket's } to look in and to keep it in.
+-- Returns the function (units, the cost of one, the listings that stay, the rule's own price, any) -> the price, its Confidence,
+-- why the rule has none ("fair" or "pays": the price is then the one that came closest; with any, an amount you set, the flip
+-- rule's own) and its line
+function FM.FlipLister(key, now, st, o)
+    local markets = o and o.markets or {}
+    return function(units, cost, stay, own, any)
+        local market = markets[key] or FM.ConfidenceMarket(key, now)
+        markets[key] = market
+        -- (what the signals know of its usual price, where the item's days tell none)
+        local usual = FM.FlipUsual(st)
+        if market.commodity then market.median = market.median or usual else market.usual = market.usual or usual end
+        local eight = FM.Deposit and FM.Deposit(key, 1, 2)
+        eight = type(eight) == "number" and eight or FLIP.DEPOSIT_SHARE * own
+        local two = FM.Deposit and FM.Deposit(key, units, 1)
+        local opts = { market = market, listed = o and o.listed, cost = cost, floor = cost / (1 - AH_CUT), ladder = stay,
+            deposits = { [2] = type(two) == "number" and two / units or eight / 4, [8] = eight } }
+        local lines = FM.ConfidencePrices(key, units, opts, 8)
+        local line = lines and lines[8]
+        if line and line.price then return line.price, line.chance, nil, line end
+        if line and not any then return line.i.price, line.chance, line.why, line end
+        local chance, parts, i = FM.Confidence(key, own, units, 8, opts)
+        return own, chance, nil, { hours = 8, price = own, chance = chance, parts = parts, i = i }
+    end
+end
+
 -- A row of the Flip tab: the flip rule on the item's whole ladder (FM.FlipOf: FM.FlipRule, and never an item vendors
 -- sell, FRV-233), with the signals of its records. t = the snapshot's time (how old the prices are). any: a flip whose
 -- amount you set (FRV-188, review round 2 of PR 90): its row also where the market's gates (usual price under 20c, few
 -- buyers, stock, the batch, a fresh dip) leave none, which only the tab leaves out. ladder, live: the listings it is
 -- judged on and the AH search they came from (FM.FlipLadder, FRV-390; nil: the snapshot's): its prices are of that
 -- search's time (row.t; row.live), the signals stay the snapshot's.
--- The second value: why vendors took the flip (FM.FlipOf), for the "Not in the picks" reason
+-- The second value: why vendors took the flip (FM.FlipOf), for the "Not in the picks" reason; the third: why its listing
+-- makes it none (no fair chance to sell, no expected profit; FRV-1025), for the same
 local function FlipRow(key, p, now, t, any, ladder, live)
     local st = FlipSignalsOf(key, t or now, p)
-    st.floor = FM.MinListPrice(key, p)
-    local f, vendorWhy, under = FM.FlipOf(key, ladder or p.ladder, st, any and { any = true } or nil)
-    if not f then return nil, vendorWhy end
+    st.floor, st.list = FM.MinListPrice(key, p), FM.FlipLister(key, now, st)
+    local f, vendorWhy, under, why, unfair = FM.FlipOf(key, ladder or p.ladder, st, any and { any = true } or nil)
+    st.list = nil -- (the signals are kept, what the item's market was read into is not)
+    if not f then return nil, vendorWhy, unfair and why or nil end
     f.key, f.st, f.t = key, st, live and live.t or t
     f.live = live and live.t or nil
     f.strategy = FLIP.NAME[f.kind]
@@ -305,34 +336,20 @@ end
 -- A row of the Flip tab judged as Picks judges it (FRV-390): on the newest AH search of the item since the snapshot t
 -- when there is one (FM.FlipLadder; the row's prices are of its time), else on the snapshot. No row when that search
 -- leaves no flip of the snapshot's, or a newer browse search shows its buy gone (FRV-391): the third value then says
--- why, for Picks' "Not in the picks" (only for an item the snapshot made a flip of). The second value as FlipRow's
+-- why, for Picks' "Not in the picks" (only for an item the snapshot made a flip of), as it does where its listing makes it
+-- none. The second value as FlipRow's
 local function FlipRowNow(key, p, now, t, any)
     local ladder, live = FM.FlipLadder(key, t, p.ladder)
-    local row, why = FlipRow(key, p, now, t, any, ladder, live)
+    local row, why, unfair = FlipRow(key, p, now, t, any, ladder, live)
     if row then
         local b = FM.FlipBrowseGone(key, t, row.top)
         if not b then return row, why end
         return nil, nil, FM.FlipGoneWhy(key, t, b, row.top)
     end
-    if not live or why then return nil, why end
+    if not live or why or unfair then return nil, why, unfair end
     -- the snapshot's own flip, which the search shows gone
     if not FlipRow(key, p, now, t, any) then return nil end
     return nil, nil, FM.FlipGoneWhy(key, t, live)
-end
-
--- Why a flip listed now lists under the cheapest listing of others that stays, nil when it lists just under it: "Under
--- the cheapest listing that stays (7g 00s): a flip lists at most 110% of the usual price 5g 40s, ..." (the tooltips); a
--- Buy-out under thin listings lists at most at the Dip's target
-function FM.FlipCapText(f)
-    if not (f and f.next and f.U) then return nil end
-    if f.capped then
-        return string_format("Under the cheapest listing that stays (%s): a flip lists at most 110%% of the usual price %s, an item listed far above it may not sell.",
-            FM.FormatMoney(f.next), FM.FormatMoney(f.U))
-    elseif f.atTarget then
-        return string_format("Under the cheapest listing that stays (%s): a Buy-out lists at most at 95%% of the usual price %s, where a dip's price comes back to.",
-            FM.FormatMoney(f.next), FM.FormatMoney(f.U))
-    end
-    return nil
 end
 
 -- Whether a flip row's prices are old (FRV-135): the newer of its snapshot (row.t) and an AH search of its item since

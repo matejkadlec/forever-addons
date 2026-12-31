@@ -6,7 +6,9 @@
 #   st <name>=<value> ...        the signals (FM.FlipSignals): commodity and fresh 1/0, none = not known; dep8 = the 8h
 #                                deposit of one unit (none: 7% of the list price); floor, under as FM.FlipRule reads;
 #                                med24 = the median robust price of the last 24h's records before the newest one
-#                                (left out: not known: no slide for a dear item's Dip, one for a commodity's, FRV-852)
+#                                (left out: not known: no slide for a dear item's Dip, one for a commodity's, FRV-852);
+#                                conf = the Confidence of a flip listed now, at the rule's own price (FRV-1025; left out:
+#                                0.80; what the price rule makes of it: list_price_cases.txt)
 #   lim <name>=<value> ...       what a pick may buy: maxUnits, maxCost, any (1); held = the units of it held (FRV-853)
 #   expect <name>=<value> ...    the row: kind, units, top, cost, sell (the list price), chance, hours, expected, worst,
 #                                wall, depth (a Dip's units of others under its target), batches (a Dip's, 1 or 2); or
@@ -49,26 +51,33 @@
 # hand (Elixir_of_Wicked_Regeneration, over 1g, the day before not known: 0.57 x (2 x (0.98 x 14571.1 - 0.4 x 1073.66) -
 # 16194) + 0.43 x -5264.665 = 4295; Prehistoric_Pulled_Raptor, 80 x 24 / 804.95 = 2.4h after a slide: 0.91 x (16 x (0.98
 # x 2197.35 - 0.4 x 161.91) - 23984) + 0.09 x -7207.48 = 7936), and added the cases at the end. No reason changed.
+# FRV-1025 (a flip listed now goes by the Confidence of its listing, conf, in place of a fixed share: FLIP.SELLS,
+# SELLS_UNDER, THIN_SELLS and the half list price of the units beyond one listing are gone) changed the chance and the
+# expected of the Underpriced flips and the Buy-outs that state them, and the worst of the four that bought more than one
+# listing, each worked out by hand: expected = conf x (units x 0.95 x sell - cost) - (1 - conf) x units x dep8, worst =
+# units x (0.85 x 0.95 x sell - dep8) - cost (Deepfury_Bracers: 0.8 x (84548.1 - 65599) - 0.2 x 6229.86 = 13913;
+# buyout_level_then_jump: 0.8 x (20 x 9024.05 - 100000) - 0.2 x 20 x 664.93 = 61725), and added the cases at the end. No
+# row and no other reason changed.
 
 case Deepfury_Bracers
 ladder 65599x1 88999x4
 st commodity=0 u72=84000 u7d=112947.9318 buyers=15.1446 listed72=7 swing=1.0296 fresh=1 dep8=6229.86
-expect kind=under units=1 top=65599 cost=65599 sell=88998 chance=0.55 hours=0 expected=10439 worst=37 wall=88999
+expect kind=under units=1 top=65599 cost=65599 sell=88998 chance=0.8 hours=0 expected=13913 worst=37 wall=88999
 
 case Barbaric_Iron_Helm
 ladder 5566x3 7122x23
 st commodity=0 u72=7122 u7d=17700.0 buyers=21.1702 listed72=33 swing=1.8553 fresh=1 dep8=498.47
-expect kind=under units=3 top=5566 cost=16698 sell=7121 chance=0.55 hours=0 expected=1554 worst=-943 wall=7122
+expect kind=under units=3 top=5566 cost=16698 sell=7121 chance=0.8 hours=0 expected=2578 worst=-943 wall=7122
 
 case Runn_Tum_Tuber_Surprise
 ladder 1094x6 3200x25
 st commodity=1 u72=1682.5 u7d=1847.0 buyers=394.0799 listed72=305.5 swing=0.529 fresh=1 dep8=129.5
-expect kind=under units=6 top=1094 cost=6564 sell=1850 chance=0.8 hours=0 expected=3509 worst=1622 wall=3200
+expect kind=under units=6 top=1094 cost=6564 sell=1850 chance=0.8 hours=0 expected=3029 worst=1622 wall=3200
 
 case Shining_Mithril_Breastplate
 ladder 30004x1
 st commodity=0 u72=44000.0 u7d=41342.5 buyers=14.7815 listed72=11 swing=0.4565 fresh=1 dep8=2749.25
-expect kind=buyout units=1 top=30004 cost=30004 sell=39275 chance=0.75 hours=0 expected=5221 worst=-1039
+expect kind=buyout units=1 top=30004 cost=30004 sell=39275 chance=0.8 hours=0 expected=5296 worst=-1039
 
 case Imperial_Plate_Chest
 ladder 65098x9
@@ -194,19 +203,19 @@ none the target price is under the lowest price the AH allows
 case Thick_War_Axe_buyout
 ladder 1100x4
 st commodity=0 u72=2921 u7d=none buyers=14 listed72=8 swing=0.25 fresh=1 dep8=none floor=100
-expect kind=buyout units=4 top=1100 cost=4400 sell=2774 chance=0.75 hours=0 expected=2823 worst=1939
+expect kind=buyout units=4 top=1100 cost=4400 sell=2774 chance=0.8 hours=0 expected=4758 worst=3783
 
 # 20 units at one price, then the real market: more than one batch (12), at most two: all 20, listed 1c under the wall
 case buyout_level_then_jump
 ladder 5000x20 9500x15
 st commodity=0 u72=10000 u7d=none buyers=72 listed72=30 swing=0.3 fresh=1 dep8=none
-expect kind=buyout units=20 top=5000 cost=100000 sell=9499 chance=0.75 hours=0 expected=33010 worst=14843
+expect kind=buyout units=20 top=5000 cost=100000 sell=9499 chance=0.8 hours=0 expected=61725 worst=40110
 
 # the cheap level is bought, a low level stays: the Buy-out lists under it, not at the target
 case buyout_lists_under_what_stays
 ladder 1100x2 1800x6
 st commodity=0 u72=2921 u7d=none buyers=14 listed72=8 swing=0.25 fresh=1 dep8=none floor=100
-expect kind=buyout units=2 top=1100 cost=2200 sell=1799 chance=0.75 hours=0 expected=1027 worst=454
+expect kind=buyout units=2 top=1100 cost=2200 sell=1799 chance=0.8 hours=0 expected=924 worst=454
 
 # 10 cheap units are more than two batches (4): no Buy-out; the Dip buys one batch behind 8 of others = 14h of buyers
 case dip_behind_others_far
@@ -279,12 +288,12 @@ st commodity=1 u72=100000 u7d=none buyers=240 listed72=40 swing=0.3 fresh=1 med2
 expect kind=dip units=4 top=72000 cost=288000 sell=95000 chance=0.57 hours=41 depth=36 batches=1
 
 # the Buy-out keeps the general line of 75%, and no slide stops it: 4 units at 72% of usual are one listing, all bought
-# and listed now at the target. Expected: 4 x (0.75 x 9g 02s 50c + 0.25 x (0.85 x 9g 02s 50c - the deposit 66s 50c))
-# - 28g 80s = 5g 28s 13c; worst (nothing sells in 8h): 4 x 7g 00s 62.5c - 28g 80s = -77s 50c
+# and listed now at the target. Expected: 0.80 x (4 x 9g 02s 50c - 28g 80s) - 0.20 x 4 x the deposit 66s 50c = 5g 30s
+# 80c; worst (nothing sells in 8h): 4 x 7g 00s 62.5c - 28g 80s = -77s 50c
 case dear_item_buyout_at_72
 ladder 72000x4
 st commodity=0 u72=100000 u7d=none buyers=24 listed72=4 swing=0.3 fresh=1 med24=90000 dep8=none
-expect kind=buyout units=4 top=72000 cost=288000 sell=95000 chance=0.75 hours=0 expected=52813 worst=-7750
+expect kind=buyout units=4 top=72000 cost=288000 sell=95000 chance=0.8 hours=0 expected=53080 worst=-7750
 
 # an amount you set (FRV-188) passes the dear item's line as it passes the market's other gates: 2 of the 12 at 72%,
 # the 10 left under the target 10 hours of buyers (the far cell: 95%, 10 hours)
@@ -320,12 +329,12 @@ ladder 68000x40
 st commodity=1 u72=100000 u7d=none buyers=240 listed72=40 swing=0.3 fresh=1 med24=90000 dep8=none
 expect kind=dip units=4 top=68000 cost=272000 sell=95000 chance=0.57 hours=41 depth=36 batches=1
 
-# the guard is the Dip's alone: a Buy-out of the dear item after the slide stays (4 x 8g 52s 03c - 27g 20s = 6g 88s
-# 13c expected; worst 4 x 7g 00s 62.5c - 27g 20s = 82s 50c)
+# the guard is the Dip's alone: a Buy-out of the dear item after the slide stays (0.80 x 8g 90s - 0.20 x 2g 66s =
+# 6g 58s 80c expected; worst 4 x 7g 00s 62.5c - 27g 20s = 82s 50c)
 case dear_item_after_slide_buyout
 ladder 68000x4
 st commodity=0 u72=100000 u7d=none buyers=24 listed72=4 swing=0.3 fresh=1 med24=90000 dep8=none
-expect kind=buyout units=4 top=68000 cost=272000 sell=95000 chance=0.75 hours=0 expected=68813 worst=8250
+expect kind=buyout units=4 top=68000 cost=272000 sell=95000 chance=0.8 hours=0 expected=65880 worst=8250
 
 # and so does an Underpriced flip: one unit at 6g under the wall of 10 at 10g, listed 1c under it
 case dear_item_after_slide_underpriced
@@ -456,26 +465,25 @@ expect kind=dip units=5 top=7500 cost=37500 sell=9500 chance=0.95 hours=7 expect
 # An item with a usual price of 1g and 5 buyers a day (3 to under 10: a thin market): one listing is 1 unit, a Buy-out
 # two at most. One unit at 30s, nothing else: the Dip's gates pass (the robust price is that unit, 30% of usual), and
 # a thin market's Buy-out takes it (at most 40% of usual, 5g in all), listed at the target 95s with nothing of others
-# left. Its listing sells 60% in 8h (THIN_SELLS): 0.60 x 90s 25c + 0.40 x (0.85 x 90s 25c - the deposit 6s 65c) - 30s
-# = 52s 17.5c expected; worst 70s 06.25c - 30s = 40s 06.25c
+# left: 0.80 x (90s 25c - 30s) - 0.20 x the deposit 6s 65c = 46s 87c expected; worst 70s 06.25c - 30s = 40s 06.25c
 case thin_buyout
 ladder 3000x1
 st commodity=0 u72=10000 u7d=none buyers=5 listed72=2 swing=0.3 fresh=1 dep8=none
-expect kind=buyout units=1 top=3000 cost=3000 sell=9500 chance=0.6 hours=0 expected=5218 worst=4006 thin=1
+expect kind=buyout units=1 top=3000 cost=3000 sell=9500 chance=0.8 hours=0 expected=4687 worst=4006 thin=1
 
-# the line itself: a unit at exactly 40% of usual is bought (90s 25c x 0.60 + 28s 02.5c - 40s = 42s 17.5c)
+# the line itself: a unit at exactly 40% of usual is bought (0.80 x 50s 25c - 1s 33c = 38s 87c)
 case thin_buyout_at_40
 ladder 4000x1
 st commodity=0 u72=10000 u7d=none buyers=5 listed72=2 swing=0.3 fresh=1 dep8=none
-expect kind=buyout units=1 top=4000 cost=4000 sell=9500 chance=0.6 expected=4218 worst=3006 thin=1
+expect kind=buyout units=1 top=4000 cost=4000 sell=9500 chance=0.8 expected=3887 worst=3006 thin=1
 
-# two units, the second over one listing at half the list price: 20s and 25s; 20s alone would list under the 25s that
-# stays (24s 99c) without the margin, so both are bought and listed at 95s: 82s 17.5c for the first listing's unit +
-# (0.5 x 90s 25c - 6s 65c) - 45s = 75s 65c expected; worst 70s 06.25c + 38s 47.5c - 45s = 63s 53.75c
+# two units, one listing of both: 20s and 25s; 20s alone would list under the 25s that stays (24s 99c) without the
+# margin, so both are bought and listed at 95s: 0.80 x (1g 80s 50c - 45s) - 0.20 x 13s 30c = 1g 05s 74c expected; worst
+# 2 x 70s 06.25c - 45s = 95s 12.5c
 case thin_buyout_two_units
 ladder 2000x1 2500x1
 st commodity=0 u72=10000 u7d=none buyers=5 listed72=2 swing=0.3 fresh=1 dep8=none
-expect kind=buyout units=2 top=2500 cost=4500 sell=9500 chance=0.6 expected=7565 worst=6354 thin=1
+expect kind=buyout units=2 top=2500 cost=4500 sell=9500 chance=0.8 expected=10574 worst=9513 thin=1
 
 # under 3 buyers a day: none
 case thin_under_3_buyers
@@ -496,12 +504,12 @@ st commodity=0 u72=200000 u7d=none buyers=5 listed72=2 swing=0.3 fresh=1 dep8=no
 none a thin market: a buy over 5g
 
 # the 5g stop the buy at the first unit: an item at 20g, 3g bought (the 4g one would make 7g), listed 1c under the 4g
-# that stays (no wall of the real market above it: at most the target). After the cut 3g 79s 99.05c: 0.60 x it + 0.40
-# x (0.85 x it - the deposit 27s 99.93c) - 3g = 45s 99.13c expected
+# that stays (no wall of the real market above it: at most the target). After the cut 3g 79s 99.05c: 0.80 x (it - 3g) -
+# 0.20 x the deposit 27s 99.93c = 58s 39.25c expected
 case thin_buyout_stops_at_5g
 ladder 30000x1 40000x1
 st commodity=0 u72=200000 u7d=none buyers=5 listed72=2 swing=0.3 fresh=1 dep8=none
-expect kind=buyout units=1 top=30000 cost=30000 sell=39999 chance=0.6 expected=4599 thin=1
+expect kind=buyout units=1 top=30000 cost=30000 sell=39999 chance=0.8 expected=5839 thin=1
 
 # the price swings: the SWING gate of the Dip holds for it (0.6 or more, or not known)
 case thin_swing
@@ -537,7 +545,7 @@ case thin_set_amount
 ladder 5000x1 9000x5
 st commodity=0 u72=10000 u7d=none buyers=5 listed72=6 swing=0.3 fresh=1 dep8=none
 lim maxUnits=1 any=1
-expect kind=under units=1 top=5000 sell=8999 expected=2689 worst=1637
+expect kind=under units=1 top=5000 sell=8999 expected=2713 worst=1637
 
 # a commodity with 5 buyers a day is no thin market: too few buyers
 case thin_is_an_items
@@ -653,3 +661,42 @@ case item_dip_one_batch
 ladder 7000x30 10000x20
 st commodity=0 u72=10000 u7d=none buyers=30 listed72=50 swing=0.3 fresh=1 med24=10000 dep8=none
 expect kind=dip units=5 top=7000 chance=0.95 hours=20 depth=25 batches=1
+
+# ---------------------------------------------------------------- a flip listed now by its Confidence (FRV-1025)
+# An Underpriced flip under 15% Confidence is none: its market is at its usual price, so nothing else takes the unit
+case under_no_fair_chance
+ladder 65599x1 88999x4
+st commodity=0 u72=84000 u7d=112947.9318 buyers=15.1446 listed72=7 swing=1.0296 fresh=1 dep8=6229.86 conf=0.1499
+none no fair chance to sell: 14% in 8h
+
+# at 15% it is one while it earns something: 0.15 x (84548.1 - 65599) - 0.85 x 622.986 = 2312.8
+case under_at_the_least_confidence
+ladder 65599x1 88999x4
+st commodity=0 u72=84000 u7d=112947.9318 buyers=15.1446 listed72=7 swing=1.0296 fresh=1 dep8=622.986 conf=0.15
+expect kind=under units=1 top=65599 cost=65599 sell=88998 chance=0.15 hours=0 expected=2313 worst=5644
+
+# the lost deposits eat the gain: 0.25 x (3 x 6764.95 - 16698) - 0.75 x 3 x 498.47 = -2s 22c
+case under_deposits_eat_the_gain
+ladder 5566x3 7122x23
+st commodity=0 u72=7122 u7d=17700.0 buyers=21.1702 listed72=33 swing=1.8553 fresh=1 dep8=498.47 conf=0.25
+none no profit left after the cut and deposits
+
+# a Buy-out without a fair chance is none, and the Dip of the same market waits for its price: Thick_War_Axe_buyout's 4
+# units, of which it buys one batch (2) behind the other two
+case buyout_no_fair_chance_is_a_dip
+ladder 1100x4
+st commodity=0 u72=2921 u7d=none buyers=14 listed72=8 swing=0.25 fresh=1 dep8=none floor=100 conf=0.1
+expect kind=dip units=2 top=1100 cost=2200 sell=2774 chance=0.95 depth=2
+
+# a thin market has no Dip: the reason is its listing's
+case thin_no_fair_chance
+ladder 3000x1
+st commodity=0 u72=10000 u7d=none buyers=5 listed72=2 swing=0.3 fresh=1 dep8=none conf=0.1
+none no fair chance to sell: 10% in 8h
+
+# an amount you set stays a flip at any chance: 0.10 x (85s 49.05c - 50s) - 0.90 x 6s 29.93c = -2s 12.03c
+case set_amount_at_any_confidence
+ladder 5000x1 9000x5
+st commodity=0 u72=10000 u7d=none buyers=5 listed72=6 swing=0.3 fresh=1 dep8=none conf=0.1
+lim maxUnits=1 any=1
+expect kind=under units=1 top=5000 sell=8999 chance=0.1 expected=-212 worst=1637

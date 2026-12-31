@@ -842,10 +842,11 @@ end
 -- The Vendor tab's rows are Flip rows since 1.89 ("Vendor flip", FRV-327), and their units follow the demand rules of a
 -- vendor pick (EvaluateVendor): the room (the settings panel's share of C/24h), one 8h listing's batch less what you list
 -- already, at most 7 days of stock listed by others, the vendor's units at most 20% of what others list. Not the plan's:
--- no budget, gold, units you hold or minimum profit, as the tab's AH flips have none. A vendor's limited stock is the
--- row's own (FM.VendorFlipRow in trade/calc/FlipTab.lua takes it at the vendor the row buys at). ctx = { view, now, nowMinutes }
--- of the pass. Returns a function(row) -> { max, dep, commodity }, or nil and why the item has no vendor flip. Each call
--- runs with its own pass state (P) and puts the one before back
+-- no budget, gold, units you hold or minimum profit, as the tab's AH flips have none. Never more than the vendor's limited
+-- stock. They are listed for 8h as a vendor pick's are (FM.PickLength, FRV-1025): none without a fair chance or a profit.
+-- ctx = { view, now, nowMinutes } of the pass. Returns a function(row) -> { max, price, chance, dep (a unit's), line (the price
+-- rule's), commodity }, or nil and why the item has no vendor flip. Each call runs with its own pass state (P) and puts the one
+-- before back
 function FM.VendorFlipSizer(ctx)
     local s = FM.GetSettings()
     local lag = ctx.view.source == "api" and FEED_LAG or SNAPSHOT_LAG
@@ -868,7 +869,12 @@ function FM.VendorFlipSizer(ctx)
         if (buyers > 0 and others / buyers or 99) > 7 then return nil, "over 7 days of stock listed by others" end
         local units = math_min(b.batch, math_max(1, math_floor(VENDOR_LISTED_SHARE * others)))
         if units < 1 then return nil, BatchShort(b, room, 1) end
-        return { max = units, dep = dep, commodity = d.commodity and true or false }
+        units = math_floor(math_min(units, row.offer and tonumber(row.offer.limited) or units))
+        if units < 1 then return nil, "the vendor has none" end
+        local L = FM.PickLength(row, units, b.listed, row.vendorUnit, { hours = PP.LISTING_HOURS })
+        local none = PP.NoFairChance(L, L.q)
+        if none or L.why then return nil, none or "no profit left after the cut and deposits" end
+        return { max = units, price = L.price, chance = L.q, dep = L.dep, line = L.line, commodity = d.commodity and true or false }
     end
     return function(row)
         local saved = PP.P

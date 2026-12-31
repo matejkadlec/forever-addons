@@ -2,13 +2,14 @@
 -- FRV-137, its Confluence page "ForeverFreeMarket Flip: the strategies and the rule (Underpriced, Dip), with the backtest").
 -- Rules:
 --   * three strategies: Underpriced (cheap units of others under a wall at 85%+ of the usual price, bought in whole price
---     levels when they fit one listing's buyers, listed now just under the cheapest listing that stays, at most 110% of
---     the usual price), Buy-out (FRV-279: the whole market at most 75% of usual, fresh, no flood, a steady price, and
---     every unit under the list price fits two listings: all bought, listed now under what stays) and Dip (the same
+--     levels when they fit one listing's buyers, up to just under the cheapest listing that stays, at most 110% of the
+--     usual price), Buy-out (FRV-279: the whole market at most 75% of usual, fresh, no flood, a steady price, and
+--     every unit under its own price fits two listings: all bought, listed now) and Dip (the same
 --     gates, no Buy-out: one batch of the cheapest units with the margin, a commodity's clean Dip two (FRV-853), listed
 --     once the price is back at 95% of usual, behind at most 24 hours of buyers under its target, its chances from that
 --     depth, a commodity's also from a slide before it and a price over 1g (FRV-852))
---   * what a flip earns (FM.FlipOutcome): the share of one listing that sells, the rest later at 85%; a Dip's listing
+--   * what a flip earns (FM.FlipOutcome): one listed now by the Confidence of its listing (FRV-1025: under 15% it is none;
+--     the price rule lists it, FM.FlipLister, as Picks and Selling list), what does not sell losing its deposit; a Dip's listing
 --     once the price is back by what such listings brought in the backtest (FLIP.BACK, FRV-341; a commodity's shallow
 --     Dip by its own pair, FRV-375), else near the price now
 --   * a flip never lists above a listing of others that stays on the AH after its buy (FRV-172): a thin level is bought
@@ -72,7 +73,7 @@ local ELIXIR = { { 10399, 1 }, { 10400, 1 }, { 10509, 1 }, { 11098, 1 }, { 13099
 local LEGGINGS = { { 58800, 2 }, { 59800, 2 }, { 92900, 4 } }
 
 local function St(usual, listed, extra)
-    local st = { u72 = usual, buyers = 108, listed72 = listed, swing = 0.2, fresh = true, floor = 1 }
+    local st = { u72 = usual, buyers = 108, listed72 = listed, swing = 0.2, fresh = true, floor = 1, conf = 0.8 }
     for k, v in pairs(extra or {}) do st[k] = v end
     return st
 end
@@ -179,7 +180,7 @@ H.test("flip rule: on 2,000 generated thin markets only a Buy-out, of units at 4
             H.eq(f.top <= 0.40 * usual, true, "its units at 40% of usual at most")
             H.eq(f.cost <= 50000, true, "5g at most")
             H.eq(f.units <= 2, true, "two listings of one unit at most")
-            H.eq(f.chance, 0.60, "its listing sells 60% in 8h")
+            H.eq(f.chance, 0.80, "its listing's Confidence")
             local cheapest, under = After(ladder, f.units, f.sell)
             H.eq(under, 0, "no unit of others left under the list price")
             H.eq(cheapest == nil or cheapest > f.sell, true, "the cheapest listing that stays is above it")
@@ -194,36 +195,16 @@ end)
 
 H.test("flip rule: what a flip earns, a buy over one listing, a Dip with its chance of coming back by its depth", function()
     local FM = Load()
-    -- FRV-356: an Underpriced item: 55% sells at 99s 99c (FLIP.SELLS_UNDER), the rest later at 85% of it, its 7s
-    -- deposit lost
-    local e, w, chance, hours = FM.FlipOutcome({ kind = "under", sell = 9999 }, false, 700, 2, 8000)
+    -- FRV-1025: a flip listed now by the Confidence of its listing: what sells earns 95% of the price less its cost, what
+    -- does not loses its 7s deposit, whatever the strategy, also over one listing's units; nothing sold: all of it later at 85%
     local late = 0.85 * 9999 * 0.95 - 700
-    H.eq(math.abs(e - (2 * (0.55 * 9999 * 0.95 + 0.45 * late) - 8000)) < 1e-6, true, "expected")
-    H.eq(math.abs(w - (2 * late - 8000)) < 1e-6, true, "worst: nothing sells in 8h")
-    H.same({ chance, hours }, { 0.55, 0 }, "55% in 8h, listed now")
-    -- an Underpriced commodity: 80% of its listing sells (a commodity's Buy-out keeps 40%)
-    e, w, chance = FM.FlipOutcome({ kind = "under", sell = 9999 }, true, 700, 2, 8000)
-    H.eq(math.abs(e - (2 * (0.80 * 9999 * 0.95 + 0.20 * late) - 8000)) < 1e-6, true, "a commodity: expected")
-    H.eq(math.abs(w - (2 * late - 8000)) < 1e-6, true, "its worst as before")
-    H.eq(chance, 0.80, "80% in 8h")
-    e, w, chance = FM.FlipOutcome({ kind = "buyout", sell = 9999 }, true, 700, 2, 8000)
-    H.eq(math.abs(e - (2 * (0.40 * 9999 * 0.95 + 0.60 * late) - 8000)) < 1e-6, true, "a commodity's Buy-out: 40% as before")
-    H.eq(chance, 0.40, "its chance")
-    -- a Vendor flip keeps the share of any listing: 75% of an item's
-    e, w, chance = FM.FlipOutcome({ kind = "vendor", sell = 9999 }, false, 700, 2, 8000)
-    H.eq(math.abs(e - (2 * (0.75 * 9999 * 0.95 + 0.25 * late) - 8000)) < 1e-6, true, "a Vendor flip: 75% as before")
-    H.eq(chance, 0.75, "its chance")
-    -- FRV-279: a buy over one batch: the units beyond it at half the list price, less their deposit
-    e, w, chance, hours = FM.FlipOutcome({ kind = "buyout", sell = 9999, batch = 2 }, false, 700, 5, 20000)
-    local half = 0.5 * 9999 * 0.95 - 700
-    H.eq(math.abs(e - (2 * (0.75 * 9999 * 0.95 + 0.25 * late) + 3 * half - 20000)) < 1e-6, true, "3 beyond one listing at half")
-    H.eq(math.abs(w - (2 * late + 3 * half - 20000)) < 1e-6, true, "worst with them")
-    H.same({ chance, hours }, { 0.75, 0 }, "a Buy-out is listed now")
-    -- FRV-336: a thin market's Buy-out sells 60% of its listing in 8h, the unit beyond it at half as any Buy-out's
-    e, w, chance = FM.FlipOutcome({ kind = "buyout", sell = 9999, batch = 1, thin = true }, false, 700, 2, 4000)
-    H.eq(math.abs(e - (0.60 * 9999 * 0.95 + 0.40 * late + half - 4000)) < 1e-6, true, "a thin market: 60% in 8h")
-    H.eq(math.abs(w - (late + half - 4000)) < 1e-6, true, "its worst as any Buy-out's")
-    H.eq(chance, 0.60, "its chance")
+    for _, case in ipairs({ { "under", false, 0.55 }, { "buyout", true, 0.40 }, { "buyout", false, 0.90 }, { "vendor", false, 0.75 } }) do
+        local kind, commodity, q = case[1], case[2], case[3]
+        local e, w, chance, hours = FM.FlipOutcome({ kind = kind, sell = 9999, chance = q, batch = 2 }, commodity, 700, 5, 20000)
+        H.eq(math.abs(e - (q * (5 * 9999 * 0.95 - 20000) - (1 - q) * 5 * 700)) < 1e-6, true, kind .. ": expected")
+        H.eq(math.abs(w - (5 * late - 20000)) < 1e-6, true, kind .. ": worst, nothing sells in 8h")
+        H.same({ chance, hours }, { q, 0 }, kind .. ": its Confidence, listed now")
+    end
     -- a Dip's cell by its depth: a commodity behind 8 to 12 hours of buyers after a slide, an item behind up to 8
     local far, near = FM.FLIP.WAIT.commodity.slid[5], FM.FLIP.WAIT.item.near
     local e2, w2, c2, h2, cell = FM.FlipOutcome({ kind = "dip", sell = 9500, rp = 6000, wait = far }, true, 100, 10, 50000)
@@ -264,9 +245,6 @@ H.test("flip rule: what a flip earns, a buy over one listing, a Dip with its cha
         H.eq(math.abs(bad - miss) < 1e-6, true, "its worst")
     end
     H.same({ FM.FLIP.DIP_BATCHES, FM.FLIP.SECOND }, { 2, 0.96 }, "the constants (measured in FRV-832)")
-    -- the constants as measured; the Buy-out above keeps the share SELLS, Underpriced has SELLS_UNDER
-    H.same({ FM.FLIP.SELLS_UNDER.item, FM.FLIP.SELLS_UNDER.commodity, FM.FLIP.SELLS.item, FM.FLIP.SELLS.commodity },
-        { 0.55, 0.80, 0.75, 0.40 }, "the sell shares (FRV-356 measured in FRV-342)")
     H.same({ FM.FLIP.BACK.item.yield, FM.FLIP.BACK.item.deposits, FM.FLIP.BACK.commodity.yield, FM.FLIP.BACK.commodity.deposits,
         FM.FLIP.BACK.shallow.yield, FM.FLIP.BACK.shallow.deposits },
         { 0.94, 0.9, 0.98, 0.4, 1.00, 0.3 }, "the measured constants (FRV-375 measured in FRV-357)")
@@ -619,7 +597,7 @@ end
 -- under the target are more than two listings (36), so no Buy-out; one batch of 18 bought, 25 of others stay under its
 -- 95s, 5.6 hours of the 108 buyers a day
 local function DipRow(FM, t)
-    local st = { u72 = 10000, buyers = 108, listed72 = 43, swing = 0.3, fresh = true, floor = 100 }
+    local st = { u72 = 10000, buyers = 108, listed72 = 43, swing = 0.3, fresh = true, conf = 0.8, floor = 100 }
     local ladder = { { 6000, 3 }, { 6500, 40 } }
     local f = FM.FlipRule(ladder, st)
     f.key, f.st, f.usual, f.qty, f.own, f.sold12, f.t = "810", st, f.U, 43, 0, 20, t
@@ -844,14 +822,14 @@ H.test("flip picks: Exclude dip flips keeps a Dip out of the plan, an Underprice
     H.eq(pick, nil, "no pick")
     H.eq(out.pickWhy["810"], "dip flips are off (Exclude dip flips)", "the reason")
     -- an Underpriced flip of the same item (5 at 40s under 55 at 1g) is a pick with the option on
-    local st = { u72 = 10000, buyers = 108, listed72 = 60, swing = 0.2, fresh = true, floor = 100 }
+    local st = { u72 = 10000, buyers = 108, listed72 = 60, swing = 0.2, fresh = true, conf = 0.8, floor = 100 }
     local under = { { 4000, 5 }, { 10000, 55 } }
     local f = FM.FlipRule(under, st)
     f.key, f.st, f.usual, f.qty, f.own, f.sold12 = "810", st, f.U, 60, 0, 10
     pick, out = PickPass(f, under, nil, nil, nil, "excluded")
     H.eq(pick ~= nil and pick.flipKind, "under", "the Underpriced flip is a pick: " .. tostring(out.pickWhy and out.pickWhy["810"]))
     -- FRV-279: a Buy-out (3 at 60s and 10 at 65s, all of the market) lists now: the option does not touch it
-    st = { u72 = 10000, buyers = 108, listed72 = 13, swing = 0.3, fresh = true, floor = 100 }
+    st = { u72 = 10000, buyers = 108, listed72 = 13, swing = 0.3, fresh = true, conf = 0.8, floor = 100 }
     local whole = { { 6000, 3 }, { 6500, 10 } }
     f = FM.FlipRule(whole, st)
     f.key, f.st, f.usual, f.qty, f.own, f.sold12 = "810", st, f.U, 13, 0, 20
@@ -868,10 +846,10 @@ H.test("flip tab: Exclude dip flips hides the Dip rows, the tab's own set decide
         "trade/Week.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE })
     FM.IsExcluded = function() return false end
     FM.IsFavorite = function() return false end
-    local st = { u72 = 10000, buyers = 108, listed72 = 60, swing = 0.2, fresh = true, floor = 100 }
+    local st = { u72 = 10000, buyers = 108, listed72 = 60, swing = 0.2, fresh = true, conf = 0.8, floor = 100 }
     local under = FM.FlipRule({ { 4000, 5 }, { 10000, 55 } }, st)
     local dip = DipRow(FM)
-    local buyout = FM.FlipRule({ { 6000, 3 }, { 6500, 10 } }, { u72 = 10000, buyers = 108, listed72 = 13, swing = 0.3, fresh = true, floor = 100 })
+    local buyout = FM.FlipRule({ { 6000, 3 }, { 6500, 10 } }, { u72 = 10000, buyers = 108, listed72 = 13, swing = 0.3, fresh = true, conf = 0.8, floor = 100 })
     under.key, dip.key, buyout.key = "811", "810", "812"
     for _, r in ipairs({ under, dip, buyout }) do r.profit, r.qty, r.own, r.t, r.st = r.expected, 60, 0, env.clock, st end
     FM.trade = { flips = { under, dip, buyout } }
@@ -900,7 +878,7 @@ H.test("table: Rarities hide a Flip row by its item's quality, a Craft row by it
     FM.IsFavorite = function() return false end
     local QUALITY = { ["811"] = 1, ["812"] = 2, ["700"] = 2, ["701"] = 1, ["900"] = 1 } -- 813: not known yet
     FM.ItemQuality = function(key) return QUALITY[key] end
-    local st = { u72 = 10000, buyers = 108, listed72 = 60, swing = 0.2, fresh = true, floor = 100 }
+    local st = { u72 = 10000, buyers = 108, listed72 = 60, swing = 0.2, fresh = true, conf = 0.8, floor = 100 }
     local flips = {}
     for _, key in ipairs({ "811", "812", "813" }) do
         local r = FM.FlipRule({ { 4000, 5 }, { 10000, 55 } }, st)
@@ -989,7 +967,7 @@ end
 H.test("flip picks: units you hold of a Buy-out the gold cannot pay for wait at the Dip's target", function()
     -- 5g: the plan's gold (90%) pays for none of the 8g 30s Buy-out of all 13; nothing of others stays above it
     local pick, out, row, FM = HeldOfBuyout({ { 6000, 3 }, { 6500, 10 } },
-        { u72 = 10000, buyers = 108, listed72 = 13, swing = 0.3, fresh = true, floor = 100 }, 50000, 5)
+        { u72 = 10000, buyers = 108, listed72 = 13, swing = 0.3, fresh = true, conf = 0.8, floor = 100 }, 50000, 5)
     H.same({ row.kind, row.cost }, { "buyout", 83000 }, "the market: a Buy-out of all 13 for 8g 30s")
     H.eq(pick ~= nil, true, "a pick, not " .. tostring(out.pickWhy and out.pickWhy["810"]))
     H.same({ FM.PickKind(pick), pick.listAt, pick.invest, pick.held, pick.wait.hours }, { "swait", 9500, 0, 5, 4 },
@@ -997,7 +975,7 @@ H.test("flip picks: units you hold of a Buy-out the gold cannot pay for wait at 
     H.eq(pick.steps[1]:find("^wait until the price is ") ~= nil, true, "its wait step: " .. tostring(pick.steps[1]))
     -- 2 at 11s and 6 thin at 18s, usual 29s 21c, 14 buyers a day: the Buy-out of the 2 lists at 17s 99c under the 6,
     -- which stay under the target; 8 units are 13.7 hours of buyers: the far cell, those hours (FRV-831)
-    local st = { u72 = 2921, buyers = 14, listed72 = 8, swing = 0.25, fresh = true, floor = 100 }
+    local st = { u72 = 2921, buyers = 14, listed72 = 8, swing = 0.25, fresh = true, conf = 0.8, floor = 100 }
     pick, out, row = HeldOfBuyout({ { 1100, 2 }, { 1800, 6 } }, st, 2000, 3)
     H.same({ row.kind, row.sell }, { "buyout", 1799 }, "the market: a Buy-out of 2, listed under the 18s")
     H.eq(pick ~= nil, true, "a pick, not " .. tostring(out.pickWhy and out.pickWhy["810"]))
@@ -1013,7 +991,7 @@ end)
 
 H.test("flip picks: an Underpriced row whose listings now make a Dip follows Exclude dip flips", function()
     local FM = Load()
-    local st = { u72 = 10000, buyers = 108, listed72 = 43, swing = 0.3, fresh = true, floor = 100 }
+    local st = { u72 = 10000, buyers = 108, listed72 = 43, swing = 0.3, fresh = true, conf = 0.8, floor = 100 }
     -- the snapshot's row: Underpriced (5 at 40s under 55 at 1g); the listings now: the market in a dip
     local row = FM.FlipRule({ { 4000, 5 }, { 10000, 55 } }, st)
     row.key, row.st, row.usual, row.qty, row.own, row.sold12 = "810", st, row.U, 13, 0, 20

@@ -564,7 +564,7 @@ function FM.StartTrade(planOnly)
             end), function()
                 out.vendor = rows
                 -- their vendor flips (FRV-327): the units by a vendor pick's demand rules (FM.VendorFlipSizer), kept on
-                -- the row (flipMax, flipDep, flipCommodity; flipWhy without), FM.VendorFlipRow makes the Flip tab's row
+                -- the row (flipMax, flipAt, flipChance, ...; flipWhy without), FM.VendorFlipRow makes the Flip tab's row
                 if not (FM.VendorFlipSizer and rows[1]) then return done() end
                 local ok, size = pcall(FM.VendorFlipSizer, { view = view, now = now, nowMinutes = nowMinutes })
                 if not ok then
@@ -574,7 +574,7 @@ function FM.StartTrade(planOnly)
                 Sliced(rows, 40, Safe(function(row)
                     local f, why = size(row)
                     if f then
-                        row.flipMax, row.flipDep, row.flipCommodity = f.max, f.dep, f.commodity
+                        row.flipMax, row.flipDep, row.flipCommodity, row.flipAt, row.flipChance, row.flipLine = f.max, f.dep, f.commodity, f.price, f.chance, f.line
                     else
                         row.flipWhy = why
                     end

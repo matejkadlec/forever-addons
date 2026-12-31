@@ -29,7 +29,7 @@ local TWO = { { 1000, 2 }, { 1400, 2 }, { 2500, 40 } }
 -- The signals of the flip rule (FM.FlipSignals, FRV-135) for these ladders: the usual price 25s, 108 buyers a day, a
 -- steady price; a new table each time (FM.FlipOf sets st.under)
 local function St()
-    return { u72 = USUAL, buyers = 108, listed72 = QTY, swing = 0.2, fresh = true, floor = 1 }
+    return { u72 = USUAL, buyers = 108, listed72 = QTY, swing = 0.2, fresh = true, conf = 0.8, floor = 1 }
 end
 
 -- opts: contacts (vendor items of one vendor), seen ([key] = unit price a merchant was seen selling at), qdb ([itemID] =
@@ -221,8 +221,8 @@ H.test("flip vendor rule: a Flip pick of an item with limited vendor stock buys 
         FM.GetSettings().tableInvestPicks = 1
         -- the flip row as FM.FlipOf makes it with the vendor (the 40s level, listed under 80s) and without (both levels)
         local row = under and { key = "302", kind = "under", sell = 7999, usual = 10000, top = 4000, units = 2, support = 18,
-            wall = 10500, qty = 20, sold12 = 10, under = under, st = { u72 = 10000, buyers = 108, listed72 = 20, swing = 0.2, fresh = true } }
-            or { key = "302", kind = "under", sell = 10499, usual = 10000, top = 8000, units = 4, support = 16, wall = 10500, qty = 20, sold12 = 10, st = { u72 = 10000, buyers = 108, listed72 = 20, swing = 0.2, fresh = true } }
+            wall = 10500, qty = 20, sold12 = 10, under = under, st = { u72 = 10000, buyers = 108, listed72 = 20, swing = 0.2, fresh = true, conf = 0.8 } }
+            or { key = "302", kind = "under", sell = 10499, usual = 10000, top = 8000, units = 4, support = 16, wall = 10500, qty = 20, sold12 = 10, st = { u72 = 10000, buyers = 108, listed72 = 20, swing = 0.2, fresh = true, conf = 0.8 } }
         local out = { flips = { row } }
         Compute(FM, env, out, market)
         local pick = out.picks[1]

@@ -225,10 +225,10 @@ local PRIORITY_CHOICES_TIP = "Standard (default): like the game's own windows, t
 local PRIORITY_NOTE = "Same priority: the window you clicked last is on top."
 local RESET_PLACES_TIP = "Every window of Forever Free Market opens where it does on a new install, the sniper at the Auction House's edge; the open ones move there now. Sizes and settings stay."
 
--- What the Sell tab's Length starts at (FRV-599, FM.SellLength)
+-- What the Sell tab's Length starts at (FRV-599, FM.SellListing)
 local SELL_LENGTH_CHOICES = { { value = "auto", text = "Automatic" }, { value = "2", text = "2 hours" },
     { value = "8", text = "8 hours" }, { value = "24", text = "24 hours" } }
-local SELL_LENGTH_TIP = "The auction length Selling starts every post with; the post bar can still change it for one post. Automatic (default): 2 or 8 hours, the one that leaves more: 2 when what a sale earns is small against the deposit an unsold listing loses, else 8; an item on the Picks tab starts with its pick's. 24 hours only when you choose them. The picks, Min. price and the Expected result do not follow this setting."
+local SELL_LENGTH_TIP = "The auction length Selling starts every post with; the post bar can still change it for one post. Automatic (default): the longest of 2, 8 and 24 hours that is not expected to bring less than a shorter one; the lost deposit of an unsold listing counts. Another choice lists every item for that long, at the price that fits it. The picks, Min. price and the Expected result do not follow this setting."
 
 local SELL_BID_TIP = "On: the post bar of Selling has a Bid box for an item sold per auction (gear, recipes, anything that does not stack). The price stays its buyout, and buyers can also bid from this amount up. Empty, the auction has a buyout only. Off (the default): no box, every post has a buyout only."
 

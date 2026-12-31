@@ -221,7 +221,10 @@ end
 -- FRV-1015 measured it; an item's alone counts in its Confidence), known (that view, else the prices last seen, however old: what
 -- the price rule asks), mark (an item answered within minutes, FM.AnsweredMark) }. Its records are read once: in a pass its one parse per item (Reading, trade/calc/Reading.lua) has
 -- told all of them (an item the client knew to stack only since then, an item's own once more)
-function FM.ConfidenceMarket(key, now)
+-- view: the auctions of others the caller goes by, { ladder, t = when they were seen, upTo }, in place of the newest known
+-- (Selling's, of the open Auction House; without t an estimate: its prices are known, but it is no view). upTo: it shows every
+-- auction up to that price only (m.upTo), so the price rule asks no price over it
+function FM.ConfidenceMarket(key, now, view)
     local nowMinutes = Minutes(now)
     local commodity = FM.ItemStacks and FM.ItemStacks(key) and true or false
     local item = FM.R().items[key]
@@ -231,9 +234,14 @@ function FM.ConfidenceMarket(key, now)
     local e = pr and pr.now == now and TC.Reading(key) or nil
     local records = not (e and (commodity or e.flow)) and FM.DetailRecords(item) or nil
     m.perDay = (e and e.demand.buyers or FM.Buyers(records, nowMinutes, key)).perDay
-    m.ladder = LadderSince(key, now - VIEW_AGE)
-    local last = FM.R().last
-    m.known = m.ladder or LadderSince(key, type(last) == "table" and tonumber(last.t) or 0, true)
+    if view then
+        m.known, m.upTo = view.ladder, view.upTo
+        m.ladder = (view.t or 0) >= now - VIEW_AGE and view.ladder or nil
+    else
+        m.ladder = LadderSince(key, now - VIEW_AGE)
+        local last = FM.R().last
+        m.known = m.ladder or LadderSince(key, type(last) == "table" and tonumber(last.t) or 0, true)
+    end
     if commodity then
         m.median = Median(e and e.days or TC.DayAverages(TC.DayLows(key, now, records)))
         return m
@@ -359,8 +367,9 @@ end
 
 -- The prices the rule weighs, cheapest first: { { price, floor = true for "Sell at least" } }; nil when neither a listing of
 -- others nor a usual price is known. One copper under a price is a candidate only for a price of others: your own auctions
--- are never undercut. bottom: the least it may be; floor: whether that is "Sell at least"
-local function Candidates(m, others, bottom, floor)
+-- are never undercut. bottom: the least it may be; floor: whether that is "Sell at least". own: your cheapest auction: while no
+-- other is cheaper (one at the same price is not, FRV-912), it is the least too, whatever the usual price is
+local function Candidates(m, others, bottom, floor, own)
     local cheapest
     for _, level in ipairs(others) do
         if not cheapest or level[1] < cheapest then cheapest = level[1] end
@@ -370,10 +379,15 @@ local function Candidates(m, others, bottom, floor)
     local most = PRICE.MOST * math_max(usual or 0, cheapest or 0)
     -- its buyers not known: every price has the same Confidence, so the dearest would win. None above the market
     if not m.perDay or m.perDay <= 0 then most = cheapest and cheapest - 1 or usual end
+    if m.upTo then most = math_min(most, m.upTo) end
+    if own and (own <= bottom or cheapest and own > cheapest) then own = nil end
+    -- others stand at the least an auction may ask (1s): beside them, nobody can go under it
+    local beside = not floor and not own and cheapest and cheapest - 1 < bottom and cheapest >= bottom
     local list, seen = {}, {}
+    if own then list[1], seen[own] = { price = own }, true end
     local function Add(price)
         price = math_floor(price + 0.5)
-        if price >= bottom and price <= most + 0.5 and not seen[price] then
+        if price >= (own or bottom) and price <= most + 0.5 and not seen[price] then
             seen[price] = true
             list[#list + 1] = { price = price }
         end
@@ -393,8 +407,9 @@ local function Candidates(m, others, bottom, floor)
             end
         end
     end
+    if beside and not seen[bottom] then list[#list + 1] = { price = bottom } end
     -- "Sell at least" itself, also where the whole market stands under it
-    if floor then
+    if floor and not own then
         if not seen[bottom] then list[#list + 1] = { price = bottom } end
         for _, row in ipairs(list) do row.floor = row.price == bottom or nil end
     end
@@ -412,6 +427,7 @@ end
 --   floor     "Sell at least" of a unit (nil: none)
 --   deposits  what an unsold unit costs, by hours (nil: FM.ListingDeposits')
 --   ladder    the auctions of others in place of the newest known
+--   own       your cheapest auction of the item (Candidates)
 -- Returns { [2], [8], [24] = line }, nil when no price of the item is known. A line: { hours, price, chance, gain, parts, i (as
 -- FM.Confidence's), little = true (its buyers are not known), late = true (it brings less than a shorter one: a longer listing
 -- must earn its deposit) }; without a price { hours, why = "fair" (none reaches 15%) or "pays" (only "Sell at least" is left,
@@ -422,7 +438,7 @@ function FM.ConfidencePrices(key, units, opts, last)
     local others = opts.ladder or m.known or {}
     local least = FM.MinListPrice and FM.MinListPrice(key) or 1
     local bottom = opts.floor and math_max(least, math.ceil(opts.floor - 0.001)) or least
-    local list = Candidates(m, others, bottom, opts.floor ~= nil)
+    local list = Candidates(m, others, bottom, opts.floor ~= nil, opts.own)
     if not list then return nil end
     for _, row in ipairs(list) do
         row.i = Inputs(m, row.price, units, opts)

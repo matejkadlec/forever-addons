@@ -1336,7 +1336,11 @@ def cmd_craft(m, args):
 # units up to 40% of usual and 5g in all: its rows are reported apart, and THIN_VARIANTS measures each of its constants.
 # The backtest runs on covered hours (FRV-355, measured in FRV-342): a listing's clock runs only inside record
 # intervals of at most CLEAN_GAP_MIN, as a record after a night without scans shows about no sale (scan/Diff.lua);
-# the count by the clock stays beside it as the lower bound. An Underpriced flip's listing sells SELLS_UNDER (FRV-356).
+# the count by the clock stays beside it as the lower bound.
+# An Underpriced flip and a Buy-out are listed at the price rule's price with its Confidence (FRV-1025, FM.FlipLister:
+# FlipSeries.lister, confidence_prices), as Picks and Selling list them; the strict count puts the units of others that
+# stay under that price in front of the listing. Until 1.261 they were listed at the rule's own price (LIST_OWN) and
+# counted at a fixed share sold in 8h.
 
 # FM.UsualPrice and FM.FlipSignals' u7d (trade/calc/): the 7 days before the day, a price on 3 of them at least (8
 # days until 1.139, FRV-487). The flip port, usual_price and the waits report read the same window
@@ -1349,8 +1353,10 @@ RECORD_DAYS = 2
 FLIP = {'MARGIN': 0.20, 'CAP': 1.10, 'WALL_MIN': 0.85, 'WALL_UNITS': 3, 'WALL_SHARE': 0.10, 'DIP': 0.75,
         'DEAR': 50000, 'DIP_DEAR': 0.70, 'SLIDE': 0.95,   # FRV-310, FRV-311: the Dip of an item over 5g
         'TARGET': 0.95, 'FLOOD': 1.5, 'STOCK_DAYS': 2, 'SWING': 0.60,
-        'MIN_BUYERS': {False: 10, True: 100}, 'BATCH': {False: 0.5, True: 0.06}, 'SELLS': {False: 0.75, True: 0.40},
-        'SELLS_UNDER': {False: 0.55, True: 0.80},   # FRV-356 (measured in FRV-342): an Underpriced flip's listing
+        'MIN_BUYERS': {False: 10, True: 100}, 'BATCH': {False: 0.5, True: 0.06},
+        # FRV-1025: under this Confidence a flip listed now is none. LIST_OWN is the port's alone: True measures the list
+        # price until 1.261, the rule's own, with its Confidence
+        'LEAST': 0.15, 'LIST_OWN': False,
         'MISS': 0.85, 'MIN_USUAL': 20, 'MIN_PROFIT': 100, 'DEPOSIT_SHARE': 0.07,
         'BUYOUT': 2, 'HALF': 0.5, 'DEPTH_NEAR': 8, 'DEPTH_MAX': 24,   # FRV-279: the Buy-out, the Dip's depth
         # FRV-853 (measured in FRV-832): a commodity's clean Dip (no slide before it, at most DEPTH_NEAR hours of buyers
@@ -1390,9 +1396,9 @@ FLIP = {'MARGIN': 0.20, 'CAP': 1.10, 'WALL_MIN': 0.85, 'WALL_UNITS': 3, 'WALL_SH
         # the guard the shallow Dip had until 1.135 (the 24h median known and at that x usual or more, 0.95)
         'SHALLOW': 0.87, 'SHALLOW_BUY': 0.82, 'SHALLOW_COST': 100000, 'SHALLOW_SLIDE': None,
         # FRV-336 (measured in FRV-313): a thin market, an item with THIN_BUYERS to under MIN_BUYERS buyers a day, gets
-        # the Buy-out alone, of units at most THIN_TOP x usual, THIN_GOLD in all (None in a variant: any gold), its
-        # listing sold THIN_SELLS in 8h. THIN_SWING is the port's alone: False measures these rows without the SWING gate
-        'THIN_BUYERS': 3, 'THIN_TOP': 0.40, 'THIN_GOLD': 50000, 'THIN_SELLS': 0.60, 'THIN_SWING': True}
+        # the Buy-out alone, of units at most THIN_TOP x usual, THIN_GOLD in all (None in a variant: any gold), no
+        # more. THIN_SWING is the port's alone: False measures these rows without the SWING gate
+        'THIN_BUYERS': 3, 'THIN_TOP': 0.40, 'THIN_GOLD': 50000, 'THIN_SWING': True}
 FLIP_MARGIN_BUY = FLIP['TARGET'] * (1 - AH_CUT) / (1 + FLIP['MARGIN'])   # the Dip's dearest unit x usual by the margin
 FLIP_NAME = {'under': 'Underpriced', 'buyout': 'Buy-out', 'dip': 'Dip'}
 FLIP_BURST_SHARE, FLIP_BURST_KEEP, FLIP_OLD_RECORD = 0.3, 0.15, 0.3   # FM.Buyers (Picks' Demand)
@@ -1433,28 +1439,22 @@ def flip_wait(commodity, depth, buyers, slid=None, U=0, c=FLIP):
 
 
 def flip_outcome(r, commodity, dep, units, cost, c=FLIP):
-    """FM.FlipOutcome: expected, worst, chance, hours, the wait's cell (None for a flip listed now). One batch (r's
-    batch, None: all units) is one listing; every unit beyond it counts at HALF the list price less its deposit; a Dip
-    with its cell (r['wait']) and hours (r['hours'], else the cell's), its one listing once the price is back by BACK
-    (FRV-341; a commodity's shallow Dip, r['shallow'], by its own pair, FRV-375), not by SELLS, the second batch of a clean
-    one (r['batches'] 2, FRV-853) at SECOND of that yield; a thin market's
-    Buy-out (r['thin'], FRV-336) with THIN_SELLS; an Underpriced flip with SELLS_UNDER (FRV-356)"""
+    """FM.FlipOutcome: expected, worst, chance, hours, the wait's cell (None for a flip listed now). One listed now
+    (FRV-1025): the share of its units its Confidence says (r['chance'], at the list price r['sell']) earns the price after
+    the cut less its cost, the rest loses its deposit. A Dip with its cell (r['wait']) and hours (r['hours'], else the
+    cell's): its one listing once the price is back by BACK (FRV-341; a commodity's shallow Dip, r['shallow'], by its own
+    pair, FRV-375), the second batch of a clean one (r['batches'] 2, FRV-853) at SECOND of that yield, every unit beyond
+    them at HALF the list price less its deposit"""
     cut = 1 - AH_CUT
-    if r.get('thin'):
-        s = c['THIN_SELLS']
-    elif r['kind'] == 'under':
-        s = c['SELLS_UNDER'][bool(commodity)]
-    else:
-        s = c['SELLS'][bool(commodity)]
     z = r['sell']
     dep = c['DEPOSIT_SHARE'] * z if dep is None else dep
-    late = c['MISS'] * z * cut - dep
+    if r['kind'] != 'dip':
+        q = r['chance']
+        return (q * (units * z * cut - cost) - (1 - q) * units * dep, units * (c['MISS'] * z * cut - dep) - cost, q, 0,
+                None)
     half = c['HALF'] * z * cut - dep
     first = min(units, r.get('batch') or units)
     extra = units - first
-    if r['kind'] != 'dip':
-        one = first * (s * z * cut + (1 - s) * late) + extra * half - cost
-        return one, first * late + extra * half - cost, s, 0, None
     b = c['BACK']['shallow'] if commodity and r.get('shallow') else c['BACK'][bool(commodity)]
     second = min(extra, ((r.get('batches') or 1) - 1) * (r.get('batch') or 0))
     back = (first * (b['yield'] * z * cut - b['deposits'] * dep)
@@ -1498,9 +1498,13 @@ def _dip_dearest(U, shallow, c=FLIP):
 def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip')):
     """FM.FlipRule: (row, why[, the market's Underpriced flip or Buy-out the limits left no buy of]). ladder = [(unit,
     units)] of others cheapest first, st = the signals (commodity, u72, u7d, buyers, listed72, swing, fresh, floor,
-    under, med24, dep8 or deposit(units, price)), lim = {maxUnits, maxCost, any}. strategies: the hourly records have
+    under, med24, dep8 or deposit(units, price); list(units, cost of one, the listings that stay, the rule's own price, any)
+    -> the list price, its Confidence, why there is none: FlipSeries.lister, or conf: the Confidence at the rule's own
+    price), lim = {maxUnits, maxCost, any}. strategies: the hourly records have
     no full ladders, so the backtest runs only the Dip on them (FRV-137 did the same). An item with THIN_BUYERS to
-    under MIN_BUYERS buyers a day (a thin market, FRV-336; not with any) gets the Buy-out alone: its row has thin"""
+    under MIN_BUYERS buyers a day (a thin market, FRV-336; not with any) gets the Buy-out alone: its row has thin. A row's
+    clear is the rule's own price (every unit of others under it is bought), sell the list price; ahead, the port's alone:
+    the units of others that stay under the list price"""
     if not ladder:
         return None, 'nothing listed'
     if not st or st.get('u72') is None:
@@ -1530,6 +1534,7 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
         return st['deposit'](units, sell) if st.get('deposit') else st.get('dep8')
 
     def finish(r):
+        r.pop('value', None)
         r.update({'U': U, 'batch': batch, 'listed': listed})
         dep = dep_of(r['units'], r['sell'])
         r['dep'] = c['DEPOSIT_SHARE'] * r['sell'] if dep is None else dep
@@ -1539,6 +1544,24 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
         if w:
             r.update({'p8': w['p8'], 'p24': w['p24'], 'p48': w['p48']})
         return r
+
+    def list_at(r, k):
+        """List of FM.FlipRule: the list price and Confidence of a flip of the k + 1 cheapest levels, its Expected
+        (value); returns why it is none"""
+        stay = ladder[k + 1:]
+        r['sell'], r['chance'], none = r['clear'], st.get('conf'), None
+        if st.get('list'):
+            r['sell'], r['chance'], none = st['list'](r['units'], r['cost'] / r['units'], stay, r['clear'],
+                                                      anyl or c['LIST_OWN'])
+        r['ahead'] = sum(q for u, q in stay if u < r['sell'])
+        r['value'] = flip_outcome(r, com, dep_of(r['units'], r['sell']), r['units'], r['cost'], c)[0]
+        if anyl:
+            return None
+        if none == 'fair' or r['chance'] < c['LEAST']:
+            return 'no fair chance to sell: %d%% in 8h' % math.floor(r['chance'] * 100)
+        if none or r['value'] <= 0:
+            return 'no profit left after the cut and deposits'
+        return None
 
     def wall_above(k):
         acc = 0
@@ -1552,7 +1575,7 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
         return ((lim.get('maxUnits') is None or units <= lim['maxUnits'])
                 and (lim.get('maxCost') is None or cost <= lim['maxCost']))
 
-    full = best = None
+    full = best = unlisted = None   # unlisted: why the flip it would be is none, its listing
     why = ('a thin market: a Buy-out only, of a market at 75% of its usual price or under' if thin
            else 'no cheap units under a wall')
     if 'under' in strategies and not thin:
@@ -1568,12 +1591,12 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
             if wall < c['WALL_MIN'] * U:
                 continue
             nxt = ladder[k + 1][0]
-            sell = min(cap, nxt - 1)   # never above the cheapest listing that stays (FRV-172), never above the cap
-            if sell < floor or ladder[k][0] > sell * cut / (1 + c['MARGIN']):
+            clear = min(cap, nxt - 1)   # never above the cheapest listing that stays (FRV-172), never above the cap
+            if clear < floor or ladder[k][0] > clear * cut / (1 + c['MARGIN']):
                 continue
-            cand = {'kind': 'under', 'units': units, 'cost': cost, 'top': ladder[k][0], 'sell': sell, 'next': nxt,
+            cand = {'kind': 'under', 'units': units, 'cost': cost, 'top': ladder[k][0], 'clear': clear, 'next': nxt,
                     'nextQty': ladder[k + 1][1], 'wall': wall, 'support': support,
-                    'promised': units * sell * cut - cost, 'capped': sell < nxt - 1 or None}
+                    'promised': units * clear * cut - cost, 'k': k}
             if full is None or cand['promised'] > full['promised']:
                 full = cand
             if fits(units, cost) and (best is None or cand['promised'] > best['promised']):
@@ -1583,9 +1606,13 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
         elif full and full['promised'] < c['MIN_PROFIT']:
             why, full, best = 'profit under 1s', None, None
         if best and best['promised'] >= c['MIN_PROFIT']:
-            return finish(best), None
+            unlisted = list_at(best, best.pop('k'))
+            if not unlisted:
+                return finish(best), None
+            full = None   # (a Buy-out or a Dip may still take them)
         if full:
             return None, 'the limits leave no buy that earns the margin under the listing that stays', full
+    why = unlisted or why
     if 'buyout' not in strategies and 'dip' not in strategies:
         return None, why
     # the Dip's gates (a Buy-out passes them too): the market itself is under the usual price
@@ -1596,17 +1623,17 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
         return None, why
     if not anyl:
         if not st.get('fresh'):
-            return None, 'under usual for over a day: a new price, not a dip'
+            return None, unlisted or 'under usual for over a day: a new price, not a dip'
         if listed >= c['FLOOD'] * (st.get('listed72') or listed):
-            return None, 'a flood: 1.5 times the usual units listed'
+            return None, unlisted or 'a flood: 1.5 times the usual units listed'
         if (st.get('swing') is None or st['swing'] >= c['SWING']) and not (thin and not c['THIN_SWING']):
-            return None, 'the price swings too much for a usual price'
+            return None, unlisted or 'the price swings too much for a usual price'
         # a shallow Dip has no slide guard since 1.136 (FRV-376); SHALLOW_SLIDE measures the one it had
         if shallow and c['SHALLOW_SLIDE'] is not None:
             if st.get('med24') is None:
-                return None, 'a shallow dip: no price of the day before'
+                return None, unlisted or 'a shallow dip: no price of the day before'
             if st['med24'] < c['SHALLOW_SLIDE'] * U:
-                return None, 'under usual for a day: a slide, not a dip'
+                return None, unlisted or 'under usual for a day: a slide, not a dip'
     target = c['TARGET'] * U
     z = int(math.floor(target))
     if z < floor:
@@ -1637,36 +1664,34 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
                 break
             nxt = ladder[k + 1][0] if k + 1 < n else None
             wall, support = wall_above(k)
-            capped = at_target = None
             if nxt is None:
-                sell = z                                   # nothing of others stays: the Dip's target
+                clear = z                                  # nothing of others stays: the Dip's target
             elif wall is not None and wall >= c['WALL_MIN'] * U:
-                sell = min(cap, nxt - 1)                   # a wall of the real market stays above
-                capped = sell < nxt - 1 or None
+                clear = min(cap, nxt - 1)                  # a wall of the real market stays above
             else:
-                sell = min(z, nxt - 1)                     # thin or low listings stay: under them, at most the target
-                at_target = sell < nxt - 1 or None
-            if sell < floor or ladder[k][0] > sell * cut / (1 + c['MARGIN']):
+                clear = min(z, nxt - 1)                    # thin or low listings stay: under them, at most the target
+            if clear < floor or ladder[k][0] > clear * cut / (1 + c['MARGIN']):
                 continue
-            cand = {'kind': 'buyout', 'units': units, 'cost': cost, 'top': ladder[k][0], 'sell': sell, 'next': nxt,
+            cand = {'kind': 'buyout', 'units': units, 'cost': cost, 'top': ladder[k][0], 'clear': clear, 'next': nxt,
                     'nextQty': ladder[k + 1][1] if nxt is not None else 0, 'wall': wall, 'support': support,
-                    'promised': units * sell * cut - cost, 'rp': rp, 'batch': batch, 'capped': capped,
-                    'atTarget': at_target, 'thin': thin or None}
-            cand['value'] = flip_outcome(cand, com, dep_of(units, sell), units, cost, c)[0]
-            if cand['promised'] < c['MIN_PROFIT'] or cand['value'] <= 0:
+                    'promised': units * clear * cut - cost, 'rp': rp, 'thin': thin or None}
+            if cand['promised'] < c['MIN_PROFIT']:
                 continue
-            if full is None or cand['value'] > full['value']:
-                full = cand
+            no = list_at(cand, k)
+            if no:
+                unlisted = unlisted or no
+                continue
+            if units <= most and (full is None or cand['value'] > full['value']):
+                full = cand   # (over two listings, which only an amount you set reaches, it is not the market's own)
             if fits(units, cost) and (best is None or cand['value'] > best['value']):
                 best = cand
         if best:
-            best.pop('value')
             return finish(best), None
         if full:
             # the market has a Buy-out this pick's limits cannot pay for: no part of it and no wait behind the rest
             return None, 'the limits leave no buy-out of the units under the list price', full
     if thin:
-        return None, thin_why   # a thin market has no Dip (FRV-336)
+        return None, unlisted or thin_why   # a thin market has no Dip (FRV-336)
     if 'dip' not in strategies:
         return None, why
     # a dear item's Dip (FRV-310, FRV-311): only a deeper dip, and none after a slide; the Buy-out above keeps the
@@ -1712,8 +1737,8 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
     if hours > c['DEPTH_MAX'] and not anyl:
         return None, ('%d units of others under the target: about %dh of buyers (a Dip waits behind 24h at most)'
                       % (depth, int(math.floor(hours))))
-    return finish({'kind': 'dip', 'units': units, 'cost': cost, 'top': top, 'sell': z, 'promised': promised, 'rp': rp,
-                   'depth': depth, 'depthHours': hours, 'wait': cell, 'hours': wait, 'shallow': shallow or None,
+    return finish({'kind': 'dip', 'units': units, 'cost': cost, 'top': top, 'clear': z, 'sell': z, 'promised': promised,
+                   'rp': rp, 'depth': depth, 'depthHours': hours, 'wait': cell, 'hours': wait, 'shallow': shallow or None,
                    'batches': batches, 'slid': slid}), None
 
 
@@ -1837,6 +1862,7 @@ class FlipSeries:
         self._high = None    # the highest robust price of the 72h up to each record (high)
         self._signals = {}   # i -> the signals of record i (they do not depend on the constants the sweeps change)
         self._follows = {}   # the backtest of a listing, the same for each sweep that makes the same row
+        self._markets = {}   # i -> what the price rule reads of the item as of record i (market)
         self.rolls = {}
         for roll in rolls:
             n, s = roll.get('nOth'), roll.get('sumOth')
@@ -1892,7 +1918,47 @@ class FlipSeries:
         out = dict(st)
         U = st['_U']
         out['fresh'] = bool(U) and st['_max24'] is not None and st['_max24'] > c['DIP'] * U
+        out['list'] = lambda *listing: self.lister(i, out, *listing)
         return out
+
+    # ---- how a flip listed now is listed (FRV-1025)
+    def market(self, i, st):
+        """FM.ConfidenceMarket as of record i, of the records alone (no listings of yours, no mark of answers, no daily
+        line; Picks' FM.FlipUsual where the item's days tell no usual price)"""
+        if i not in self._markets:
+            t, bought, answers, cover, before = self.T[i], 0.0, 0, 0.0, None
+            since = EPOCH + (_utc_day(t) - _list_constants()['FLOW_DAYS']) * 86400
+            for j in range(bisect.bisect_right(self.T, since) if not self.commodity else i + 1, i + 1):
+                r, g = self.recs[j], self.GAP[j]
+                if g and 0 < g <= CLEAN_GAP_MIN:
+                    cover += g
+                    if not r.get('unchanged'):
+                        bought += r.get('soldLow') or 0
+                        if before and r.get('new') and r.get('newMin') and r['newMin'] <= before['min']:
+                            answers += 1
+                if r.get('min'):
+                    before = r
+            known = cover >= CONF_COVER
+            today = _day_index(t)
+            days = [self.averages[d] for d in range(today - USUAL_DAYS, today) if d in self.averages]
+            usual = _median(days) if self.commodity or len(days) >= USUAL_MIN_DAYS else None
+            self._markets[i] = {'commodity': self.commodity, 'perDay': st['buyers'], 'usual': usual or st['_U'],
+                                'bought': bought / cover * 1440 if known else None,
+                                'answers': answers / cover * 1440 if known else None}
+        return self._markets[i]
+
+    def lister(self, i, st, units, cost, stay, own, anyl):
+        """FM.FlipLister: (the list price, its Confidence, why there is none) of `units` that cost `cost` each beside the
+        listings that stay, at record i: the price rule's price for 8h; with anyl where it has none, or for LIST_OWN: the
+        flip rule's own price"""
+        C, m = _list_constants(), self.market(i, st)
+        eight = st['deposit'](units, own)
+        eight = FLIP['DEPOSIT_SHARE'] * own if eight is None else eight
+        if not anyl:
+            line = confidence_prices(m, units, cost, stay, C, {2: eight / 4, 8: eight}, cost / (1 - AH_CUT), 8,
+                                     st.get('floor') or 1)[8]
+            return line.get('price') or line['i']['price'], line['chance'], line.get('why')
+        return own, confidence_of(confidence_look(m, own, units, cost, stay), 8, C)[0], None
 
     def _weighted(self, values, a, b):
         """values[a:b] that are set, each as often as the scans its record holds (FRV-436: a merged record's state
@@ -2025,17 +2091,17 @@ class FlipSeries:
         total = end - t0
         return max(0.0, total - cov) / 3600, total / 3600
 
-    def simulate(self, t0, n, z, hours=8, covered=True):
-        """n units listed at z at t0 for `hours`, nothing of others in front: the units sold (listing's first value)"""
-        return self.listing(t0, n, z, hours, covered)[0]
+    def simulate(self, t0, n, z, hours=8, covered=True, ahead=0.0):
+        """n units listed at z at t0 for `hours`: the units sold (listing's first value)"""
+        return self.listing(t0, n, z, hours, covered, ahead)[0]
 
     def listing(self, t0, n, z, hours=8, covered=True, ahead=0.0):
-        """n units listed at z at t0 for `hours`, `ahead` units of others in front of them (read on covered hours
-        only): (the units sold, the moment the listing ended, the hours it ran). covered (FRV-355): its clock runs only inside clean record intervals, so it ends
-        after `hours` covered hours (a night without scans gives it no time and no buyers), or earlier when it sold
-        out or the records end; else by the clock (the count until 1.100: no buyer at all in those hours)"""
+        """n units listed at z at t0 for `hours`, `ahead` units of others in front of them: (the units sold, the moment
+        the listing ended, the hours it ran). covered (FRV-355): its clock runs only inside clean record intervals, so
+        it ends after `hours` covered hours (a night without scans gives it no time and no buyers), or earlier when it
+        sold out or the records end; else by the clock (the count until 1.100: no buyer at all in those hours)"""
         if not covered:
-            return self._by_clock(t0, n, z, hours), t0 + hours * 3600, float(hours)
+            return self._by_clock(t0, n, z, hours, ahead), t0 + hours * 3600, float(hours)
         if self.idx(t0) < 0:
             return 0.0, t0, 0.0
         need, run, left, t_end = hours * 3600.0, 0.0, float(n), t0
@@ -2060,12 +2126,12 @@ class FlipSeries:
                 break
         return n - left, t_end, run / 3600
 
-    def _by_clock(self, t0, n, z, hours=8):
+    def _by_clock(self, t0, n, z, hours=8, ahead=0.0):
         """the listing by the clock (the simulator until 1.100): the units sold"""
         i0 = self.idx(t0)
         if i0 < 0:
             return 0.0
-        end, ahead, left = t0 + hours * 3600, 0.0, float(n)
+        end, left = t0 + hours * 3600, float(n)
         for j in range(i0 + 1, len(self.T)):
             tj, gap = self.T[j], self.GAP[j]
             if not gap:
@@ -2088,19 +2154,20 @@ class FlipSeries:
                 break
         return n - left
 
-    def follow(self, t1, n, z, cost, dep_unit):
+    def follow(self, t1, n, z, cost, dep_unit, ahead=0.0):
         """what a listing of n units at z at t1 earned: the simulator's gold and the share it sold (one listing of 8
         covered hours, the rest at the robust price where it ended less 1c), the gold at 75% sold (your sell-through),
         the strict count on covered hours (strict(): None without FLIP_ROUNDS x 8 covered hours of records after t1)
         and, as g_clock, the strict count by the clock (the count until 1.100, with 24.5h of records after t1, else
-        None: the lower bound, no buyer at all in the hours without records)"""
-        key = (t1, n, z, cost, dep_unit)
+        None: the lower bound, no buyer at all in the hours without records). ahead: the units of others listed under z
+        then, which the buyers take before the first listing's (FRV-1025: a flip listed over a listing that stays)"""
+        key = (t1, n, z, cost, dep_unit, ahead)
         if key not in self._follows:
-            self._follows[key] = self._follow(t1, n, z, cost, dep_unit)
+            self._follows[key] = self._follow(t1, n, z, cost, dep_unit, ahead)
         return dict(self._follows[key])
 
-    def _follow(self, t1, n, z, cost, dep_unit):
-        sold, t8, ran = self.listing(t1, n, z)
+    def _follow(self, t1, n, z, cost, dep_unit, ahead):
+        sold, t8, ran = self.listing(t1, n, z, ahead=ahead)
         # the rest later at the robust price where the listing ended; at z when the records end before it did
         j8 = self.idx(t8) if ran >= 8 - 1e-6 else -1
         late = min(z, (self.RP[j8] or z) - 1) if j8 >= 0 else z
@@ -2109,9 +2176,10 @@ class FlipSeries:
             rest = n - sd
             return sd * z * (1 - AH_CUT) + rest * late * (1 - AH_CUT) - cost - dep_unit * rest
         return {'sold': sold, 'g_sim': gold(sold), 'g_f': gold(0.75 * n),
-                'g_strict': self.strict(t1, n, z, cost, dep_unit), 'g_clock': self._clock(t1, n, z, cost, dep_unit)}
+                'g_strict': self.strict(t1, n, z, cost, dep_unit, ahead=ahead),
+                'g_clock': self._clock(t1, n, z, cost, dep_unit, ahead)}
 
-    def strict(self, t1, n, z, cost, dep_unit, new=False):
+    def strict(self, t1, n, z, cost, dep_unit, new=False, ahead=0.0):
         """the strict count on covered hours (FRV-355; FRV-342's strict_cov): FLIP_ROUNDS listings of 8 covered hours
         each, a relisting at the first covered moment after the one before ended, 1c under the robust price then (new:
         under the cheapest new listing since the listing before began), never above the price before; a failed unit's
@@ -2134,7 +2202,7 @@ class FlipSeries:
                     rp = self.RP[j] if j >= 0 else None
                     if rp:
                         price = max(1, min(price, int(rp) - 1))
-            sd, t_end, _ = self.listing(start, left, price)
+            sd, t_end, _ = self.listing(start, left, price, ahead=0.0 if k else ahead)
             g += sd * price * (1 - AH_CUT)
             left -= sd
             if left <= 1e-6:
@@ -2145,7 +2213,7 @@ class FlipSeries:
             g += left * FLIP_HAIRCUT * price * (1 - AH_CUT)
         return g
 
-    def _clock(self, t1, n, z, cost, dep_unit):
+    def _clock(self, t1, n, z, cost, dep_unit, ahead=0.0):
         """the strict count by the clock (the count until 1.100): three 8h listings at t1, t1 + 8h and t1 + 16h, the
         robust price then less 1c, never above z; None without 24.5h of records after t1"""
         if (self.T[-1] - t1) / 3600 < 24.5:
@@ -2157,7 +2225,7 @@ class FlipSeries:
                 rp = self.RP[j] if j >= 0 else None
                 if rp:
                     price = max(1, min(price, int(rp) - 1))
-            sd = self.simulate(t, left, price, covered=False)
+            sd = self.simulate(t, left, price, covered=False, ahead=0.0 if k else ahead)
             strict += sd * price * (1 - AH_CUT)
             left -= sd
             if left <= 1e-6:
@@ -2180,14 +2248,14 @@ class FlipSeries:
                 p = nm
         return p
 
-    def strict_new(self, t1, n, z, cost, dep_unit):
+    def strict_new(self, t1, n, z, cost, dep_unit, ahead=0.0):
         """the second strict count (FRV-274's follow_cf, FRV-281), on covered hours since FRV-355 (strict(new=True)):
         each relisting goes 1c under the cheapest new listing since the listing before began (never above z), not
         under the real timeline's robust price, in which the level a buy-out bought is still listed; None without
         FLIP_ROUNDS x 8 covered hours of records after t1"""
-        key = ('new', t1, n, z, cost, dep_unit)
+        key = ('new', t1, n, z, cost, dep_unit, ahead)
         if key not in self._follows:
-            self._follows[key] = self.strict(t1, n, z, cost, dep_unit, new=True)
+            self._follows[key] = self.strict(t1, n, z, cost, dep_unit, new=True, ahead=ahead)
         return self._follows[key]
 
 
@@ -2441,8 +2509,9 @@ def _flip_follow(s, r, t1, z):
     list after it, FRV-272), the rule's when unknown"""
     dep = s.deposit_of(r['units'], z, t1)
     dep = r['dep'] if dep is None else dep
-    out = s.follow(t1, r['units'], z, r['cost'], dep)
-    out['g_new'] = s.strict_new(t1, r['units'], z, r['cost'], dep)
+    ahead = r.get('ahead') or 0.0
+    out = s.follow(t1, r['units'], z, r['cost'], dep, ahead)
+    out['g_new'] = s.strict_new(t1, r['units'], z, r['cost'], dep, ahead)
     out['norec'] = s.uncovered(t1, FLIP_ROUNDS * 8)
     return out
 
@@ -2539,8 +2608,9 @@ def _pct(a, b):
 
 def _flip_cell(rows, per):
     """a table row of a strategy and kind: rows, rows per ladder or a day (per = ladders or days), gold, Expected, the
-    simulator, the strict count on covered hours (its rows, and those left out: fewer than 24 covered hours of records
-    after the listing), the same rows by the clock (the lower bound, FRV-355), the second strict count (new listings),
+    simulator (the units it sold, behind them the average Confidence of the flips listed now), the strict count on
+    covered hours (its rows, and those left out: fewer than 24 covered hours of records after the listing), the same
+    rows by the clock (the lower bound, FRV-355), the second strict count (new listings),
     the share of the 24h after the listings outside clean record intervals, the worst tenth"""
     done = [r for r in rows if r.get('after')]
     if not done:
@@ -2574,13 +2644,15 @@ def _flip_cell(rows, per):
     expected = sum(r['expected'] for r in done)
     return [len(rows), '%.1f' % (len(rows) / per) if per else '-', len(done), money(cost),
             '%s (%s)' % (money(expected), _pct(expected, cost)),
-            '%.0f%%' % (100 * sum(r['after']['sold'] for r in done) / sum(r['units'] for r in done)),
+            '%.0f%%' % (100 * sum(r['after']['sold'] for r in done) / sum(r['units'] for r in done))
+            + (' (%.0f%%)' % (100 * sum(r['chance'] * r['units'] for r in done) / sum(r['units'] for r in done))
+               if all(r['kind'] != 'dip' for r in done) else ''),
             '%s (%s)' % (money(sim), _pct(sim, cost)),
             '%.0f%%' % (100 * sum(1 for r in done if r['after']['g_sim'] > 0) / len(done)), strict_text, clock_text,
             new_text, norec_text, '%+.0f%%' % (100 * worst)]
 
 
-FLIP_CELL_HEAD = ['followed', 'gold in', 'Expected', 'sim: units sold', 'sim: gold', 'gain', 'strict: gold, gain',
+FLIP_CELL_HEAD = ['followed', 'gold in', 'Expected', 'sim: units sold (Conf.)', 'sim: gold', 'gain', 'strict: gold, gain',
                   'by the clock (lower bound)', 'strict, new listings', 'no records', 'worst 10%']
 
 
@@ -2624,13 +2696,13 @@ def _flip_depth_rows(rows, rows_off, c=FLIP):
     return out
 
 
-# each constant, its values, and whether the Dip on the hourly records reads it (BUYOUT and HALF are the Buy-out's,
+# each constant, its values, and whether the Dip on the hourly records reads it (BUYOUT is the Buy-out's, LIST_OWN and
 # CAP is Underpriced's and the Buy-out's, the depth is not known on the hourly records)
 SWEEPS = [('MARGIN', 'margin after the cut', [0.10, 0.15, 0.20, 0.25, 0.30], True),
           ('MIN_BUYERS', 'buyers a day (item / commodity)', [(5, 50), (10, 100), (15, 150), (20, 200)], True),
           ('STOCK_DAYS', 'days of stock listed at most', [1, 2, 3, 4], True),
           ('SWING', 'the swing a Dip allows', [0.4, 0.5, 0.6, 0.8, 1.0], True),
-          ('CAP', 'the list price at most x usual', [1.0, 1.05, 1.10, 1.20], False),
+          ('CAP', 'the price a flip buys up to at most x usual', [1.0, 1.05, 1.10, 1.20], False),
           ('DIP', 'the dip line x usual', [0.65, 0.70, 0.75, 0.80], True),
           ('DEAR', 'a dear item: usual price over', [10000, 20000, 30000, 50000, 100000], True),
           ('DIP_DEAR', 'a dear item\'s dip line x usual (0.75: none)', [0.65, 0.70, 0.75], True),
@@ -2641,7 +2713,7 @@ SWEEPS = [('MARGIN', 'margin after the cut', [0.10, 0.15, 0.20, 0.25, 0.30], Tru
           ('SHALLOW_SLIDE', 'no shallow Dip: 24h median under x usual (off: none)', [None, 0.90, 0.95, 1.0], True),
           ('BUYOUT', 'a Buy-out: listings at most', [1, 2, 3], False),
           ('DEPTH_MAX', 'a Dip waits behind hours of buyers', [8, 24, 48], False),
-          ('HALF', 'units beyond one listing at x price', [0.5, 0.85], False)]
+          ('LIST_OWN', 'listed at the flip rule\'s own price, not the price rule\'s (until 1.261)', [False, True], False)]
 
 
 def plan_formula(f):
@@ -3065,7 +3137,8 @@ def cmd_flips(m, args):
     _say('\nThe rows on the full ladders, one flip per item per %dh (an item is busy %dh after its flip\'s listing, after a '
          'waiting Dip %dh after the price was back or its %dh ended), and what they earned: Expected = the rule\'s own '
          'estimate (flip_outcome) with its share of the gold in, to hold against the strict count\'s; sim = the sale simulator '
-         '(buyers of the records, undercuts in front; Underpriced and Buy-out listed at the ladder\'s moment and '
+         '(buyers of the records, undercuts in front, the share of the units sold in 8h and in brackets the average '
+         'Confidence; Underpriced and Buy-out listed at the ladder\'s moment and '
          'followed with 9h of records after it, a Dip listed when the price is back at its target within 48h, else at '
          'the price then, and followed with 56h after it), gain = the share of rows with a gain, strict = three '
          'listings of 8 covered hours, each 1c under the robust price then, what is left at half its price. Covered '
@@ -3198,7 +3271,7 @@ def cmd_flips(m, args):
                 money(r['sell']), 'now, 8h' if r['kind'] != 'dip' else 'wait ~%dh' % r['hours'],
                 '%.0f%%' % (100 * (r.get('p24') or r['chance'])), money(r['expected']), money(r['worst']),
                 money(r['cost'])] for r in now[:args.top]],
-              ['item', 'strategy', 'buy', 'list at', 'when', 'sells', 'profit', 'worst', 'gold'])
+              ['item', 'strategy', 'buy', 'list at', 'when', 'Conf.', 'profit', 'worst', 'gold'])
     if not dump:
         print('\nNot read: the feed server keeps up to 90 days of snapshot records, which no saved copy reaches '
               '(--feed-dump).')
@@ -7166,7 +7239,8 @@ CONF_TERMS = {
 def confidence_constants(addon):
     """the constants of trade/Confidence.lua: {'i': ITEM, 'c': COMMODITY (each {'start': 1.438, ..., 'h2': (a, b), 'h24':
     (a, b)}), 'LEAST', 'MOST', 'VIEW_AGE' (seconds), 'UNSOLD_DAYS' (minutes), 'STOOD', 'SAME_PRICE', 'NEAR', 'FLOW_DAYS'} and
-    'MARK_FULL' and 'MARK_GONE' (hours) of scan/AnsweredLog.lua; None when a file or one of them cannot be read"""
+    'PRICE' (the price rule's: STEP, STEPS, MOST, LEAST), 'MARK_FULL' and 'MARK_GONE' (hours) of scan/AnsweredLog.lua;
+    None when a file or one of them cannot be read"""
     texts = []
     for folder, name in (('trade', 'Confidence.lua'), ('scan', 'AnsweredLog.lua')):
         try:
@@ -7197,6 +7271,10 @@ def confidence_constants(addon):
         if not got:
             return None
         out[name] = math.prod(float(x) for x in got.group(1).split(' * '))
+    block = re.search(r'^local PRICE = \{\n(.*?)^\}', text, re.M | re.S)
+    out['PRICE'] = {n: float(v) for n, v in re.findall(r'\b(\w+)\s*=\s*(%s)' % CONF_NUMBER, block.group(1))} if block else {}
+    if any(n not in out['PRICE'] for n in ('STEP', 'STEPS', 'MOST', 'LEAST')):
+        return None
     return out
 
 
@@ -7234,6 +7312,103 @@ def confidence_of(i, hours, C):
         a, b = c['h%d' % hours]
         z = a + b * z
     return max(C['LEAST'], min(C['MOST'], 1 / (1 + math.exp(-z)))), parts
+
+
+def confidence_look(m, price, units, cost, others):
+    """the inputs of confidence_of for a listing of `units` at a price beside the auctions of others, [(unit, units)]. m:
+    commodity, perDay, usual (a commodity's median), an item's bought, answers and listings of 3 days not sold out by price
+    (unsold: a function, None: none)"""
+    i = {'commodity': m['commodity'], 'price': price, 'units': units, 'listed': m.get('listed') or 0, 'perDay': m['perDay']}
+    if m['commodity']:
+        i['median'] = m['usual']
+    else:
+        i.update({'bought': m['bought'], 'answers': m['answers'], 'usual': m['usual'], 'cost': cost,
+                  'unsold': m['unsold'](price) if m.get('unsold') else 0,
+                  'under': sum(q for u, q in others if u < price), 'at': sum(q for u, q in others if u == price)})
+    return i
+
+
+def confidence_prices(m, units, cost, others, C, deposits, floor=None, last=24, least=1):
+    """FM.ConfidencePrices, the price rule (FRV-1021): {2, 8, 24 (up to last): line}, a line {'price', 'chance', 'gain', 'i'} or,
+    without a price, {'why': 'fair' or 'pays', 'chance', 'i' (of the one that comes closest)}; None when no price is known.
+    m, others: confidence_look's; deposits: an unsold unit's by hours; floor: "Sell at least" (None: none); least: the
+    lowest price the AH allows. Not ported: your own cheapest auction, an item's mark and a view that ends at a price"""
+    P = C['PRICE']
+    bottom = max(least, math.ceil(floor - 0.001)) if floor is not None else least
+    cheapest, usual = min((u for u, _ in others), default=None), m['usual']
+    if cheapest is None and not usual:
+        return None
+    most = P['MOST'] * max(usual or 0, cheapest or 0)
+    if not m['perDay'] or m['perDay'] <= 0:
+        most = cheapest - 1 if cheapest else usual
+    prices = set()
+
+    def add(price):
+        price = int(math.floor(price + 0.5))
+        if bottom <= price <= most + 0.5:
+            prices.add(price)
+
+    if m['commodity']:
+        if cheapest:
+            add(cheapest - 1)
+        if usual and not (cheapest and usual >= cheapest - 1):
+            add(usual)
+    else:
+        for u, _ in others:
+            add(u - 1)
+        if usual:
+            add(usual)
+        if floor is not None:
+            price = bottom
+            for _ in range(int(P['STEPS']) - 1):
+                price *= P['STEP']
+                if price > most:
+                    break
+                add(price)
+    # others at the least an auction may ask: beside them; "Sell at least" itself, also under the whole market
+    if floor is not None or cheapest and cheapest - 1 < bottom <= cheapest:
+        prices.add(bottom)
+    rows = [(price, confidence_look(m, price, units, cost, others), sum(q for u, q in others if u < price))
+            for price in sorted(prices)]
+    lines, shorter = {}, 0
+    for hours in CONF_LENGTHS:
+        best = near = None
+        above = False
+        for price, i, under in rows:
+            chance, at_least = confidence_of(i, hours, C)[0], floor is not None and price == bottom
+            is_open = under <= max(1, (m['perDay'] or 0) * hours / 24) and chance >= shorter
+            if not (is_open or at_least):
+                continue
+            gain = units * (chance * ((1 - AH_CUT) * price - (cost or 0)) - (1 - chance) * (deposits.get(hours) or 0))
+            paying = is_open and not at_least
+            if near is None or paying and (not above or chance > near['chance']):
+                near = {'chance': chance, 'i': i}
+            above = above or paying
+            if is_open and chance >= P['LEAST'] and gain > 0 and (best is None or gain * chance > best['gain'] * best['chance']):
+                best = {'price': price, 'chance': chance, 'gain': gain, 'i': i}
+        if not above and floor is not None:
+            best = None
+        if best:
+            shorter = best['chance']
+        else:
+            best = dict(near or {}, why='fair' if above and near['chance'] < P['LEAST'] else 'pays')
+        lines[hours] = best
+        if hours == last:
+            break
+    return lines
+
+
+_LIST_CONSTANTS = []
+
+
+def _list_constants():
+    """confidence_constants of the AddOn this tool lies in, read once: what a flip's list price is made with"""
+    if not _LIST_CONSTANTS:
+        C = confidence_constants(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        if not C:
+            raise SystemExit('trade/Confidence.lua or scan/AnsweredLog.lua cannot be read: no list price for a flip')
+        _LIST_CONSTANTS.append(C)
+    return _LIST_CONSTANTS[0]
 
 
 class ConfidenceData:

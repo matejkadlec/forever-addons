@@ -20,7 +20,7 @@ local HeldOf, StockWhere = PP.HeldOf, PP.StockWhere
 local NewTrial = PP.NewTrial
 local AHBuys, NoGold, Pct, WhenText = PP.AHBuys, PP.NoGold, PP.Pct, PP.WhenText
 local TooSmall, LessForWait, HeldUnit, HeldLine, SellAtLeastNote = PP.TooSmall, PP.LessForWait, PP.HeldUnit, PP.HeldLine, PP.SellAtLeastNote
-local NoExpected, StockPick, HeldWait, ListingExpected = PP.NoExpected, PP.StockPick, PP.HeldWait, PP.ListingExpected
+local NoExpected, StockPick, HeldWait = PP.NoExpected, PP.StockPick, PP.HeldWait
 local NoFairChance, ConfidenceLines, WaitConfidence = PP.NoFairChance, PP.ConfidenceLines, PP.WaitConfidence
 local LadderAfter = PP.LadderAfter
 
@@ -346,7 +346,7 @@ local function OwnBuys(pick)
     return left, planned
 end
 
--- The price a flip pick's rule lists at: every unit of others under it is part of the buy (a pick frozen before FRV-1022 listed
+-- The price a flip pick's rule clears the market to: every unit of others under it is part of the buy (a pick frozen before FRV-1022 listed
 -- at it)
 local function Wall(pick)
     return pick.wall or pick.listAt
@@ -386,7 +386,7 @@ local function MoreOf(pick, strict)
     end
     st = st or pick.row and pick.row.st
     if not st then return nil end
-    st.floor = FM.MinListPrice and FM.MinListPrice(key, p) or 1
+    st = setmetatable({ floor = FM.MinListPrice and FM.MinListPrice(key, p) or 1, list = FM.FlipLister(key, FM.Now(), st) }, { __index = st })
     local whole, sold = FM.FlipOf(key, ladder, st)
     if sold or not whole and live.partial then return nil end -- (what a partial answer does not show can be the wall)
     if whole and whole.kind == "dip" then return e end
@@ -572,12 +572,11 @@ end
 
 -- A flip pick: the flip rule of the Flip tab (FM.FlipRule in trade/calc/FlipRule.lua, FRV-135, FRV-279) on the listings left for
 -- it, within this pick's gold (and your number). The rule sizes the buy (FRV-280): Underpriced buys whole price levels
--- and lists now under the cheapest listing that stays (FRV-172); a Buy-out buys every unit under its list price and
--- lists now; a Dip buys one listing's worth of the cheapest units with the margin (a commodity's clean Dip two batches of
--- them, FRV-853) and waits for the price to come back at 95% of usual, its gold tied up longer (its score counts 8 / (8 +
--- the hours), as a Stock, wait). A pick whose gold
--- does not pay for the rule's buy is none (the units it cannot buy would stay under its list price). Picks' batch and
--- room no longer cut or refuse it: they give how many of the units you hold it lists (without sales
+-- under the listings that stay; a Buy-out every unit under the price it clears the market to; both list now; a Dip buys one
+-- listing's worth of the cheapest units with the margin (a commodity's clean Dip two batches of them, FRV-853) and waits for
+-- the price to come back at 95% of usual, its gold tied up longer (its score counts 8 / (8 + the hours), as a Stock, wait).
+-- A pick whose gold does not pay for the rule's buy is none (the units it cannot buy would stay under that price). Picks'
+-- batch and room no longer cut or refuse it: they give how many of the units you hold it lists (without sales
 -- of yours the rule's one listing, not a first batch's 10: FRV-956). One that lists now lists as every pick (FRV-1022):
 -- the price rule's price and Confidence among the listings that stay after its buy, Expected from both. A Dip's Expected is
 -- the rule's (FM.FlipOutcome), its Confidence the chance that the price comes back x the one of its listing at the target;
@@ -597,7 +596,7 @@ local function EvaluateFlip(c)
             list[#list + 1] = { "n", string_format("The number you set decides the buy: %s", Count(n)), WHITE }
         elseif f.kind == "buyout" then
             list[#list + 1] = { "n", string_format("The buy is every unit under %s: %s (two listings' worth at most: %s)",
-                M(f.sell), Count(n), Count(FM.FLIP.BUYOUT * f.batch)), WHITE }
+                M(f.clear), Count(n), Count(FM.FLIP.BUYOUT * f.batch)), WHITE }
         elseif f.kind == "dip" then
             list[#list + 1] = { "n", "", WHITE, dip = "size", n = n, batch = f.batch, batches = f.batches } -- (FM.SetPickDepth writes it)
         else
@@ -667,18 +666,19 @@ local function EvaluateFlip(c)
     ladder = FM.LadderAsOf(ladder, row.key, from, live and live.t or PP.P.view.t)
     -- the listings left for this pick: without the units earlier picks of the plan buy
     local left = LadderAfter(ladder, PP.P.used[row.key] or 0)
-    local st = row.st or {}
-    st.floor = FM.MinListPrice and FM.MinListPrice(row.key, PP.P.view.Get(row.key)) or 1
-    st.under = row.under
+    -- the item's signals, on a copy (the row's are kept for the next pass), and how its units are listed (FRV-1025): as below
+    PP.P.markets = PP.P.markets or {}
+    local st = setmetatable({ floor = FM.MinListPrice and FM.MinListPrice(row.key, PP.P.view.Get(row.key)) or 1,
+        under = row.under or false, list = FM.FlipLister(row.key, PP.P.now, row.st or EMPTY, { listed = Yours(row.key), markets = PP.P.markets }) }, { __index = row.st })
     -- your max price of a flip you added (FRV-381): only the listings at or under it are bought, as under a vendor's
-    -- price (the rule's st.under, on a copy: the row's signals are cached for the next pass); its buy step says "up to" it
+    -- price (the rule's st.under); its buy step says "up to" it
     local capTop = PP.P.caps and PP.P.caps[row.key]
-    if capTop and (not st.under or capTop + 1 < st.under) then st = setmetatable({ under = capTop + 1 }, { __index = st }) end
+    if capTop and (not st.under or capTop + 1 < st.under) then st.under = capTop + 1 end
     -- (what you hold fills a commodity's two batches first, FRV-853; your number is bought whatever you hold)
     local heldAll = HeldOf(row.key)
     local anyLim = want and { any = true } or { held = heldAll }
     -- the Flip tab's rule on them, without this pick's gold: the flip of the item now
-    local whole = FM.FlipRule(left, st, anyLim)
+    local whole, noWhole, _, unfair = FM.FlipRule(left, st, anyLim)
     local kind = whole and whole.kind or row.kind
     local dip = kind == "dip"
     -- Exclude dip flips (FRV-259): no Dip buy, also of an item whose listings left for it now make a Dip; your number
@@ -707,13 +707,14 @@ local function EvaluateFlip(c)
     local heldDip = dip and not want and whole and math_min(heldAll, batches * whole.batch) or nil
     local dipLeft = heldDip and whole.batches * whole.batch - heldDip or nil
     -- the rule within this pick's gold (or your number): its own size, whole price levels, never a buy that leaves units
-    -- of others under its list price (FRV-280); the third value is the market's flip the gold did not pay for
-    local f, fWhy, market
+    -- of others under its own price (FRV-280); the third value is the market's flip the gold did not pay for
+    local f, fWhy, market, fUnfair
     if not dipOff and not (dipLeft and dipLeft < 1) then
-        f, fWhy, market = FM.FlipRule(left, st, { maxUnits = want or dipLeft,
+        f, fWhy, market, fUnfair = FM.FlipRule(left, st, { maxUnits = want or dipLeft,
             maxCost = not want and cap or nil, any = want and true or nil, held = not want and heldAll or nil })
     end
-    local sell = f and f.sell or (whole and whole.sell) or row.sell
+    -- the price the rule clears the market to: every unit of others under it is bought (a Dip's: its target)
+    local sell = f and f.clear or (whole and whole.clear) or row.clear or row.sell
     -- Picks' batch (FRV-103): not the size of a flip, but the units of it you hold that go with the
     -- buy, one at least (a commodity's first batch can be under one unit: review round 1 of PR 112); "too few scans with
     -- sales of it yet" says its buyers are not known
@@ -726,6 +727,7 @@ local function EvaluateFlip(c)
     -- that is only too big for its gold keeps the reasons below); so does a browse search since whose cheapest listing
     -- is above the market's flip (FRV-391). The reason is the Flip tab's (FM.FlipGoneWhy: units you bought yourself
     -- since the snapshot are no "gone")
+    if held <= 0 and not whole and unfair then return nil, noWhole end -- (its listing makes it none, FRV-1025)
     local browse = held <= 0 and whole and FM.FlipBrowseGone(row.key, PP.P.view.t, whole.top) or nil
     if held <= 0 and ((live and not f and not whole) or browse) then
         return nil, FM.FlipGoneWhy(row.key, PP.P.view.t, browse or live, whole and whole.top)
@@ -768,7 +770,7 @@ local function EvaluateFlip(c)
                 local U = rule.U or row.usual
                 local cell, hours = FM.FlipWait(st.commodity, rule.depth + rule.units, st.buyers, rule.slid, U)
                 -- shallow: a commodity's shallow Dip counts its listing by its own pair (FRV-375)
-                w = { pays = true, dip = true, U = U, p = rule.rp or cheapest, T = rule.sell,
+                w = { pays = true, dip = true, U = U, p = rule.rp or cheapest, T = rule.clear or rule.sell,
                     P48 = cell.p48, hours = hours, freshUntil = PP.P.now + 48 * 3600, shallow = rule.shallow,
                     batch = heldDip and whole.batch or nil, batches = batches }
             elseif rule.kind == "buyout" then
@@ -792,18 +794,19 @@ local function EvaluateFlip(c)
             end
             return StockPick(c, under, held, heldAll, d, room, b, cheapest, w)
         end
+        if fUnfair then return nil, fWhy end
         if n < 1 then return nil, NoGold() end
         if dip then return nil, "a dip pick of this gold earns no margin (" .. tostring(fWhy) .. ")" end
         -- the units of others under the list price that this pick cannot buy
-        local ref = market or row
+        local sell = market and market.clear or sell
         local stay = -n
         for _, level in ipairs(left) do
-            if level[1] >= ref.sell then break end
+            if level[1] >= sell then break end
             stay = stay + level[2]
         end
         if stay < 1 then return nil, "no profit left under the cheapest listing that stays" end
         return nil, string_format("%s cheaper listing%s would stay under %s: this pick can buy %s of the %s", Count(stay),
-            stay == 1 and "" or "s", M(ref.sell), Count(n), Count(stay + n))
+            stay == 1 and "" or "s", M(sell), Count(n), Count(stay + n))
     end
     dip = f.kind == "dip"
     local buyout = f.kind == "buyout"
@@ -826,7 +829,7 @@ local function EvaluateFlip(c)
     if L.why and want then L = FM.PickLength(row, items, b.listed, paid, { hours = LISTING_HOURS, at = sell, ladder = after }) end
     local dep = L.dep
     if dip then dep = st.deposit and st.deposit(items, sell) or nil end
-    local expected, worst, back, hours = FM.FlipOutcome(dip and f or setmetatable({ sell = L.price }, { __index = f }), st.commodity,
+    local expected, worst, back, hours = FM.FlipOutcome(dip and f or { kind = f.kind, sell = L.price, chance = L.q }, st.commodity,
         dep, items, cost + held * unitCost)
     -- (back: the chance that a Dip's price comes back)
     local q = L.q
@@ -836,7 +839,7 @@ local function EvaluateFlip(c)
     local net = L.price * (1 - AH_CUT)
     local m = net - unitCost
     worst = worst + heldPart
-    if not dip then expected, heldPart = ListingExpected(items, m, L.dep, q), q * heldPart end
+    if not dip then heldPart = q * heldPart end
     expected = expected + heldPart
     if not want and (net <= (trial.top[row.key] or 0) or L.why or (expected <= 0 and expected - heldPart <= 0)) then
         return nil, "no profit left after the cut and deposits"
@@ -854,7 +857,7 @@ local function EvaluateFlip(c)
         return nil, TooSmall(expected, L, conf, Count(items) .. (items == 1 and " unit" or " units"), hours > 0 and LessForWait(hours, brings))
     end
     -- unitProfit: the expected profit per item, what the status checks against your minimum (FM.PickStatus)
-    -- wall: the price the flip rule lists at, every unit under it is bought (FM.FlipsJudged)
+    -- wall: the price the flip rule clears the market to, every unit under it is bought (FM.FlipsJudged)
     local pick = { key = row.key, kind = "flip", flipKind = f.kind, score = brings * conf, brings = brings, conf = conf, listAt = L.price, invest = cost,
         unitProfit = perItem, unitCost = unitCost, profitUnits = items, profitAll = expected, profitNew = perItem * n,
         wall = not dip and sell or nil, listConf = dip and q or nil, listHours = L.hours ~= LISTING_HOURS and L.hours or nil,
@@ -885,10 +888,9 @@ local function EvaluateFlip(c)
     pick.mainTop = trial.top[row.key]
     pick.buys = AHBuys(trial)
     pick.snipeDyn.spend = FM.PickAHSpend(pick.buys)
-    local overOne = items > (f.batch or items)
     local strategy = (dip and "  the price is under usual and comes back")
         or (buyout and f.thin and "  a thin market: its units at 40% of usual or under, listed now")
-        or (buyout and "  the price is under usual: every unit under your price, listed now")
+        or (buyout and "  the price is under usual: every cheap unit, listed now")
         or "  cheap listings under the price that stays"
     pick.reasons = {
         { "h", "One listing", "listing" },
@@ -905,11 +907,11 @@ local function EvaluateFlip(c)
     -- and Expected per item are the Invest and Expected columns
     for _, line in ipairs({
         -- listed now: the cheapest listing of others that stays after the buy, and the units up to the next real price
-        -- level (not where it lists over them); a Dip: once the price is back
-        { "l", "List at", dip and "" or M(L.price) .. (f.next and L.price > f.next and "" or GREY .. "  " .. FM.FlipNextText(f) .. "|r"), dip = dip and "list" or nil },
+        -- level, or those it lists over; a Dip: once the price is back
+        { "l", "List at", dip and "" or M(L.price) .. GREY .. "  " .. FM.FlipNextText(f, L.price) .. "|r", dip = dip and "list" or nil },
         dip and { "l", "Price back", "", dip = "sells" } or false,
         { "l", "Worst case", M(worst) .. GREY .. (dip and "  the price does not come back"
-            or ("  what does not sell, later at 85%" .. (overOne and "; beyond one listing at half" or ""))) .. "|r" },
+            or "  nothing sells in 8h: later at 85%") .. "|r" },
         { "l", "Profit per item", M(m) .. GREY .. "  at the list price|r" },
         { "h", "Market", "market" },
         { "l", "Usual price", M(row.usual) .. FM.UsualDaysText(row.usualDays) .. GREY .. "  the lower of 72h and 7 days|r" },

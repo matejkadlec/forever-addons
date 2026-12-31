@@ -161,7 +161,8 @@ function FM.SellIsSelected(row)
     return row ~= nil and row.id ~= nil and row.id == S.selected
 end
 
--- The row after a post's: the next one in the list as shown (its search and sort) that has units to post, else the one before
+-- The row after a post's: the next one in the list as shown (its search and sort) that has units to post and a price (one the
+-- price rule names none for is posted only when you select it, FRV-1024), else the one before
 -- it, else its own when some of it is left, else the first of the list; it is searched at once
 local function SelectNext(id)
     local list = FM.TableRowsOf and FM.TableRowsOf("sell", nil, Page()) or {}
@@ -171,7 +172,7 @@ local function SelectNext(id)
     end
     local nextID
     for _, row in ipairs({ list[at + 1] or false, list[at - 1] or false, list[at] or false, unpack(list) }) do
-        if row and row.units > FM.SellOnWay(row.id) then
+        if row and not row.why and row.units > FM.SellOnWay(row.id) then
             nextID = row.id
             break
         end

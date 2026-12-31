@@ -2555,7 +2555,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
 * **Favorites** = one row per favorite: its best use among Craft / Flip (its Vendor flips too) / Learn (highest PPG),
   list at, on AH, circulating, and the tabs it is in; tooltip and clicks act on the row of its best use (the tooltip without a "Best use" note since 1.152, FRV-551:
   the Best use column shows it; the Watchlist, which has no such column, keeps it; a flip keeps Buy, Gold needed,
-  Sells, Expected profit and Worst case, which the Flip tab's columns show and the lists' do not). Items in no tab show the latest record; their tooltip says only "In no tab right now
+  Confidence, Expected profit and Worst case, which the Flip tab's columns show and the lists' do not). Items in no tab show the latest record; their tooltip says only "In no tab right now
   (no profitable craft or flip)" (its price and what is listed are the columns', two Market lines until 1.151). An item you also ignored shows only in Ignored, with its star. "Search all at the AH" (1.33,
   FRV-47, right of the search box where the other tabs have their filters) opens the Buy tab on its Favorites list
   (since 1.181, FRV-503) with its Check all started: each one is checked live once. Away from the AH it says to open it.
@@ -2787,8 +2787,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     A flip (Underpriced, Buy-out, Dip, a Dip's units that wait) and the Flip tab stay at 8h. The action, the Deposit line and
     the Confidence line name it ("list 4 at 2g 10s for 2h", "75% at 2g 10s for 2h"), and a 2h pick says why: "For 2h an unsold
     unit loses 10c in place of 40c; 8h would be 79%". A plan that is held keeps each pick's length; an amount you set gets its length with that
-    amount and keeps it with "Keep edits"; every other pick gets it again with each new plan. Selling starts the item
-    with it.
+    amount and keeps it with "Keep edits"; every other pick gets it again with each new plan. Selling
+    chooses its own by the same price rule (1.261; until 1.260 it started the item with the pick's).
   * **The Confidence of a pick** (1.259, FRV-1022; `pick.conf`): the one number for how likely it sells, **The Confidence**
     (below) at the price it lists at, for its units and its length. For one that waits (Craft and wait, Stock, wait, a Dip) it is
     the chance that the price comes back times the Confidence of its listing at the target then (`pick.listConf`). The
@@ -2797,8 +2797,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     minutes, what lowers it the most, the item tooltip's reason line ("Few buyers: about 4 a day for your 3 units")
     * **Under 15% nothing is a pick** ("no fair chance to sell: 5% at 49g 89s 97c", rounded down); an amount you set still is one
     * It took the place of two numbers. **Sells**, the share of one 8h listing that sells (1.124 to 1.257, FRV-441, FRV-444:
-      `FM.SellShare` with your last ten listings of the item), which the Flip tab, the Sell tab's length and Min. price and the
-      Profit tab's Expected still count by. And the old **Conf.** (1.40 to 1.257), how far a pick's numbers could be trusted:
+      `FM.SellShare` with your last ten listings of the item), which Min. price's deposit and the
+      Profit tab's Expected still count by (the Sell tab's length until 1.260, the Flip tab had fixed shares until 1.261). And the old **Conf.** (1.40 to 1.257), how far a pick's numbers could be trusted:
       100% times 0.9 for an item not sold by you yet, 0.6 for estimated buyers or a price maybe cornered, 0.7 for little price
       history, 0.8 for estimated prices, for a station or a tool that could not be had or checked, 0.85 for over 4 days of
       others' stock, for a week not in profit or a flip no search had confirmed, 0.9 for few materials at their price, 35% to
@@ -4067,8 +4067,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     A row is judged for one unit, a pick for its batch (`FM.CountAt(row, units)`). It never falls when the price now rises
   * **The list price** in a risen market (1.209, FRV-783, `FM.RisenListPrice`; in 1.207 and 1.208 the judged price too):
     half way from the history to the price now, at most 150% of the history, whoever buys at it. The Gloves of the
-    Greatfather with a week of 5g 22s 52c and 7g 29s 82c now: list at 6g 26s 17c. The tooltips' List at, the Sell tab,
-    Auctions' Repost at and a variant show it (a pick's steps too until 1.257); every profit of a craft row stays counted at the
+    Greatfather with a week of 5g 22s 52c and 7g 29s 82c now: list at 6g 26s 17c. The tooltips' List at of a craft row shows
+    it (a pick's steps too until 1.257; Selling, Cancelling's Repost at and a variant until 1.260); every profit of a craft row stays counted at the
     judged price, never over it
   * The tooltips name both where they differ (`FM.RisenText`): "6g 26s  (cheapest now 7g 29s, its week 5g 22s from 5 days);
     counted at 5g 22s: 1 buyer in 8 hours", else the one: "1g 25s  (cheapest now 1g 50s, its week 1g 00s, 30 buyers in 8
@@ -4111,15 +4111,17 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   N follows the demand rules of a Vendor pick (`FM.VendorFlipSizer` in trade/picks/Remake.lua: the room, the settings page's
   share of C/24h, one 8h listing's batch less what you list already, at most 7 days of stock listed by others, at most
   20% of what others list), not the plan's gold, budget or minimum profit, as the tab's AH flips have none; an item
-  those rules give no units has no row. List at is `row.sell` (the Vendor tab's List at), listed now ("now, 8h");
-  Sells, Profit and Worst are `FM.FlipOutcome`'s as for an AH flip. No Vendor column: the vendor, its price, its
+  those rules give no units has no row. List at and Conf. are those a Vendor pick of these units has (1.262, FRV-1025: the
+  price rule's price for 8h, `FM.PickLength`, in place of the item's usual list price and a fixed share), listed now
+  ("now, 8h"); without a price that has a fair chance and a profit it is no row; Profit and Worst are
+  `FM.FlipOutcome`'s as for an AH flip. No Vendor column: the vendor, its price, its
   limited stock and where it is are in the row tooltip (Where: since 1.177 the nearest one that asks no more, as the
   steps name it; Vendor price, the price notes, limited stock, how many vendors sell it with the next two nearest, Profit per unit, Min. price, Sell, Usual price, Market; until 1.151 also Buy, Gold needed, Sells,
   Expected profit, Worst case and a Why note of how the units were sized, which the columns show or, the sizing, the
   help's word "Vendor flip" and the Strategy column's tooltip say since 1.152, FRV-551), and right-click keeps
   **Track <NPC>**. The Vendor tab's rules come along: only items that
-  circulated in the last 3 days, sold at most at the usual price (the Flip tab's tooltip says so; its footer until
-  1.97), Hide outlier rows hides one
+  circulated in the last 3 days (the Flip tab's tooltip says so; its footer until
+  1.97; until 1.261 also sold at most at the usual price), Hide outlier rows hides one
   listed at 10 times its vendor price or more. Favorites and the Watchlist take a Vendor flip as an item's best use
   like any other Flip row. Until 1.88 the Vendor tab's columns were Item, PPG, Vendor price, List at, On AH, C/8h,
   C/24h and Vendor (the NPC and zone, "limited n" in orange first)
@@ -4143,38 +4145,29 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   and the Vendor flips are is the Flip tab's tooltip since 1.98, FRV-27). **A flip never leaves cheap units of others under its list price when buying them all is affordable and
   pays**:
   * **Underpriced**: cheap listings of others under a wall (the first price above them where max(3, 10% of the units
-    listed) units of others wait, at least 85% of the usual price). Buy the k cheapest price levels in full and list
-    them now for 8h 1c under the cheapest listing that stays, at most 110% of the usual price ("Under the cheapest
-    listing that stays (7g 0s 0c): a flip lists at most 110% of the usual price 5g 40s 0c ..." says so,
-    `FM.FlipCapText`). From 1.56 to 1.72 the cap followed today's price and the last 2 days' where they were higher
+    listed) units of others wait, at least 85% of the usual price). Buy the k cheapest price levels in full, up to 1c
+    under the cheapest listing that stays and at most 110% of the usual price (its **own price**, `clear` on the row: the
+    margin and the promise are judged at it), and list them now for 8h (1.262: How a flip listed now is listed, below;
+    until 1.261 at its own price). From 1.56 to 1.72 the cap followed today's price and the last 2 days' where they were higher
     (FRV-214, the report's Thunderwood); measured again on the saved data of FRV-137 (FRV-139), the 85 flips that cap
     lifted over 110% of the usual price lost 6% where the rest gained 21%, so the rule caps at the usual price again,
-    which now follows the last 72 hours. **A flip never lists above a listing of
-    others that stays on the AH after its buy** (1.46, FRV-172): a thin level is bought too when the margin holds, else
-    the list price is just under it. Every k is tried, the one that promises the most wins; when its units are more
+    which now follows the last 72 hours. **No unit of others stays under a flip's own price** (1.46, FRV-172): a thin
+    level is bought too when the margin holds, else its own price is just under it. Every k is tried, the one that promises the most wins; when its units are more
     than one listing sells (the batch, below) they are the market, not a flip, and the item may still be a Buy-out or
     a Dip. Underpriced over one listing lost in every cut of FRV-274's backtest, so it stays one listing.
-    **Its Expected** (1.101, FRV-356, measured in FRV-342) counts its own share of the listing sold in 8h
-    (`FLIP.SELLS_UNDER`): an item's 55%, a commodity's 80%, in place of the 75% / 40% of every other flip listed now.
-    On the hours the records cover (FRV-355) an Underpriced item's listing sold 53 to 64% in its first 8 hours and a
-    commodity's 81 to 84%: the commodity's units are cheap against the wall, and they go first. With the shares of
-    every listing an item's Expected stood at +24% of the gold where its rows brought +16 to +17%, a commodity's at
-    +18% where they brought +28 to +31%; with its own shares +19% and +29% (FRV-355's run, the strict count +15% and
-    +32%). So an Underpriced item shows less
-    Profit than before (some cheap items fall under the Flip tab's minimum profit and leave Picks), a commodity more;
-    its Sells cell says 55% or 80%. Which flips the rule finds did not change: it picks its levels by what they
-    promise, not by the Expected; the Buy-out, a thin market's Buy-out, the Dip and the Vendor flips keep their
-    shares
+    From 1.101 to 1.261 its Expected counted a share of its own of the listing sold in 8h (FRV-356, measured in FRV-342:
+    an item's 55%, a commodity's 80%, where the other flips listed now had 75% and 40%)
   * **Buy-out** (1.79, FRV-279; the maintainer's Thick War Axe, 4 listings at 11s and nothing else, where the Dip
     bought 2 and waited for the 2 it left at 11s): the whole market is under its usual price (the Dip's gates, below)
-    and every unit under the list price fits two listings (two batches): buy them all, the k cheapest levels in full,
-    and list them **now** for 8h, 1c under the cheapest listing that stays: at most 110% of usual under a wall of the
-    real market, else at most the Dip's target, 95% of usual ("Under the cheapest listing that stays (18s): a Buy-out
-    lists at most at 95% of the usual price ..."); with nothing of others left, at the target. Every unit earns the
-    margin, the k of the highest Expected wins. A pick buys the Buy-out of the most Expected its gold pays for (fewer
-    whole levels, listed under the next one, so nothing of others stays under it either); when none fits it is no pick,
-    and no Dip takes its place. Backtest (FRV-487's run on covered hours, 25.8 days): 64 rows, items +52% (strict
-    +49%), commodities +51% (+49%); 1.136 to 1.139 FRV-376's on 21.8 days, 50 rows, items +48% (+48%), commodities
+    and every unit under its own price fits two listings (two batches): buy them all, the k cheapest levels in full,
+    and list them **now** for 8h (How a flip listed now is listed, below). Its own price, which the buy clears the market
+    to: 1c under the cheapest listing that stays, at most 110% of usual under a wall of the
+    real market, else at most the Dip's target, 95% of usual; with nothing of others left, the target. Every unit earns the
+    margin at it, the k of the highest Expected wins. A pick buys the Buy-out of the most Expected its gold pays for (fewer
+    whole levels, so nothing of others stays under its own price either); when none fits it is no pick,
+    and no Dip takes its place. Backtest (FRV-1025's run on covered hours, 45.8 days): 159 rows, items +30% (strict
+    +18%), commodities +42% (+42%); 1.140 to 1.261 FRV-487's on 25.8 days, 64 rows, items +52% (+49%), commodities +51%
+    (+49%); 1.136 to 1.139 FRV-376's on 21.8 days, 50 rows, items +48% (+48%), commodities
     +52% (+50%); 1.101 to 1.135 FRV-355's on 20.8 days, 51 rows, commodities +45% (+43%); 1.97
     to 1.100 FRV-340's by the clock, items strict +41%; until 1.96 FRV-274's 32 rows, items +55% (+43%), commodities
     +33% (+34%)
@@ -4183,15 +4176,15 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     never Underpriced or a Dip. It takes a price level only while its unit costs at most 40% of the usual price
     (`FLIP.THIN_TOP`), and the whole buy costs 5g at most (`FLIP.THIN_GOLD`, on top of the pick's own limits); every
     other gate of the Buy-out stays (the Dip's gates, the margin and 1s, fresh prices, two listings: under 10 buyers
-    a listing is one unit, so it buys two at most). Its Expected and the Sells cell count 60% of the listing sold
-    (`FLIP.THIN_SELLS`, not 75%). Else it is no flip, with why: "a thin market: no unit at 40% of the usual price or
+    a listing is one unit, so it buys two at most). Else it is no flip, with why: "a thin market: no unit at 40% of the usual price or
     under", "a thin market: a buy over 5g", "a thin market: more cheap units than two listings sell", "a thin
     market: a Buy-out only, of a market at 75% of its usual price or under". FRV-313's backtest (the strict count):
     20 buy-outs on the full ladders, +219% on the gold, every one with a gain; under 3 buyers a day they lost or the
     halves of the days disagreed, the band from 40 to 50% of usual earned 12% on the ladders and lost by the lower
     bound, and without the 5g the dear ones lost it all (-28% on 229g). The row tooltip says "Thin market: 5 buyers a
-    day, bought at most at 40% of the usual price and for 5g at most." and its backtest line ("25 buy-outs, +209% by
-    the strict count, every one with a gain": FRV-487's run of the tool on 25.8 days, on covered hours; FRV-376's 21,
+    day, bought at most at 40% of the usual price and for 5g at most." and its backtest line ("43 buy-outs, +207% by
+    the strict count, 95% with a gain": FRV-1025's run of the tool on 45.8 days, on covered hours; FRV-487's 25, +209% on
+    25.8 days 1.140 to 1.261; FRV-376's 21,
     +220% on 21.8 days 1.136 to 1.139; FRV-355's 20, +234% on 20.8 days 1.101 to 1.135; FRV-340's 21, +206% by the clock 1.97 to 1.100; FRV-313's 20 until 1.96); an amount you set
     in Picks plans such an item as before, every strategy and no thin limit. `fm_analyze.py flips` reports these
     rows apart ("Buy-out, thin market") with a table of their variants (40% against 30, 50 and 60%, 5g against 1g, 10g
@@ -4289,11 +4282,25 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     buy earns 20% after the 5% cut on the dearest unit bought (buy <= list x 0.95 / 1.20) and 1s in all; the item needs
     10 buyers a day (3 for a thin market's Buy-out, above; a commodity 100; Picks' buyers, `FM.Buyers`), others list
     at most 2 days of them, and one listing
-    is half the buyers of 8h (a commodity 6%). Expected (`FM.FlipOutcome`): 75% of one listing's units sell (40% of a
-    commodity's, 60% in a thin market's Buy-out; an Underpriced flip's 55% of an item's and 80% of a commodity's,
-    below), the rest later at 85% with the 8h deposit lost; every unit beyond one listing (a Buy-out of two, units
-    you hold) counts at half the list price less its deposit (FRV-279: a buy over one batch sold 40% within 24h; the
-    second batch of a commodity's clean Dip at 96% of the first's yield, above).
+    is half the buyers of 8h (a commodity 6%).
+    **How a flip listed now is listed** (1.262, FRV-1025; Underpriced, Buy-out, Vendor flip; `FM.FlipLister` in
+    `trade/calc/Reading.lua`): as every pick and as Selling lists its units once you have them, at the price rule's
+    price for 8h (`FM.ConfidencePrices`, Conf. below) among the listings of others that stay after the buy, never under
+    what a unit cost. Its **Confidence** is `FM.Confidence` of that listing (`row.chance`, `row.line` the price rule's
+    line), and its Expected (`FM.FlipOutcome`) a pick's: units x (Confidence x (0.95 x price - cost) - (1 - Confidence) x
+    deposit). Under 15% (`FLIP.LEAST`) or without an Expected it is no flip: an Underpriced one may still be a Buy-out
+    or a Dip, a Buy-out a Dip; else Picks says "no fair chance to sell: 12% in 8h" or "no profit left after the cut and
+    deposits". Its price can stand over a listing that stays ("above 1 at 80s that stays"): more buyers come than that
+    one has units. Until 1.261 a flip listed at its own price and counted a fixed share of one listing sold in 8h (75% of an item's,
+    40% of a commodity's, 60% in a thin market, an Underpriced one's 55% and 80%), the rest later at 85%, every unit
+    beyond one listing at half the list price. Measured on 45.8 days, 146 full ladders (FRV-1025, `flips` of both rules, the
+    strict count): the 1,338 flips both rules list now brought +342g at the price rule's prices and +319g at their own; the
+    whole rule brought as much as before (736g and 738g, the difference -28g to +24g in 90% of the resamples), its flips
+    listed now 331g and 319g. More Dips are Buy-outs now, since one of two listings no longer counts its rest at half: 32 such item
+    rows lost 6g where their Dips had gained 11g, but Buy-outs of one listing at most would bring 13g less in all. An
+    item's Expected now says more than its rows brought (Underpriced +25% of the gold, strict +16%; Buy-out +29%, +18%),
+    a commodity's about as much (+29%, +31%). A Dip's units beyond its batches (some you hold) still count at half the
+    list price less their deposit, the second batch of a commodity's clean Dip at 96% of the first's yield (above).
     **A Dip's Expected** (1.95, FRV-341; its numbers since 1.110, FRV-375, measured in FRV-357) has two cases. With
     the chance of its depth that the price is back within 2 days (`FLIP.WAIT`'s P48), a unit of its one listing
     brings `FLIP.BACK`'s yield of the target after the cut, less its deposits: an item 94% and 0.9 times its 8h
@@ -4322,29 +4329,29 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     or gear not checked yet, never your own listings (they are not in the ladder)
   * Columns: Item, **Strategy** (Underpriced / Buy-out / Dip / Vendor flip), **Buy** ("7 up to 1g 20s 07c", a Vendor
     flip "20 at 90c": its units at the vendor's price), **List at** (the price,
-    grey "now, 8h" or a Dip's "wait ~6h"), **Sells** ("75% in 8h", an Underpriced item "55% in 8h" and commodity "80% in 8h",
-    a buy over one listing "75% of one listing (6) in 8h", a Dip "85% back in a day"), **Profit** (Expected; the default sort, by
+    grey "now, 8h" or a Dip's "wait ~6h"), **Conf.** ("81%", 1.262; "Sells" with a fixed share until 1.261; a Dip "85% back in a
+    day"), **Profit** (Expected; the default sort, by
     the profit per 8 hours of the gold tied up, a Dip's wait counted: expected x 8 / (8 + hours)), **Worst**, **Gold**.
     On AH and the buyers are in the row tooltip: what to do (a Dip's chance within 8h / a day / 2 days, "about 70%
-    within 8h, ..."; a Buy-out's Sells, one listing's share and the rest at half the list price; Min. price, "break-even
-    of your buy"; List at with what waits above it, "next: 16 at 9g 29s" or "79s 99c  next: 1 at 80s, 18 more up to
+    within 8h, ..."; Min. price, "break-even of your buy"; Confidence with what lowers it the most, where something does;
+    List at with what waits above it, "next: 16 at 9g 29s" or "79s 99c  next: 1 at 80s, 18 more up to
     1g 05s", `FM.FlipNextText`; nothing of others left above a Buy-out: "nothing of others stays"), then why
-    (the usual price, the price now and how far under, the wall, **Under your price**: a Buy-out "none
-    of others: all 4 are bought", a Dip "25 of others (about 6h of buyers)", the buyers and one listing, the units listed
+    (the usual price, the price now and how far under, the wall, **Buys** of a Buy-out "every unit of others under 27s
+    74c", **Under your price** of a Dip "25 of others (about 6h of buyers)", the buyers and one listing, the units listed
     against 2 days of buyers), the backtest's line of its strategy and kind under the header "Backtest" with a grey
     "measured on the author's realm, Nov to Dec 2026" (1.131, FRV-428: on another realm an estimate, not a measurement
     of its market; the player README says the same) (rows with a gain, gold, strict count;
-    every line from one run of `fm_analyze.py flips` since 1.140, FRV-487: 25.8 days to 10.12., 78 full ladders, the
-    strict count on the hours the records cover; 1.136 to 1.139 FRV-376's on 21.8 days, 1.101 to 1.135 FRV-355's on
-    20.8 days, 1.97 to 1.100 FRV-340's by the clock, until 1.96 FRV-274's 15 days): Underpriced items 89%, +19%, 83%,
-    +14%, commodities 95%, +31%, 95%, +31%; Buy-out items 98%, +52%, 87%, +49%, commodities 100%, +51%, 92%, +49%;
-    Dip items 94%, +23%, 80%, +18%, commodities 88%, +22%, 88%, +20% (the ordinary Dip; a shallow one has its own
-    line, 83%, +13%, 81%, +12%; a thin market's Buy-out "25 buy-outs, +209% by the strict count, every one with a
-    gain"), the market, and an orange note: "Cheap listings go fast: a click searches the AH.", or "Prices from 14:05: a
+    every line from one run of `fm_analyze.py flips`, since 1.262 FRV-1025's: 45.8 days to 30.12., 146 full ladders, the
+    strict count on the hours the records cover; 1.140 to 1.261 FRV-487's on 25.8 days, 1.136 to 1.139 FRV-376's on 21.8
+    days, 1.101 to 1.135 FRV-355's on 20.8 days, 1.97 to 1.100 FRV-340's by the clock, until 1.96 FRV-274's 15 days):
+    Underpriced items 86%, +21%, 79%, +16%, commodities 94%, +32%, 92%, +31%; Buy-out items 91%, +30%, 79%, +18%,
+    commodities 100%, +42%, 100%, +42%; Dip items 91%, +24%, 74%, +10%, commodities 80%, +8%, 77%, +4% (the ordinary
+    Dip; a shallow one has its own line, 80%, +11%, 78%, +10%; a thin market's Buy-out "43 buy-outs, +207% by the strict
+    count, 95% with a gain"), the market, and an orange note: "Cheap listings go fast: a click searches the AH.", or "Prices from 14:05: a
     click searches the AH." for a row with old prices. Since 1.152 (FRV-551) the tooltip leaves out what the row's
-    columns show: Buy, Gold needed, Expected profit, Worst case and a plain flip's Sells, the deposit note of Min. price,
+    columns show: Buy, Gold needed, Expected profit, Worst case and the Confidence, the deposit note of Min. price,
     the usual price's two parts and the Dip chance's "measured on the author's realm" (the Backtest header keeps it).
-    A flip shown on Favorites, Ignored or the Watchlist keeps Buy, Gold needed, Sells, Expected profit and Worst case
+    A flip shown on Favorites, Ignored or the Watchlist keeps Buy, Gold needed, Confidence, Expected profit and Worst case
     (`FlipTooltip(row, onList)`, `VendorTooltip(row, onList)`): no column of those lists shows them
   * **Dip rows are hidden while Exclude dip flips is checked** (1.74, FRV-259, the default; in Flip's filter row since
     1.89, in its Filters dialog until then; the footer says "dip flips hidden"): only the flips that wait for the price; a Buy-out lists now
@@ -4390,7 +4397,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   (`row.depUnit`, `row.depHours`, `row.depWhy`; deposits from trade/Cost.lua). Until 1.215 it was the 8h deposit when 100+
   units circulate in 24h, else the 24h one. Before 1.13 only Picks counted deposits.
 * **Listing length** (1.216, FRV-828, measured in FRV-803 on the maintainer's posts; `FM.ListingLength` in trade/calc/SellShare.lua, one
-  rule for the Sell tab's Length (the picks' too from 1.220, FRV-830, to 1.257), Min. price and the Expected result's waiting units): 2 or 8 hours, the one that brings more per
+  rule for Min. price and the Expected result's waiting units (the picks' length too from 1.220, FRV-830, to 1.257, and
+  Selling's to 1.260: both go by the price rule now)): 2 or 8 hours, the one that brings more per
   unit, E(L) = q(L) x m - (1 - q(L)) x d(L), as much from both 8h:
   * q(8h) = the share of one 8h listing that sells (`FM.SellShare`); q(2h) = 0.8 x that for an item sold per auction, 0.75 x
     for a commodity (`FM.SELL_2H`): 82% of an 8h item post's sales come in its first 2 hours, a commodity's 79% per post and
@@ -4401,7 +4409,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     60%, 0.17 at 90%; a commodity (0.75 - 0.8125 q) / (0.25 q)
   * No price, no buyers known (and no listings of yours that tell the share) or no deposit: 8h
   * 24h never comes out: of what 24h posts sold, 83% sold within 8 hours, and each further sale costs about 2.2 times the
-    item's vendor price in lost deposits. It stays a choice by hand (the bar's Length, "Selling tab length")
+    item's vendor price in lost deposits
 * **The Confidence** (1.255, FRV-1020, `FM.Confidence` in trade/Confidence.lua; measured in FRV-1015 on every closed listing of
   the maintainer's data): the real chance that a unit listed at a price for 2, 8 or 24 hours sells, kept within 1% and 99%.
   The item tooltip shows it with Shift (FRV-1021) and Picks counts by it (FRV-1022), both since 1.259.
@@ -5986,34 +5994,40 @@ them).
   looted-only item's Profit is all of You get; for the part with a known cost when only some units have one; red = a
   loss; "-" when what they cost is not known). The deposit of all units is in the post bar and the row tooltip (a column
   until 1.217)
-  * List at = the marketplace's one rule (`FM.SellListAt`, `trade/calc/SellShare.lua`): `SellPrice` (1c under the cheapest
-    auction of others, never under the 1s floor of an item that does not stack; with none listed your own price, else
-    the last seen); over the average of the item's last 7 days half way back to it, at most 150% of it (the list price,
-    Price rules, The judged price; You get and Profit are at List at; in 1.207 and 1.208 by its buyers, until 1.206 the
-    usual price when over 125% of it); your own cheapest auction is never undercut: while no other is cheaper it is the
-    price ("own"), also where the way back to the average ends under it (1.210.5). Priced from the newest search of the
-    item when it is newer than the latest snapshot (`FM.live`, which keeps your own units and cheapest price too since
-    1.72), else from the latest snapshot.
-    **Which read of your auctions counts** (1.210.5, FRV-755, `FM.OwnCheapest`, for an item and an "of the ..." variant
+  * List at and Length = the price rule's (1.261, FRV-1024; `FM.SellListing`, `trade/calc/SellShare.lua`, over
+    `FM.ConfidencePrices`, The price rule): for the row's units, what they cost you and your units already listed, the price
+    of 2, 8 and 24 hours that brings the most for its Confidence, never under the item tooltip's "Sell at least".
+    **Length** is the longest of the three that is not expected to bring less than a shorter one, the lost deposit of the units
+    that do not sell counted (`FM.EarningLength`): 24h only where the longer listing earns its deposit; or the one length of
+    Settings > Marketplace > "Selling tab length" for every item (`tableSellLength`, 1.180, FRV-599: Automatic, the default,
+    or 2, 8 or 24 hours; only this tab reads it). **List at** is the price of that length, the one the row tooltip's line of
+    that length shows. Until 1.260 List at was 1c under the cheapest of others (half way back to the week's average in a
+    risen market) and Length the item's pick's or Listing length's 2h or 8h
+  * **No price** (1.261): where the rule names none for any length (or for the setting's), List at says why in grey, `no price
+    with a fair chance` (every price has less than 15% Confidence) or `no price that pays` (none brings more than the units
+    cost you, or than a vendor pays), You get and Profit stay empty and the length reads 8h. A post never goes on to such a
+    row by itself; a click on it selects it, and it is posted at a price you type or take from its listings
+  * **Your own auctions** (FRV-912): your cheapest auction is never undercut: while nobody is cheaper its price is the least
+    List at can be, and one of the prices the rule tries
+  * **What the market is read from:** the newest search of the item when it is newer than the latest snapshot (`FM.live`,
+    which keeps your own units and cheapest price too since 1.72), else the latest snapshot. While the first part of a long
+    answer is all there is, List at is at most that part's last price: what stands above it is not known
+  * **Which read of your auctions counts** (1.210.5, FRV-755, `FM.OwnCheapest`, for an item and an "of the ..." variant
     alike): beside your auctions in the search, those of a read of your auctions made after it, so one you posted since is
     not undercut either. The addon asks for that read 3 seconds after your last post; until it is in, a minute at most, what
     you posted on this tab counts at its price (`FM.OwnPosted`). A read from before the search counts only for a
     variant the search's first part did not show, from that part's last price up. An auction of yours with a bid price
-    alone counts for nothing.
-    Orange: the cheapest listing is under 80% of the usual price (the market is low today)
-  * Length = that of the item's pick on the Picks tab, one that lists now (1.220, FRV-830; `FM.PickHours`), else 2h or 8h by the
-    rule Listing length (1.216, FRV-828; until then 8h when 100+ units circulate in 24h, else 24h)
-    for the row's units at List at, with what they cost you and your units already listed (an "of the ..." variant's: your auctions of all
-    the item's variants, as its buyers are; `FM.OwnListings`); or the
-    one length of Settings > Marketplace > "Selling tab length" for every item (`tableSellLength`, `FM.SellLength`, 1.180,
-    FRV-599: Automatic, the default, or 2, 8 or 24 hours). Only the Sell tab reads it: Min. price, the plan and Expected
-    do not follow the setting
+    alone counts for nothing
+  * **Nothing known of the price** (no listing, no usual price): your own auction's price, else the last price seen, raised to
+    "Sell at least" when it is under it
+  * Orange: the cheapest listing is under 80% of the usual price (the market is low today)
   * Deposit: the AH's calculator at the AH (`CalculateCommodityDeposit` for a commodity, `CalculateItemDeposit` of one
     auction times the units for an item sold per auction, FRV-234), else the estimate of `trade/Cost.lua`
 * **Row tooltip:** the bank's units ("+40 in the bank"; the bags' are the Units column's, 1.152, FRV-551), the price levels of others now, the usual price, your cheapest auction,
   the units of others at or under your price, where the prices come from (a search n ago, or the latest snapshot),
-  List at and why, Length and why, the deposit for 2h, 8h and 24h, how long the units take to sell at the measured rate ("about 6h at 40
-  per 12h"), how many of your units sold ("Sold in the last 30 days: 9 of 12 (75%)", 1.234.5, FRV-1010, as in
+  List at and why, Length and why, the item tooltip's three lines (2h, 8h and 24h with their price and Confidence, and under 50%
+  what lowers it; 1.261, FRV-1024, until then how long the units take to sell at the measured rate), the deposit for 2h, 8h and
+  24h, how many of your units sold ("Sold in the last 30 days: 9 of 12 (75%)", 1.234.5, FRV-1010, as in
   the item tooltip) and Profit (You get is the column's since 1.152). Click: select it for the post bar; Shift+click: link to chat; Ctrl+Alt+click: sticky;
   right-click: the menu (Watch item price..., Add to Favorites, Ignore, Show price history; no Snipe)
 * **The listings panel** (1.193, FRV-734; the Buy tab's, `ui/Listings.lua`): the selected item's icon and name, Refresh
@@ -6133,16 +6147,14 @@ them).
   "of the ..." variants (`FM.HasVariants`; gear never checked for them, `FM.SuffixUnknown`, when its link or the latest
   snapshot's listings have bonus IDs: `FM.IsVariant`) shares one item ID and one list at the AH, so each variant is a row
   of its own with prices of its own. A variant is told by the bonus IDs of the link (`FM.LinkBonus`)
-  * **List at**, the best source first, never empty (`FM.VariantPrice`):
-    1. the variant's auctions in a search newer than the latest snapshot, else in that snapshot: 1c under the cheapest of
-       others, at least 1s, over the average of the variant's own prices of its last 7 days half way back to it (the list
-       price, Price rules, The judged price, of 3 days at least; until 1.206 its usual price when over 125% of it),
-       never under your own cheapest auction of it. A search's first batch without the variant proves nothing: the snapshot's
-       listings count on
-    2. none listed: your own auction's price
-    3. its usual price: the median of its daily prices of the last 7 days (`r.gearDays`, Data format)
-    4. an **estimate**, orange: the median of the other variants' cheapest auctions now, else of their usual prices, else
-       the item's usual or last price; never under what nets a vendor's price after the cut. On the maintainer's data of
+  * **List at** is the price rule's on what is known of the variant alone (`FM.VariantPrice`; the buyers, and the units of
+    yours that are listed, are the item's):
+    1. its auctions in a search newer than the latest snapshot, else in that snapshot, at least 1s, and never under your own
+       cheapest auction of it. A search's first batch without the variant proves nothing: the snapshot's listings count on
+    2. its usual price: the median of its daily prices of the last 7 days (`r.gearDays`, Data format)
+    3. nobody lists it and it has no usual price: your own auction's price, else an **estimate**, orange: the median of the
+       other variants' cheapest auctions now, else of their usual prices, else the item's usual or last price; never under
+       "Sell at least". On the maintainer's data of
        2026-12-18 (the 20,197 variants of 1,492 items listed) it was 0.98 of the variant's real cheapest listing in the
        middle, between 0.54 and 1.43 of it for half of them: a starting point, as the tooltip and the bar say, so posting
        at an untouched estimate takes a second click ("Post at 47s 0c?"), also when the variant was listed since the bar took that price
@@ -6239,8 +6251,8 @@ Blizzard's own Auctions tab is the reference (1.88.1, the maintainer's in-game t
 * **Tooltip:** time left and where it comes from, the state of an ended auction (when a sold row's money comes, or
   that it waits in your mailbox; that a sale the AH told of may be a part of a stack), "Running: 20 of the item" (your
   running units of it), when it was posted and for how long; Market: others' units at your price, before and after yours
-  (with those under it when there are both), and, for an undercut auction of an item without variants, **Repost at** (the Sell tab's List at on the same view; "hold" when it would sell under what the
-  units cost you) and **Sells in** (1.88, see Cancelling below), with the view's source and age; Money: what it brings
+  (with those under it when there are both), and, for an undercut auction of an item without variants, **Repost at** (Selling's List at on the same view, this auction left out; "no price that pays: hold" or "no price with a fair
+  chance: hold" where it has none) and **Sells in** (1.88, see Cancelling below), with the view's source and age; Money: what it brings
   and its cost; for a running auction **If you cancel**: the deposit, which the AH does not return, and what the
   AH charges to cancel it when someone has bid on it; for an ended one the deposit it lost. Price, Units, Undercut,
   Ahead, Lowest and Profit are the columns' and left the tooltip in 1.152 (FRV-551)
@@ -9085,7 +9097,8 @@ analysis FRV-274 measured the rule):
   two halves, each with the median of the hours the rule says for its Dips, since 1.246 (FRV-852) also with the average of
   the chances it says for them (a commodity's cells go by a slide and a dear price too)
 - each constant (margin, buyers a day, days of stock, swing, cap, dip line, the Buy-out's listings `BUYOUT`, the
-  Dip's depth `DEPTH_MAX`, the share of the list price beyond one listing `HALF`, and since 1.92 a dear item's three:
+  Dip's depth `DEPTH_MAX`, since 1.262 the flips listed at the flip rule's own price as until 1.261, `LIST_OWN`, the
+  tool's alone, and since 1.92 a dear item's three:
   from which usual price it is dear `DEAR`, its dip line `DIP_DEAR` and the slide guard `SLIDE`, and a commodity's
   shallow Dip's three: its line `SHALLOW`, its units' price `SHALLOW_BUY` and its lot's gold `SHALLOW_COST`, and
   since 1.136 the slide guard it had until 1.135, `SHALLOW_SLIDE`, the tool's alone: off in the rule, FRV-376) with one

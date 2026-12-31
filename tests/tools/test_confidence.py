@@ -17,6 +17,7 @@ import unittest
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 ADDON = os.path.join(ROOT, "addons", "ForeverFreeMarket")
 FIXTURE = os.path.join(ROOT, "tests", "fixtures", "confidence_cases.txt")
+PRICES = os.path.join(ROOT, "tests", "fixtures", "list_price_cases.txt")
 
 
 def load_tool():
@@ -115,6 +116,37 @@ class SaveTest(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             fa.main(["confidence"] + list(argv))
         return out.getvalue()
+
+
+class ListPriceTest(unittest.TestCase):
+    def test_shared_cases(self):
+        """confidence_prices on tests/fixtures/list_price_cases.txt, which the Lua tests hold FM.ConfidencePrices to"""
+        count = 0
+        with open(PRICES, encoding="utf-8") as fh:
+            lines = [line.split() for line in fh if line.startswith("case ")]
+        for words in lines:
+            w = dict(x.split("=", 1) for x in words[2:] if "=" in x)
+            num = {k: None if v == "none" else float(v) for k, v in w.items() if k != "ladder" and v not in ("fair", "pays")}
+            ladder = [] if w["ladder"] == "none" else [tuple(int(x) for x in level.split("x")) for level in w["ladder"].split("/")]
+            market = {k: num[k] for k in ("perDay", "usual", "bought", "answers")}
+            market["commodity"] = w["commodity"] == "1"
+            got = fa.confidence_prices(market, int(w["units"]), num["cost"], ladder, C, {h: num["d%d" % h] for h in (2, 8, 24)},
+                                       num["floor"], 24, int(w["least"]))
+            with self.subTest(words[1]):
+                self.assertEqual(got is None, words[-1] == "nothing")
+                for h in (2, 8, 24) if got else ():
+                    self.assertEqual(str(got[h].get("price") or got[h]["why"]), w["p%d" % h])
+                    self.assertAlmostEqual(got[h].get("chance") or 0, num["c%d" % h] or 0, places=6)
+                    if got[h].get("price"):
+                        self.assertAlmostEqual(got[h]["gain"], num["g%d" % h], places=2)
+                # a shorter question gives the same line (`flips` asks for 8 hours only)
+                if got:
+                    short = fa.confidence_prices(market, int(w["units"]), num["cost"], ladder, C,
+                                                 {h: num["d%d" % h] for h in (2, 8)}, num["floor"], 8, int(w["least"]))
+                    self.assertEqual(sorted(short), [2, 8])
+                    self.assertEqual(short[8], got[8])
+            count += 1
+        self.assertGreaterEqual(count, 40)
 
 
 class ConstantsTest(unittest.TestCase):

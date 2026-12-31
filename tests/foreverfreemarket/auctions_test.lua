@@ -852,12 +852,12 @@ H.test("auctions: a stackable good at your price: one row per price, its order n
     H.eq(Shown(FM, 1), "Yes 5+", "5 under it, 100 at it")
     H.eq(Has(TipOf(FM, 1), "At your price:  100 whose order is not known (the AH does not tell it)"), true, "the tooltip says so")
     -- Sells in follows: in time only when also with those at the price first
-    FM.SellDuration = function() return 3, 600 end -- 50 an hour
+    FM.SoldRate = function() return 600 end -- 50 an hour
     H.eq(ByAid(FM)[B(1)].inTime, nil, "25 units in time, 125 not: not known")
     H.eq(Has(TipOf(FM, 1), "for 25+ units at 600 per 12h"), true, "at least 25")
-    FM.SellDuration = function() return 3, 6000 end
+    FM.SoldRate = function() return 6000 end
     H.eq(ByAid(FM)[B(1)].inTime, true, "125 in time too")
-    FM.SellDuration = function() return 3, 60 end
+    FM.SoldRate = function() return 60 end
     H.eq(ByAid(FM)[B(1)].inTime, false, "25 not in time")
     -- nobody cheaper: the AH never tells who sells first at the price (FRV-1142)
     local others = { { 50, nil, nil, 100 }, { 50, nil, true, 20 }, { 60, nil, nil, 9 } }
@@ -939,7 +939,7 @@ H.test("auctions: nobody before yours is good for 5 minutes, then ? and what it 
     r.last = nil
     Post(r, 120, SWORD, 1, 1500, "3", "i", 201)
     Read(env, r, 1, { { 201, SWORD, 1, 1500, "a", 80000 } })
-    FM.SellDuration = function() return 3, 6 end
+    FM.SoldRate = function() return 6 end
     local none = { { 1500, 201, true }, { 1500, 200 }, { 1600, 80 } }
     Search(FM, env, SWORD, "i", 300, none)
     local row = ByAid(FM)[B(201)]
