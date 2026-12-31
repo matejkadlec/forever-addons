@@ -225,7 +225,7 @@ end
 -- A never seen item (Shift+click, drag): ask the client for its name
 local function RequestItem(key)
     local id = FM.ItemIDFromKey(key)
-    if id and C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+    if id then FM.LoadItemData(id) end
 end
 
 ---------------------------------------------------------------- price boxes (MoneyInputFrameTemplate)

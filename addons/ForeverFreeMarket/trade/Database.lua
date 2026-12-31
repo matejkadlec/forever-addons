@@ -353,7 +353,7 @@ Slice = function(token, direct)
             and C_Item and C_Item.RequestLoadItemDataByID then
             row.asked = true
             loads = loads + 1
-            pcall(C_Item.RequestLoadItemDataByID, row.id)
+            FM.LoadItemData(row.id)
         end
         worker.index = worker.index + 1
         if started and clock() - started >= SLICE_MS then break end

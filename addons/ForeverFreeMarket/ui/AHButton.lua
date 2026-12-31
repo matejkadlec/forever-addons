@@ -85,7 +85,7 @@ local function Throttled()
 end
 
 local function Send(search)
-    search.tries, search.sentAt, search.answeredAt = search.tries + 1, GetTime(), nil
+    search.tries, search.sentAt, search.answeredAt = search.tries + 1, FM.SearchGoes(search.key), nil
     search.mark = FM.AHTrafficMark and FM.AHTrafficMark() or nil
     sending = true
     local ok, err = pcall(search.call)

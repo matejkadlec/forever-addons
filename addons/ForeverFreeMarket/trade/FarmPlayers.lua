@@ -250,7 +250,7 @@ end
 -- are loaded
 local open -- the wait under way: { ids = { [item ID] = true while its answer is out }, left = how many are }
 function FM.FarmPlayersLoad(keys, onDone)
-    local cached, request = C_Item and C_Item.IsItemDataCachedByID, C_Item and C_Item.RequestLoadItemDataByID
+    local cached, request = C_Item and C_Item.IsItemDataCachedByID, C_Item and C_Item.RequestLoadItemDataByID and FM.LoadItemData
     local queue, mine = {}, { ids = {}, left = 0 }
     if cached and request then
         for _, key in ipairs(keys) do
@@ -269,7 +269,7 @@ function FM.FarmPlayersLoad(keys, onDone)
     local sent, started = 0, GetTime()
     local function Step()
         local stop = math_min(#queue, sent + LOADS_A_STEP)
-        for i = sent + 1, stop do pcall(request, queue[i]) end
+        for i = sent + 1, stop do request(queue[i]) end
         sent = stop
         if sent < #queue or (mine.left > 0 and GetTime() - started < LOAD_WAIT) then
             C_Timer.After(0.1, Step)

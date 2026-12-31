@@ -232,6 +232,7 @@ local function CancelRow(row)
     local p = { id = id, key = row.key, name = row.name, units = row.units, at = now, from = now }
     S.pending[row.aid] = p
     S.call, S.callAt, S.calling = row.aid, now, row.aid
+    local readings = FM.ClickReadings(row.key)
     local ok, err = pcall(C_AuctionHouse.CancelAuction, id)
     S.calling = nil
     if not ok then
@@ -240,10 +241,14 @@ local function CancelRow(row)
         FM.PrintError("Failed to cancel " .. (row.name or Name(row.key)) .. ": " .. tostring(err))
         return false
     end
-    if not FM.AHCallTaken(mark) then
+    if FM.AHCallTaken(mark) then
+        FM.LogClick("x", row.key, id, true, readings)
+    else
         -- (the frame's end decides: a cancel forgotten by mistake would count as a sale)
         C_Timer.After(0, function()
-            if S.pending[row.aid] == p and not FM.AHCallTaken(mark) then NotTaken(row.aid) end
+            local taken = FM.AHCallTaken(mark)
+            FM.LogClick("x", row.key, id, taken, readings)
+            if S.pending[row.aid] == p and not taken then NotTaken(row.aid) end
         end)
     end
     return true

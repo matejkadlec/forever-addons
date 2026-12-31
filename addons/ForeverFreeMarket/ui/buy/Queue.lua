@@ -111,13 +111,13 @@ local function Waits(bonus)
 end
 
 -- The selected row's item is checked until it is clear what its last purchase did (FM.PurchaseUndecided): from the moment a
--- list can tell, every RECHECK seconds (sooner after a click the client did not take: nothing was asked). The variant that
+-- list can tell, every RECHECK seconds (sooner after a click by which nothing was asked). The variant that
 -- was clicked is asked for when the row is of another one
 local function Recheck()
     local m = U.selKey and FM.PurchaseUndecided(U.selKey)
     local now = GetTime()
     if not m or now < m.at or (U.recheckAt and now < U.recheckAt) then return end
-    local untaken = m.how == "nottaken"
+    local untaken = m.how == "nottaken" or m.how == "unknown"
     local bonus = untaken and FM.ListBonus(m.key, m.p.variant) or U.selBonus and m.bonus or nil
     if Waits(bonus) then return end
     if Ask(U.selKey, true, true, bonus) then U.recheckAt = now + (untaken and LIST_AGAIN or RECHECK) end
@@ -177,6 +177,7 @@ local function Drive()
             Ask(again.key, again.key == U.selKey and again.bonus == U.selBonus, true, again.bonus)
         end
     end
+    BP.KeepLoaded()
     AskTouched()
     Recheck()
     KeepList()

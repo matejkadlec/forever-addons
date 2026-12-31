@@ -1,5 +1,13 @@
 # Changelog: Forever Free Market
 
+## 1.263.1
+
+- **Buying:** clicks on Buy and Bid no longer lead nowhere in the minutes after a deep scan. The game goes on loading the scan's list for 3 to 6 minutes and ignores clicks meanwhile. Forever Free Market now keeps the item you are buying loaded, and Buy waits up to 3 seconds for it ("Loading the item...")
+- **Buying, Upgrades:** when the game ignores a click all the same, one more click is all it takes: Buy stays on, nothing is searched again and nothing gets locked. After five ignored clicks in a row a button "Open in the AH" shows beside Buy
+- **Buying:** the bar says while the game is still loading the scan's list
+- **Buying, Upgrades:** an auction the game does not know any more is looked up again before you can click it, instead of a click that does nothing
+- Internal: the logs of purchases, searches and deep scans keep what the game had loaded, and a new one keeps the clicks on Post and Cancel
+
 ## 1.262.2
 
 - **Selling:** List at and Length now come from the same rule as the item tooltip's prices with Shift: the price that brings the most for its Confidence, the real chance that it sells, for 2, 8 or 24 hours. A longer listing is chosen only when it earns its deposit. Until now List at was always one copper under the cheapest

@@ -302,7 +302,7 @@ local function ItemLevelReq(id)
     if not ((C_Item and C_Item.GetItemInfo) or GetItemInfo) or FM.Answered(id, LevelCame) then return nil end
     if LevelCame(id) then return levelCache[id] end
     FM.AwaitAnswer(id, LevelCame)
-    if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+    FM.LoadItemData(id)
     return nil
 end
 

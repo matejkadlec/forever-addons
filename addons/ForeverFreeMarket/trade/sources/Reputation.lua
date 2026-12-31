@@ -173,7 +173,7 @@ local function PatternRep(key)
     if not (id and C_TooltipInfo and C_TooltipInfo.GetItemByID) or FM.Answered(id, RepCame, key) then return nil end
     if RepCame(id, key) == nil then
         FM.AwaitAnswer(id, RepCame, key)
-        if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+        FM.LoadItemData(id)
     end
     return patternReps[key]
 end

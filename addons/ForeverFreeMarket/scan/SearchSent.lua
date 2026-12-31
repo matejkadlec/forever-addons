@@ -24,13 +24,16 @@ local ASKED_WAIT = 10  -- a search answered within this long is that search's an
 local ASKED_MAX = 20   -- the searches of one item kept without an answer
 local AGAIN_WAIT = 10  -- seconds between two searches of an item whose list is from before what you did to it ...
 local AGAIN_MAX = 3    -- ... and how many of them at most: then only you ask
+local READ_KEPT = 60   -- seconds a search's readings wait for its line of R.searchLog
 
 -- stamps[GetTime() of a send] = FM.Now() then, of this AH visit; asks[itemID] = the searches without an answer yet, oldest
 -- first, each { at = GetTime(), sig = its key }; newest = the last of them, { list, ask }; came[KeySig] = that key's newest
 -- answer: { at = when its search went out, events = its results events so far, whole = complete at the first of them (nil: the
 -- client did not say), rows = its complete list as read last (FM.SearchRepeats), log, base, line = its line of R.searchLog
--- without and with the two (FM.SearchLogLine) }
+-- without and with what follows it, read = its readings (FM.SearchLogLine) }
 local stamps, asks, newest, came = {}, {}, nil, {}
+-- what the client had loaded at the last searches, oldest first: { at = GetTime() of the send, text }
+local reads = {}
 -- touched[key] = { at = GetTime() of what you did last to the item's listings, why = "purchase", "post" or "cancel", n = the
 -- searches FM.TouchedDue let go since, askedAt = when the last one went }
 local touched = {}
@@ -45,6 +48,22 @@ function FM.SearchStamp()
     local now = GetTime()
     stamps[now] = stamps[now] or FM.Now()
     return now
+end
+
+-- A search of the item is about to go out (itemKey: of this key, nil the plain one): what the client has loaded now is kept
+-- for its line (FRV-1266). Returns GetTime()
+function FM.SearchGoes(key, itemKey)
+    local now = GetTime()
+    while reads[1] and now - reads[1].at >= READ_KEPT do table_remove(reads, 1) end
+    if FM.SearchReadings then reads[#reads + 1] = { at = now, text = FM.SearchReadings(FM.ItemIDFromKey(key), itemKey) } end
+    return now
+end
+
+local function ReadAt(sentAt)
+    for i = #reads, 1, -1 do
+        if reads[i].at == sentAt then return reads[i].text end
+    end
+    return ",,"
 end
 
 -- The FM.Now() of a send (GetTime); nil: not known, so now
@@ -65,20 +84,21 @@ end
 
 -- A line of R.searchLog with what its search's results events told so far
 local function WithEvents(c)
-    c.line = c.base .. "," .. c.events .. "," .. (c.whole == nil and "" or c.whole and "1" or "0")
+    c.line = c.base .. "," .. c.events .. "," .. (c.whole == nil and "" or c.whole and "1" or "0") .. "," .. c.read
     return c.line
 end
 
 -- The line of the search that went out at sentAt as R.searchLog (log) keeps it: base, how many results events came and
--- whether the answer was complete at the first (1 or 0), both empty without an answer. An event after this is counted too
+-- whether the answer was complete at the first (1 or 0), both empty without an answer; an event after this is counted too. Then
+-- what the client had loaded as it went out (FM.SearchReadings): the item's data, its item key's, the updates of the full list
 function FM.SearchLogLine(log, sentAt, base)
     for _, c in pairs(came) do
         if c.at == sentAt then
-            c.log, c.base = log, base
+            c.log, c.base, c.read = log, base, ReadAt(sentAt)
             return WithEvents(c)
         end
     end
-    return base .. ",,"
+    return base .. ",,," .. ReadAt(sentAt)
 end
 
 -- A results event came in (whole: the client holds the complete answer now). The answers come in the order of their searches,
@@ -147,7 +167,7 @@ FM.On("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", function()
     newest = nil
 end)
 
-local function Forget() stamps, asks, newest, came = {}, {}, nil, {} end
+local function Forget() stamps, asks, newest, came, reads = {}, {}, nil, {}, {} end
 FM.On("AUCTION_HOUSE_SHOW", Forget)
 FM.On("AUCTION_HOUSE_CLOSED", function() asks, newest, came = {}, nil, {} end) -- (an answer read a moment ago is still timed)
 

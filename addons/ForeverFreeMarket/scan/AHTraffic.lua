@@ -85,20 +85,20 @@ local lastKind       -- and its kind's id
 local lastAsked      -- GetTime of the last request that gets an answer (FM.AHBusyReason's quiet second)
 local multisell      -- { at = GetTime of its last step } while a post of several auctions runs
 
-local function Sent(kind, call)
+local function Sent(kind, call, ...)
     local now = GetTime()
     local s = state[kind.id]
     s.sent, s.at, s.n = now, FM.Now(), s.n + 1
     lastRequest, lastKind = now, kind.id
     if kind.answers then lastAsked = now end
     for _, fn in ipairs(listeners) do
-        local ok, err = pcall(fn, kind.id, call)
+        local ok, err = pcall(fn, kind.id, call, ...)
         if not ok and geterrorhandler then geterrorhandler()(err) end
     end
 end
 
--- fn(kind id, function name) runs right after every followed request, whoever sent it (the sniper: a purchase another
--- caller starts, FRV-612)
+-- fn(kind id, function name, the call's arguments) runs right after every followed request, whoever sent it (the sniper: a
+-- purchase another caller starts, FRV-612)
 function FM.OnAHRequest(fn)
     listeners[#listeners + 1] = fn
 end
@@ -183,7 +183,7 @@ function FM.HookAHTraffic()
         for _, name in ipairs(kind.calls) do
             if not hooked[name] and type(ah[name]) == "function" then
                 hooked[name] = true
-                hooksecurefunc(ah, name, function() Sent(kind, name) end)
+                hooksecurefunc(ah, name, function(...) Sent(kind, name, ...) end)
             end
         end
     end
@@ -265,6 +265,17 @@ end
 function FM.AHEventSince(mark, code)
     for _, e in ipairs(events) do
         if e.n > mark.events and e.code == code then return true end
+    end
+    return false
+end
+
+-- Whether the client sent or kept a message in this frame: for a call of another window, heard only once it is over (FRV-1266)
+function FM.AHTakenNow()
+    local now = GetTime()
+    for i = #events, 1, -1 do
+        local e = events[i]
+        if e.at ~= now then return false end
+        if e.code == "s" or e.code == "q" then return true end
     end
     return false
 end

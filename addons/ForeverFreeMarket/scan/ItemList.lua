@@ -13,6 +13,12 @@ local _, FM = ...
 --     asks too). The one you clicked last has it. After that the others go on: Buy then reads "Check"
 --   * FM.OnListTaken: another item was searched, told in the next frame
 --   * FM.ListLog: what R.buyLog keeps of all this per click (trade/Purchase.lua)
+-- Being the item searched last is not enough (FRV-1265): while a deep scan's list still loads, for minutes after it came, the
+-- client ignored every second click on an auction it knew, most likely because it had dropped the item's data again. So:
+--   * FM.ItemReady: whether the client has all it needs of an item loaded; Buying asks for it again while it has not
+--   * FM.AuctionKnown: whether the client knows an auction at all: a PlaceBid on another one does nothing
+--   * FM.ScanListLoads: whether the deep scan's list is still loading
+--   * FM.ItemReadings, FM.AuctionReadings: these as the logs of clicks and searches keep them (FRV-1266)
 
 local type = type
 local ipairs = ipairs
@@ -21,6 +27,7 @@ local tostring = tostring
 local string_format = string.format
 
 local HOLD = 60 -- seconds after your last click before the searches in the background go on
+local LIST_QUIET = 5 -- the deep scan's list has loaded once it did not change for this many seconds
 
 -- last = the client's last item search ({ itemID, suffix, whole: of the bare item ID, shown: the suffix of the item's list it
 -- has, "all" that of the bare item ID, nil before its first answer }); own[itemID] = when the item was searched last;
@@ -128,7 +135,101 @@ function FM.ListHeldBy()
     return L.holders[held.who] and L.holders[held.who]() and held.who or nil
 end
 
----------------------------------------------------------------- the log
+---------------------------------------------------------------- what the client has loaded
+
+-- Whether the client has the item's data (nil: it does not tell)
+local function Cached(itemID)
+    local fn = C_Item and C_Item.IsItemDataCachedByID
+    if not (fn and itemID) then return nil end
+    local ok, cached = pcall(fn, itemID)
+    if not ok or FM.IsSecret(cached) or type(cached) ~= "boolean" then return nil end
+    return cached
+end
+
+-- Whether it has what the Auction House shows of an item key (nil itemKey: the item's plain one); nil: it does not tell
+local function KeyLoaded(itemID, itemKey)
+    local ah = C_AuctionHouse
+    if not (ah and ah.GetItemKeyInfo) then return nil end
+    if type(itemKey) ~= "table" or FM.IsSecret(itemKey) or itemKey.itemLevel == nil then
+        local ok, plain = pcall(function() return ah.MakeItemKey(itemID) end)
+        if not ok or type(plain) ~= "table" then return nil end
+        itemKey = plain
+    end
+    local ok, info = pcall(ah.GetItemKeyInfo, itemKey)
+    if not ok or FM.IsSecret(info) then return nil end
+    return info ~= nil
+end
+
+-- Whether the client knows the auction: true, false or nil (it does not tell); second what it says of it
+function FM.AuctionKnown(auctionID)
+    local ah = C_AuctionHouse
+    if not (ah and ah.GetAuctionInfoByID) then return nil end
+    local ok, info = pcall(ah.GetAuctionInfoByID, auctionID)
+    if not ok or FM.IsSecret(info) then return nil end
+    if type(info) ~= "table" then return false end
+    return true, info
+end
+
+-- The item key and the link of an auction of the item (bonus: its variant's), each nil when not told
+local function AuctionOf(key, auctionID, bonus)
+    local known, info = FM.AuctionKnown(auctionID)
+    local own = KeyOf(FM.ItemIDFromKey(key), bonus)
+    return known, info and info.itemKey or own and own.itemKey, info and info.itemLink
+end
+
+-- Whether the client has the item loaded: its data, its item key's and, with a link, the link's name. What it does not tell
+-- counts as loaded
+function FM.ItemReady(itemID, itemKey, link)
+    local cached, key = Cached(itemID), KeyLoaded(itemID, itemKey)
+    return cached ~= false and key ~= false and not FM.LinkNameless(link)
+end
+
+-- The same of an auction of the item (nil: of the item, a commodity)
+function FM.AuctionReady(key, auctionID, bonus)
+    local itemKey, link
+    if auctionID then _, itemKey, link = AuctionOf(key, auctionID, bonus) end
+    return FM.ItemReady(FM.ItemIDFromKey(key), itemKey, link)
+end
+
+-- Whether a full scan's list changed a moment ago, whoever asked for it and whether it is still being read: it goes on for minutes
+-- after it came (docs/forever-api-notes.md)
+local updatedAt
+FM.On("REPLICATE_ITEM_LIST_UPDATE", function() updatedAt = GetTime() end)
+function FM.ScanListLoads()
+    return updatedAt ~= nil and GetTime() - updatedAt < LIST_QUIET
+end
+
+---------------------------------------------------------------- the logs
+
+local updates = FM.RecentCounter and FM.RecentCounter(1) -- the full list's updates of the last second
+if updates then FM.On("REPLICATE_ITEM_LIST_UPDATE", updates.Add) end
+
+local function Flag(v)
+    return v == nil and "" or v and "1" or "0"
+end
+
+-- What the client had loaded, for a line of a log: "<1 or 0: the item's data>,<its item key's>,<the auction's link has a
+-- name>,<updates of the deep scan's list in the last second>,<items this AddOn asked for in the last 10 s>"; empty: not told
+function FM.ItemReadings(itemID, itemKey, link)
+    local cached = Cached(itemID) -- (read first: asking for the key's may load the item)
+    local key = KeyLoaded(itemID, itemKey)
+    local named = nil
+    if type(link) == "string" and not FM.IsSecret(link) then named = not FM.LinkNameless(link) end
+    return Flag(cached) .. "," .. Flag(key) .. "," .. Flag(named) .. "," .. (updates and updates.Count() or "") .. ","
+        .. (FM.ItemsAsked and FM.ItemsAsked() or "")
+end
+
+-- The same of an auction, and before it whether the client knows it
+function FM.AuctionReadings(key, auctionID, bonus)
+    local known, itemKey, link = AuctionOf(key, auctionID, bonus)
+    return known, FM.ItemReadings(FM.ItemIDFromKey(key), itemKey, link)
+end
+
+-- The three of them a search's line keeps: "<the item's data>,<its item key's>,<updates>"
+function FM.SearchReadings(itemID, itemKey)
+    local cached, key, _, n = FM.ItemReadings(itemID, itemKey):match("^(.-),(.-),(.-),(.-),")
+    return cached .. "," .. key .. "," .. n
+end
 
 local function Seconds(n)
     return n and string_format("%.1f", n) or ""
@@ -144,12 +245,8 @@ end
 -- For a click on an auction: "<seconds since the item's own last search>,<the item searched last (":" its suffix)>,<seconds
 -- since the last deep scan>,<1 when the client knows the auction, else 0>"; empty: not known
 function FM.ListLog(key, auctionID)
-    local last, ah = L.last, C_AuctionHouse
-    local known = ""
-    if ah and ah.GetAuctionInfoByID then
-        local ok, info = pcall(ah.GetAuctionInfoByID, auctionID)
-        if ok and not FM.IsSecret(info) then known = type(info) == "table" and "1" or "0" end
-    end
+    local last = L.last
+    local known = Flag((FM.AuctionKnown(auctionID)))
     local own = L.own[FM.ItemIDFromKey(key) or 0]
     return Seconds(own and GetTime() - own) .. ","
         .. (last and tostring(last.itemID) .. (last.suffix ~= 0 and ":" .. last.suffix or "") or "") .. ","

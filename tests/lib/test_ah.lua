@@ -21,6 +21,7 @@
 --                 w.nextBlocked[function name] = "BLOCKED" or "FORBIDDEN" (a commodity's two calls and PlaceBid),
 --                 w.raises[function name] = "once" (true: every call, until it is nil)
 --   until undone: w.Hold(true) (the throttle stays busy), w.o.ownedPart = rows, w.notLoaded[item], w.cannotCancel[id],
+--                 w.unknown[id] = true (GetAuctionInfoByID says nothing of that auction),
 --                 w.cancelCosts[id], w.Lacks(function name)
 --   faults, by chance: late, lost, mute, dropChance, foreignError, ghost, lag (AH.DEFAULTS)
 --   w.trace (w.Tail(n))                   calls, answers, clicks and faults with their times
@@ -77,6 +78,9 @@ T.DEFAULTS = {
     bidNeedsList = true,              -- a PlaceBid for an auction of any other item than the one searched last does nothing,
                                       -- without an event (measured, FRV-1123); "key": also one of another key of that item, such
                                       -- as another "of the ..." variant's (assumed)
+    restID = false,                   -- true: what is left of a row of equal auctions one was bought from gets another auction ID, which
+                                      -- the client knows after the item's next search; until then it does nothing with a PlaceBid on either
+                                      -- (measured, FRV-1264: 2 clicks)
     delay = {
         search = { 0.09, 0.15, 0.68 },   -- measured (FRV-617)
         browse = { 0.15, 0.30, 1.00 },   -- assumed
@@ -636,6 +640,7 @@ local function World(env, options, strict)
     -- message of that kind with that error and does nothing
     -- w.nextUnheard[kind] = true: the server does it, but no word of it ever comes (for a post, a cancel, a bid or a confirm)
     w.nextLate, w.nextLost, w.nextMute, w.nextRefuse, w.nextUnheard = {}, {}, {}, {}, {}
+    w.unknown = {}
     -- w.raises[name] = "once": the client refuses the next call of that function with a Lua error; true: every one
     w.raises = {}
     -- w.nextBlocked[name] = "BLOCKED" or "FORBIDDEN": the client does not allow the next call of that function: its event
@@ -1048,9 +1053,21 @@ local function World(env, options, strict)
         Called("RequestMoreItemSearchResults", itemKey)
         return More("item", "RequestMoreItemSearchResults", "search", C.item[KeyName(itemKey)], function() Fire("ITEM_SEARCH_RESULTS_ADDED", itemKey) end)
     end
+    -- whether the client's lists show the auction under this ID (options.restID)
+    local function Told(id)
+        if S.auctions[id].sold then return false end
+        for _, answer in pairs(C.item) do
+            for _, row in ipairs(answer.rows) do
+                if row.auctionID == id then return true end
+            end
+        end
+        return false
+    end
     api.GetAuctionInfoByID = function(id)
         local a = S.auctions[id]
-        return a and a.item == C.searched and { auctionID = id, buyoutAmount = a.unit, itemKey = KeyOf(a) } or nil
+        if a and (w.unknown[id] or o.restID and not Told(id)) then return nil end
+        return a and a.item == C.searched
+            and { auctionID = id, buyoutAmount = a.unit, itemKey = KeyOf(a), itemLink = LinkOf(a.item, a.shows or a.variant) } or nil
     end
     -- One row per key (a variant has its own), the cheapest first; without a buyout the bid counts as the price (assumed)
     local function BrowseRows(match)
@@ -1311,6 +1328,10 @@ local function World(env, options, strict)
         end
         local wanted = S.auctions[id]
         local otherKey = wanted and o.bidNeedsList == "key" and C.searchedKey and KeyName(KeyOf(wanted)) ~= C.searchedKey
+        if o.restID and wanted and not Told(id) then
+            Trace("  (the client does nothing with this PlaceBid: it does not know the auction)")
+            return
+        end
         if o.bidNeedsList and wanted and (wanted.item ~= C.searched or otherKey) then
             Trace("  (the client does nothing with this PlaceBid: another item was searched last)")
             return
@@ -1326,7 +1347,15 @@ local function World(env, options, strict)
                 if a.bid == false or amount < (bid and bid.least or a.bid or a.unit) then return Fire("AUCTION_HOUSE_SHOW_ERROR", ERR.HigherBid) end
                 return BidTaken(a, amount)
             end
-            if a.qty > 1 then a.qty = a.qty - 1 else Kill(a, "bought") end
+            if a.qty > 1 and o.restID then
+                Add(a.owner, a.item, a.unit, a.qty - 1, a.hours).variant = a.variant
+                Kill(a, "bought")
+                a.sold = true
+            elseif a.qty > 1 then
+                a.qty = a.qty - 1
+            else
+                Kill(a, "bought")
+            end
             w.money = w.money - a.unit
             S.bought[#S.bought + 1] = { id = id, item = a.item, variant = a.variant, qty = 1, paid = a.unit, at = env.clock }
             w.mail[#w.mail + 1] = { id = a.item, n = 1, why = "won" }

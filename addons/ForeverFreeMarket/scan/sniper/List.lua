@@ -33,7 +33,7 @@ local function Kind(key)
     if not (itemID and api) then return "unknown" end
     local ok, stack = pcall(api, itemID)
     if not ok or not IsNumber(stack) then
-        if C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, itemID) end
+        FM.LoadItemData(itemID)
         return "unknown"
     end
     if stack <= 1 then return "item" end -- the AH sells unstackable items per auction
