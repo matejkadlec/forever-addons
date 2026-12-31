@@ -16,7 +16,7 @@ local _, FM = ...
 --            FM.GearVariant, "" for none): the Auctions tab tells a gear variant's Undercut by it. q (1.132, FRV-470)
 --            = when the last request for the list went out before this read (C_AuctionHouse.QueryOwnedAuctions, by
 --            ForeverFreeMarket or Blizzard's Auctions tab; seconds, 0 when none went out this session): the list holds
---            what you posted before then, so a post made later that it lacks has not ended (scan/Worth.lua). A list
+--            what you posted before then, so a post made later that it lacks has not ended (scan/worth/). A list
 --            without q (before 1.132) counts as asked for when it was read. secondsLeft 0 = the client gave none
 --            (timeLeftSeconds is nilable): FM.OwnedRowEnds says how long such a row runs. bids (1.210.5, FRV-755) =
 --            "aid,..." the running auctions without a buyout, whose row holds the bid: no price of yours to list at

@@ -53,7 +53,7 @@ local SLACK = 15             -- the clocks of mail stamps and list reads against
 local EXPIRY_SLACK = 25      -- an expiry mail of a commodity post goes out this close to the post's end
 local PROVEN_HOURS = 8 * 60  -- "proven": what your listings sold within 8 hours of a post of yours
 local GAP = 15               -- nothing of yours listed for this long inside that time: your units ran out
-local SAME_MAIL = 2          -- a sold row's line written again: its mail goes out this close to the first one's (scan/Worth.lua)
+local SAME_MAIL = 2          -- a sold row's line written again: its mail goes out this close to the first one's (scan/worth/)
 local ROW_LIFE = 60          -- without its mail time: a sold row stays listed this long at most
 local MAIL_LATE = 130        -- a sale's mail is sent at most this long after the sale (trade/Units.lua, FRV-1010)
 local PACE_COVER = 120       -- your own pace counts at least these listed minutes, as a market's rate (trade/calc/)
@@ -100,7 +100,7 @@ local function RealSale(e, unit)
 end
 
 -- Whether a sold row's line tells of a sale an earlier line of its auction told already: a list that lacked the row was
--- followed by one that has it (the same units, price and nth and a mail time within SAME_MAIL, as scan/Worth.lua's
+-- followed by one that has it (the same units, price and nth and a mail time within SAME_MAIL, as scan/worth/'s
 -- Repeats); rows = the lines counted so far, by their units, price and nth
 local function RowAgain(rows, e)
     local id = e.qty .. ":" .. e.buyout .. ":" .. (e.nth or "")

@@ -1,3 +1,22 @@
+local _, FM = ...
+
+-- The readings over time: when one counts, what the guard leaves out, the lines they are saved as
+local WP = FM.WorthParts
+
+local Enc, Dec = FM.Enc, FM.Dec
+local type = type
+local ipairs = ipairs
+local pairs = pairs
+local tonumber = tonumber
+local math_floor = math.floor
+local math_max = math.max
+local math_min = math.min
+local string_sub = string.sub
+local table_concat = table.concat
+local table_sort = table.sort
+
+local PostDeposit, RULE, WORTH_MAX = WP.PostDeposit, WP.RULE, WP.WORTH_MAX
+
 ---------------------------------------------------------------- readings
 
 local MIN_GAP = 600 -- seconds between readings that are not forced
@@ -336,3 +355,6 @@ function FM.RepairHeldMarks(r)
     end
     return fixed
 end
+
+-- Handed on to the files after this one
+WP.PLACES, WP.HELD_LOG_ITEMS = PLACES, HELD_LOG_ITEMS

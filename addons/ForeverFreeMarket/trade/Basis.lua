@@ -1,7 +1,7 @@
 local _, FM = ...
 
 -- What the items you hold from the AH cost you (FRV-106), for the Profit tab (trade/Performance.lua) and what you
--- hold (scan/Worth.lua). Until 1.37 the tab counted the bought units you held at the usual AH price and knew nothing
+-- hold (scan/worth/). Until 1.37 the tab counted the bought units you held at the usual AH price and knew nothing
 -- of your crafts: the materials a craft used up left what you held (a loss on the day you crafted) and the sale of
 -- its product counted in full (a gain on the day it sold). Now every unit counts at what it cost you, and a craft
 -- moves the cost of its materials into its product:
@@ -25,14 +25,14 @@ local _, FM = ...
 --
 -- What the logs cannot see: bought units that left without a sale or a recorded craft (a pattern you learned, a bag
 -- you use, food you ate, a craft nobody recorded whose product never sold on the AH). The first reading of what you
--- really hold (R.heldBase, scan/Worth.lua) tells: lot units it did not find (FM.LotsHeld: neither held nor in a
+-- really hold (R.heldBase, scan/worth/) tells: lot units it did not find (FM.LotsHeld: neither held nor in a
 -- product of an unrecorded craft) are gone, and count as gone from the moment they were bought or made, so they
 -- were never held and the days before that reading are not left with items you no longer have.
 --
 -- FM.BasisBook(r, char, intake) -> { lots = { [key] = { { qty, unit, t }, ... } } oldest first: what the logs say
 --   you hold now; HeldAt(t) = the cost of all lots plus the deposits still out before t; cost = { [sale] = what its
 --   units cost } keyed by the invoices of intake; Recipe(key) = the recipe of an item you craft, per unit };
---   char = nil: all your characters together. Without intake (scan/Worth.lua) the book of the logs as they are,
+--   char = nil: all your characters together. Without intake (scan/worth/) the book of the logs as they are,
 --   kept until one of them changes
 --
 -- The fates of the units (1.130, FRV-467, FM.UnitFates): the same replay with your posts in it, for the Profit tab's
@@ -195,9 +195,9 @@ function FM.LotsHeld(lots, Recipe, held)
 end
 
 -- The first reading of what a character (id "*": all of them together) really held: R.heldBase[id] =
--- "t|key=units;..." (scan/Worth.lua writes it once per rule, R.heldRule) -> t, { [key] = units }; nil without one
+-- "t|key=units;..." (scan/worth/ writes it once per rule, R.heldRule) -> t, { [key] = units }; nil without one
 function FM.HeldBase(r, id)
-    -- one taken under another rule of what a reading counts is not this one's (scan/Worth.lua takes it again)
+    -- one taken under another rule of what a reading counts is not this one's (scan/worth/ takes it again)
     if r.heldRule ~= FM.HELD_RULE then return nil end
     local text = type(r.heldBase) == "table" and r.heldBase[id]
     if type(text) ~= "string" then return nil end

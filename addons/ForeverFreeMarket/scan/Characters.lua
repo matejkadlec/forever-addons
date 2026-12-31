@@ -11,7 +11,7 @@ local _, FM = ...
 --     every zone change, FM.PlayerZoneMap) since 1.164 (FRV-622): which of them makes a pick (trade/Crafters.lua)
 --     listed (true) since 1.171 (FRV-631): the client's own list of your characters had it once
 --   * R.bags[key] = "t|id:all:free,..." the bags at logout and after bag changes (at most every few minutes)
---   * R.bank[key], R.mailbox[key], R.mailboxFull[key] and R.mailboxLate[key] (scan/Worth.lua), R.owned[key] (scan/Ledger.lua), R.goldLast[key]
+--   * R.bank[key], R.mailbox[key], R.mailboxFull[key] and R.mailboxLate[key] (scan/worth/), R.owned[key] (scan/Ledger.lua), R.goldLast[key]
 --   * R.accountBank = "t|id:all:free,..." the account bank, once per realm bucket, while Blizzard lets you view it, and
 --     R.accountGear = "t|key/variant,..." the gear in it with its suffixes (FRV-206, the Upgrades tab)
 --   * R.gearBank[key] = "t|key/variant,..." the gear in the character's bank (trade/sources/Owned.lua, FRV-206)
@@ -362,7 +362,7 @@ FM.On("BANK_TABS_CHANGED", SaveAccountBankSoon)
 ---------------------------------------------------------------- mail to your other characters
 
 -- The items of a mail you send to another character of yours stay yours: the Profit tab's "All characters" counts
--- them as on their way until that character reads its mailbox (scan/Worth.lua), so mailing what you bought on the
+-- them as on their way until that character reads its mailbox (scan/worth/), so mailing what you bought on the
 -- AH to an alt is no loss (FRV-37). SendMail's recipient is matched by key or full name; the attachments are read
 -- right after the call (they stay in the send slots until the server answers) and logged once MAIL_SEND_SUCCESS
 -- confirms that mail. Verified against the source only (docs/forever-api-notes.md, Mail): every call is guarded.
@@ -515,7 +515,7 @@ end
 -- account bank (no character's) and never the logged-in character (FM.Owned and FM.InMail have it live).
 
 local OLD_READING = 7 * 86400 -- from this age a reading's age is shown next to its units
-local SENT_KEEP = 30 * 86400  -- a mail lives 30 days (scan/Worth.lua counts mail on its way the same way)
+local SENT_KEEP = 30 * 86400  -- a mail lives 30 days (scan/worth/ counts mail on its way the same way)
 
 -- Whether your other characters count: the setting, on unless set off
 function FM.OtherCharsOn()

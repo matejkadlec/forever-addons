@@ -360,7 +360,7 @@ end)
 
 -- The items a post's deposit could not be worked out for yet (itemID -> { key, at, done }): the client was asked
 -- and has not answered. While one of them is younger than FACTS_WAIT the Profit tab's numbers are not final
--- (FM.DepositsPending, trade/Performance.lua shows the last finished ones and scan/Worth.lua takes no reading); the
+-- (FM.DepositsPending, trade/Performance.lua shows the last finished ones and scan/worth/ takes no reading); the
 -- answer makes everything that used a deposit count again. An answer ends an item's wait for good (done), also one
 -- that brought no price (an item the client can no longer load): asking for it again must not start a new wait,
 -- or the numbers would never be final

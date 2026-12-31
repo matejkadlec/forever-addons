@@ -1,3 +1,21 @@
+local _, FM = ...
+
+-- Your auctions as what you hold: which still run, which sold with their money on its way, which come back by mail
+local WP = FM.WorthParts
+
+local Dec = FM.Dec
+local type = type
+local ipairs = ipairs
+local pairs = pairs
+local tonumber = tonumber
+local math_max = math.max
+local math_min = math.min
+local string_find = string.find
+local table_concat = table.concat
+local table_sort = table.sort
+
+local PostDeposit = WP.PostDeposit
+
 local AH_CUT = 0.05
 local POST_HOURS = { [1] = 2, [2] = 8, [3] = 24 } -- posts store the duration index
 local POSTS_BACK = 3 * 86400 -- posts older than this have ended and come back long ago
@@ -397,3 +415,6 @@ local function Auctions(r, char, now, mailT, add, look, notes)
     end
     return total
 end
+
+-- Handed on to the files after this one
+WP.Auctions = Auctions

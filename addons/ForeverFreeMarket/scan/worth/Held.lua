@@ -1,3 +1,19 @@
+local _, FM = ...
+
+-- /ffm held: what the last readings were made of
+local WP = FM.WorthParts
+
+local Dec = FM.Dec
+local type = type
+local ipairs = ipairs
+local math_floor = math.floor
+local math_max = math.max
+local math_min = math.min
+local table_concat = table.concat
+local table_sort = table.sort
+
+local PLACES, HELD_LOG_ITEMS = WP.PLACES, WP.HELD_LOG_ITEMS
+
 ---------------------------------------------------------------- /ffm held
 
 local PLACE_NAMES = { b = "bags", k = "bank", m = "mail", a = "auctions", o = "other characters" }

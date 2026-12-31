@@ -673,7 +673,7 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   that can go to the AH (soulbound ones and an item `FM.NeverSellable` names never); it reads every character's
   readings once into an index by item, made again only when one of them changes, and is empty while "Count my other
   characters" (`stockOtherChars`, default on, under the Settings scope) is off. The Profit tab's "All characters"
-  (1.24, FRV-37) reads the same saved records for its readings (scan/Worth.lua)
+  (1.24, FRV-37) reads the same saved records for its readings (scan/worth/)
 * A character that is gone (1.171, FRV-631, scan/Characters.lua): a deleted, renamed or moved character stays in the saved
   data until it is forgotten, and until then its recipes, stock and name count in the dropdowns, the picks, "Also on" and
   "take from". Three ways forget it, all through `FM.ForgetCharacter`: at once it is in no dropdown, its recipes and units
@@ -6937,7 +6937,7 @@ auction of the row's suffix with a buyout that is not yours:
 * The purchase needs no log of its own: the "Auction won" mail books it like any won auction, and equipping it marks it
   as your gear on the Profit tab
 
-## Profit tab (1.15, named Performance until 1.15.11: scan/Worth.lua, trade/Performance.lua, ui/Performance.lua)
+## Profit tab (1.15, named Performance until 1.15.11: scan/worth/, trade/Performance.lua, ui/Performance.lua)
 
 Your **Realized result** (called the AH result until 1.134, FRV-474) as a line from 0 with one dot per day, week or
 month (**Daily** / **Weekly** / **Monthly** in the filter row, the last 30 days / 26 weeks / 12 months, from the first
@@ -7160,7 +7160,7 @@ AH (below): loot, quests, trainers, repairs and flights never move it.
     every other belongs to the character with the oldest line (`FM.LineOwner`, `FM.BuyOwner` in `core/Store.lua`).
     Nothing in the saved data is rewritten, the rule is applied at every read, in every reader of the purchase log:
     this tab (`Purchases` in `trade/Performance.lua`, and through it what your units cost, `trade/Basis.lua`), what
-    still waits in the mail and what was spent since a reading (`InTransit`, `SpentSince` in `scan/Worth.lua`), the
+    still waits in the mail and what was spent since a reading (`InTransit`, `SpentSince` in `scan/worth/`), the
     craft log's lots (`trade/Crafts.lua`), what you bought since a plan and the price of your latest purchases
     (`FM.BoughtSince`, `FM.BoughtUnit` in `trade/Cost.lua`) and an item's activity in its price history
     (`FM.ItemActivity`). An own-gear mark of such a purchase still finds it (the mark names the line's character
@@ -7253,7 +7253,7 @@ AH (below): loot, quests, trainers, repairs and flights never move it.
   won auctions of the same item and quantity within 12 hours took the first one's place as "its logged purchase"
   and was left out: it was missing in Bought and in what was spent on the AH, and its money was not taken off. The
   stored history changes for such auctions: the Realized result of those days falls by the auctions that were left out.
-* **Own gear** (1.31, FRV-93, scan/Worth.lua): an item bought on the AH that one of your characters equips (head to
+* **Own gear** (1.31, FRV-93, scan/worth/): an item bought on the AH that one of your characters equips (head to
   tabard, `GetInventoryItemID` / `GetInventoryItemLink`) is your own gear, not a trade, and its purchase leaves the
   tab: out of its day's Bought list, out of the AH's money (the day and the "+X since" total rise by its price), out
   of what was spent on the AH and of what you hold. Until it is equipped it counts as before; equipping binds it,
@@ -7273,7 +7273,7 @@ AH (below): loot, quests, trainers, repairs and flights never move it.
   its price; bought one day and worn another: the first shows its cost gained, the second the same lost;
   bought and worn before your first reading: nothing moves). Item IDs match whatever you wear: an item looted and
   worn while you hold a bought one of the same ID for resale marks the bought one.
-* **Bags as own gear** (1.65, FRV-222, scan/Worth.lua; the report: a Traveler's Backpack bought for 18g and put into
+* **Bags as own gear** (1.65, FRV-222, scan/worth/; the report: a Traveler's Backpack bought for 18g and put into
   a bag slot showed as a loss of its day): a bag bought on the AH and put into a bag slot is own gear the same way,
   and its purchase leaves the tab (its day's Bought list, the day's total, the period total, what you hold). The bag
   slots are the character's own (the four bag slots and the reagent bag slot: `C_Container.ContainerIDToInventoryID`,

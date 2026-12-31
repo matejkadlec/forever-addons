@@ -1,3 +1,18 @@
+local _, FM = ...
+
+-- Your bank and mailbox as last seen, and the purchases whose mail has not come yet
+local WP = FM.WorthParts
+
+local Enc, Dec = FM.Enc, FM.Dec
+local type = type
+local ipairs = ipairs
+local pairs = pairs
+local tostring = tostring
+local tonumber = tonumber
+local table_concat = table.concat
+
+local IsNumber, EMPTY_LIST = WP.IsNumber, WP.EMPTY_LIST
+
 ---------------------------------------------------------------- bank and mailbox
 
 local function SaveBank()
@@ -136,4 +151,5 @@ local function SaveMailbox(open)
     if all and FM.PoolMailRead then FM.PoolMailRead(now, counts) end
 end
 
-FM.WorthParts = { SaveBank = SaveBank, SaveMailbox = SaveMailbox, NoteArrived = NoteArrived }
+-- Handed on to scan/WorthTimes.lua
+WP.SaveBank, WP.SaveMailbox, WP.NoteArrived = SaveBank, SaveMailbox, NoteArrived

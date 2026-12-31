@@ -1,4 +1,4 @@
--- ForeverFreeMarket's "Held from the AH": the auctions a reading counts and the guard's heal (scan/Worth.lua,
+-- ForeverFreeMarket's "Held from the AH": the auctions a reading counts and the guard's heal (scan/worth/,
 -- scan/Ledger.lua), found in the maintainer's saved data of 2026-12-09 (FRV-466).
 -- Rules:
 --   * every auction of your list has its post (FRV-471): the post whose line holds its ID, else a post of the item at
@@ -21,7 +21,7 @@ local F = require("fixtures")
 local C = dofile("tests/fixtures/held_cases.lua")
 
 local B = F.Base36
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "scan/Worth.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "scan/worth/",
     "scan/Characters.lua", "trade/Crafts.lua", "trade/Basis.lua", "trade/Performance.lua" }
 local DAY1 = os.time({ year = 2026, month = 11, day = 21, hour = 0 }) -- local midnight, as the Profit tab's days
 local CLOAK = "3719" -- Hillman's Cloak: does not stack, an item post of n units is n auctions

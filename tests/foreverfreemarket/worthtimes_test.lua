@@ -12,7 +12,7 @@ local F = require("fixtures")
 local Frames = require("frames")
 
 local B = F.Base36
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "core/Timing.lua", "scan/Ledger.lua", "scan/Worth.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "core/Timing.lua", "scan/Ledger.lua", "scan/worth/",
     "scan/Characters.lua", "trade/Crafts.lua", "trade/Basis.lua", "trade/Performance.lua" }
 local NOW = 1795100000
 local CLOTH, BAG = "4338", "4499" -- Mageweave Cloth and a bag sewn from it

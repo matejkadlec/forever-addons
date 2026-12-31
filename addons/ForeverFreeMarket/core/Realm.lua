@@ -356,7 +356,7 @@ local function HomeR()
         -- trade/Listings.lua)
         if FM.FillOwnBatches then FM.FillOwnBatches(r) end
         -- the Profit tab's readings left out because a fall with a sale's mail in it could not heal, judged again after
-        -- the log repairs (FRV-468, scan/Worth.lua)
+        -- the log repairs (FRV-468, scan/worth/)
         if FM.RepairHeldMarks then FM.RepairHeldMarks(r) end
         -- frozen picks whose target was over what their plan makes (FRV-890, trade/picks/Frozen.lua)
         if FM.RepairFrozenTargets then FM.RepairFrozenTargets(r) end

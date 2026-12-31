@@ -36,7 +36,7 @@
 --   * Total = your running units of the item; the footer counts running, undercut, sold and expired rows, their gold is the
 --     summary's: value, soldMoney and mailMoney, the part of it whose mail came (FRV-1127)
 --   * a row keeps its id when a post or a read comes; a full search redraws the tab only for an item you have running
---   * a line a read logged twice counts once (scan/Worth.lua's rules); Profit from what the units left your bags with
+--   * a line a read logged twice counts once (scan/worth/'s rules); Profit from what the units left your bags with
 --   * scan/Ledger.lua logs the AH's notifications (nsold / nexpired with the auction's ID), the variant of each
 --     running auction of a read (R.owned bonus) and your visits to a mailbox
 -- The tab's rules get their posts, reads, words and searches by hand, as the saved data holds them; what scan/Ledger.lua logs

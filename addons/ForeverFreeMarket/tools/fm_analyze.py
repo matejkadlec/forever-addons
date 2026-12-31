@@ -3470,7 +3470,7 @@ def cmd_room(m, args):
     # mail time is within 2 minutes of its own, FRV-118, an earlier one without a mail time within 61 minutes of it;
     # a line without a mail time until the mail time of the newest earlier one, else within 61 minutes of it) counts
     # nothing, nor does one without "s" of an auction that is in the newest list after all with more units than were
-    # posted (the Profit tab's rule, Repeats in scan/Worth.lua)
+    # posted (the Profit tab's rule, Repeats in scan/worth/)
     posted, listed, logged = {}, {}, {}
     for post in as_list(m.r.get('posts')):
         f = post.split(',')

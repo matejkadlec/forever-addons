@@ -1,3 +1,22 @@
+local _, FM = ...
+
+-- Your own gear and bags: AH purchases that you wear are no trade
+local WP = FM.WorthParts
+
+local Enc, Dec = FM.Enc, FM.Dec
+local type = type
+local ipairs = ipairs
+local pairs = pairs
+local tostring = tostring
+local tonumber = tonumber
+local math_floor = math.floor
+local math_max = math.max
+local math_min = math.min
+local table_concat = table.concat
+local table_sort = table.sort
+
+local IsNumber = WP.IsNumber
+
 -- How many units of an item stack (nil while unknown)
 local function MaxStack(key)
     local id = FM.ItemIDFromKey(key)
@@ -405,3 +424,6 @@ FM.On("BANKFRAME_CLOSED", function()
     bankIsOpen, bankFirst = false, false
 end)
 FM.On("PLAYER_LOGIN", function() C_Timer.After(5, function() RunCheck(true, true) end) end)
+
+-- Handed on to the files after this one
+WP.EMPTY_LIST = EMPTY_LIST

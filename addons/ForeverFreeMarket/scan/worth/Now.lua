@@ -1,3 +1,19 @@
+local _, FM = ...
+
+-- What you hold right now, of this character and of all of them (FM.WorthNow)
+local WP = FM.WorthParts
+
+local type = type
+local ipairs = ipairs
+local pairs = pairs
+local tostring = tostring
+local tonumber = tonumber
+local math_floor = math.floor
+local table_concat = table.concat
+local table_sort = table.sort
+
+local IsNumber, EachEntry, RULE, Auctions = WP.IsNumber, WP.EachEntry, WP.RULE, WP.Auctions
+
 local SENT_KEEP = 30 * 86400 -- mail lives 30 days: one of your characters' mails older than this is gone
 local OTHERS_KEEP = 300 -- seconds the reading of your other characters is kept (their auctions run out with time)
 

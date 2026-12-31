@@ -98,7 +98,7 @@ local function Intake(r, char, cover, pause)
                 qty = Dec(f[6]) or 1, money = Dec(f[7]) or 0, deposit = Dec(f[9]) or 0, cut = Dec(f[10]) or 0 }
         end
     end
-    -- own gear (FRV-93, scan/Worth.lua): the units of a purchase one of your characters equipped leave the tab (its
+    -- own gear (FRV-93, scan/worth/): the units of a purchase one of your characters equipped leave the tab (its
     -- money, Bought, the cost of a later sale); Own takes them off a purchase of qty units, fixes keeps
     -- their marks for what you held (Build). Purchases with the same ref share its marks in order
     local gear = FM.OwnGear and FM.OwnGear(r) or {}

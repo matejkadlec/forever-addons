@@ -86,7 +86,7 @@ H.test("stock: a client that does not count the closed bank leaves the last read
     env.FireEvent("BAG_UPDATE_DELAYED")
     H.eq(Units(FM), 203, "the reading of the open bank this session")
     H.eq(FM.BankCountSource(), "session", "counted from this session's reading")
-    -- a relog: what scan/Worth.lua saved when the bank closed is the reading
+    -- a relog: what scan/worth/ saved when the bank closed is the reading
     local saved = FM.db
     FM, env = Load(state)
     FM.db = saved
@@ -282,7 +282,7 @@ H.test("stock: what an alt mailed to you counts as yours before you open the mai
     -- one more mail comes on the same list
     r.sent[me][3] = Mail(now - 60, 1)
     H.eq((FM.InMail(key)), 46, "read again when the list grew")
-    -- the look at them ends the list (scan/Worth.lua SaveMailbox)
+    -- the look at them ends the list (scan/worth/ SaveMailbox)
     Mailbox(now, 46, true)
     r.sent[me] = nil
     H.same({ FM.InMail(key) }, { 46, 46, 46 }, "in the mailbox, once")

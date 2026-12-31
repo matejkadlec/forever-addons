@@ -8,7 +8,7 @@
 --     of the character whose own log line is nearest to it in time: gold records, posts, AH mails, purchases and
 --     crafts that name their character; a tie goes to the earlier line. With one character known then, that is it
 --   * the rule is applied at every read and nothing is rewritten: the Profit tab (trade/Performance.lua), what waits
---     in the mail and what was spent since a reading (scan/Worth.lua), the craft log's lots (trade/Crafts.lua), what
+--     in the mail and what was spent since a reading (scan/worth/), the craft log's lots (trade/Crafts.lua), what
 --     you bought since a plan and what your latest purchases cost (trade/Cost.lua), an item's activity
 --     (trade/PriceHistory.lua)
 --   * an own-gear mark keeps finding its purchase: the mark names the line's character field as it is written
@@ -17,7 +17,7 @@ local H = require("harness")
 local F = require("fixtures")
 
 local B = F.Base36
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Worth.lua", "scan/Characters.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/worth/", "scan/Characters.lua",
     "trade/Crafts.lua", "trade/Cost.lua", "trade/Basis.lua", "trade/Performance.lua", "trade/PriceHistory.lua" }
 local NOW = 1795100040 -- epoch seconds, a whole minute (the logs' stamps are minutes)
 local DAY = 86400

@@ -19,7 +19,7 @@ local F = require("fixtures")
 
 local W = {}
 W.FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Search.lua", "scan/Ledger.lua",
-    "scan/Vendor.lua", "scan/Worth.lua", "trade/Cost.lua", "trade/sources/", "trade/Places.lua", "trade/Week.lua", "trade/calc/", "trade/Crafts.lua",
+    "scan/Vendor.lua", "scan/worth/", "trade/Cost.lua", "trade/sources/", "trade/Places.lua", "trade/Week.lua", "trade/calc/", "trade/Crafts.lua",
     "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/Buy.lua", H.MARKET_TABLE, "ui/CraftQueue.lua", "scan/SearchQueue.lua",
     "scan/sniper/" }
 W.LEATHER, W.CURED, W.HIDE, W.SALT, W.PEARL, W.RAPTOR, W.FANG, W.BRACERS = "4234", "4236", "4235", "4289", "5498", "4461", "5637", "18948"

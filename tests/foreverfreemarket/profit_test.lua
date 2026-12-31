@@ -1,4 +1,4 @@
--- ForeverFreeMarket's Profit tab for one character or all of them (FRV-37): scan/Worth.lua (what you hold from the
+-- ForeverFreeMarket's Profit tab for one character or all of them (FRV-37): scan/worth/ (what you hold from the
 -- AH), trade/Basis.lua (what it cost), trade/Performance.lua (the series) and the mail between your characters
 -- (scan/Characters.lua).
 -- Rules:
@@ -27,7 +27,7 @@ local H = require("harness")
 local F = require("fixtures")
 
 local B = F.Base36
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Worth.lua", "scan/Characters.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/worth/", "scan/Characters.lua",
     "trade/Crafts.lua", "trade/Basis.lua", "trade/Performance.lua" }
 local NOW = 1795100000 -- epoch seconds
 local CLOTH, CLOTH_NAME = 2592, "Wool Cloth"

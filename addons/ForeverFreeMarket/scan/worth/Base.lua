@@ -39,18 +39,13 @@ local _, FM = ...
 -- R.sent[char]    = { "t|id:count,...", ... }  mail from your other characters on its way to char (scan/Characters.lua)
 -- R.gear          = { "t|wearer|id|units|value|ref|item", ... }  AH purchases equipped as own gear (FRV-93, below)
 
-local Enc, Dec = FM.Enc, FM.Dec
+local Dec = FM.Dec
 local type = type
 local ipairs = ipairs
 local pairs = pairs
-local tostring = tostring
 local tonumber = tonumber
 local math_floor = math.floor
-local math_max = math.max
-local math_min = math.min
 local string_sub = string.sub
-local string_find = string.find
-local table_concat = table.concat
 local table_sort = table.sort
 
 -- The rule a reading is made by: "c" (counted at cost, FRV-106) and its number. Only readings of the current rule count
@@ -195,3 +190,8 @@ function FM.CoveredFrom(r, char, now)
     end
     return from
 end
+
+-- Handed on to the files after this one (scan/worth/)
+FM.WorthParts = {
+    IsNumber = IsNumber, EachEntry = EachEntry, PostDeposit = PostDeposit, RULE = RULE, WORTH_MAX = WORTH_MAX,
+}

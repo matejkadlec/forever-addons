@@ -16,7 +16,7 @@ local _, FM = ...
 -- own use (FM.OwnUse): that share of the item's waiting units leaves its gain.
 --
 -- R.expected[char] = { "stamp,own,all,ownIgnore,allIgnore[,b]", ... } one line per local day, oldest first: the day's
--- last counted reading (scan/Worth.lua FM.RecordWorth calls FM.ExpectedRecord; a reading left out, "x", writes
+-- last counted reading (scan/worth/ FM.RecordWorth calls FM.ExpectedRecord; a reading left out, "x", writes
 -- nothing), own = this character's units, all = every character's, then the two with your own use left out (signed
 -- base36 copper). b = estimated by the one-time fill from your posts (FM.FillExpected, R.expectedFill): the market of
 -- that day is not saved, so its share is the rule's share without buyers.

@@ -440,7 +440,7 @@ Verified against wow-ui-source `forever` (1.60.1) for FRV-10. In game ForeverFre
 - The bank is Camelot's own frame (`Blizzard_UIPanels_Game/Camelot/BankFrame.lua`) on Mainline's bank panel (`Mainline/BankFrameTemplates.lua`): what retail calls bank tabs are bank bag slots to buy here, and each bought one is a container
   - `C_Bank.FetchPurchasedBankTabIDs(bankType)` lists the containers, `C_Bank.FetchPurchasedBankTabData(bankType)` adds their data (`ID` = the container); bank types: `Enum.BankType.Character` 0, `Guild` 1, `Account` 2
   - Events: `BANKFRAME_OPENED`, `BANKFRAME_CLOSED`, `PLAYERBANKSLOTS_CHANGED(slot)`, `BANK_TABS_CHANGED(bankType)`
-  - ForeverFreeMarket scans the character bank slot by slot (`CharacterBankTab_1`..`9` through `C_Container`) only while the bank is open and keeps the last reading per character (`R.bank`, `trade/sources/`, `scan/Worth.lua`)
+  - ForeverFreeMarket scans the character bank slot by slot (`CharacterBankTab_1`..`9` through `C_Container`) only while the bank is open and keeps the last reading per character (`R.bank`, `trade/sources/`, `scan/worth/`)
 - Account bank: the Camelot frame also handles `Enum.BankType.Account` (page tabs with the `UI_Warbands` icon, containers `AccountBankTab_1`.., event `PLAYER_ACCOUNT_BANK_TAB_SLOTS_CHANGED(slot)`) and shows its tab only when `C_Bank.CanViewBank(Enum.BankType.Account)` is true
   - Whether the live game gives characters an account bank is not yet verified in game: ask `CanViewBank` at runtime, never assume either way
   - ForeverFreeMarket (1.23, FRV-35) reads it while the bank is open: `C_Bank.CanViewBank(Enum.BankType.Account)`, then the containers of `C_Bank.FetchPurchasedBankTabIDs(Enum.BankType.Account)` through `C_Container`, when the bank opens, after every `BAG_UPDATE_DELAYED` while it is open (items moving in the bank fire `BAG_UPDATE`, which the bank panel refreshes on: `Mainline/BankFrameTemplates.lua`) and on `BANK_TABS_CHANGED`; never as it closes; every call in `pcall` (not yet verified in game)
@@ -451,7 +451,7 @@ Verified against wow-ui-source `forever` (1.60.1) for FRV-10. In game ForeverFre
 
 ## Equipment
 
-Verified against wow-ui-source `forever` (1.60.1) for FRV-93, not yet verified in game. ForeverFreeMarket 1.31 reads what the logged-in character wears to find AH purchases equipped as own gear (`scan/Worth.lua`).
+Verified against wow-ui-source `forever` (1.60.1) for FRV-93, not yet verified in game. ForeverFreeMarket 1.31 reads what the logged-in character wears to find AH purchases equipped as own gear (`scan/worth/`).
 
 - `PLAYER_EQUIPMENT_CHANGED(equipmentSlot, hasCurrent)` (`PaperDollInfoDocumentation.lua`, synchronous, no secret flag); Camelot's paper doll (`Blizzard_UIPanels_Game/Camelot/PaperDollFrame.lua`) registers it
 - `GetInventoryItemID("player", slot)` and `GetInventoryItemLink("player", slot)` are not in `Blizzard_APIDocumentationGenerated/`, but Camelot's `PaperDollFrame.lua` and `PaperDollFrameStats.lua` use both, so they exist; the link names the item with its suffix ("... of the Monkey")

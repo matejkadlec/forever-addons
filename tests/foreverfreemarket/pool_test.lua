@@ -125,7 +125,7 @@ local function Pool(FM, key)
     return string.format("%s at %d", tostring(math.floor(p.n + 0.5)), math.floor(p.unit + 0.5))
 end
 
--- The mailbox reading scan/Worth.lua saves (FRV-397): char's ("Ada") mailbox at second t holding held[key] units,
+-- The mailbox reading scan/worth/ saves (FRV-397): char's ("Ada") mailbox at second t holding held[key] units,
 -- complete (R.mailboxFull) unless partial (the inbox did not show every mail). A complete reading of the logged-in
 -- character also goes to FM.PoolMailRead, as SaveMailbox hands it
 local function Reading(FM, r, t, held, char, partial)

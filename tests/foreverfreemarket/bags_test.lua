@@ -1,5 +1,5 @@
 -- ForeverFreeMarket's own gear, bags (FRV-222): a bag bought on the AH and put into a bag slot leaves the Profit tab like
--- equipped gear (FRV-93, gear_test.lua). scan/Worth.lua (the marks) and trade/Performance.lua (the series).
+-- equipped gear (FRV-93, gear_test.lua). scan/worth/ (the marks) and trade/Performance.lua (the series).
 -- Rules:
 --   * the bag slots are the character's own (Bag_1 to Bag_4 and the reagent bag, each an inventory slot) and its
 --     bank's (the bag in bank bag slot n is item n of Enum.BagIndex.Characterbanktab; read while the bank is open, the
@@ -18,7 +18,7 @@ local H = require("harness")
 local F = require("fixtures")
 
 local B = F.Base36
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "scan/Worth.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "scan/worth/",
     "scan/Characters.lua", "trade/Crafts.lua", "trade/Basis.lua", "trade/Performance.lua" }
 local NOW = 1795100000 -- epoch seconds
 local PACK, PACK_NAME = 4500, "Traveler's Backpack"

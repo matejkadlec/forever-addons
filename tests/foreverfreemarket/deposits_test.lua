@@ -1,5 +1,5 @@
 -- ForeverFreeMarket's deposits and what the Profit tab makes of them (FRV-216): trade/Cost.lua (FM.Deposit),
--- scan/Worth.lua (the readings), trade/Performance.lua (the series and its percent).
+-- scan/worth/ (the readings), trade/Performance.lua (the series and its percent).
 -- Rules:
 --   * a deposit is a share of the item's vendor sell price: 5% for 2 hours (FRV-827: all of the maintainer's 100 posts
 --     of 2 hours whose real deposit is known), 20% for 8 hours, 60% for 24 hours
@@ -27,7 +27,7 @@ local AH = require("test_ah")
 local F = require("fixtures")
 
 local B = F.Base36
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Worth.lua", "scan/Characters.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/worth/", "scan/Characters.lua",
     "trade/Crafts.lua", "trade/Cost.lua", "trade/Basis.lua", "trade/Performance.lua" }
 local NOW = 1795100000 -- epoch seconds
 local CUT = 1794978660 -- 2026-11-18 06:11 CET (05:11 UTC): the first post seen without the 1s floor

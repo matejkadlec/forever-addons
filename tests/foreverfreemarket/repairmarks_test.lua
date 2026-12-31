@@ -17,7 +17,7 @@
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Search.lua",
-    "scan/Ledger.lua", "scan/Worth.lua", "scan/FarmLog.lua", "scan/Vendor.lua", "trade/sources/", "trade/Crafts.lua",
+    "scan/Ledger.lua", "scan/worth/", "scan/FarmLog.lua", "scan/Vendor.lua", "trade/sources/", "trade/Crafts.lua",
     "trade/Cost.lua", "trade/Pool.lua", "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/",
     "trade/Basis.lua", "trade/Performance.lua" }
 local NOW = 1800000000
