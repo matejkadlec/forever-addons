@@ -10,6 +10,10 @@ local ipairs = ipairs
 local tonumber = tonumber
 local math_floor = math.floor
 
+-- Lines of the log were set where they stand: its length and newest line can be the same as before, so what reads the log once
+-- per change of it asks for this number too (FM.LastBought, trade/Cost.lua, FRV-1226)
+local function LinesSet() FM.buysVersion = (FM.buysVersion or 0) + 1 end
+
 ---------------------------------------------------------------- the repair of the log (FRV-102)
 -- Once per realm bucket (r.buysRepair): the log as it was until 1.36 (see the top of this file) is mended from your AH
 -- mail. Every commodity purchase sends a "buyer" mail with its units and the real total, several for more than 16
@@ -121,6 +125,7 @@ local function RepairAfterFirst(r)
         end
     end
     for i = 1, math.max(#buys, #out) do buys[i] = out[i] end
+    LinesSet()
     local result = { t = FM.Now(), fixed = fixed, dropped = dropped, after = 1 }
     r.buysRepaired = result
     if fixed + dropped > 0 and C_Timer and FM.Print then
@@ -219,6 +224,7 @@ local function DropCopies(r, before)
     end
     if dropped == 0 then return 0 end
     for i = 1, math.max(#buys, #out) do buys[i] = out[i] end
+    LinesSet()
     r.buysCopies = { t = FM.Now(), dropped = dropped, total = total, mails = split }
     if C_Timer and FM.Print then
         C_Timer.After(5, function()
@@ -331,6 +337,7 @@ function FM.RepairBuys(r)
         local l = lines[index]
         buys[i] = l.raw or string.format("%d,%s,%d,%d,%s", l.t, l.key, l.qty, math_floor(l.total + 0.5), l.who or "")
     end
+    LinesSet()
     -- the crafts made from those purchases recorded their materials' basis from the old log (trade/Crafts.lua)
     local crafts = 0
     if fixed + added + capped > 0 and FM.RepairCraftBasis then crafts = FM.RepairCraftBasis(r, old) or 0 end
@@ -472,5 +479,6 @@ function FM.BuysPaid(logged)
             end
         end
     end
+    if set > 0 then LinesSet() end
     return set
 end

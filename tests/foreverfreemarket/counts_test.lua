@@ -57,8 +57,9 @@ local CEILINGS = {
     stepConfirms = { "purchases confirmed per wheel step of the sniper", 1, "stays" },
     -- away from it
     clocks = { "OnUpdate scripts running with the Auction House never opened", 2, "FRV-1221 to 0" },
-    cooldownReads = { "cooldown reads in a fight of 20 global cooldowns", 20, "FRV-1227 to 0" },
-    tooltipPrices = { "price lookups per refresh of an unchanged item tooltip", 1, "FRV-1226 to 0" },
+    cooldownReads = { "cooldown reads in a fight of 20 global cooldowns", 0, "stays" },
+    tooltipPrices = { "price lookups per refresh of an unchanged item tooltip", 0, "stays" },
+    hintUses = { "searches for the best use of an Items row per list of its click hints", 1, "stays" },
     channelWork = { "passes, data changes and redraws after 50 channel messages", 0, "stays" },
     importPasses = { "calls of FM.OnDeepScanSaved per import", 1, "stays" },
     importAppends = { "calls of FM.AppendDetail per record appended by an import", 1, "stays" },
@@ -563,6 +564,16 @@ H.test("counts: an item's tooltip that the client fills again", function()
     Proved(prices(), "the first hover looks the price up")
     H.eq(Fill() > 0, true, "(and again)")
     Count("tooltipPrices", prices())
+    -- the click hints of an Items row (Shift held): each hint asks what the row is on the other tabs
+    Open(w, "database")
+    local uses = Calls(FM, "FlipTabRows") -- (once per search through the tabs' rows, KeptRows)
+    local row = { key = M.LEATHER, sell = 100, qty = 3 }
+    lines = 0
+    FM.TableRowHints(row)
+    H.eq(lines > 3, true, "(the hints)")
+    local once = uses()
+    Proved(once, "the hints look the item up")
+    Count("hintUses", once)
 end)
 
 H.test("counts: messages on the shared channel", function()
