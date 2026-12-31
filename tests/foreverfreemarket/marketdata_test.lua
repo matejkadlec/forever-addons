@@ -7,11 +7,14 @@
 --     is saved but the name of the house
 --   * "of the ..." gear, which a pack does not tell apart, keeps the listings of your own snapshot with their own age
 --   * your own auctions come off the pack's prices only where the pack can hold them
+--   * nothing of it runs in the login's own frame: it is read over the frames after it (FRV-1225); until its house is known and
+--     all of it is read no pack is there, and every pass waits; what a scan or an import brings meanwhile counts
 --   * a character without any data has rows, usual prices, the week and picks from the pack alone, and no flip
 
 local H = require("harness")
 local F = require("fixtures")
 local M = require("passmarket")
+local Frames = require("frames")
 local B = F.Base36
 
 local FIXTURE = "tests/fixtures/pack_cases.txt"
@@ -294,6 +297,155 @@ H.test("market data: an AddOn that is missing, broken or of a later format leave
     H.eq(FM.UsualPrice("2589", GENERATED), nil, "and no prices")
 end)
 
+---------------------------------------------------------------- when it is read (FRV-1225)
+
+-- The AddOn at login by the frame, `tick` ms a look at the clock; prepare(r, FM, env) before it
+local function LoginFrames(packs, prepare, tick)
+    local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
+    env.clock = GENERATED
+    Install(env, packs)
+    Frames(env, tick)
+    FM.FeedAuctionatorKeys = function() end
+    FM.ItemStacks = function() return true end
+    FM.InitializeSavedData()
+    local r = FM.R()
+    if prepare then prepare(r, FM, env) end
+    env.FireEvent("PLAYER_LOGIN")
+    return FM, env, r
+end
+
+-- What two sessions leave behind, without the functions
+local function Saved(FM, r)
+    FM.PackLogout()
+    return Copy(r)
+end
+
+H.test("market data: the login's frame loads nothing, and nothing has a price of it before its house is known", function()
+    local mine = Prices(600, 0)
+    local packs = { ["eu-110"] = PackOf(mine), ["eu-113"] = PackOf(Prices(600, 3), { house = "113" }) }
+    local function Mine(r) r.last = Snapshot(mine, T - 30 * 3600) end -- (it tells the house and is old: the pack stands in)
+    local FM, env, r = LoginFrames(packs, Mine, 0.5)
+    H.same({ env.loaded, FM.PackReading(), FM.pack }, { {}, true }, "at the login: nothing loaded, it is being read")
+    H.eq(FM.PackStatus(), "not used: it is being read", "what the player is told")
+    local own, frames = r.last, 0
+    while FM.PackReading() do
+        H.same({ FM.pack, FM.PackItem("1001"), r.packHouse, FM.UsualPrice("1001", GENERATED) }, {}, "frame " .. frames .. ": no pack")
+        H.eq(r.last, own, "frame " .. frames .. ": your snapshot is the latest")
+        H.eq(FM.BackgroundHeld and FM.BackgroundHeld() or "pack", "pack", "what works in the background waits")
+        env.Frame()
+        frames = frames + 1
+    end
+    H.eq(frames > 8, true, "over the frames (" .. frames .. ")")
+    H.same({ FM.pack.key, r.packHouse, r.last.source, r.last.own == own }, { "eu-110", "eu-110", "pack", true }, "then all of it at once")
+    H.eq(FM.UsualPrice("1001", GENERATED) ~= nil, true, "with its prices")
+    H.eq(rawget(env, "ForeverFreeMarketMarketData"), nil, "the other houses' prices are dropped")
+    -- read in one go
+    local FM2, env2, r2 = LoginFrames(packs, Mine)
+    while FM2.PackReading() do env2.Frame() end
+    H.eq(env2.frames < 8, true, "(a fast client: " .. env2.frames .. " frames)")
+    H.same(r.last.fp, r2.last.fp, "the same prices")
+    H.same({ FM.pack.lines, FM.pack.covered, FM.pack.full }, { FM2.pack.lines, FM2.pack.covered, FM2.pack.full }, "the same pack")
+    H.same(Saved(FM, r), Saved(FM2, r2), "the same saved data")
+end)
+
+H.test("market data: a login with the house saved compares no prices", function()
+    local packs = { ["eu-110"] = PackOf(Prices(600, 0)), ["eu-113"] = PackOf(Prices(600, 3), { house = "113" }) }
+    local function Compared(house)
+        local n = 0
+        local FM, env = LoginFrames(packs, function(r, ns)
+            r.packHouse, r.last = house, Snapshot(Prices(600, 0), T)
+            local Match = ns.PackMatch
+            ns.PackMatch = function(...) n = n + 1 return Match(...) end
+        end)
+        env.AllFrames()
+        return FM.pack.key, n
+    end
+    H.same({ Compared("eu-110") }, { "eu-110", 0 }, "the house saved")
+    H.same({ Compared(nil) }, { "eu-110", 2 }, "else against each house")
+end)
+
+H.test("market data: a pass asked for meanwhile waits for it, also with the marketplace open", function()
+    local FM, env = M.Load((function()
+        local files = {}
+        for _, file in ipairs(M.FILES) do files[#files + 1] = file end
+        files[#files + 1] = "scan/PackReader.lua"
+        files[#files + 1] = "scan/MarketData.lua"
+        return files
+    end)())
+    Frames(env, 0.5)
+    local now, r = env.clock, FM.R()
+    r.packHouse = "eu-110"
+    local lines = { [M.BELT] = Line(2000, 30, 200) }
+    for i = 1, 400 do lines[tostring(50000 + i)] = Line(2000 + i, 30, 20) end
+    Install(env, { ["eu-110"] = PackText(lines, { t = now - 3600, day = math.floor((now - 3600 - FM.EPOCH) / 86400) }) })
+    FM.TableAnyShown = function() return true end
+    env.FireEvent("PLAYER_LOGIN")
+    local item, early = FM.PackItem, 0
+    FM.PackItem = function(...)
+        if FM.PackReading() then early = early + 1 end
+        return item(...)
+    end
+    local done = 0
+    FM.RequestPass("refresh", function() done = done + 1 end)
+    while FM.PackReading() do
+        H.same({ done, early }, { 0, 0 }, "no row is made without its prices")
+        env.Frame()
+    end
+    env.AllFrames()
+    H.same({ done, FM.pack.key, FM.trade.err }, { 1, "eu-110" }, "it runs once the pack is there")
+end)
+
+H.test("market data: a scan saved while it is read is looked at once it is there", function()
+    local packs = { ["eu-110"] = PackOf(Prices(600, 0)), ["eu-113"] = PackOf(Prices(600, 3), { house = "113" }) }
+    -- a wrong house saved: the scan drops it
+    local FM, env, r = LoginFrames(packs, function(saved) saved.packHouse = "eu-113" end, 0.5)
+    for _ = 1, 5 do env.Frame() end
+    r.last = Snapshot(Prices(600, 0), GENERATED)
+    FM.PackScanned(r)
+    H.eq(FM.PackReading(), true, "(still being read)")
+    env.AllFrames()
+    H.same({ FM.pack, r.packHouse, r.last.source }, { nil, nil, "fm" }, "it does not fit: dropped")
+    -- no house known at the login: the scan tells it
+    FM, env, r = LoginFrames(packs, nil, 0.5)
+    for _ = 1, 3 do env.Frame() end
+    r.last = Snapshot(Prices(600, 3), GENERATED)
+    FM.PackScanned(r)
+    env.AllFrames()
+    H.same({ FM.pack and FM.pack.key, r.packHouse }, { "eu-113", "eu-113" }, "it tells the house")
+end)
+
+H.test("market data: a house not known yet waits for the Data Feed import, whose snapshot tells it", function()
+    local packs = { ["eu-110"] = PackOf(Prices(600, 0)), ["eu-113"] = PackOf(Prices(600, 3), { house = "113" }) }
+    local FM, env, r = LoginFrames(packs, function(_, _, e)
+        local Exists, LoadIt = e.C_AddOns.DoesAddOnExist, e.C_AddOns.LoadAddOn
+        e.C_AddOns.DoesAddOnExist = function(name) return name == "ForeverFreeMarket_DataFeed" or Exists(name) end
+        e.C_AddOns.LoadAddOn = function(name)
+            if name ~= "ForeverFreeMarket_DataFeed" then return LoadIt(name) end
+            local recs = {}
+            for i = 1, 300 do recs[i] = i .. "|" .. Record((T - 3600 - 1767225600) / 60, 100 + i, 5) end
+            e.ForeverMarketFeedData = { v = 1, faction = "Alliance", bucket = "", variants = "",
+                snapshots = { { t = T - 3600, n = 300, items = 300, recs = table.concat(recs, ";") } },
+                last = { t = T - 3600, fp = Snapshot(Prices(600, 3), T).fp } }
+            return true
+        end
+    end, 0.5)
+    env.AllFrames()
+    H.same({ FM.feedImporting, FM.pack and FM.pack.key, r.last.source }, { nil, "eu-113", "api" }, "told by the feed's prices")
+end)
+
+H.test("market data: an error while it is read is told, leaves no pack and holds nothing up", function()
+    local told = 0
+    local FM, env = LoginFrames({ ["eu-110"] = PackOf(Prices(60, 0)) }, function(r, ns, e)
+        r.packHouse = "eu-110"
+        e.geterrorhandler = function() return function() told = told + 1 end end
+        ns.ReadPack = function() error("broken") end
+    end)
+    env.AllFrames()
+    H.same({ told, FM.PackReading(), FM.pack }, { 1, false }, "told once")
+    H.eq(FM.PackStatus(), "not used: it could not be read", "what the player is told")
+    H.eq(rawget(env, "ForeverFreeMarketMarketData"), nil, "nothing left in memory")
+end)
+
 ---------------------------------------------------------------- what the rules read
 
 local function House(r) r.packHouse = "eu-110" end
@@ -377,6 +529,7 @@ H.test("market data: the Items tab and the price history show an item of the pac
     FM.InitializeSavedData()
     House(FM.R())
     env.FireEvent("PLAYER_LOGIN")
+    env.FlushTimers()
     local out = FM.DatabaseNumbers("2589", GENERATED, FM.FpView(FM.R().last))
     H.eq(out.usual, 100, "its usual price")
     H.eq(out.qty, 200, "on the AH")
@@ -642,6 +795,9 @@ H.test("market data: a character without any data has crafts, their week and pic
         [M.BELT] = Line(2000, 30, 200), [M.VEST] = Line(9000, 20, 150), [M.BOOTS] = Line(5000, 20, 150),
         [M.HAT] = Line(7000, 20, 150) }, { t = now - 3600, day = math.floor((now - 3600 - FM.EPOCH) / 86400) }) })
     env.FireEvent("PLAYER_LOGIN")
+    for _ = 1, 100 do
+        if FM.PackReading() then env.FlushTimers() end
+    end
     H.eq(r.last and r.last.source, "pack", "the pack's prices are the latest")
     FM.RequestPass("refresh")
     M.Settle(FM, env)

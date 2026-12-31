@@ -64,10 +64,12 @@ end
 
 -- Whether the pass's work `mine` (its token) goes on now, as FM.NextFrame asks it: false once it was given up (FRV-568);
 -- a number, the seconds until it looks again, while the session's first pass waits for what it stays out of the way of
--- (FM.BackgroundHeld: combat, a deep scan, a feed import; FRV-569). Once you look at the marketplace nothing holds it
-local HOLD_SECONDS = 0.5
+-- (FM.BackgroundHeld: combat, a deep scan, a feed import; FRV-569). Once you look at the marketplace only the Market Data still
+-- being read holds it, for the first second after a login (FRV-1225)
+local HOLD_SECONDS, PACK_SECONDS = 0.5, 0.05
 local function GoesOn(mine)
     if pass.run ~= mine then return false end
+    if FM.PackReading and FM.PackReading() then return PACK_SECONDS end
     if pass.quiet and not FM.TableAnyShown() and FM.BackgroundHeld and FM.BackgroundHeld() then
         return HOLD_SECONDS
     end

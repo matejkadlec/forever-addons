@@ -1,5 +1,10 @@
 # Changelog: Forever Free Market
 
+## 1.273.0
+
+- **Deep scan:** the game runs smoothly while the Auction House's list is read, until now each frame stood still for a moment. In return a deep scan can take some seconds longer
+- Login and `/reload` no longer wait for the Data Feed's import or the Market Data. Both are read in small steps right after it, and a marketplace you open in that first second waits until the Market Data's prices are there
+
 ## 1.272.0
 
 - **All tabs:** smoother while the numbers are computed. A click on Refresh, a saved deep scan and an import no longer hold the game for a moment at their start, and the recipes, vendors and Learn are worked out in small steps like the rest. The rows and picks are the same

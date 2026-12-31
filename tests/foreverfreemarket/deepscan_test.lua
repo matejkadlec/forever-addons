@@ -884,3 +884,52 @@ H.test("deep scan: the log has how long the list of an attempt went on loading, 
     w.env.SlashCmdList.FOREVERFREEMARKET("scanlog")
     H.eq(Printed(w.env, "saved, "), true, "printed")
 end)
+
+-- FRV-1224: the list is read by the frame's time, at least 200 auctions a frame; without the client's clock 2,000
+H.test("deep scan: the same snapshot whether a frame reads 200, some hundred or 2,000 auctions", function()
+    -- ms: what a look at the clock costs (nil: no clock); updates: an update of the list every so many frames of the walk
+    local function Scan(ms, updates)
+        local FM, env, w = Load({ wholeSeconds = false })
+        local at, added, most, inFrame = 0, {}, 0, {} -- inFrame: [GetTime()] = the auctions read then
+        env.debugprofilestop = ms and function()
+            at = at + ms
+            return at
+        end or nil
+        FM.SnapshotAdd = function(snap, ...)
+            snap.n = snap.n + 1
+            local now = env.GetTime()
+            inFrame[now] = (inFrame[now] or 0) + 1
+            most = math.max(most, inFrame[now])
+            added[#added + 1] = tostring((...)) .. ":" .. tostring(select(3, ...)) .. ":" .. tostring(select(4, ...))
+        end
+        local After = env.C_Timer.After
+        env.C_Timer.After = function(delay, fn) After(math.max(delay, 0.25), fn) end -- (the next frame, not this one's end)
+        local rows = {}
+        for i = 1, 4700 do rows[i] = { 100 + i, 1 + i % 7 } end
+        w.List(HERB, rows)
+        FM.ahOpen = true
+        H.eq(FM.StartDeepScan(true), true, "the scan starts")
+        local frames = 0
+        H.eq(w.Until(function()
+            if FM.deep.state == "walking" then
+                frames = frames + 1
+                if updates and frames % updates == 0 then w.Fire("REPLICATE_ITEM_LIST_UPDATE") end
+            end
+            return FM.deep.state == "idle"
+        end, 600), true, "the scan is over")
+        H.eq(#FM.saved, 1, "saved once")
+        return added, most, #w.Calls("ReplicateItems")
+    end
+    local want, most = Scan(nil)
+    H.same({ #want, most }, { 4700, 2000 }, "2,000 a frame without the clock")
+    local few, floor = Scan(1000)
+    H.eq(floor, 200, "200 a frame when the time is up at once")
+    H.same(few, want, "the same auctions in the same order")
+    local some, share = Scan(1)
+    H.eq(share > 200 and share < 2000, true, "what 8 ms hold (" .. share .. ")")
+    H.same(some, want, "the same again")
+    -- the list's updates while it is read over many frames (a quarter of a second each) ask for no other list
+    local updated, _, asked = Scan(1000, 3)
+    H.same(updated, want, "the same with updates of the list meanwhile")
+    H.eq(asked, 1, "one request")
+end)
