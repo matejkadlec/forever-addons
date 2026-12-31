@@ -461,7 +461,7 @@ local RUGGED, EYE = 8170, 730
 -- past PAID_AT, and Read(mails): the mailbox opened a minute after the newest purchase, holding { name, qty, money, sent }
 local function Mailbox()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua",
-        "scan/Ledger.lua", "scan/Worth.lua", "scan/Characters.lua", "trade/Crafts.lua", "trade/Cost.lua", "trade/Basis.lua",
+        "scan/Ledger.lua", "scan/worth/", "scan/Characters.lua", "trade/Crafts.lua", "trade/Cost.lua", "trade/Basis.lua",
         "trade/Performance.lua" })
     env.clock = PAID_AT
     FM.InitializeSavedData()

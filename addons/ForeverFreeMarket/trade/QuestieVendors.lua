@@ -117,7 +117,7 @@ end
 -- marketplace was opened) is no change of the data: it must not cost the plan kept over a /reload (FRV-673)
 local function ReadDone(result)
     patterns, reading = result, false
-    FM.sources = nil
+    if FM.ForgetSources then FM.ForgetSources() end
     local list = waiting
     waiting = {}
     for _, w in ipairs(list) do FM.NextFrame(w.fn, nil, w.alive) end

@@ -143,13 +143,13 @@ local function ScanBank()
         bankGear, bankGearAt = gear, FM.Now()
     end
 end
--- [itemID] = { all, free } of the bank, and whether it was scanned this session (scan/Worth.lua keeps it)
+-- [itemID] = { all, free } of the bank, and whether it was scanned this session (scan/worth/ keeps it)
 FM.BankIndex = function() return bankIndex, bankScanned end
 
 ---------------------------------------------------------------- the gear you own (FRV-206, the Upgrades tab)
 -- Saved as "t|key/variant,key/variant,..." (t = FM.Stamp, the variant FM.GearVariant's, "" for a plain item): the
 -- character's bank in R.gearBank[char], written as the bank closes from its last reading while open, like R.bank
--- (scan/Worth.lua); the account bank in R.accountGear (scan/Characters.lua, at each read while the bank is open). The
+-- (scan/worth/); the account bank in R.accountGear (scan/Characters.lua, at each read while the bank is open). The
 -- bags are read live and need nothing saved.
 
 -- "key/variant" -> true as one string, sorted (the same reading gives the same text)
@@ -221,7 +221,7 @@ local function GetCount(id, bank)
     return (ok and type(n) == "number" and not FM.IsSecret(n)) and n or 0
 end
 
--- This character's bank as saved when it last closed (R.bank, scan/Worth.lua: "t|id:all:free,..."), parsed once
+-- This character's bank as saved when it last closed (R.bank, scan/worth/: "t|id:all:free,..."), parsed once
 -- per saved text: [itemID] = { all, free }, and when it was read
 local savedText, savedBank, savedAt
 local function SavedBank()
@@ -372,9 +372,9 @@ end
 
 ---------------------------------------------------------------- your mail (FRV-309)
 -- What waits in your mail is yours to a Picks plan, as your bags and bank are: the logged-in character's mailbox as
--- last seen (scan/Worth.lua reads it at every MAIL_INBOX_UPDATE; cash on delivery mail is not yours until paid and
+-- last seen (scan/worth/ reads it at every MAIL_INBOX_UPDATE; cash on delivery mail is not yours until paid and
 -- never counts) plus its AH purchases after that look (the purchase log, trade/Cost.lua: they wait in the mail;
--- without any reading the purchases since login, as scan/Worth.lua counts them) and what your other characters mailed
+-- without any reading the purchases since login, as scan/worth/ counts them) and what your other characters mailed
 -- to it (R.sent, FRV-907: until 1.224 those units were in nobody's stock until the mailbox was opened, and a plan made
 -- before bought them again). A mail taken out leaves the reading
 -- at the MAIL_INBOX_UPDATE that comes with it while its units enter your bags, so no unit counts in both; a purchase
@@ -422,14 +422,14 @@ local function MailIndex()
         local second, late = tostring(lateText or ""):match("^(%w+)|(.*)$")
         local exact = FM.mailboxReadAt or second and FM.Dec(second)
         if since and type(exact) == "number" and exact >= since and exact < since + 60 then since = exact end
-        -- and what was bought before it whose mail it does not hold yet (scan/Worth.lua, FRV-739)
+        -- and what was bought before it whose mail it does not hold yet (scan/worth/, FRV-739)
         for at, id, count in (late or ""):gmatch("(%w+):(%w+):(%w+)") do
             at, id, count = FM.Dec(at), FM.Dec(id), FM.Dec(count)
             if at and id and count and since and at <= since and FM.Now() - at <= MAIL_LIFE then add(id, 2, count) end
         end
     end
     local now = FM.Now()
-    -- a look at the whole mailbox ends these lines (scan/Worth.lua SaveMailbox): one that is left came after it. After a
+    -- a look at the whole mailbox ends these lines (scan/worth/ SaveMailbox): one that is left came after it. After a
     -- look that showed only a part of the mail, those of before it may be in the reading: they do not count twice
     local part = text and not (type(r.mailboxFull) == "table" and r.mailboxFull[char])
     for _, line in ipairs(sent or {}) do
@@ -690,7 +690,7 @@ function FM.GoldMoved()
     StockMoved()
 end
 FM.On("PLAYERBANKSLOTS_CHANGED", StockMoved)
--- a look into the mailbox (FRV-309): scan/Worth.lua saves it 1 s after the event, the look comes after that
+-- a look into the mailbox (FRV-309): scan/worth/ saves it 1 s after the event, the look comes after that
 FM.On("MAIL_INBOX_UPDATE", StockMoved)
 FM.On("PLAYER_REGEN_ENABLED", function()
     if not stockAfterCombat then return end

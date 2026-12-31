@@ -42,7 +42,7 @@ local POST_IN_LIST = 120     -- a list holds a post when it was asked for this l
 local SLACK = 15 * 60        -- the clocks of mail stamps and list reads against each other
 local MAIL_LATE = 130 * 60   -- a sale's mail is sent at most this long after the sale
 local ROW_LIFE = 60 * 60     -- a sold row stays listed until its mail goes out, at most an hour
-local SAME_MAIL = 2 * 60     -- a sold row logged twice: its two mail times are this close (scan/Worth.lua)
+local SAME_MAIL = 2 * 60     -- a sold row logged twice: its two mail times are this close (scan/worth/)
 
 ---------------------------------------------------------------- the logs, by item
 
@@ -73,7 +73,7 @@ local function KeyReader(r)
     local names, found
     return function(name)
         if type(name) ~= "string" or name == "" then return nil end
-        names, found = names or FM.NameKeys(r), found or {}
+        names, found = names or (FM.KeptNameKeys or FM.NameKeys)(r), found or {}
         if found[name] == nil then found[name] = FM.MailKey(names, name) or false end
         return found[name] or nil
     end
@@ -173,7 +173,7 @@ end
 local NONE = { lines = {}, words = {} }
 local NO_ROWS = { byKey = {}, listed = {}, running = {} }
 
--- How many units of each of an item's posts the logs tell of by an auction ID (FRV-471's rule, scan/Worth.lua): a post of n
+-- How many units of each of an item's posts the logs tell of by an auction ID (FRV-471's rule, scan/worth/): a post of n
 -- item auctions holds the first one's ID alone, the others go to the newest post whose first ID is not above theirs, made
 -- before they were seen; without a fit by ID to the newest that has room. auctions = { [ID] = when it was seen }
 local function TakenOf(posts, auctions, byAid)

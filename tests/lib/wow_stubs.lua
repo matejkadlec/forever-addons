@@ -47,6 +47,13 @@ function Stubs.NewEnvironment()
         end
     end
 
+    -- The next queued timer alone, as one frame; false when none waits
+    function env.NextTimer()
+        local fn = table.remove(queue, 1)
+        if fn then fn() end
+        return fn ~= nil
+    end
+
     -- Frames keep their OnEvent script and events; FireEvent delivers an event to the frames registered for it
     -- (every other frame method is a no-op)
     -- Show / Hide / IsShown keep a shown state (Hide runs OnHide); a font string is a stub frame that measures 0;

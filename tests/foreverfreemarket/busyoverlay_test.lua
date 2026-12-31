@@ -213,7 +213,7 @@ H.test("loader: a pass queued behind the one before keeps its start, a later one
     local t0 = env.clock
     PassWithOneBehind(FM, env)
     local since = {}
-    FM.RefreshTable = function()
+    FM.TableBusy = function() -- (a pass's start, FRV-867)
         if FM.TradeBusy() then since[#since + 1] = FM.TradeBusySince() end
     end
     env.clock = env.clock + 0.3

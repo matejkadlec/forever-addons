@@ -41,7 +41,7 @@ local _, FM = ...
 --   * Arrival by the mailbox reading (FRV-397): until 1.107 a waiting purchase arrived only with a rise seen at the
 --     mailbox, so units that arrived while others left between two looks (a craft running, a post) never did; their
 --     line waited a month and priced the next purchase's units. Now the last complete reading (R.mailbox and
---     R.mailboxFull, scan/Worth.lua: the inbox showed every mail) decides: of an item's waiting lines as old as it
+--     R.mailboxFull, scan/worth/: the inbox showed every mail) decides: of an item's waiting lines as old as it
 --     or older, all units but those it still holds can have arrived. A rise takes waiting lines only up to that
 --     number, wherever the look runs, and after the look lines that can have arrived and no rise took (they came and
 --     left between two looks) enter at what they cost and leave again, once the reading is ARRIVE_SECONDS newer or
@@ -485,7 +485,7 @@ local function TakeWaiting(book, key, n, which, latest, take)
     return got
 end
 
--- The character's last mailbox reading when it showed every mail (FRV-397, scan/Worth.lua: R.mailbox and
+-- The character's last mailbox reading when it showed every mail (FRV-397, scan/worth/: R.mailbox and
 -- R.mailboxFull): { t = its second, held = { [key] = units in the mail } }, nil without one (no reading yet, more mail
 -- on the server than the inbox showed, or the reading of a build before 1.108, which saved no second)
 local function FullReading(r, char)
@@ -699,7 +699,7 @@ local sending = {}
 -- to end when they came and left unseen. Session only
 local arrivedBy = {}
 
--- A complete mailbox reading of the logged-in character (scan/Worth.lua, after R.mailboxFull is set): t = its second,
+-- A complete mailbox reading of the logged-in character (scan/worth/, after R.mailboxFull is set): t = its second,
 -- held = { [item ID] = units in the mail }. Notes the items whose waiting lines it proves arrived (arrivedBy)
 function FM.PoolMailRead(t, held)
     if not (IsNumber(t) and type(held) == "table") then return end

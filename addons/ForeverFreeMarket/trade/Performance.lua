@@ -20,7 +20,7 @@ local _, FM = ...
 -- of trade/Basis.lua), leaves the tab: out of the AH's money, Bought and "Paid over the usual price", and out of what
 -- you hold. Unchecked, every purchase counts as it did before; the two views are two series, each with its own key.
 --
--- What you held, over time: from the first reading of 1.38 on (what it saw ends in the rule, scan/Worth.lua) the readings
+-- What you held, over time: from the first reading of 1.38 on (what it saw ends in the rule, scan/worth/) the readings
 -- of what you really hold, step by step; before it the logs alone (the cost of the lots and the deposits out,
 -- FM.BasisBook's HeldAt): the readings of 1.15 to 1.37 counted units at the usual AH price and a sold stack's
 -- money several times over, and what your bags held then is not saved, so they no longer count. The step from the
@@ -29,7 +29,7 @@ local _, FM = ...
 -- One character or all of them (1.24, FRV-37): with more than one character with AH logs the tab counts all your
 -- characters of this realm and faction together ("All characters", the default) or the logged-in one alone ("This
 -- character", as before 1.24). Together: the AH's money of all of them, and what they hold together from the
--- readings' joint part (scan/Worth.lua: bought by any, held by any), so an item one character buys and another
+-- readings' joint part (scan/worth/: bought by any, held by any), so an item one character buys and another
 -- sells counts as that sale against that purchase.
 
 local Dec = FM.Dec
@@ -117,7 +117,7 @@ end
 -- reset }, ... } oldest first (1.15.0-1.15.1 readings of all items, without the "h", are left out); all, saw = what
 -- all your characters held together and what that saw (1.24 on, nil before); counts = a reading of what you hold at
 -- cost by the current rule (FRV-106: what it saw ends in FM.HELD_RULE) that is not left out ("x": it rose without a
--- purchase to match, scan/Worth.lua);
+-- purchase to match, scan/worth/);
 -- reset ("r") = the step onto it counts nothing. The others still tell your gold
 local function Readings(r, char, from)
     local points = {}
@@ -258,7 +258,7 @@ end
 --   * one character's view: a unit it mailed to another of yours (R.mailed, MailedOut) keeps the rule of every
 --     purchase there, as the ticket asks; all characters together it is judged like any other
 -- Own use leaves the tab: its purchase is out of the AH's money, Bought and "Paid over the usual price", its units out
--- of what you held. The readings of what you held (scan/Worth.lua) counted those units from their arrival until they
+-- of what you held. The readings of what you held (scan/worth/) counted those units from their arrival until they
 -- left, so both steps are taken back as the own-gear marks' are (FRV-93): the arrival's at once, the leaving's where it
 -- most likely was, since no reading tells which item left when: recipes, mounts, pets, gear and bags at once (they are
 -- learned or worn), the rest evenly over the readings (your time logged in) between its lot's arrival (or the first
@@ -338,7 +338,7 @@ function FM.OwnUse(r, now, held)
     local nameKeys = intake.nameKeys
     local stations = Stations(r, nameKeys)
     local arrivals = book.arrivals
-    -- the lot units you no longer hold: the oldest of each item's lots (the newest are those held, scan/Worth.lua),
+    -- the lot units you no longer hold: the oldest of each item's lots (the newest are those held, scan/worth/),
     -- those not listed first (held counts your auctions, running, sold or on their way back: OwnHeld): what is not
     -- known to be gone stays held
     if held then
@@ -875,7 +875,7 @@ function FM.PerfSetWho(who)
     FM.GetSettings().perfChar = (type(who) == "string" and who ~= "") and who or "*"
 end
 
--- "all" while the tab shows all your characters together, else "char" (scan/Worth.lua's /ffm held: the breakdown of
+-- "all" while the tab shows all your characters together, else "char" (scan/worth/'s /ffm held: the breakdown of
 -- all of them, or the logged-in character's own)
 function FM.PerfScope()
     return FM.PerfWho() == "*" and "all" or "char"

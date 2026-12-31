@@ -1,5 +1,5 @@
 -- ForeverFreeMarket's own gear (FRV-93): an item bought on the AH that one of your characters equips leaves the Profit
--- tab. scan/Worth.lua (the marks, what you hold) and trade/Performance.lua (the series).
+-- tab. scan/worth/ (the marks, what you hold) and trade/Performance.lua (the series).
 -- Rules:
 --   * equipping is the signal: until then the purchase counts as before; once equipped it is out of its day's
 --     Bought list, the AH's money and what you hold, for good (taking it off again brings nothing back)
@@ -17,7 +17,7 @@ local H = require("harness")
 local F = require("fixtures")
 
 local B = F.Base36
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Worth.lua", "scan/Characters.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/worth/", "scan/Characters.lua",
     "trade/Crafts.lua", "trade/Basis.lua", "trade/Performance.lua" }
 local NOW = 1795100000 -- epoch seconds
 local SWORD, SWORD_NAME = 2488, "Fine Sword"

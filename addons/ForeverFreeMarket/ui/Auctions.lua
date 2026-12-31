@@ -28,7 +28,7 @@ local _, FM = ...
 --     showed a sale of it), is Sold or Expired only by a notification of it; without one it is not listed. A cancelled
 --     auction is not listed
 --   * A line a read logged twice (a list that lacked the row came between two that had it, scan/Ledger.lua) counts
---     once, as scan/Worth.lua counts it: a sold row's line by its auction, units, price, nth and a mail time within 2
+--     once, as scan/worth/ counts it: a sold row's line by its auction, units, price, nth and a mail time within 2
 --     minutes (the first one counts); a gone line only when no newer gone, cancel or opart line of its auction came
 --     and the newest read does not list it running (the auction was back in a later read), less the units newer sold
 --     lines of the auction show. A post before the read whose auction no read lists running and no line names (the read
@@ -104,7 +104,7 @@ local KEEP = 3 * 86400        -- a sold or expired auction is listed at most thi
 local SAME_MINUTE = 60        -- post, read and event stamps have minute precision
 local EXPIRY_SLACK = 25 * 60  -- an expiry comes this close to the auction's end (trade/Listings.lua)
 local MAIL_DELAY = 3600       -- a sale's mail goes out at most an hour after the sale (docs/forever-api-notes.md)
-local SAME_MAIL = 2 * 60      -- two sold lines whose mail times are this close are one row logged twice (scan/Worth.lua)
+local SAME_MAIL = 2 * 60      -- two sold lines whose mail times are this close are one row logged twice (scan/worth/)
 local OLD_VIEW = 300          -- an Undercut of a view older than this is drawn grey, and Cancel undercut leaves it alone (FRV-1040)
 local FRESH_NO = 300          -- a view that knows nobody before yours tells so for this long: others go on posting (FRV-1016)
 local TICK = 30               -- seconds between redraws of Time left while the tab shows
@@ -556,7 +556,7 @@ function FM.AuctionsRows(now)
     end
     -- the same sold row logged again after a list that lacked it (scan/Ledger.lua): the same auction, units, price and
     -- nth with a mail time within SAME_MAIL (without mail times: within the hour after); the first line counts, as in
-    -- scan/Worth.lua's Repeats (lines holds the newest first)
+    -- scan/worth/'s Repeats (lines holds the newest first)
     local soldLines = {}
     for i = #lines, 1, -1 do
         local e = lines[i]

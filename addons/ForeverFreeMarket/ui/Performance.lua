@@ -360,6 +360,9 @@ function FM.PerfEmptyText(series)
     return text
 end
 
+-- What it drew last, as one text (FRV-868): a pass draws the marketplace at its end, mostly with nothing new for this tab. Only
+-- what the panel shows is in it: the tooltips read the series itself, which is the newest one all the same
+local drawn
 local function Render()
     local p = panel
     local mode = FM.GetSettings().perfMode
@@ -378,15 +381,12 @@ local function Render()
     local total = expected and expected.change or series.change
 
     -- header: the result over the dots shown, what you hold from the AH and your gold
-    local c = ChangeColor(total)
-    local valueW = FM.FitText(p.value, Signed(total), 220)
-    p.value:SetTextColor(c[1], c[2], c[3])
-    FM.FitText(p.change, GREY .. "over the " .. #periods .. " " .. (mode == "day" and "day" or mode) .. (#periods == 1 and "" or "s")
-        .. " shown" .. (series.updating and "  ·  updating..." or "") .. "|r", p.headW - valueW - 12)
+    local over = GREY .. "over the " .. #periods .. " " .. (mode == "day" and "day" or mode) .. (#periods == 1 and "" or "s")
+        .. " shown" .. (series.updating and "  ·  updating..." or "") .. "|r"
     -- unchecked "Ignore non-profit purchases" (FRV-467): the title says that every purchase counts
     local name = VIEW_LABEL[view] .. " result"
-    FM.FitText(p.title, (series.all and (name .. ", all characters") or (name .. ", " .. CharacterName(series.char)))
-        .. (series.ignoreOwn and "" or ", every purchase"), p.headW)
+    local title = (series.all and (name .. ", all characters") or (name .. ", " .. CharacterName(series.char)))
+        .. (series.ignoreOwn and "" or ", every purchase")
     -- another character's numbers are its last saved ones: the second line says so, the tooltip how old they are
     local what = FM.GuideWord("held").text -- the word of the help page (core/Guide.lua, FRV-449)
     if series.all then
@@ -397,11 +397,30 @@ local function Render()
     -- Expected: what you hold is expected to bring (the last dot's part, FRV-474)
     local bring = ""
     if expected and #periods > 0 then bring = " (expected to bring " .. Signed(expected.gains[#periods]) .. ")" end
-    FM.FitText(p.split, string_format("Held from the AH %s%s  ·  Gold %s",
-        series.heldNow and Coins(series.heldNow) or "-", bring, series.goldNow and Coins(series.goldNow) or "-"), SPLIT_W)
-    FM.FitText(p.splitNote, GREY .. what .. "|r", SPLIT_W)
+    local split = string_format("Held from the AH %s%s  ·  Gold %s",
+        series.heldNow and Coins(series.heldNow) or "-", bring, series.goldNow and Coins(series.goldNow) or "-")
     -- nothing logged at the AH yet (FRV-425): what the tab counts in the graph's place, no lone dot at 0
     local quiet = not series.activity
+    -- the line's values, and Expected's changes (FRV-474)
+    local values, changes = {}, {}
+    local shows = { Signed(total), over, title, split, what, quiet and FM.PerfEmptyText(series) or "", view, tostring(total),
+        tostring(expected and expected.startGain) }
+    for i, per in ipairs(periods) do
+        values[i], changes[i] = per.value, expected and expected.changes[i] or per.change
+        shows[#shows + 1] = table.concat({ AxisLabel(per, mode), tostring(per.value), tostring(changes[i]),
+            tostring(expected and expected.values[i]) }, "=")
+    end
+    shows = table.concat(shows, "\1")
+    if shows == drawn then return end
+    drawn = shows
+
+    local c = ChangeColor(total)
+    local valueW = FM.FitText(p.value, Signed(total), 220)
+    p.value:SetTextColor(c[1], c[2], c[3])
+    FM.FitText(p.change, over, p.headW - valueW - 12)
+    FM.FitText(p.title, title, p.headW)
+    FM.FitText(p.split, split, SPLIT_W)
+    FM.FitText(p.splitNote, GREY .. what .. "|r", SPLIT_W)
     p.chart.frame:SetShown(not quiet)
     if quiet then
         if p.chart.hover then p.chart:Hover(nil) end
@@ -413,11 +432,7 @@ local function Render()
 
     -- the line from 0 at the plot's left edge (green when the range went up, red when down), dots colored by their
     -- change, 0 always in the scale; the y-axis in four equal round steps above 0, the same step under it (FRV-217)
-    local values = {}
-    for i, per in ipairs(periods) do values[i] = per.value end
     -- Expected (FRV-474): its line from what was for sale at the start, the Realized line thin and grey under it
-    local changes = {}
-    for i, per in ipairs(periods) do changes[i] = expected and expected.changes[i] or per.change end
     p.chart:Draw({
         values = expected and expected.values or values,
         axis = function(i) return AxisLabel(periods[i], mode) end,
@@ -440,6 +455,7 @@ function FM.PerfShow(parent, show, geo)
     if not show then
         if panel then
             panel:Hide()
+            drawn = nil
             if panel.chart.hover then panel.chart:Hover(nil) end
         end
         return

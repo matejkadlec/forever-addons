@@ -1,4 +1,4 @@
--- ForeverFreeMarket's "Held from the AH" and the AH result built on it (FRV-106): scan/Worth.lua (what you hold),
+-- ForeverFreeMarket's "Held from the AH" and the AH result built on it (FRV-106): scan/worth/ (what you hold),
 -- trade/Basis.lua (what it cost), scan/Ledger.lua (your auctions, your AH mail), trade/Performance.lua (the series).
 -- One test per cause found in the maintainer's saved variables of 2026-11-22; their numbers are in
 -- tests/fixtures/held_cases.lua.
@@ -35,7 +35,7 @@ local F = require("fixtures")
 local C = dofile("tests/fixtures/held_cases.lua")
 
 local B = F.Base36
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "scan/Worth.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "scan/worth/",
     "scan/Characters.lua", "trade/Crafts.lua", "trade/Basis.lua", "trade/Performance.lua" }
 local DAY1 = os.time({ year = 2026, month = 11, day = 21, hour = 0 }) -- local midnight, as the Profit tab's days
 local DAY2 = os.time({ year = 2026, month = 11, day = 22, hour = 0 })

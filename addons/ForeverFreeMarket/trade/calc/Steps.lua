@@ -37,14 +37,15 @@ end
 -- given up find another and end; first = the number of the Chain's first step; rowsOf = what its rows are made of (nil
 -- until it reads anything); planning = its plan step has started, for a request (asked: planRequested
 -- then); stale = a request came after its set picks' rows; everything = no row of the pass before stays; restarts = how
--- often it started again; due = it starts again once this scan's line is stored; completed = the completed picks that
+-- often it started again; due = it starts again once this scan's line is stored; building = its sources are being built
+-- (FRV-867: what drops them meanwhile is the build's to see, not a change of its rows); completed = the completed picks that
 -- left for its plan; dones = what runs after it; quiet = the session's first pass, which nobody asked for yet (FRV-569,
 -- GoesOn); cause = what started it (words of FM.TIMING_WHY joined by "+"), kept until the next one
 -- For a Cancel (trade/calc/Cancel.lua, FRV-1208): before = the trade shown before it; dropped = what its plan step took out of
 -- your saved picks; made = its plan is there and logged, only the table is left to draw
 local pass = { since = 0, step = 0, steps = 1, first = 1, part = 0, ended = nil, again = false, plan = nil, alone = false,
     timing = nil, start = nil, run = nil, rowsOf = nil, planning = false, asked = false, stale = false,
-    everything = false, restarts = 0, due = false, completed = {}, dones = {}, quiet = false, before = nil, dropped = nil,
+    everything = false, restarts = 0, due = false, building = false, completed = {}, dones = {}, quiet = false, before = nil, dropped = nil,
     made = false }
 
 -- A pass starts. One that follows the pass before in the same frame (queued) keeps that one's start, so the loader stays
@@ -57,7 +58,7 @@ local function PassStart()
     pass.step, pass.steps, pass.first, pass.part, pass.ended, pass.plan, pass.alone, pass.timing = 0, 1, 1, 0, nil, nil, false, nil
     pass.start, pass.run, pass.rowsOf, pass.planning, pass.stale, pass.everything = nil, nil, nil, false, false, false
     pass.restarts, pass.due, pass.completed, pass.dones, pass.quiet = 0, false, {}, {}, false
-    pass.before, pass.dropped, pass.made = nil, nil, false
+    pass.before, pass.dropped, pass.made, pass.building = nil, nil, false, false
     TC.storedNow = {}
 end
 
@@ -92,6 +93,17 @@ local function Sliced(list, perFrame, fn, onDone)
         pass.part = math_max(pass.part, i / total)
         return fn(entry, i)
     end, onDone, pass.timing, function() return GoesOn(mine) end)
+end
+
+-- A step's work that goes through no one list (FRV-867): work(pause) stops where it calls pause(), once the frame's time is up,
+-- and goes on there in the next frame. An error in any of its pieces ends the pass, as one in the step's own call does. Never
+-- call pause inside a pcall, a sort's comparison or a loop of pairs over a table that others write (FM.PieceBreak)
+local function Pieces(work, done, fail)
+    local mine = pass.run
+    FM.InPieces(function() work(FM.PieceBreak) end, function() return GoesOn(mine) end, function(err)
+        if err then return fail(err) end
+        done()
+    end, pass.timing, true)
 end
 
 local RECORD_STEP = 3 -- the step that stores this scan's line of the craft numbers' history
@@ -225,4 +237,5 @@ end
 -- Handed on to the files after this one
 TC.Safe, TC.pass, TC.PassStart, TC.HOLD_SECONDS, TC.GoesOn = Safe, pass, PassStart, HOLD_SECONDS, GoesOn
 TC.PassEnd, TC.PassPart, TC.Sliced, TC.RECORD_STEP, TC.Chain = PassEnd, PassPart, Sliced, RECORD_STEP, Chain
+TC.Pieces = Pieces
 TC.JudgeSell, TC.Backfill, TC.HOLDINGS = JudgeSell, Backfill, HOLDINGS

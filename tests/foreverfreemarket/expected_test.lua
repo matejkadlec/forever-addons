@@ -1,5 +1,5 @@
 -- ForeverFreeMarket's Expected result (FRV-473, FRV-474): trade/Expected.lua, the reading's running auctions with their
--- prices (scan/Worth.lua) and the Profit tab's Expected view of the series (FM.PerfExpectedValues).
+-- prices (scan/worth/) and the Profit tab's Expected view of the series (FM.PerfExpectedValues).
 -- Rules:
 --   * a unit for sale is held from the AH (it has a cost in your lots) and running (in your auction) or waiting (held,
 --     of an item one of your characters posted within 7 days); a unit without a cost, a material never posted and an
@@ -21,7 +21,7 @@ local H = require("harness")
 local F = require("fixtures")
 
 local B = F.Base36
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "scan/Snapshot.lua", "scan/Worth.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "scan/Snapshot.lua", "scan/worth/",
     "scan/Characters.lua",
     "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/Crafts.lua", "trade/Basis.lua", "trade/Performance.lua",
     "trade/Expected.lua" }

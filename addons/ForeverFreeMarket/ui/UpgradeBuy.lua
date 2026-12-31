@@ -29,7 +29,7 @@ local _, FM = ...
 --     item on the Buying tab (its Selection list, FM.BuyShowSelection, FRV-503; with that tab hidden in the AH's own search,
 --     FRV-738), as a listing that cannot be told apart does
 --   * No log line of its own: the "Auction won" mail books the purchase (scan/Ledger.lua), equipping it marks it as
---     your gear (scan/Worth.lua FM.CheckGear)
+--     your gear (scan/worth/ FM.CheckGear)
 -- Calling PlaceBid from ForeverFreeMarket is verified in game (FRV-204, docs/forever-api-notes.md).
 
 local type = type

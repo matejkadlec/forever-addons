@@ -190,14 +190,16 @@ H.test("legacy: the events of one change make one read; only a changed rank buil
     state.calls = 0
     -- a point spent sends several events
     SetRank(state, "bartering", 2)
-    FM.sources = { built = 1 }
+    local old = { built = 1 }
+    FM.sources = old
+    FM.ForgetSources = function() FM.sources = nil end -- (trade/sources/Build.lua is not loaded)
     env.FireEvent("TRAIT_NODE_CHANGED", NODE.bartering)
     env.FireEvent("TRAIT_TREE_CHANGED", 1187)
     env.FireEvent("TRAIT_CONFIG_UPDATED", CONFIG)
     env.FireEvent("TRAIT_CONFIG_LIST_UPDATED")
     env.FlushTimers()
     H.eq(state.calls, 1, "four events, one read")
-    H.same({ passes, FM.sources }, { 2, nil }, "the change: the sources and the table again")
+    H.same({ passes, FM.sources ~= old }, { 2, true }, "the change: the sources and the table again")
     -- events without a change of the ranks
     FM.sources = { built = 2 }
     env.FireEvent("TRAIT_CONFIG_UPDATED", CONFIG)

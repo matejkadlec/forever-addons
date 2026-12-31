@@ -173,14 +173,16 @@ H.test("frame budget: a pass gives the same rows and plan for every budget and f
         seen[#seen + 1] = n
     end
     H.eq(seen[3] > seen[1] and seen[1] >= seen[2], true, "a smaller budget takes more frames: " .. table.concat(seen, ", "))
-    H.eq(seen[4], 1, "steps that cost nothing run in the frame that asked for them (" .. frames .. " frames until 1.169)")
+    -- the pass starts in the frame after the one that asked (FRV-867); your own pace has two frames for itself in step 8
+    H.eq(seen[4], 5, "steps that cost nothing share a frame (" .. frames .. " frames until 1.169)")
 end)
 
 H.test("frame budget: a pick made again after an edit fits into one call, an error after it stops nothing", function()
     local FM, env = M.Load()
     Frames(env)
     FM.RequestPass("refresh")
-    H.eq(FM.TradeBusy(), false, "the first pass is done within the call")
+    env.AllFrames()
+    H.eq(FM.TradeBusy(), false, "the first pass is done")
     local edits = FM.trade.pickEdit or 0
     local key
     for _, p in ipairs(FM.trade.picks) do

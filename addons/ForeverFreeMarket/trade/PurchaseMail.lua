@@ -439,7 +439,7 @@ function FM.BuysPaid(logged)
         end
     end
     if not first or #buys == 0 then return 0 end
-    local nameKeys, items = FM.NameKeys(r), {}
+    local nameKeys, items = (FM.KeptNameKeys or FM.NameKeys)(r), {}
     for name in pairs(keyOf) do
         local key = FM.MailKey(nameKeys, name)
         keyOf[name] = key

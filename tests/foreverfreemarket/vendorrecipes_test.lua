@@ -294,8 +294,9 @@ end)
 H.test("vendor recipes: an awaited item that says nothing new, or comes before the first numbers, is no change (FRV-673)", function()
     local tooltips = {}
     local FM, env, _, passes = LoadCounting({ contacts = { Pattern() }, tooltips = tooltips })
+    local old
     local function Arrives(lines)
-        FM.BuildSources()
+        old = FM.BuildSources()
         tooltips[8385] = lines
         env.FireEvent("GET_ITEM_INFO_RECEIVED", 8385, true)
         env.clock = env.clock + 1
@@ -307,7 +308,7 @@ H.test("vendor recipes: an awaited item that says nothing new, or comes before t
     FM, env, _, passes = LoadCounting({ contacts = { Pattern() }, tooltips = tooltips })
     FM.trade = nil
     Arrives(Known())
-    H.same({ passes.n, FM.recipesVersion, FM.sources }, { 0, 0, nil }, "before the first numbers: they read it")
+    H.same({ passes.n, FM.recipesVersion, FM.sources ~= old }, { 0, 0, true }, "before the first numbers: they read it")
     Learned(Craft(FM.BuildSources(), "8187"), "and have it learned")
 end)
 
@@ -320,13 +321,14 @@ end)
 H.test("vendor recipes: learning it at the vendor makes it a learned craft at once and plans again", function()
     -- the tooltip still has the lines from before (the client has not updated it): the event decides
     local FM, env, _, passes = LoadCounting({ contacts = { Pattern() }, tooltips = { [8385] = GLOVES_LINES } })
-    H.eq(Craft(FM.BuildSources(), "8187").learned, false, "before: a recipe to learn")
+    local old = FM.BuildSources()
+    H.eq(Craft(old, "8187").learned, false, "before: a recipe to learn")
     env.C_Spell = { GetSpellName = function(id) return id == 10509 and "Turtle Scale Gloves" or nil end }
     env.FireEvent("NEW_RECIPE_LEARNED", 10509)
     env.clock = env.clock + 1
     env.Run()
     H.eq(passes.n, 1, "a pass a second after the recipe was learned")
-    H.eq(FM.sources, nil, "the sources go: the next reader builds them again")
+    H.eq(FM.sources ~= old, true, "the sources go: they are built again")
     local craft = Craft(FM.BuildSources(), "8187")
     Learned(craft, "learned this session")
     H.eq(craft.spell, 10509, "with the event's recipe ID (Ctrl+click, the cast time)")

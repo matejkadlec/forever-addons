@@ -270,7 +270,8 @@ local function AddHistory(minutes, flag, rows)
 end
 
 -- Averages of the stored craft numbers over the last 72h: key -> { cost, sell, maxMat, qty, sellMin, sellMax, n, est }
-local function Averages(nowMinutes)
+-- pause: called after every scan, where the work may wait for the next frame (FRV-867)
+local function Averages(nowMinutes, pause)
     local sums = {}
     local scans, estimated, since = 0, 0, nil
     for _, entry in ipairs(Track().h) do
@@ -307,6 +308,7 @@ local function Averages(nowMinutes)
                     if not s.rawMax or raw > s.rawMax then s.rawMax = raw end
                 end
             end
+            if pause then pause() end
         end
     end
     local out = {}

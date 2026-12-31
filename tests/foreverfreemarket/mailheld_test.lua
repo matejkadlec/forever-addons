@@ -2,7 +2,7 @@
 -- your bags and bank are (FM.Owned). The plan's side (its use and take steps, the tooltip's material lines) is in
 -- picks_test.lua.
 -- Rules:
---   * the logged-in character's mailbox as last seen (scan/Worth.lua reads it at MAIL_INBOX_UPDATE): its attachments,
+--   * the logged-in character's mailbox as last seen (scan/worth/ reads it at MAIL_INBOX_UPDATE): its attachments,
 --     a cash on delivery mail not until it is paid
 --   * plus its AH purchases after that look (the purchase log: they wait in the mail), counted once: a purchase made
 --     before the look is in the reading, one made after it is on its way until the next look; without any reading,
@@ -14,7 +14,7 @@
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua",
-    "scan/Ledger.lua", "scan/Worth.lua", "trade/sources/", "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua",
+    "scan/Ledger.lua", "scan/worth/", "trade/sources/", "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua",
     "trade/picks/" }
 local LEATHER = 4234 -- Heavy Leather
 local HIDE = 4235 -- Heavy Hide
@@ -74,7 +74,7 @@ local function Buy(FM, t, id, qty, who)
     r.buys[#r.buys + 1] = string.format("%d,%d,%d,%d,%s", t, id, qty, qty * 100, who or FM.PlayerName())
 end
 
--- A look into the mailbox: the list comes, scan/Worth.lua saves it, the settled look follows
+-- A look into the mailbox: the list comes, scan/worth/ saves it, the settled look follows
 local function Look(env)
     env.NewList()
     env.FireEvent("MAIL_SHOW")

@@ -558,7 +558,7 @@ end)
 local DURATION_HOURS = { ["1"] = 2, ["2"] = 8, ["3"] = 24 }
 local LONGEST_LISTING = 86400
 
--- When an auction of a list read at listT ends (FRV-470: the one rule of scan/Ledger.lua and scan/Worth.lua): at its
+-- When an auction of a list read at listT ends (FRV-470: the one rule of scan/Ledger.lua and scan/worth/): at its
 -- seconds left. The client may hand an owned auction out without them (timeLeftSeconds is nilable, stored as 0): then
 -- it runs for its post's duration from its post's time (postT, hours), or for the longest listing, 24h from the list,
 -- when no post tells (or its post's time was over before the list, which still had it); never 0
@@ -1071,7 +1071,7 @@ local function InboxClock(now)
 end
 
 -- The time the inbox list the client holds is of (InboxClock); of an empty one, whose mails you may all have taken, that of
--- the last list with mail in it (nil: none this session). scan/Worth.lua: a purchase after it cannot be in the list (FRV-739)
+-- the last list with mail in it (nil: none this session). scan/worth/: a purchase after it cannot be in the list (FRV-739)
 function FM.InboxListTime()
     if (GetInboxNumItems()) == 0 then return listSeen.t end
     return InboxClock(FM.Now())

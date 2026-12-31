@@ -1038,7 +1038,7 @@ end
 -- became. The line belongs to the character that wrote it, which the data cannot say, so it is read as the line of
 -- the character whose own log line is nearest to it in time: the gold records, posts, AH mails, purchases and crafts
 -- that name their character (a tie goes to the earlier line). With one character known at that time, that is the one.
--- Nothing is rewritten: the rule is applied at every read (trade/Performance.lua, scan/Worth.lua, trade/Crafts.lua,
+-- Nothing is rewritten: the rule is applied at every read (trade/Performance.lua, scan/worth/, trade/Crafts.lua,
 -- trade/Cost.lua, trade/PriceHistory.lua). The answers are kept while the logs' oldest lines stay (a new line at their
 -- end is nowhere near an old one): r -> { sig, list = { { t, who }, ... } by time, memo[t] = who or false }
 local ownerIndex = setmetatable({}, { __mode = "k" })

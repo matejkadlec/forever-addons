@@ -1,5 +1,5 @@
 -- ForeverFreeMarket: a post's deposit as it was really paid (FRV-226). scan/Ledger.lua (the post line's two deposit
--- fields), trade/Cost.lua (FM.PostDepositKnown), scan/Worth.lua (FM.PostDeposit) and trade/Performance.lua.
+-- fields), trade/Cost.lua (FM.PostDepositKnown), scan/worth/ (FM.PostDeposit) and trade/Performance.lua.
 -- Rules:
 --   * a post line is "t,char,key,qty,unit,duration,kind[,auctionID[,paid,calc[,second]]]": paid = the gold that left you after
 --     the post, calc = what the client's calculator said at the post (a commodity at least 1c, also under 1s: the AH
@@ -25,7 +25,7 @@ local AH = require("test_ah")
 local F = require("fixtures")
 
 local B = F.Base36
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/AHTraffic.lua", "scan/Ledger.lua", "scan/Worth.lua",
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/AHTraffic.lua", "scan/Ledger.lua", "scan/worth/",
     "scan/Characters.lua", "trade/Crafts.lua", "trade/Cost.lua", "trade/Basis.lua", "trade/Performance.lua",
     "trade/PickState.lua" }
 local NOW = 1795100040 -- epoch seconds, a whole minute

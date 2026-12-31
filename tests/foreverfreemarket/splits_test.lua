@@ -106,6 +106,7 @@ end)
 H.test("one parse: records that change while the pass runs are read again, nothing is kept after it", function()
     local FM, env = M.Load()
     FM.RequestPass("inputs")
+    env.NextTimer() -- (its first slice, FRV-867)
     local minutes = FM.Dec(FM.Stamp(env.clock))
     local item = FM.R().items[M.VEST]
     local before = FM.ItemDemand(M.VEST, minutes)
