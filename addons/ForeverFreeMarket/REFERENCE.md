@@ -6028,7 +6028,9 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
       asked whether it has the item's data, its item key's and the auction's name. If not, they are asked for again, twice a
       second at most, and Buy waits ("Loading the item..."), 3 seconds at most: then it is on without them
     * **An auction the game does not know** (what is left of a row of equal ones after a purchase can get a new ID) is not
-      clicked at all: "Buy waits: the list is checked." while the item is searched again, then Buy is on. When that did not help
+      clicked at all: "Buy waits: the list is checked." while the item is searched again, then Buy is on and the bar says what the
+      click did: "Nothing bought: the list had just changed, it was checked again." (1.274.3, FRV-1310; the new list can come a
+      moment after the click, so the words before it were not always seen). When that did not help
       twice in a row the button itself is "Open in the AH"; Refresh, a click on the row or another item brings Buy back
     * **While the list is loading** (it changed within the last 5 s) the bar says so: "The game is still loading the scan's list (3
       to 6 minutes after a scan): a click on Buy may need a second try." Buy is not held back
@@ -6038,7 +6040,8 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
       variant alone. Any other one of an item that can have variants reads "loading" and Buy leaves it out ("The names of these
       auctions are still loading: Buy goes on once it is known what they are."): on a row of the whole item a click on it still buys
       it, on a variant's row it takes no click, since it may be another variant. Once another item was searched the row is looked up
-      again as any other, by itself or by "Check" (1.273.2, FRV-1303)
+      again as any other, by itself or by "Check" (1.273.2, FRV-1303), also while the rest of a row you selected waits for its name
+      (1.274.3, FRV-1315)
     * Where the client does not say whether it knows the auction the rule of 1.229.17 holds: "The AH did not take the click.
       Checking the listing...", the item is searched again at once, then "Checked again: click Buy."; an auction counts as gone
       only from a search sent 1 s after the click, and after two such clicks in a row the button is "Open in the AH"
