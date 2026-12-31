@@ -23,6 +23,8 @@ local _, FM = ...
 --     it). A click the game ignored although it knows the auction leaves Buy on; one on an auction it does not know is not sent,
 --     the listing is looked up again (FRV-1265). After two in a row that this did not help the window opens the item in the
 --     AH's own window instead (FM.PurchaseDeaf)
+--   * The listing's item is kept loaded, as on the Buying tab (FRV-1269): while the client has not loaded it, Buy waits for it,
+--     LOAD_WAIT seconds at most ("Loading the item..."), looked at every half second and as the mouse comes to Buy
 --   * The game blocking PlaceBid (ADDON_ACTION_BLOCKED naming ForeverFreeMarket) turns Buy off until /reload and offers the
 --     item on the Buying tab (its Selection list, FM.BuyShowSelection, FRV-503; with that tab hidden in the AH's own search,
 --     FRV-738), as a listing that cannot be told apart does
@@ -36,17 +38,20 @@ local pcall = pcall
 local tostring = tostring
 
 local NAME = "ForeverMarketUpgradeBuy"
-local W, H = 380, 190
+local W, H = 380, 205
 
 local HINT = FM.COLOR.HINT
 local RED = "|cFFFF5555"
 local ORANGE = "|cFFFF9933"
 local GREEN = "|cFF33FF66"
+local WHITE = "|cFFFFFFFF"
 local LOOK_AGAIN = 10 -- seconds between two lookups while it is not clear what the last click did
+local LOAD_WAIT = 3   -- seconds Buy waits for an item the client has not loaded, then it is on all the same
+local LOAD_ASK = 0.5  -- seconds between two requests to load it
 local LIST_AGAIN = 2  -- seconds between two lookups that only bring the client's list back, and after a click it did not take
 
 -- The window's state: the row, what it shows (state), the auction found, the search waiting for its answer (asked: the
--- variant it asks for)
+-- variant it asks for); load = the wait for the client to load the listing's item ({ since, asked }), loadPast = it was in vain
 local B = { token = 0 }
 local window
 
@@ -69,6 +74,7 @@ local STATE_TEXT = {
 
 -- What the last click on Buy did when it did not buy (trade/Purchase.lua's results): the second line until the next click
 local NOTE = {
+    unknown = function() return "Buy waits: the list is checked." end,
     noanswer = function() return "No answer from the Auction House yet." end,
     gone = function() return "The Auction House did not find this listing." end,
     refused = function() return "The Auction House answered with an error." end,
@@ -104,7 +110,27 @@ local function Lost()
     return not FM.ListShows(B.row.key, B.row.bonus or "")
 end
 
--- Buy can be clicked: an auction found you can pay, no purchase on its way, not blocked, not in combat, at the AH
+-- Whether Buy waits for the client to load the listing's item: asked for while it has not
+local function Loading()
+    local row = B.row
+    if FM.AuctionReady(row.key, B.found.auctionID, row.bonus or "") then
+        B.load, B.loadPast = nil, nil
+        return false
+    end
+    local now = GetTime()
+    local load = B.load or { since = now }
+    B.load = load
+    if not load.asked or now - load.asked >= LOAD_ASK then
+        load.asked = now
+        FM.SearchLoadItem(row.key)
+    end
+    -- (waited for in vain once: the item's next listing does not wait again)
+    if now - load.since >= LOAD_WAIT then B.loadPast = true end
+    return not B.loadPast
+end
+
+-- Buy can be clicked: an auction found you can pay, no purchase on its way, not blocked, not in combat, at the AH, its item
+-- loaded; second value whether only that is missing
 local function CanBuy()
     local found = B.found
     if B.state ~= "found" or not found or FM.PurchasePending() or FM.PurchaseBlocked() or InCombat() or not FM.ahOpen
@@ -112,7 +138,14 @@ local function CanBuy()
         return false
     end
     local money = PlayerMoney()
-    return money ~= nil and found.buyout <= money
+    if money == nil or found.buyout > money then return false end
+    local loading = Loading()
+    return not loading, loading
+end
+
+-- Whether Buy may need a second click: the deep scan's list still loads
+local function ScanLoads()
+    return B.state == "found" and FM.ScanListLoads()
 end
 
 -- The two lines under the item: the buyout (orange when dearer than at the scan, red above your gold) and a note
@@ -128,6 +161,8 @@ local function FoundLines()
     if tooDear then notes[#notes + 1] = "You have " .. FM.MoneyFull(money) end
     if FM.PurchasePending() then notes[#notes + 1] = STATE_TEXT.other end
     if InCombat() then notes[#notes + 1] = STATE_TEXT.combat end
+    if B.loading then notes[#notes + 1] = WHITE .. "Loading the item...|r" end
+    if B.buyEnabled and B.scan and not B.note then notes[#notes + 1] = WHITE .. FM.SCAN_LIST_LOADS .. "|r" end
     return "Buyout: " .. FM.MoneyFull(found.buyout, color), HINT .. table.concat(notes, HINT .. ". ") .. "|r"
 end
 
@@ -135,6 +170,8 @@ end
 local function Render()
     if not window then return end
     local line1, line2 = "", ""
+    B.buyEnabled, B.loading = CanBuy()
+    B.waits, B.scan = FM.PurchasePending() ~= nil, ScanLoads()
     if B.state == "found" then
         line1, line2 = FoundLines()
     elseif B.state == "searching" then
@@ -143,12 +180,14 @@ local function Render()
     else
         -- the two that send you to the Buy tab have a text for that tab hidden (FRV-738)
         line1 = not FM.BuyTabOn() and STATE_TEXT[tostring(B.state) .. "NoBuy"] or STATE_TEXT[B.state] or ""
+        -- (a click on an auction the game does not know was not sent: nothing is unclear about it)
+        local undecided = B.state == "unsure" and FM.PurchaseUndecided(B.row.key)
+        if undecided and undecided.how == "unknown" then line1 = STATE_TEXT.searching end
     end
     if B.state == "gone" or B.state == "bought" then line2 = HINT .. "The row is grey in the Upgrades tab until the next scan's listings.|r" end
     if B.note and B.state ~= "found" and B.state ~= "bought" then line2 = ORANGE .. B.note .. "|r" end
     window.line1:SetText(line1)
     window.line2:SetText(line2)
-    B.buyEnabled, B.waits = CanBuy(), FM.PurchasePending() ~= nil
     local check = Lost() and FM.ListHeldBy() ~= "upgrade" and not InCombat()
     window.buy:SetText(check and "Check" or "Buy")
     window.buy:SetEnabled(B.buyEnabled or check)
@@ -193,9 +232,11 @@ local function KeepList()
 end
 
 -- A listing is shown and Buy, or why it is off, is not what the window drew: a purchase of another listing, from here or from
--- the Buying tab, began or ended since (FRV-1045)
+-- the Buying tab, began or ended since (FRV-1045), the item loaded or is not loaded any more, or the deep scan's list did
 local function Outdated()
-    return B.state == "found" and (CanBuy() ~= B.buyEnabled or (FM.PurchasePending() ~= nil) ~= B.waits)
+    if B.state ~= "found" then return false end
+    local can, loading = CanBuy()
+    return can ~= B.buyEnabled or loading ~= B.loading or (FM.PurchasePending() ~= nil) ~= B.waits or ScanLoads() ~= B.scan
 end
 
 ---------------------------------------------------------------- the window
@@ -273,6 +314,9 @@ local function Build()
     f.buy:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 16, 14)
     f.buy:SetText("Buy")
     f.buy:SetScript("OnClick", function() FM.UpgradeBuyClick() end)
+    f.buy:HookScript("OnEnter", function()
+        if Outdated() then Render() end
+    end)
     f.cancel = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
     f.cancel:SetSize(100, 24)
     f.cancel:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -16, 14)
@@ -426,7 +470,7 @@ function FM.UpgradeBuyOpen(row)
     end
     if not window then Build() end
     B.token = B.token + 1
-    B.row, B.found, B.search, B.note = row, nil, nil, nil
+    B.row, B.found, B.search, B.note, B.load, B.loadPast = row, nil, nil, nil, nil, nil
     if FM.ListTouch then FM.ListTouch("upgrade") end
     FM.PurchaseHear(row.key)
     ShowItem(row)

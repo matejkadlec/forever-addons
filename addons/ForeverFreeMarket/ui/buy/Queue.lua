@@ -177,6 +177,7 @@ local function Drive()
             Ask(again.key, again.key == U.selKey and again.bonus == U.selBonus, true, again.bonus)
         end
     end
+    BP.NameListings()
     BP.KeepLoaded()
     AskTouched()
     Recheck()

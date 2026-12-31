@@ -5891,6 +5891,12 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
       twice in a row the button itself is "Open in the AH"; Refresh, a click on the row or another item brings Buy back
     * **While the list is loading** (it changed within the last 5 s) the bar says so: "The game is still loading the scan's list (3
       to 6 minutes after a scan): a click on Buy may need a second try." Buy is not held back
+    * **A listing without a name** (1.266, FRV-1268): the link of an auction whose item the game has not loaded reads "[]". The
+      listings and the bar show the row's name instead, and every half second the names are read again from the list the game holds,
+      without a search (`FM.ReadNames`). Until then the "of the ..." of a listing is known only from the answer to a search of that
+      variant alone. Any other one of an item that can have variants reads "loading" and Buy leaves it out ("The names of these
+      auctions are still loading: Buy goes on once it is known what they are."): on a row of the whole item a click on it still buys
+      it, on a variant's row it takes no click, since it may be another variant
     * Where the client does not say whether it knows the auction the rule of 1.229.17 holds: "The AH did not take the click.
       Checking the listing...", the item is searched again at once, then "Checked again: click Buy."; an auction counts as gone
       only from a search sent 1 s after the click, and after two such clicks in a row the button is "Open in the AH"
@@ -6816,6 +6822,9 @@ auction of the row's suffix with a buyout that is not yours:
   game ignored although it knows the auction needs one more and nothing else ("The game ignored the click: click Buy again.",
   1.263, FRV-1265); an auction it does not know is not clicked but looked up again. When that did not help twice in a row Buy is off
   and "Open in the AH" lists the item on the Auction House's own Buy page
+* The listing's item is kept loaded as on the Buying tab (1.266, FRV-1269): checked every half second and as the mouse comes to Buy,
+  which waits for it at most 3 seconds ("Loading the item..."). While the game still loads a deep scan's list the window says
+  so with the Buying tab's line. A listing the game does not know: "Buy waits: the list is checked."
 * While a purchase of another listing is on its way, from this window or the Buying tab, Buy is off and the second line says
   "Buy waits: another purchase waits for its answer". Within a second after that one ended Buy is on again by itself
   (1.245.18, FRV-1045: until then it stayed grey without a reason)

@@ -18,7 +18,7 @@ local U, IsNumber, Money, Count, Name, UpdateBar = BP.U, BP.IsNumber, BP.Money, 
 local Shown, Refresh, AskId, FailedText, CheckText = BP.Shown, BP.Refresh, BP.AskId, BP.FailedText, BP.CheckText
 local Ladder, MoreListed, PauseClicks, ClicksPaused = BP.Ladder, BP.MoreListed, BP.PauseClicks, BP.ClicksPaused
 local InCombat, FirstCheck, UpTo, SelectedRow = BP.InCombat, BP.FirstCheck, BP.UpTo, BP.SelectedRow
-local Touch, Recheck, KeepList = BP.Touch, BP.Recheck, BP.KeepList
+local Touch, Recheck, KeepList, LinkName = BP.Touch, BP.Recheck, BP.KeepList, BP.LinkName
 
 local WORD_SHOWN = 3 -- seconds the bar tells why a click did nothing
 local LOAD_WAIT = 3 -- seconds Buy waits for an item the client has not loaded, then it is on all the same (FRV-1265)
@@ -69,6 +69,14 @@ local function NotListed(row, auction)
     return CheckWhy(row, "Checking the listing at the AH...", WHITE)
 end
 
+-- Asks for the item's data, LOAD_ASK seconds apart
+local function AskLoad(key)
+    local now, asked = GetTime(), U.loadAsked
+    if asked and asked.key == key and now - asked.at < LOAD_ASK then return end
+    U.loadAsked = { key = key, at = now }
+    FM.SearchLoadItem(key)
+end
+
 -- Whether Buy waits for the client to load the item again (FRV-1265): asked for while it has not, LOAD_ASK seconds apart. auction:
 -- the listing a click is for, nil for a commodity
 local function Loading(row, auction)
@@ -78,18 +86,16 @@ local function Loading(row, auction)
         if U.loadPast == row.id then U.loadPast = nil end
         return false
     end
-    local now, asked = GetTime(), U.loadAsked
+    local now = GetTime()
     local load = U.load[id] or { since = now }
     U.load[id], load.seen = load, now
-    if not (asked and asked.key == row.key and now - asked.at < LOAD_ASK) then
-        U.loadAsked = { key = row.key, at = now }
-        FM.SearchLoadItem(row.key)
-    end
+    AskLoad(row.key)
     -- (the item waited for in vain once: its next auction does not wait again)
     if now - load.since >= LOAD_WAIT then U.loadPast = row.id end
     return U.loadPast ~= row.id
 end
 local LOADING = "Loading the item..."
+local NAMES_LOAD = "The names of these auctions are still loading: Buy goes on once it is known what they are."
 
 -- The item of the auction or the units a click is for is kept loaded: looked at every half second (Drive) and as the mouse
 -- comes to Buy or Bid
@@ -101,6 +107,15 @@ local function KeepLoaded()
     end
     if next(U.load) then return UpdateBar() end -- (it draws what the client has by now)
     if offer and Loading(row, offer.auction) or bid and Loading(row, bid.auction) then UpdateBar() end
+end
+
+-- The selected row's listings that came without a name get it from the client's list as soon as the item is loaded (FRV-1268),
+-- looked at every half second (Drive)
+local function NameListings()
+    if not (U.selKey and FM.ahOpen) or FM.PurchasePending() then return end
+    local read, waits = FM.ReadNames(U.selKey)
+    if waits then AskLoad(U.selKey) end
+    if read then Refresh() end
 end
 
 -- The auctions selected by hand, from the prices shown: those to buy, cheapest first, each { e (its listing), n (units to
@@ -187,11 +202,31 @@ local function PickedTake(buys)
     return FM.BuyTake(ladder, units, nil, FM.PlayerGold())
 end
 
+-- The ladder without the auctions whose variant is still loading, which Buy leaves out (FM.PurchaseNext); second whether one is
+local function WithoutLoading(p, ladder)
+    local waits
+    for _, e in ipairs(p.list or {}) do
+        if not e.ghost and FM.ListingLoads(e) and not FM.PurchaseAgain(e.auctionID) then
+            waits = waits or {}
+            waits[e.unit] = (waits[e.unit] or 0) + e.qty
+        end
+    end
+    if not waits then return ladder, false end
+    local out = {}
+    for _, level in ipairs(ladder) do
+        local left = level[2] - (waits[level[1]] or 0)
+        if left > 0 then out[#out + 1] = { level[1], left } end
+    end
+    return out, true
+end
+
 -- What the bar's units cost, in the order Buy takes them: an auction whose late answer can still come goes before cheaper ones
 -- (FM.PurchaseNext)
 local function BarTake(p, bonus, ladder, units, upTo)
     local first = p and p.kind == "i" and FM.PurchaseNext(p, upTo, bonus)
     local again = first and ladder and FM.PurchaseAgain(first.auctionID)
+    local waits = false
+    if p and p.kind == "i" and ladder and bonus == nil then ladder, waits = WithoutLoading(p, ladder) end
     if again then
         local order = { { first.unit, 1 } }
         for _, level in ipairs(ladder) do
@@ -201,6 +236,7 @@ local function BarTake(p, bonus, ladder, units, upTo)
         ladder = order
     end
     local take = FM.BuyTake(ladder, units, upTo, FM.PlayerGold())
+    take.loads = waits and take.units < 1 -- (nothing else at or under Up to)
     take.first = again and take.units > 0 and first.auctionID or nil -- (its line gets the first mark, FM.BuyListingLines)
     return take
 end
@@ -252,7 +288,7 @@ local function Offer(row, form, p, at, raw)
         no, color = NotListed(row, first)
         if no then return nil, no, first, color end
         if Loading(row, first) then return nil, LOADING, nil, WHITE end
-        return { kind = "i", id = row.id, key = row.key, bonus = row.bonus, auction = first, units = n }
+        return { kind = "i", id = row.id, key = row.key, bonus = row.bonus, name = row.name, auction = first, units = n }
     end
     if units < 1 then
         return nil, form.cleared and "Nothing selected: click a price on the right or type how many units to buy."
@@ -268,13 +304,16 @@ local function Offer(row, form, p, at, raw)
             if FM.PurchaseAuctions(p, row.bonus, upTo)[1] then
                 none = "The AH lists these auctions but does not find them: click one on the right to try it again."
             end
+            for _, e in ipairs(p.list or {}) do
+                if FM.ListingLoads(e) and not e.ghost and not (upTo and e.unit > upTo) then return nil, NAMES_LOAD, nil, WHITE end
+            end
             return nil, none
         end
         if gold and auction.unit > gold then return nil, "Your gold does not pay this auction." end
         no, color = NotListed(row, auction)
         if no then return nil, no, auction, color end
         if Loading(row, auction) then return nil, LOADING, nil, WHITE end
-        return { kind = "i", id = row.id, key = row.key, bonus = row.bonus, auction = auction, units = units }
+        return { kind = "i", id = row.id, key = row.key, bonus = row.bonus, name = row.name, auction = auction, units = units }
     end
     local ladder = Ladder(p, row.bonus)
     local take = FM.BuyTake(ladder, units, upTo, gold)
@@ -311,12 +350,12 @@ local function BidOffer(row, auction, at)
     local no, color = NotListed(row, auction)
     if no then return nil, no, auction, color end
     if Loading(row, auction) then return nil, LOADING, nil, WHITE end
-    return { id = row.id, key = row.key, bonus = row.bonus, auction = auction, bid = form.copper, at = at }
+    return { id = row.id, key = row.key, bonus = row.bonus, name = row.name, auction = auction, bid = form.copper, at = at }
 end
 
--- "20 Linen Cloth", an auction's link
+-- "20 Linen Cloth", an auction's link or name
 local function What(p)
-    return p.kind == "i" and (p.link or Name(p.key)) or (Count(p.units) .. " " .. Name(p.key))
+    return p.kind == "i" and LinkName(p.link, p.key, p.name) or (Count(p.units) .. " " .. Name(p.key))
 end
 
 local function Each(total, units)
@@ -508,6 +547,7 @@ function FM.BuyClick()
     end
     if offer.kind == "i" then
         local a = offer.auction
+        p.name = offer.name
         p.units, p.auctionID, p.buyout, p.listed, p.link, p.variant = 1, a.auctionID, a.unit, a.listed or a.qty, a.link, a.bonus
         return Went(FM.PurchaseAuction(p), p)
     end
@@ -534,11 +574,11 @@ function FM.BuyBidClick()
     U.said = nil
     local a = offer.auction
     local p = { owner = "buy", on = OnPurchase, key = offer.key, id_row = offer.id, bonus = offer.bonus, units = 1, auctionID = a.auctionID,
-        bid = offer.bid, minBid = a.minBid, buyout = a.unit, link = a.link, variant = a.bonus }
+        bid = offer.bid, minBid = a.minBid, buyout = a.unit, link = a.link, name = offer.name, variant = a.bonus }
     return Went(FM.PurchaseBid(p), p)
 end
 
-local SCAN_LOADS = WHITE .. "The game is still loading the scan's list (3 to 6 minutes after a scan): a click on Buy may need a second try.|r"
+local SCAN_LOADS = WHITE .. FM.SCAN_LIST_LOADS .. "|r"
 
 -- The bar's second line: the purchase on its way, what the last one did (until your next click), what the next click buys or
 -- why there is none
@@ -566,7 +606,7 @@ local function StatusText(offer, why, at, bidWhy, waits, color, bidColor)
     elseif offer.kind == "i" and FM.ScanListLoads() then
         parts[#parts + 1] = SCAN_LOADS
     elseif offer.kind == "i" then
-        parts[#parts + 1] = GREY .. "Next: |r" .. (offer.auction.link or Name(offer.key)) .. GREY .. " for |r" .. Money(offer.auction.unit)
+        parts[#parts + 1] = GREY .. "Next: |r" .. LinkName(offer.auction.link, offer.key, offer.name) .. GREY .. " for |r" .. Money(offer.auction.unit)
             .. (offer.units > 1 and (GREY .. ", one per click, " .. Count(offer.units) .. " to go|r") or "")
     else
         local take = offer.take
@@ -598,7 +638,7 @@ local function OffersAH(key)
 end
 
 -- Handed on to the files after this one
-BP.KeepLoaded, BP.OffersAH = KeepLoaded, OffersAH
+BP.KeepLoaded, BP.NameListings, BP.OffersAH = KeepLoaded, NameListings, OffersAH
 BP.Picked, BP.Chosen, BP.FollowPicked, BP.PickedWait = Picked, Chosen, FollowPicked, PickedWait
 BP.PickedTake, BP.BarTake, BP.Offer, BP.BidForm, BP.BidOffer, BP.BID_TEXT = PickedTake, BarTake, Offer, BidForm, BidOffer, BID_TEXT
 BP.AUCTION_TEXT, BP.Seen, BP.StatusText, BP.OpensAH, BP.Word = AUCTION_TEXT, Seen, StatusText, OpensAH, Word
