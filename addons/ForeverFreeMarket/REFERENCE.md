@@ -2191,7 +2191,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   * **Row tooltip:** the skill, how it is learned, the chance at the stretch's start and end with the yellow and gray
     points, the crafts, one craft's materials with their source (AH, vendor, crafted, last seen), where the products go
     (units on the AH after the cut with the buyers a day, units at the vendor), and the stretch's materials, comes back,
-    recipe, result and time. A row's click, Shift+click, Ctrl+click and right-click act on its recipe as on Learn; the
+    recipe, result and time. A row's click, Shift+click and right-click act on its recipe as on Learn, Ctrl+click adds the
+    stretch's crafts to the craft queue (1.270, FRV-1306, Learn's rows into the craft queue); the
     menu's **Add item to Picks...** and **Snipe materials...** open with the stretch's crafts (times what one makes) as
     their Amount, also for a recipe above your skill (1.269, FRV-1305, A recipe out of reach below). They go by the recipe
     of the character the route is for (`FM.LevelUpCrafter`), also while another one knows it. A row without a recipe has
@@ -2500,8 +2501,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     * **Freeze this plan** / **Unfreeze this plan** (1.111, FRV-404, "Freeze plan" until 1.166; see Picks, Freeze this
       plan); **Add plan to queue** (1.178, FRV-651: the same as Ctrl+click on a craft pick, see A craft pick's clicks;
       only with Forever Craft Queue loaded, greyed out with the reason when it can queue nothing: a flip or a Stock
-      pick, another character's pick, a recipe not learned or made with an item, a completed pick, Forever Craft Queue
-      off); **Add plan to sniper** (1.25, FRV-44, "Snipe its 3 AH purchases" until 1.103: every AH purchase of its
+      pick, another character's pick, a recipe made with an item, a completed pick, Forever Craft Queue
+      off; until 1.269 also a recipe not learned); **Add plan to sniper** (1.25, FRV-44, "Snipe its 3 AH purchases" until 1.103: every AH purchase of its
       plan, as Shift+click, at the AH and away from it; see Sniper): always exactly this label in white (1.111,
       FRV-405), greyed out with a tooltip that says why whenever the click would add nothing: "The sniper is disabled"
       (Enable sniper off), "Nothing left to buy" (its plan's AH purchases were all bought since the plan, FRV-185),
@@ -5178,7 +5179,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   completed pick it hides it. Linking is Link item to chat in the menu there.
   Right-click: the menu above, with Snipe on every row Shift+click snipes from (also away from the AH). Ctrl+Alt+click:
   the row's tooltip as a sticky window (below; Alt+click until 1.181). Ctrl+click: the row's recipe in its profession
-  window (below). Alt+click a pick: Freeze this plan / Unfreeze this plan. Middle click: the item's price history.
+  window, on Picks and Learn into the craft queue (below). Alt+click a pick: Freeze this plan / Unfreeze this plan. Middle click: the item's price history.
 * **The clicks on a row** (1.182, FRV-709, FRV-710, designed in FRV-636; `core/Clicks.lua`, `OnRowClick` in
   ui/table/Actions.lua): each thing a click does is an action of the registry `FM.CLICK_ACTIONS` with its default click,
   and Settings > General > *Keybinds* changes it:
@@ -5193,6 +5194,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   | Make full tooltip sticky | every row | Ctrl+Alt+Shift+LMB |
   | Open price watch | every row with an item | not bound |
   | Show price history | every row with an item | MMB |
+  | Add row to craft queue (with Forever Craft Queue; goes before Open recipe) | Learn, Level up | Ctrl+LMB |
   | Open recipe | Craft, Flip, Learn, Level up, Items and its lists | Ctrl+LMB |
   | Open pick's recipe (away from the AH) | Picks | LMB |
   | Add pick to craft queue | Picks | Ctrl+LMB |
@@ -5317,8 +5319,29 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     there, ours stand at the same place. Until 1.233 the two AddOns showed two profits
   * The page is only read and hooked, nothing is written onto Blizzard's frames
   * "Show cost and profit in the profession window" (Settings > Marketplace, on) switches them off, "Enable marketplace" too: Auctionator's lines are back then
+* **Learn's rows into the craft queue** (1.270, FRV-1306): with Forever Craft Queue loaded **Ctrl+click** on Learn adds the
+  row's recipe to its queue, by the same way as a pick; without it the click opens the recipe (next entry). "Open recipe" is in
+  the row's menu for a recipe you know, and can have a click of its own in Keybinds:
+  * **Level up:** the stretch's crafts, rounded up, nothing is asked. **Recipes:** the window of Shift+click asks "Items to
+    make" first; items become crafts by what one craft makes, rounded up
+  * **Learned or not:** your skill, level, reputation and whether you have the recipe do not matter. The queue shows one not
+    learned yet in red, with the skill it needs and where to get it, and passes over it until you learn it. "[FFM] Added to
+    the craft queue: Swiftness Potion x117 (recipe not learned yet)". A Forever Craft Queue before 1.12 takes only recipes
+    you know: "Forever Craft Queue is too old, update it". A pick to learn can be queued the same way
+  * **A click sets, it never adds.** One row per recipe: a recipe in two stretches of the route gets the sum, "Craft queue
+    updated: Elixir of Minor Agility x174 (was x30, two stretches of the route)"; a number you typed, a queued pick of the
+    recipe and what other rows need of it as a material count with it. A stretch that covers some of the skill of an earlier
+    one of the same recipe replaces it: the route starts at your skill, so its first stretch moves on as you level
+  * What was asked for is kept until its recipe leaves the queue or is crafted, also over a `/reload` (`queueAsked`, Data
+    format). What you crafted since the last click is taken off once: the queued picks' part first, then the stretches as you
+    level through them, then the numbers you typed
+  * The materials this character would craft itself go before it (`FM.PickPreview`, the plan of a pick of so many), without the
+    units of yours that earlier rows use. When the Marketplace has no numbers for that yet, the recipe alone is queued and a
+    line says so
+  * One line says what cannot be queued: another character's recipe, one made by using an item, a stretch without a recipe,
+    Forever Craft Queue switched off
 * Ctrl+click on a craft row of the other tabs (1.44, FRV-132, `ui/OpenRecipe.lua`; not the Salt Shaker's, which says why), until 1.171 also on Picks: a craft pick ("Craft and sell", "Craft and wait"), a
-  Craft row, a favorite or ignored item whose best use is a craft, or a Learn row of a recipe you already know opens
+  Craft row, a favorite or ignored item whose best use is a craft, or (without Forever Craft Queue) a Learn row of a recipe you already know opens
   that recipe's profession window (`C_TradeSkillUI.OpenTradeSkill` with the profession's base skill line, the call
   ForeverCraftQueue opens professions with, verified in game on 2026-11-24; the ticket asked for a secure action
   button over the row, which would have made the table's own frames protected in combat) and selects the recipe,
@@ -5391,7 +5414,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   AH" (1.33, FRV-47; "Click: create shopping list" from 1.28 to 1.32), "Shift+click: link to chat" (where the row has something to snipe, until 1.181 only at the AH, "Shift+click: snipe ... (adds to what it already snipes)", naming the units it sends, on a craft "snipe its materials" (1.248, FRV-1233); on a pick, since 1.167 also away from the AH and "Shift+click: hide it" on a completed one, how many AH purchases it sends, "Shift+click: add plan to sniper (3 AH purchases)", "(2 AH purchases still to buy)" for a pick that bought some since the plan (1.151, FRV-547; until 1.150 with every purchase's units), for one the sniper has in part what the click adds, "add plan to sniper (adds 5 Rune Thread)" (1.158, FRV-608), for one it has in full "already sniped for this plan, adds nothing", for one that bought all "nothing left to buy at the AH for this pick, adds nothing" (FRV-185), for a row whose AH purchases are all sold per auction a grey "Shift+click: cannot snipe, sold per auction" (1.51, FRV-192), and
   "Shift+right-click: snipe it with Bought now from 0", 1.43, FRV-128), "Ctrl+click: open in Leatherworking" (1.44,
   FRV-132: the profession's name, only on rows where Ctrl+click works, `FM.CraftHint`; on a craft pick, since 1.172, FRV-647, "Click: open in the
-  profession window" away from the AH and "Ctrl+click: add 3 Cured Heavy Hide and 10 Barbaric Bracers to the craft queue", every craft the click adds since 1.253 (FRV-1213; "add the plan's 7 ..." until then), `FM.QueueHint`, only with Forever Craft Queue loaded),
+  profession window" away from the AH and "Ctrl+click: add 3 Cured Heavy Hide and 10 Barbaric Bracers to the craft queue", every craft the click adds since 1.253 (FRV-1213; "add the plan's 7 ..." until then), `FM.QueueHint`, only with Forever Craft Queue loaded; on Learn, since 1.270, "Ctrl+LMB: add 117 Swiftness Potion to the craft queue", `FM.QueueRowHint`),
   "Alt+Click: freeze this plan" on a pick (1.182, FRV-709), "Ctrl+Alt+Click: make this tooltip sticky"
   ("Ctrl+Alt+Shift+Click: make the full tooltip sticky" while Shift is held, 1.152,
   FRV-553, `FM.RowStickyHint` in core/Guide.lua), "Middle click: price history" (1.182), "Right-click for more options" (the first line "Click: buy it on the Buy tab" since 1.181, FRV-503; until 1.28 one line "Click: search at the AH
@@ -8705,6 +8728,13 @@ Picks skip).
   (none for your own), m = `{ [material] = units }` those items take, w = `{ [material] = { n, y, u, m } }` for a material crafted on
   the way (none without one): n = its units, y = what one craft makes for sure, u = the units of it the items take (more than n
   when you held or buy some), m = the units of its own materials, which m above counts too. Read by `FM.SentKept` (One send after another), which drops the older ones
+* `queueAsked` (1.270, FRV-1306, optional) `{ [character] = { list, from, picks } }`: what Learn's Ctrl+clicks put into Forever
+  Craft Queue and is not crafted yet; gone once its recipes leave the queue. list = `{ { k, s, n, y, a, b, m, h }, ... }`: k = the
+  item, s = the recipe ID, n = crafts left, y = units one makes, a and b = the skill its Level up stretch goes from and to (none
+  for a number you typed), m = `{ [material] = { n = units left to craft on the way, y = units a craft takes } }`, h =
+  `{ [material] = units of yours that it uses }`, those
+  crafted for it since too. from = `{ [item] = { t, c, p } }`: the numbers count from c, the units crafted
+  since t, and p, the units the queued picks had left. picks = `{ [item] = true }`, the queued picks. Broken entries are dropped
 * `craftsFor` (1.188, FRV-739, optional) `{ [key] = { ["t,char"] = { [pick's item] = crafts } } }`: of a batch of the craft
   log (`crafts`, its time and character) the crafts made for a pick that makes the item itself as a material, no progress of
   the item's own pick. A batch without an entry counts for the item's own pick, as all did before; an entry goes with its

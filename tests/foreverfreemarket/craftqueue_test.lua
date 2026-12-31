@@ -8,8 +8,13 @@
 --     itself: its own crafts and the others' needs
 --   * a pick of the plan that still makes a material of it (FRV-722) is queued before it too, with its own plan's crafts; one
 --     that cannot be queued is named with why
---   * a done pick adds nothing and says so; a flip, a Stock pick, another character's pick, a recipe not learned or made
---     with an item add nothing and say why in one line
+--   * a done pick adds nothing and says so; a flip, a Stock pick, another character's pick and a recipe made with an item
+--     add nothing and say why in one line
+--   * a recipe not learned yet is queued as such, with the skill it needs and where to get it; a Forever Craft Queue too old
+--     for that says so and still takes the recipes you know (FRV-1306)
+--   * Learn (FRV-1306): Ctrl+click on a Level up stretch queues its crafts, rounded up, the materials you craft for them
+--     first; a recipe of Recipes asks how many items to make. A second click sets that stretch's number, a recipe in two
+--     stretches gets the sum, also after a /reload. Without Forever Craft Queue the click opens the recipe
 --   * the row menu's Add plan to queue right under Freeze this plan does the same (FRV-651), greyed with the reason when
 --     the click would queue nothing
 --   * Forever Craft Queue not installed, not enabled in the AddOns list, or too old for its API: the click says which in
@@ -48,6 +53,8 @@ local function Load(without)
     files[#files + 1] = "trade/Crafts.lua"
     files[#files + 1] = "ui/OpenRecipe.lua"
     files[#files + 1] = "ui/CraftQueue.lua"
+    files[#files + 1] = "trade/Leveling.lua"
+    files[#files + 1] = "ui/LevelUp.lua"
     files[#files + 1] = H.MARKET_TABLE
     local FM, env = M.Load(files)
     FM.GetSettings().tablePicksLock = true
@@ -247,7 +254,6 @@ H.test("craft queue: what cannot be queued says why in one line and changes noth
     end
     No({ key = M.CLOTH, kind = "flip" }, "not a craft pick", "a flip")
     No({ key = M.CURED, kind = "stock" }, "not a craft pick", "a Stock pick")
-    No(M.BOOTS, "you don't know this recipe yet", "a recipe to learn")
     No({ key = M.HAT, kind = "craft", char = "Bankalt", runs = 3 }, "a pick of Bankalt: log in on Bankalt", "another character's")
     FM.sources.byKey[M.CURED].useItem, FM.sources.byKey[M.CURED].useName = "15846", "Salt Shaker"
     No({ key = M.CURED, kind = "craft", runs = 3 }, "made by using your Salt Shaker", "made with an item")
@@ -259,6 +265,25 @@ H.test("craft queue: what cannot be queued says why in one line and changes noth
     -- done: nothing left
     w.Crafted(M.BELT, 40)
     No(M.BELT, "Item 2001 is done: nothing left to craft", "a completed pick")
+end)
+
+H.test("craft queue: a pick whose recipe is not learned yet is queued as such (FRV-1306)", function()
+    local w = Load()
+    H.eq(w.Click(M.BOOTS, true), "[FFM] Added to the craft queue: Item 2003 x30 (plan 30, recipe not learned yet)", "the line")
+    H.eq(w.q.Rows(), "4 x30", "the plan's 30")
+    H.same(w.q.ns.Queue()[1].unlearned, { skill = 100, where = "Trainer Tom, Town" }, "what it takes")
+    H.eq(w.Menu(M.BOOTS)["Add plan to queue"].enabled, true, "the menu too")
+    -- learned meanwhile: a normal row
+    w.FM.sources.byKey[M.BOOTS].learned = true
+    H.eq(w.Click(M.BOOTS, true), "[FFM] Already in the craft queue: Item 2003 x30 (plan 30)", "no note")
+    H.eq(w.q.ns.Queue()[1].unlearned, nil, "no mark")
+    -- a Forever Craft Queue that knows no such rows
+    w = Load()
+    w.q.api.version = 1
+    H.eq(w.Click(M.BOOTS, true), "[FFM] Failed to add Item 2003 to the craft queue: Forever Craft Queue is too old, update it.", "too old")
+    H.eq(w.Menu(M.BOOTS)["Add plan to queue"].enabled, false, "greyed")
+    w.Click(M.BELT, true)
+    H.eq(w.q.Rows(), BELT .. " x40", "a recipe you know as before")
 end)
 
 H.test("craft queue: the boots' pick once their recipe is learned", function()
@@ -326,7 +351,6 @@ H.test("craft queue: the row menu's Add plan to queue does what Ctrl+click does 
     end
     Greyed({ key = M.CLOTH, kind = "flip" }, "Not a craft pick.", "a flip")
     Greyed({ key = M.HAT, kind = "craft", char = "Bankalt", runs = 3 }, "A pick of Bankalt: log in on Bankalt.", "another character's")
-    Greyed(M.BOOTS, "You don't know this recipe yet.", "a recipe to learn")
     FM.sources.byKey[M.CURED].useItem, FM.sources.byKey[M.CURED].useName = "15846", "Salt Shaker"
     Greyed({ key = M.CURED, kind = "craft", runs = 3 }, "Made by using your Salt Shaker", "made with an item")
     w.Crafted(M.BELT, 28)
@@ -347,7 +371,8 @@ H.test("craft queue: the tooltip's hints, and with Forever Craft Queue off one l
     hints = Hints(w, M.BELT)
     H.eq(hints:find("LMB: buy it on the Buying tab", 1, true) ~= nil, true, "the AH open: " .. hints)
     H.eq(hints:find("profession window", 1, true), nil, "no recipe on a click")
-    H.eq(Hints(w, M.BOOTS):find("Ctrl+LMB", 1, true), nil, "nothing to queue: no hint")
+    H.eq(Hints(w, M.BOOTS):find("Ctrl+LMB: add 30 Item 2003 to the craft queue", 1, true) ~= nil, true, "a recipe to learn too (FRV-1306)")
+    H.eq(Hints(w, { key = M.CLOTH, kind = "flip" }):find("Ctrl+LMB", 1, true), nil, "nothing to queue: no hint")
     w.q.env.ForeverCraftQueueSettings.enabled = false
     H.eq(w.Click(M.BELT, true):find("Forever Craft Queue is off (/fcq on)", 1, true) ~= nil, true, "switched off")
     H.eq(w.q.Rows(), "", "nothing queued")
@@ -366,4 +391,283 @@ H.test("craft queue: a click opens the recipe away from the AH and the Buy tab a
     w.Click(M.BELT)
     H.same({ #w.opened, w.searched }, { 1, before + 1 }, "at the AH the Buy tab")
     H.eq(w.q.Rows(), "", "a click queues nothing")
+end)
+
+---------------------------------------------------------------- Learn's rows (FRV-1306)
+
+-- Learn's list ("learn" Recipes, "levelup" Level up) shown, and a stretch of the route from a skill to another
+local function Learn(w, list)
+    w.FM.GetSettings().tableLearnList = list
+    w.FM.TableSelectTab("learn")
+    H.eq(w.FM.TableUI.CurrentTab().id, list, "the list")
+end
+
+local function Stretch(w, key, from, to, crafts, way)
+    local craft = w.FM.sources.byKey[key]
+    local src
+    for _, rows in ipairs({ w.FM.trade.crafts, w.FM.trade.learn }) do
+        for _, row in ipairs(rows) do src = src or row.key == key and row or nil end
+    end
+    return { key = key, levelUp = true, src = src, crafts = crafts, makes = craft.makes,
+        stretch = { from = from, to = to, key = key, craft = craft, crafts = crafts, cand = { way = way } } }
+end
+
+local PATTERN = { req = 120, ah = true, route = { kind = "ah", key = "1", req = 120 } }
+
+H.test("learn queue: a Level up stretch goes in with its crafts rounded up, learned or not, in the order of the clicks", function()
+    local w = Load()
+    Learn(w, "levelup")
+    local boots, belt = Stretch(w, M.BOOTS, 120, 135, 116.2, PATTERN), Stretch(w, M.BELT, 135, 150, 12)
+    H.eq(w.Click(boots, true), "[FFM] Added to the craft queue: Item 2003 x117 (recipe not learned yet)", "above your skill, not learned")
+    H.same(w.q.ns.Queue()[1].unlearned, { skill = 120, where = "Pattern on the AH" }, "what its stretch says")
+    H.eq(w.Click(belt, true), "[FFM] Added to the craft queue: Item 2001 x12", "one you know")
+    H.eq(w.q.Rows(), "4 x117, " .. BELT .. " x12", "as clicked")
+    H.eq(w.q.ns.Queue()[2].unlearned, nil, "a normal row")
+    H.eq(w.Click(boots, true), "[FFM] Already in the craft queue: Item 2003 x117 (recipe not learned yet)", "again: not added")
+    boots.crafts = 90
+    H.eq(w.Click(boots, true), "[FFM] Craft queue updated: Item 2003 x90 (was x117, recipe not learned yet)", "the row's number now")
+    H.same({ #w.opened, w.searched }, { 0, 0 }, "no window opened, nothing searched")
+    -- the colors: the note in orange
+    H.eq(tostring(w.env.printed[1]):find(w.FM.COLOR.ORANGE .. "recipe not learned yet|r", 1, true) ~= nil, true, "orange")
+end)
+
+H.test("learn queue: one recipe in two stretches is one row with the sum, also after a reload", function()
+    local w = Load()
+    Learn(w, "levelup")
+    local first, second = Stretch(w, M.BELT, 58, 70, 30), Stretch(w, M.BELT, 100, 130, 144)
+    w.Click(first, true)
+    H.eq(w.Click(second, true), "[FFM] Craft queue updated: Item 2001 x174 (was x30, two stretches of the route)", "the sum")
+    H.eq(w.Click(second, true), "[FFM] Already in the craft queue: Item 2001 x174 (two stretches of the route)", "again")
+    second.crafts = 100
+    w.Click(second, true)
+    H.eq(w.q.Rows(), BELT .. " x130", "its own part changes")
+    -- what a reload leaves: the saved data and the queue
+    local saved = w.FM.R().queueAsked
+    local later = Load()
+    later.FM.R().queueAsked = saved
+    later.q.ns.AddRecipe({ recipeID = BELT, name = "Belt", skillLine = 165 }, 130)
+    Learn(later, "levelup")
+    later.Click(first, true)
+    H.eq(later.q.Rows(), BELT .. " x130", "still both")
+    -- 20 crafted: the route starts higher now, its first stretch is the same one with less to do
+    w.env.clock = w.FM.trade.pickAt + 30
+    w.Click(first, true)
+    w.Click(second, true)
+    w.Crafted(M.BELT, 20)
+    w.q.ns.SetCount(w.q.ns.Queue(), 1, 110)
+    w.env.clock = w.FM.trade.pickAt + 120
+    w.Click(Stretch(w, M.BELT, 65, 70, 10), true)
+    H.eq(w.q.Rows(), BELT .. " x110", "10 and 100, the old 58 to 70 is not counted beside it")
+    -- removed from the queue: nothing of it counts any more
+    w.q.ns.ClearQueue()
+    w.Click(first, true)
+    H.eq(w.q.Rows(), BELT .. " x30", "the other stretch is not back")
+end)
+
+H.test("learn queue: the materials this character crafts go before the row; two rows that need one share it", function()
+    local w = Load()
+    Learn(w, "levelup")
+    H.eq(w.Click(Stretch(w, M.VEST, 100, 110, 10), true), "[FFM] Added to the craft queue: Item 2010 x30 (for Item 2002) / "
+        .. "[FFM] Added to the craft queue: Item 2002 x10", "a line each")
+    H.eq(w.q.Rows(), CURED .. " x30, " .. VEST .. " x10", "the leather first")
+    w.Click(Stretch(w, M.VEST, 120, 125, 5), true)
+    H.eq(w.q.Rows(), CURED .. " x45, " .. VEST .. " x15", "both stretches' leather")
+    -- the leather is a stretch of the route too
+    H.eq(w.Click(Stretch(w, M.CURED, 50, 60, 12), true), "[FFM] Craft queue updated: Item 2010 x57 (was x45, 45 for other rows)", "its own and theirs")
+    w.Click(Stretch(w, M.VEST, 120, 125, 5), true)
+    H.eq(w.q.Rows(), CURED .. " x57, " .. VEST .. " x15", "a second click changes nothing")
+    -- no numbers for a preview: the row alone, and why
+    w = Load()
+    Learn(w, "levelup")
+    w.FM.PickPreview = function() return nil, "the marketplace has no numbers yet" end
+    H.eq(w.Click(Stretch(w, M.VEST, 100, 110, 10), true), "[FFM] The materials you could craft for Item 2002 are not queued: "
+        .. "the marketplace has no numbers yet. / [FFM] Added to the craft queue: Item 2002 x10", "said so")
+    H.eq(w.Click(Stretch(w, M.BELT, 100, 110, 10), true), "[FFM] Added to the craft queue: Item 2001 x10", "nothing of it is crafted: no line")
+end)
+
+H.test("learn queue: a pick and a stretch of one recipe are added up, whichever is clicked first", function()
+    local w = Load()
+    w.Click(M.BELT, true)
+    Learn(w, "levelup")
+    H.eq(w.Click(Stretch(w, M.BELT, 100, 110, 10), true), "[FFM] Craft queue updated: Item 2001 x50 (was x40, 40 for other rows)", "the pick's 40 stay")
+    w.FM.TableSelectTab("picks")
+    H.eq(w.Click(M.BELT, true), "[FFM] Already in the craft queue: Item 2001 x50 (plan 40, 10 from Learn)", "and the stretch's 10")
+    -- a stretch queued alone does not make the pick queued
+    w = Load()
+    Learn(w, "levelup")
+    w.Click(Stretch(w, M.BELT, 100, 110, 10), true)
+    w.Click(Stretch(w, M.BELT, 100, 110, 10), true)
+    H.eq(w.q.Rows(), BELT .. " x10", "the pick was never clicked")
+end)
+
+H.test("learn queue: what was crafted meanwhile is taken off once, for the picks first", function()
+    local w = Load()
+    local at = w.FM.trade.pickAt
+    w.Click(M.BELT, true)
+    Learn(w, "levelup")
+    w.env.clock = at + 30
+    w.Click(Stretch(w, M.BELT, 100, 110, 10), true)
+    w.Click(Stretch(w, M.VEST, 100, 110, 10), true)
+    w.Click(Stretch(w, M.VEST, 120, 125, 5), true)
+    H.eq(w.q.Rows(), BELT .. " x50, " .. CURED .. " x45, " .. VEST .. " x15", "the queue")
+    -- 20 belts are the pick's; 30 leather and 10 vests the first stretch's
+    w.Crafted(M.BELT, 20)
+    w.Crafted(M.CURED, 30)
+    w.Crafted(M.VEST, 10)
+    w.env.clock = at + 120
+    w.Click(Stretch(w, M.BELT, 100, 110, 10), true)
+    w.Click(Stretch(w, M.VEST, 120, 125, 5), true)
+    H.eq(w.q.Rows(), BELT .. " x30, " .. CURED .. " x15, " .. VEST .. " x5", "20 belts of the pick and 10, the second stretch whole")
+    w.Click(Stretch(w, M.VEST, 120, 125, 5), true)
+    H.eq(w.q.Rows(), BELT .. " x30, " .. CURED .. " x15, " .. VEST .. " x5", "clicked again: the same")
+    -- broken saved data is left out
+    local me = w.FM.PlayerName()
+    w.FM.R().queueAsked[me] = { list = { 5, { k = "1" }, { k = M.VEST, s = VEST, n = 5, y = 1, m = { [M.CURED] = 3 }, h = {} } }, from = { x = 1 } }
+    w.Click(Stretch(w, M.VEST, 120, 125, 5), true)
+    H.eq(#w.FM.R().queueAsked[me].list, 1, "the new one alone")
+end)
+
+H.test("learn queue: a queued pick still counts after a reload", function()
+    local w = Load()
+    w.Click(M.BELT, true)
+    Learn(w, "levelup")
+    w.Click(Stretch(w, M.BELT, 100, 110, 10), true)
+    local later = Load()
+    later.FM.R().queueAsked = w.FM.R().queueAsked
+    later.q.ns.AddRecipe({ recipeID = BELT, name = "Belt", skillLine = 165 }, 50)
+    Learn(later, "levelup")
+    later.Click(Stretch(later, M.BELT, 100, 110, 10), true)
+    H.eq(later.q.Rows(), BELT .. " x50", "the pick's 40 are not lost")
+end)
+
+H.test("learn queue: a pick queued before a reload counts with the first click on Learn after it", function()
+    local w = Load()
+    w.q.ns.AddRecipe({ recipeID = BELT, name = "Belt", skillLine = 165 }, 40)
+    Learn(w, "levelup")
+    local stretch = Stretch(w, M.BELT, 100, 110, 10)
+    H.eq(w.Click(stretch, true), "[FFM] Craft queue updated: Item 2001 x50 (was x40, 40 for other rows)", "nothing of Learn was asked for before")
+    w.Click(stretch, true)
+    H.eq(w.q.Rows(), BELT .. " x50", "and with the next one")
+    -- a pick of the material the stretch crafts on the way
+    w = Load()
+    table.insert(w.FM.trade.picks, { key = M.CURED, kind = "craft", runs = 7, target = 7, since = w.FM.trade.pickAt, planAt = w.FM.trade.pickAt })
+    w.Click(M.CURED, true)
+    Learn(w, "levelup")
+    w.Click(Stretch(w, M.VEST, 100, 110, 10), true)
+    H.eq(w.q.Rows(), CURED .. " x37, " .. VEST .. " x10", "its 7 and the vests' 30")
+end)
+
+H.test("learn queue: a pick whose row you removed does not come back with a stretch of its recipe", function()
+    local w = Load()
+    w.Click(M.BELT, true)
+    w.q.ns.ClearQueue()
+    Learn(w, "levelup")
+    local stretch = Stretch(w, M.BELT, 100, 110, 10)
+    w.Click(stretch, true)
+    H.eq(w.q.Rows(), BELT .. " x10", "the stretch alone")
+    H.eq(w.Click(stretch, true), "[FFM] Already in the craft queue: Item 2001 x10", "a second click")
+    w.Click(Stretch(w, M.BELT, 120, 125, 5), true)
+    H.eq(w.q.Rows(), BELT .. " x15", "a second stretch")
+end)
+
+H.test("learn queue: the materials crafted for one stretch are not free for the next one", function()
+    local w = Load()
+    Learn(w, "levelup")
+    w.Click(Stretch(w, M.VEST, 100, 110, 10), true)
+    -- Process queue makes the 30 leather first
+    w.Crafted(M.CURED, 30)
+    w.FM.Owned = function(key) return key == M.CURED and 30 or 0 end
+    w.q.ns.RemoveRow(w.q.ns.Queue(), 1)
+    w.Click(Stretch(w, M.VEST, 120, 125, 5), true)
+    H.eq(w.q.Rows(), CURED .. " x15, " .. VEST .. " x15", "15 more leather for the 5 vests")
+    -- 4 vests made: the first stretch keeps 18 of the 18 left
+    w.Crafted(M.VEST, 4)
+    w.FM.Owned = function(key) return key == M.CURED and 18 or 0 end
+    w.Click(Stretch(w, M.VEST, 120, 125, 5), true)
+    H.eq(w.q.Rows(), CURED .. " x15, " .. VEST .. " x11", "still 15")
+    -- its own stretch again: what was made for it is there
+    w.Click(Stretch(w, M.VEST, 104, 110, 6), true)
+    H.eq(w.q.Rows(), CURED .. " x15, " .. VEST .. " x11", "nothing more for the first one")
+end)
+
+H.test("learn queue: a recipe of Recipes asks how many items to make", function()
+    local w = Load()
+    Learn(w, "learn")
+    local asked
+    w.FM.QueueAskItems = function(key, queue) asked = { key = key, queue = queue } end
+    local craft = w.FM.sources.byKey[M.BOOTS]
+    local row = { key = M.BOOTS, craft = craft, learned = false }
+    H.eq(w.Click(row, true), "", "nothing yet")
+    H.eq(asked.key, M.BOOTS, "the window asks")
+    H.eq(w.q.Rows(), "", "nothing queued yet")
+    H.eq(asked.queue(20), true, "typed")
+    H.eq(w.q.Rows(), "4 x20", "queued")
+    asked.queue(5)
+    H.eq(w.q.Rows(), "4 x5", "another number is set")
+    craft.makes = 2
+    asked.queue(5)
+    H.eq(w.q.Rows(), "4 x3", "items, not crafts: 3 crafts of 2")
+    w.q.env.ForeverCraftQueueSettings.enabled = false
+    H.same({ asked.queue(7) }, { false, "Forever Craft Queue is off (/fcq on)" }, "switched off meanwhile: the window says so")
+    H.eq(w.q.Rows(), "4 x3", "unchanged")
+end)
+
+H.test("learn queue: what is refused says why in one line", function()
+    local w = Load()
+    Learn(w, "levelup")
+    local function No(row, why, what)
+        H.eq(w.Click(row, true), "[FFM] Failed to add " .. why, what)
+        H.eq(w.q.Rows(), "", what .. ": nothing queued")
+        H.same({ #w.opened, w.searched }, { 0, 0 }, what .. ": nothing else")
+    end
+    No({ levelUp = true, stretch = { from = 45, to = 60, gap = true } },
+        "this stretch to the craft queue: no recipe from skill 45 to 60.", "a stretch without a recipe")
+    local other = Stretch(w, M.BELT, 100, 110, 10)
+    other.stretch.craft = { key = M.BELT, spell = 1, profName = "Leatherworking", learned = true, other = true, charName = "Bankalt" }
+    No(other, "Item 2001 to the craft queue: Bankalt knows it: log in on Bankalt.", "another character's")
+    local tool = Stretch(w, M.BELT, 100, 110, 10)
+    tool.stretch.craft = { key = M.BELT, spell = 1, profName = "Leatherworking", learned = true, useItem = "15846", useName = "Salt Shaker" }
+    No(tool, "Item 2001 to the craft queue: made by using your Salt Shaker, no recipe to queue.", "made with an item")
+    w.q.api.version = 1
+    No(Stretch(w, M.BOOTS, 120, 135, 117, PATTERN), "Item 2003 to the craft queue: Forever Craft Queue is too old, update it.", "an older one")
+    w.q.env.ForeverCraftQueueSettings.enabled = false
+    No(Stretch(w, M.BELT, 100, 110, 10), "Item 2001 to the craft queue: Forever Craft Queue is off (/fcq on).", "switched off")
+    w.q.env.ForeverCraftQueueSettings.enabled = true
+    w.Click(Stretch(w, M.BELT, 100, 110, 10), true)
+    H.eq(w.q.Rows(), BELT .. " x10", "the older one takes a recipe you know")
+end)
+
+H.test("learn queue: without Forever Craft Queue the click opens the recipe; the hints and the menu", function()
+    local w = Load(true)
+    Learn(w, "levelup")
+    local belt, boots = Stretch(w, M.BELT, 100, 110, 10), Stretch(w, M.BOOTS, 120, 135, 117, PATTERN)
+    w.Click(belt, true)
+    H.eq(#w.opened, 1, "opened")
+    H.eq(Hints(w, belt):find("Ctrl+LMB: open in Leatherworking", 1, true) ~= nil, true, "its hint")
+    H.eq(w.Click(boots, true):find("you don't know this recipe yet", 1, true) ~= nil, true, "as before")
+    H.eq(w.Click({ levelUp = true, stretch = { from = 45, to = 60, gap = true } }, true), "", "a stretch without a recipe: nothing")
+    -- a click of its own says what is missing
+    w.FM.SetClickBinding("row.queue", "ALT-BUTTON1")
+    w.env.IsAltKeyDown = function() return true end
+    H.eq(w.Click(belt):find("Forever Craft Queue is not installed", 1, true) ~= nil, true, "what is missing")
+    w = Load()
+    Learn(w, "levelup")
+    local hints = Hints(w, belt)
+    H.eq(hints:find("Ctrl+LMB: add 10 Item 2001 to the craft queue", 1, true) ~= nil, true, hints)
+    H.eq(hints:find("open in Leatherworking", 1, true), nil, "one hint for the click")
+    H.eq(Hints(w, boots):find("Ctrl+LMB: add 117 Item 2003 to the craft queue", 1, true) ~= nil, true, "not learned too")
+    w.Menu(belt)["Open recipe"].fn()
+    H.eq(#w.opened, 1, "the menu opens it")
+    H.eq(w.Menu(boots)["Open recipe"], nil, "not one to learn")
+    -- Open recipe with a click of its own
+    w.FM.SetClickBinding("row.recipe", "ALT-BUTTON1")
+    hints = Hints(w, belt)
+    H.eq(hints:find("Alt+LMB: open in Leatherworking", 1, true) ~= nil, true, "both hints then")
+    -- Craft as it was
+    w.FM.SetClickBinding("row.recipe", "CTRL-BUTTON1")
+    w.FM.TableSelectTab("latest")
+    w.Click(belt.src, true)
+    H.eq(#w.opened, 2, "Craft opens the recipe")
+    H.eq(w.Menu(belt.src)["Open recipe"], nil, "its menu as before")
+    H.eq(w.q.Rows(), "", "and queues nothing")
 end)

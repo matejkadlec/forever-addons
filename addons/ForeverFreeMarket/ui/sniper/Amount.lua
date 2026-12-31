@@ -1,7 +1,7 @@
 local _, FM = ...
 
 -- The Amount dialog, which asks for the max units of an item sent to the sniper without a plan (FRV-506), or for how many
--- items to make of a craft whose materials it sends (FRV-1233)
+-- items to make of a craft whose materials it sends (FRV-1233) or whose recipe goes into the craft queue (FRV-1306)
 local SW = FM.SniperWindow
 
 local type = type
@@ -24,10 +24,11 @@ local RED = "|cFFFF5555"
 --     Enter adds the item with that number at the price its path gave (FM.SnipeFromTable again, with the number)
 --   * "Items to make": a craft's row (FM.SnipeAskItems), whatever that setting says. Enter sends the materials for so many items
 --     (trade/AddPick.lua FM.SnipeMaterials); when nothing can be sent the window stays and a line under the box says why
+--   * "Items to make" of a recipe of Learn for the craft queue (FM.QueueAskItems), in the same way
 -- Empty or 0 closes it and adds nothing, so do Esc and the X. One at a time: a second item takes the place of the first, its
 -- box starts without the number typed for the first
 local amount -- the dialog, made on first use; amount.ask = { key, price, mode, resume } of the item it asks for, a craft's
--- { key, items = true, from, mode, tab, crafter }
+-- { key, items = true, from, mode, tab, crafter }, one for the craft queue { key, items = true, queue = what Enter does }
 
 local function CloseAmount()
     if not amount then return end
@@ -51,11 +52,12 @@ local function SubmitAmount()
     local n = tonumber(amount.box:GetText() or "")
     if not n or n < 1 then
         CloseAmount()
-        FM.Print("Nothing added to the sniper: no amount for " .. Name(ask.key) .. ".")
+        FM.Print("Nothing added to the " .. (ask.queue and "craft queue" or "sniper") .. ": no amount for " .. Name(ask.key) .. ".")
         return
     end
     if ask.items then
-        local ok, why = FM.SnipeMaterials(ask.key, ask.from, math_floor(n), ask.mode, ask.tab, ask.crafter, ask)
+        local ok, why
+        if ask.queue then ok, why = ask.queue(math_floor(n)) else ok, why = FM.SnipeMaterials(ask.key, ask.from, math_floor(n), ask.mode, ask.tab, ask.crafter, ask) end
         if ok then CloseAmount() else ShowNote(why .. ".") end
         return
     end
@@ -132,6 +134,11 @@ function FM.SnipeAskItems(key, from, mode, tab, number, crafter)
     if type(key) ~= "string" then return end
     if not FM.SniperEnabled() then return FM.PrintPartOff("sniper") end
     Ask({ key = key, items = true, from = from, mode = mode, tab = tab, crafter = crafter }, "Items to make", number)
+end
+
+-- Ask how many items to make of a recipe for the craft queue (FRV-1306): queue(n) queues them, false and why keeps the window
+function FM.QueueAskItems(key, queue)
+    Ask({ key = key, items = true, queue = queue }, "Items to make")
 end
 
 -- The item the Amount dialog asks for, nil while it is closed (the tests)

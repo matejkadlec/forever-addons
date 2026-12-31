@@ -250,7 +250,10 @@ GUIDE.clicks = {
         text = "Links the item in the chat, with the game's own click for a chat link: on every tab while you are typing in the chat, else on a row with nothing to snipe (a craft's row always asks how many items to make); on Buying, Selling and Cancelling always; on Farm the best drop. Also Link item to chat in the row's menu." },
     { id = "row.recipe", section = "rows", where = "A row whose item this character can craft", action = "row.recipe",
         tabs = { "latest", "flips", "learn", "levelup", "database", "watch", "favs", "ignored" },
-        text = "Opens the profession window on the recipe. On Picks a click does it, away from the Auction House." },
+        text = "Opens the profession window on the recipe. On Picks a click does it, away from the Auction House. On Learn the click adds the recipe to Forever Craft Queue while you have that AddOn; there \"Open recipe\" in the row's menu opens it." },
+    { id = "row.queue", section = "rows", where = "A row on Learn", action = "row.queue", hint = "add to the craft queue",
+        tabs = { "learn", "levelup" },
+        text = "Adds a Level up row's crafts to Forever Craft Queue's queue; a row of Recipes asks how many items to make first. The bars, bolts and other materials you craft for it go before it. Also a recipe you have not learned yet: the queue shows it in red and passes over it until you learn it. Clicked again, the row's number is set, never added on top; a recipe in two stretches of the route gets the sum of both. Needs the AddOn Forever Craft Queue." },
     -- the row tooltip's sections (FRV-546)
     { id = "row.hover", section = "rows", where = "A row", keys = "Hover",
         text = "Shows its tooltip: how its numbers were worked out. Settings > Tooltips chooses what each tab's row tooltip shows." },

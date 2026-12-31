@@ -12,6 +12,7 @@
 --     vendor is named in the chat, and what a recipe still to learn takes (FRV-1305)
 --   * nothing to send: the window stays and says why, the next number typed takes the line away
 --   * empty, 0, Esc and the X add nothing; the number typed for one row never goes to the next one
+--   * a recipe of Learn for the craft queue asks in the same window, also with the sniper off (FRV-1306)
 --   * the choice "After adding an item without a plan to the sniper" does not count; with the sniper off nothing opens
 -- What the window looks like is the in-game test's job.
 
@@ -451,4 +452,31 @@ H.test("craft snipe: a Level up stretch out of reach sends its 160 for its route
     H.same({ d.shown, w.List() }, { false, LEATHER .. ":1200:300:0 " .. SILK .. ":500:160:0" }, "all of them")
     H.eq(w.Said("Recipe:"), "[FFM] You can make it from Alchemy 130 (you have 58). Recipe: Pattern on the AH, 1g 00s.", "in orange: what it takes")
     Has(w.Said("loses"), "each one loses ", "the loss is said")
+end)
+
+H.test("craft snipe: the craft queue asks in the same window; nothing goes to the sniper (FRV-1306)", function()
+    local w = World()
+    local queued, why = {}, nil
+    w.FM.GetSettings().sniperEnabled = false
+    local function Ask()
+        w.FM.QueueAskItems(CLOAK, function(n)
+            if why then return false, why end
+            queued[#queued + 1] = n
+            return true
+        end)
+        return w.env.ForeverMarketSnipeAmount
+    end
+    local d = Ask()
+    H.same({ d.shown, d.label:GetText(), d.box:GetText() }, { true, "Items to make", "" }, "an empty box")
+    why = "Forever Craft Queue is off (/fcq on)"
+    w.Enter("12")
+    H.eq(d.shown, true, "refused: it stays")
+    Has(d.note:GetText(), "Forever Craft Queue is off (/fcq on).", "and says why")
+    why = nil
+    w.Enter("12")
+    H.same({ d.shown, queued, w.List() }, { false, { 12 }, "" }, "queued, the sniper as it was")
+    Ask()
+    w.Enter("0")
+    H.eq(w.Said(), "[FFM] Nothing added to the craft queue: no amount for Hillman's Cloak.", "no number")
+    H.eq(#queued, 1, "nothing more")
 end)

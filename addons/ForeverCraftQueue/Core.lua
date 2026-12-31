@@ -48,7 +48,8 @@ end
 --------------------------------------------------------------------------------
 
 -- A row: { recipeID, name, icon, count (crafts left), skillLine (the profession's skill line ID), profession
--- (its name), reagents = { { itemID, need (per craft), name }, ... } }
+-- (its name), reagents = { { itemID, need (per craft), name }, ... }, unlearned = { skill (the skill it needs), where
+-- (where to get it) } (each nil when not known) for a recipe added as not learned yet (FRV-1306) }
 
 -- One saved material: { itemID, need, name }, or nil when it cannot be kept
 local function CleanReagent(reagent)
@@ -56,6 +57,14 @@ local function CleanReagent(reagent)
         return nil
     end
     return { itemID = reagent.itemID, need = reagent.need, name = CleanString(reagent.name) }
+end
+
+-- A saved or given "not learned" of a row, checked; nil when there is none
+local function CleanUnlearned(unlearned)
+    if type(unlearned) ~= "table" then
+        return nil
+    end
+    return { skill = IsPositiveInteger(unlearned.skill) and unlearned.skill or nil, where = CleanString(unlearned.where) }
 end
 
 -- A new, checked row from saved or read data (count as given, clamped); nil when it cannot be kept
@@ -87,7 +96,8 @@ function ns.CleanRow(row)
         count = count,
         skillLine = row.skillLine,
         profession = CleanString(row.profession) or "?",
-        reagents = reagents
+        reagents = reagents,
+        unlearned = CleanUnlearned(row.unlearned)
     }
 end
 
@@ -124,6 +134,7 @@ end
 
 -- Queue count crafts of a recipe (info: the row's fields read from the profession window): a new row at the end, or
 -- the recipe's row set to count (not added on top), with its name, icon, profession and materials read afresh.
+-- info.learned = false: not learned yet, with info.needSkill and info.where (the row's unlearned).
 -- Returns the row, its index and the row's count before (nil for a new row); nil when the data or the count is not
 -- valid.
 function ns.QueueRecipe(queue, info, count)
@@ -134,7 +145,8 @@ function ns.QueueRecipe(queue, info, count)
         count = count,
         skillLine = info.skillLine,
         profession = info.profession,
-        reagents = info.reagents
+        reagents = info.reagents,
+        unlearned = info.learned == false and { skill = info.needSkill, where = info.where } or nil
     })
     if not fresh then
         return nil
@@ -145,6 +157,7 @@ function ns.QueueRecipe(queue, info, count)
         local before = row.count
         row.count = fresh.count
         row.name, row.icon, row.skillLine, row.profession = fresh.name, fresh.icon, fresh.skillLine, fresh.profession
+        row.unlearned = fresh.unlearned
         -- a window that read no materials (data still loading) keeps the known ones
         if #fresh.reagents > 0 then
             row.reagents = fresh.reagents
@@ -293,9 +306,9 @@ local function ReadyCasts(row, castsOf)
 end
 
 -- The queue played through in the order Process queue crafts it: products count as materials of the rows after them, a
--- row on cooldown or out of materials is passed over, and every batch starts again at the first row. game holds the
--- game's facts as functions: countOf(itemID), productOf(recipeID) -> itemID, units per craft (nil: makes no item),
--- cooldownOf(recipeID, skillLine) (nil: ready), castsOf(recipeID) (ReadyCasts). Returns
+-- row on cooldown, not learned or out of materials is passed over, and every batch starts again at the first row. game
+-- holds the game's facts as functions: countOf(itemID), productOf(recipeID) -> itemID, units per craft (nil: makes no
+-- item), cooldownOf(recipeID, skillLine) (nil: ready), castsOf(recipeID) (ReadyCasts), notLearned(row). Returns
 --   batches: { row, casts, product, count } in their order
 --   places: by queue index, what there is when the play first comes to that row, so after the rows above it:
 --     units[itemID] (all of it), bags[itemID] (the part of it your bags hold now), and for the row's own materials
@@ -331,8 +344,9 @@ function ns.PlayQueue(queue, game)
         return place
     end
     for index, row in ipairs(queue) do
-        local cooldown = game.cooldownOf and game.cooldownOf(row.recipeID, row.skillLine)
-        left[index] = cooldown and 0 or ReadyCasts(row, game.castsOf)
+        local waits = game.cooldownOf and game.cooldownOf(row.recipeID, row.skillLine)
+            or game.notLearned and game.notLearned(row)
+        left[index] = waits and 0 or ReadyCasts(row, game.castsOf)
     end
     while true do
         local batch
@@ -580,17 +594,21 @@ end
 --------------------------------------------------------------------------------
 
 -- What the next press of Process queue does. The next row is the first one (in queue order) your bags allow at
--- least one craft of and that is not on cooldown (cooldownOf(recipeID, skillLine) -> seconds left, or nil when it
--- is ready):
+-- least one craft of and that is learned (notLearned(row)) and not on cooldown (cooldownOf(recipeID, skillLine) ->
+-- seconds left, or nil when it is ready):
 -- { action = "craft", index, row, casts, perCooldown } when its profession is the open one (openSkillLine): its whole
 -- count as one batch, or as many as the materials allow, or as many as a recipe with a cooldown allows before it runs
 -- again (castsOf as in ns.PlayQueue; perCooldown: that is what limits it)
 -- { action = "open", index, row } when another profession (or none) is open
--- { action = "short", index = 1, row = queue[1], cooldown } when no row can be crafted now (cooldown: the first
--- row's seconds left, nil when it lacks materials); nil for an empty queue
-function ns.NextStep(queue, countOf, openSkillLine, cooldownOf, castsOf)
+-- { action = "short", index, row, cooldown, unlearned } when no row can be crafted now: the first learned row (cooldown:
+-- its seconds left, nil when it lacks materials), or the first of all with unlearned = true when none is learned; nil for
+-- an empty queue
+function ns.NextStep(queue, countOf, openSkillLine, cooldownOf, castsOf, notLearned)
+    local first
     for index, row in ipairs(queue) do
-        local ready = not (cooldownOf and cooldownOf(row.recipeID, row.skillLine))
+        local learned = not (notLearned and notLearned(row))
+        first = first or learned and index
+        local ready = learned and not (cooldownOf and cooldownOf(row.recipeID, row.skillLine))
         local craftable = ready and ns.Craftable(row, countOf) or 0
         if craftable >= 1 then
             if openSkillLine and row.skillLine == openSkillLine then
@@ -601,12 +619,28 @@ function ns.NextStep(queue, countOf, openSkillLine, cooldownOf, castsOf)
             return { action = "open", index = index, row = row }
         end
     end
-    local first = queue[1]
-    if first then
-        return { action = "short", index = 1, row = first,
-            cooldown = cooldownOf and cooldownOf(first.recipeID, first.skillLine) or nil }
+    local row = queue[first or 1]
+    if not row then
+        return nil
     end
-    return nil
+    if not first then
+        return { action = "short", index = 1, row = row, unlearned = true }
+    end
+    return { action = "short", index = first, row = row,
+        cooldown = cooldownOf and cooldownOf(row.recipeID, row.skillLine) or nil }
+end
+
+-- What a row not learned yet takes, as who added it knows it: "Needs Alchemy 120, you have 58. Pattern on the AH"; nil
+-- when nothing is known. skill: yours in its profession, false without the profession, nil when the client does not tell
+function ns.LearnText(row, skill)
+    local parts, need = {}, row.unlearned and row.unlearned.skill
+    if need and skill then
+        parts[1] = string_format(L.LEARN_SKILL, row.profession, need, skill)
+    elseif need then
+        parts[1] = string_format(skill == false and L.LEARN_NO_PROFESSION or L.LEARN_SKILL_ONLY, row.profession, need)
+    end
+    parts[#parts + 1] = row.unlearned and row.unlearned.where
+    return parts[1] and table.concat(parts, ". ") or nil
 end
 
 -- A time left as "2 d 4 h", "3 h 05 min", "12 min" or "< 1 min"
@@ -837,7 +871,8 @@ local function Decide(runner, w)
     end
     local row = step.row
     if step.action == "short" then
-        return Halt(runner, step.cooldown and "cooldown" or "missing", { row = row, cooldown = step.cooldown })
+        return Halt(runner, step.unlearned and "unlearned" or step.cooldown and "cooldown" or "missing",
+            { row = row, cooldown = step.cooldown })
     end
     local what = step.action
     local byPress = w.hardware == true

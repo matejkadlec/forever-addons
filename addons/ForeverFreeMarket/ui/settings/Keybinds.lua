@@ -73,8 +73,8 @@ local function BindTip(row)
     local action = FM.ClickAction(row.id)
     local text = action.tip .. "\n\n" .. BIND_HOW
     for _, other in ipairs(FM.ClickSharedWith(row.id)) do
-        local first = action.tabs and action or other -- the tab's own goes first on its tab
-        text = text .. "\n\n" .. (action.tabs and ("Elsewhere this click " .. other.does .. ".")
+        local first = action.tabs and other.over ~= action.id and action or other -- the tab's own goes first on its tab
+        text = text .. "\n\n" .. (first == action and ("Elsewhere this click " .. other.does .. ".")
             or ("On " .. first.on .. " this click " .. first.does .. " instead."))
     end
     return text

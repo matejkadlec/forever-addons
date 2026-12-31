@@ -128,16 +128,42 @@ local function IsBusy()
     return IsSecret(channel) or channel ~= nil
 end
 
--- True when the game says you do not know a recipe (asked while its profession is open)
-local function IsUnlearned(recipeID)
+-- Whether the game says you know a recipe (asked while its profession is open): true, false, or nil without an answer
+local function LearnedOf(recipeID)
     local api = C_TradeSkillUI
     if not (api and api.GetRecipeInfo) then
-        return false
+        return nil
     end
     local ok, info = pcall(api.GetRecipeInfo, recipeID)
-    return ok and type(info) == "table" and not IsSecret(info.learned) and info.learned == false
+    if not ok or type(info) ~= "table" or IsSecret(info.learned) or type(info.learned) ~= "boolean" then
+        return nil
+    end
+    return info.learned
 end
-ns.IsUnlearned = IsUnlearned
+ns.LearnedOf = LearnedOf
+
+-- True when the game says you do not know a recipe
+function ns.IsUnlearned(recipeID)
+    return LearnedOf(recipeID) == false
+end
+
+-- True while a row waits for its recipe to be learned (FRV-1306): who added it said so, and neither its open profession
+-- nor the recipes you are known to have learned say otherwise
+local function NotLearned(row)
+    if not row.unlearned then
+        return false
+    end
+    local learned
+    if row.skillLine == ns.OpenSkillLine() then
+        learned = LearnedOf(row.recipeID)
+    end
+    if learned == nil then
+        local profession = ns.KnownRecipes()[row.skillLine]
+        learned = profession ~= nil and profession.recipes[row.recipeID] == true
+    end
+    return not learned
+end
+ns.NotLearned = NotLearned
 
 -- The first requirement of a recipe that is not met now ("Cooking Fire", "Anvil", ...), or nil
 local function UnmetRequirement(recipeID)
@@ -226,9 +252,9 @@ local function CooldownOf(recipeID, skillLine)
 end
 ns.CooldownOf = CooldownOf
 
--- The next step of Process queue (Core.lua: ns.NextStep), with the open profession and the cooldowns of now
+-- The next step of Process queue (Core.lua: ns.NextStep), with the open profession, the cooldowns and the recipes of now
 function ns.Step()
-    return ns.NextStep(P.queue, CountOf, ns.OpenSkillLine(), CooldownOf, ns.CastsOf)
+    return ns.NextStep(P.queue, CountOf, ns.OpenSkillLine(), CooldownOf, ns.CastsOf, NotLearned)
 end
 
 -- True while a row's own cooldown runs, so a batch of it that made fewer has made what it could
@@ -321,7 +347,7 @@ local function CraftingStatus()
             others[#others + 1] = row
         end
     end
-    local step = ns.NextStep(others, CountOf, ns.OpenSkillLine(), CooldownOf, ns.CastsOf)
+    local step = ns.NextStep(others, CountOf, ns.OpenSkillLine(), CooldownOf, ns.CastsOf, NotLearned)
     if step and step.action ~= "short" then
         text = text .. string_format(L.RUN_NEXT, RowText(step.row))
     end
@@ -392,7 +418,7 @@ function ns.ProcessState()
     if step.action == "open" then
         return L.PROCESS, string_format(L.STATUS_OPEN, row.name, row.profession), true
     end
-    return L.PROCESS, L.STATUS_SHORT, true
+    return L.PROCESS, step.unlearned and string_format(L.STATUS_LEARN, row.name) or L.STATUS_SHORT, true
 end
 
 --------------------------------------------------------------------------------

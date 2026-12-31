@@ -25,7 +25,8 @@ local SNIPE_TABS = { "picks", "latest", "flips", "learn", "levelup", "database",
 
 -- The actions in the order the settings page lists them. group: the actions that share their clicks ("market": a row of
 -- the marketplace, "inventory": an item anywhere else; the two may hold the same click); tabs: the tabs it works on, nil for every row; guide = its entry of FM.GUIDE.clicks; on / does: how a
--- tooltip names the tabs and the action when another action shares its click; tip: the settings tooltip
+-- tooltip names the tabs and the action when another action shares its click; tip: the settings tooltip; over: the action
+-- it goes before on its tabs with the same click, which runs there when this one has nothing to do (FRV-1306)
 FM.CLICK_ACTIONS = {
     { id = "pick.snipe", name = "Add plan to sniper", group = "market", tabs = { "picks" }, default = "SHIFT-BUTTON1",
         guide = "pick.snipe", on = "Picks", does = "adds the plan to the sniper",
@@ -51,6 +52,9 @@ FM.CLICK_ACTIONS = {
     { id = "row.history", name = "Show price history", group = "market", default = "BUTTON3",
         guide = "row.history", does = "shows the price history",
         tip = "On every row with an item: opens the window with its prices over time." },
+    { id = "row.queue", name = "Add row to craft queue", group = "market", tabs = { "learn", "levelup" }, default = "CTRL-BUTTON1",
+        guide = "row.queue", on = "Learn", does = "adds the recipe to the craft queue (with Forever Craft Queue)", over = "row.recipe",
+        tip = "On Learn: puts a Level up row's crafts into Forever Craft Queue, a row of Recipes after asking how many items to make. Also a recipe you have not learned yet: the queue passes over it until you do." },
     { id = "row.recipe", name = "Open recipe", group = "market", tabs = ITEM_TABS, default = "CTRL-BUTTON1",
         guide = "row.recipe", on = "Craft, Flip, Learn and Items", does = "opens the recipe",
         tip = "On Craft, Flip, Learn (Level up too) and Items with its lists: opens the profession window on the recipe." },
@@ -199,14 +203,14 @@ function FM.ClickTakenByAll(binding, group)
 end
 
 -- The actions that share an action's click: { action, ... }. Only a tab's own and one of every row can (see Clash): on
--- that tab the tab's own runs
+-- that tab the tab's own runs; and an action with the one it goes before (over)
 function FM.ClickSharedWith(id)
     local action, list = byId[id], {}
     local binding = FM.ClickBinding(id)
     if not action or binding == NONE then return list end
     for _, other in ipairs(FM.CLICK_ACTIONS) do
         if other ~= action and other.group == action.group and FM.ClickBinding(other.id) == binding
-            and (other.tabs == nil) ~= (action.tabs == nil) then
+            and ((other.tabs == nil) ~= (action.tabs == nil) or other.over == id or action.over == other.id) then
             list[#list + 1] = other
         end
     end
@@ -216,9 +220,9 @@ end
 ---------------------------------------------------------------- changing them
 
 -- Whether two actions cannot have the same click: both on every row, or on a tab in common. A tab's own action beside one
--- of every row can, it goes first on its tab
+-- of every row can, it goes first on its tab, and so can one that goes before the other (over)
 local function Clash(a, b)
-    if a.group ~= b.group then return false end
+    if a.group ~= b.group or a.over == b.id or b.over == a.id then return false end
     if not a.tabs and not b.tabs then return true end
     if not a.tabs or not b.tabs then return false end
     for _, id in ipairs(a.tabs) do
