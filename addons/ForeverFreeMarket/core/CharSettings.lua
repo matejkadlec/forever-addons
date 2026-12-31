@@ -98,8 +98,8 @@ FM.CHAR_FILTERS = {
     tablePicksLockManual = true,
     -- the profession and the character dropdown (FRV-622), the Rarities of Picks, Craft, Flip, Learn and Items (FRV-278)
     tableProf = true, tableChar = true, tableRarities = true,
-    -- Learn's Level up (FRV-539): its Target skill, Vendor only and mode (FRV-629)
-    levelUpTarget = true, levelUpVendorOnly = true, levelUpMode = true,
+    -- Learn's Level up (FRV-539): its Target skill, Vendor only, mode (FRV-629) and profession (FRV-1260)
+    levelUpTarget = true, levelUpVendorOnly = true, levelUpMode = true, levelUpProf = true,
     -- the Upgrades tab's rarities, slots, "Upgrade" (FRV-244), "BIS", "BCS" (FRV-605) and "Set" (FRV-289; its Level
     -- range and scale are the character's already, R.charInfo)
     upgradeRarities = true, upgradeSlots = true, upgradeBIS = true, upgradeBCS = true, upgradeOnly = true,
@@ -110,11 +110,13 @@ FM.CHAR_FILTERS = {
 local FILTERS_COPIED = 1
 
 -- The keys of a character's settings and filters where nil is a value it chose (or its own state): the profession
--- dropdown's "all", the Profit tab's character before a choice (FM.PerfWho), the character dropdown's logged-in character
--- (FRV-622, FM.TableChar), Level up's Target skill at the cap and Vendor only off (FRV-539). In a character's own table
+-- dropdown's two "any" entries, the Profit tab's character before a choice (FM.PerfWho), the character dropdown's logged-in
+-- character (FRV-622, FM.TableChar), Level up's Target skill at the cap, Vendor only off (FRV-539) and no profession chosen
+-- there yet (FRV-1260). In a character's own table
 -- such a key never reads the account's value (review round 4 of PR 108: the account's is written by All characters since
 -- 1.75)
-FM.CHAR_NIL = { tableProf = true, perfChar = true, tableChar = true, levelUpTarget = true, levelUpVendorOnly = true }
+FM.CHAR_NIL = { tableProf = true, perfChar = true, tableChar = true, levelUpTarget = true, levelUpVendorOnly = true,
+    levelUpProf = true }
 
 -- The two scopes (FRV-254) and the version of the rule that chose one for a character of before 1.75: a later
 -- change of that rule raises it, so a character the earlier rule placed is looked at again

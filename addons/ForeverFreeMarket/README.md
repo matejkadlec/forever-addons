@@ -135,7 +135,7 @@ Hold **Shift** over a button, tab, box, dropdown or checkbox to see what it does
 
 At the Auction House an item's tooltip opens at the right edge of the window, on Buying, Selling and Cancelling as on Blizzard's own tabs. Hold Shift to see the item you wear beside it. An item you right-click in your bags goes into Selling; Settings > General > "Right-click an item while the AH is open" can send it to Blizzard's own Sell page instead.
 
-Picks, Craft and Learn have two dropdowns left of Refresh: a profession, and the character whose recipes count. The character you play is the default; "All characters" lists what any of them can make or learn, and the Character column says who. The row's tooltip names each of them with its level, class and skill.
+Picks, Craft and Learn have two dropdowns left of Refresh: a profession, and the character whose recipes count. The profession dropdown starts with "Any profession (this character)" and "Any profession (all characters)", which set both dropdowns at once; on Learn > Level up it lists only what the chosen character has and keeps its own choice. The character you play is the default; "All characters" lists what any of them can make or learn, and the Character column says who. The row's tooltip names each of them with its level, class and skill.
 
 While a tab computes, "Computing..." stands over its list with what started it and a **Cancel** button. Cancel stops it at once and the list is as it was before (on Upgrades with the gear scored so far). It does not start again by itself then: Refresh glows, and a click on it computes everything. Purchases, crafts and mail still count in your plan meanwhile; a new deep scan or a filter you change computes again as usual.
 

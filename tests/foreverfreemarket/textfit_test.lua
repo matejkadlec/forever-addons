@@ -312,6 +312,57 @@ H.test("no font string of a window can grow with its text", function()
     H.eq(table.concat(out, "\n"), "", "font strings without a width (use FM.FitText)")
 end)
 
+-- FRV-1292: the profession dropdown's entries are long, the character's as long as a name gets
+H.test("the filter row's controls never overlap on Picks, Craft, Learn and Level up; its dropdowns in full where there is room", function()
+    local FM, env = Load()
+    FM.CharacterChoices = function() return { { key = "Wwwwwwwwwwww", name = "Wwwwwwwwwwww", current = true } } end
+    FM.ProfessionChoices = function() return { { value = "BS", name = "Blacksmithing" }, { value = "LW", name = "Leatherworking" } } end
+    FM.OpenTable("picks")
+    env.Settle()
+    local T = FM.TableUI
+    local f = T.view.frame
+    local function Fill(dd)
+        dd.fillMenu(dd, setmetatable({}, { __index = function() return function() end end }))
+    end
+    f.prof.GenerateMenu, f.char.GenerateMenu = Fill, Fill
+    for _, all in ipairs({ false, true }) do
+        FM.GetSettings().tableChar = all and "all" or nil
+        for _, id in ipairs({ "picks", "latest", "learn", "learn:levelup" }) do
+            Select(FM, env, id)
+            T.Render()
+            -- a click on each opens its menu, which the client fills again, with no draw after it
+            Fill(f.prof)
+            Fill(f.char)
+            local shown = {}
+            local function Add(name, part)
+                if part and part:IsShown() and part:GetLeft() then shown[#shown + 1] = { name, part:GetLeft(), part:GetRight() } end
+            end
+            for _, name in ipairs({ "search", "learnList", "filtersButton", "rarities", "levelMode", "formula", "prof", "char", "refresh" }) do
+                Add(name, f[name])
+            end
+            for _, key in ipairs({ "profitable", "skillUp", "learnProfitable" }) do
+                local control = FM.FilterRowControl(key)
+                Add(key .. "'s text", control.label)
+                Add(key, control.check or control.dropdown)
+            end
+            Add("Target skill's text", f.levelUp.label)
+            Add("Target skill", f.levelUp.target)
+            Add("Vendor only's text", f.levelUp.vendor.label)
+            Add("Vendor only", f.levelUp.vendor)
+            table.sort(shown, function(a, b) return a[2] < b[2] end)
+            for i = 2, #shown do
+                H.eq(shown[i][2] >= shown[i - 1][3], true, string.format("%s: %s (to %d) and %s (from %d)", id, shown[i - 1][1],
+                    shown[i - 1][3], shown[i][1], shown[i][2]))
+            end
+            H.eq(#shown >= 7, true, id .. ": its controls were looked at")
+            H.eq(f.prof:GetWidth() >= 90 and f.char:GetWidth() >= 90, true, id .. ": neither dropdown under 90 px")
+            if id == "picks" then
+                H.same({ f.prof:GetWidth(), f.char:GetWidth() }, { f.prof.fitWidth, f.char.fitWidth }, "Picks has the room: in full")
+            end
+        end
+    end
+end)
+
 H.test("the snapshot's age sits right left of Auto-refresh, or of the ? on a tab without it", function()
     local FM, env = Load()
     FM.OpenTable("picks")

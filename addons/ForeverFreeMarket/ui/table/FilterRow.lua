@@ -62,6 +62,17 @@ local function On(w)
     return w ~= nil and w:IsShown()
 end
 
+-- The width of one of two dropdowns that are `over` px too wide together: half of it less, at least 90; what the other
+-- cannot give up without going under 90 comes off this one too, so the two never reach over their neighbour (FRV-1292:
+-- the profession's entries are far longer than a character's name)
+local NARROW_LEAST = 90
+function FM.NarrowPair(width, other, over)
+    if over <= 0 then return width end
+    local half = over / 2
+    local short = math_max(0, half - math_max(0, other - NARROW_LEAST))
+    return math_max(NARROW_LEAST, math_floor(width - half - short))
+end
+
 -- v: the view whose filter row it is; a control its frame has none of is passed over. The tabs' row filters (ui/Filters.lua)
 -- exist once, in the marketplace's window
 local function LayoutFilters(v, tab)
@@ -113,12 +124,8 @@ local function LayoutFilters(v, tab)
     local both = before and On(f.prof) and On(f.char) and rightmost
     local right, left = both and before:GetRight(), both and rightmost:GetLeft()
     if type(right) == "number" and type(left) == "number" and not FM.IsSecret(right) and not FM.IsSecret(left) then
-        local over = right + 12 - left
-        if over > 0 then
-            for _, dd in ipairs({ f.char, f.prof }) do
-                dd:SetWidth(math_max(90, math_floor((dd.fitWidth or 120) - over / 2)))
-            end
-        end
+        f.char:SetWidth(FM.NarrowPair(f.char.fitWidth or 120, f.prof.fitWidth or 120, right + 12 - left))
+        f.prof:SetWidth(FM.NarrowPair(f.prof.fitWidth or 120, f.char.fitWidth or 120, right + 12 - left))
     end
     -- Upgrades: Level, Rarities, Slots, Spec, Upgrade, BIS, BCS, Set right of the search box (ui/Upgrades.lua)
     if FM.UpgradesLayoutFilters then FM.UpgradesLayoutFilters(f) end
@@ -128,9 +135,11 @@ local function LayoutFilters(v, tab)
     if FM.BuyLayoutFilters then FM.BuyLayoutFilters(f) end
 end
 
--- A dropdown as wide as the longest of these texts (FRV-622; the template's text starts 8 px in and ends at its arrow),
--- at least `least`; the width is kept as dd.fitWidth (LayoutFilters)
-local function FitDropdown(dd, texts, least)
+-- The width a dropdown needs for the longest of these texts (FRV-622; the template's text starts 8 px in and ends at its
+-- arrow), at least `least`, kept as dd.fitWidth: LayoutFilters sets it on every draw. A menu's own function only
+-- measures: the client also runs it when the player opens the menu, with no draw after it, so a width set there would
+-- undo the narrowing (FRV-1292)
+local function MeasureDropdown(dd, texts, least)
     local measure = dd.measure
     if not measure then
         measure = dd:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
@@ -144,7 +153,12 @@ local function FitDropdown(dd, texts, least)
         if type(w) == "number" and not FM.IsSecret(w) then width = math_max(width, math_ceil(w) + 42) end
     end
     dd.fitWidth = width
-    dd:SetWidth(width)
+end
+
+-- The same, and the dropdown gets that width
+local function FitDropdown(dd, texts, least)
+    MeasureDropdown(dd, texts, least)
+    dd:SetWidth(dd.fitWidth)
 end
 
 -- What a change of the profession or the character does: the tabs of recipes from their first row (FRV-360), the table
@@ -154,40 +168,62 @@ local function RecipesChosen()
     FM.RefreshTable()
 end
 
+-- text: a string, or a function that gives it
 local function DropdownTip(dd, title, text)
     FM.TableTipHook(dd, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine(title)
-        GameTooltip:AddLine(text, 1, 1, 1, true)
+        GameTooltip:AddLine(type(text) == "function" and text() or text, 1, 1, 1, true)
         GameTooltip:AddLine(FM.FILTER_OWN, 0.6, 0.6, 0.6, true)
         GameTooltip:Show()
     end, "shift") -- a dropdown
 end
 
--- The profession dropdown of Picks, Craft, Learn and Level up (FRV-622): "All professions", then every profession any of
--- your characters has, once (FM.ProfessionChoices); whose recipes count is the character dropdown's choice. Under them
--- the professions whose recipes ForeverArtisan never read (no window opened on that character yet)
+-- Whether the marketplace shows Learn's Level up, whose profession is its own (FRV-1260, ui/LevelUp.lua)
+local function OnLevelUp()
+    return T.CurrentTab ~= nil and T.CurrentTab().levelUp == true and FM.LevelUpProf ~= nil
+end
+
+local NO_PROFESSION = "No profession"
+local PROF_TIP = "Only crafts and recipes of this profession, of the character left of Refresh; vendor flips and AH flips on Picks stay. The two Any profession entries set both dropdowns: this character shows every profession of one character (the one chosen there, else the one you play), all characters every profession of all of them."
+local PROF_TIP_LEVEL = "The profession the route is for, one of the character left of Refresh. Level up keeps its own choice: the other tabs do not change with it."
+
+-- The profession dropdown of Picks, Craft, Learn and Level up (FRV-622): the two "any" entries (FM.PROF_ANY, FRV-1292:
+-- they set the character dropdown too), then every profession any of your characters has, once (FM.ProfessionChoices);
+-- whose recipes count is the character dropdown's choice. On Level up only the professions of the character chosen, no
+-- "any" entry, and greyed without one (FRV-1260). Under them the professions whose recipes ForeverArtisan never read (no
+-- window opened on that character yet). It is one frame for all of them: every draw fills it again (ShowControls)
 local function ProfDropdown(f)
     local dd = CreateFrame("DropdownButton", nil, f, "WowStyle1DropdownTemplate")
-    FitDropdown(dd, { "All professions" }, 130)
+    FitDropdown(dd, { FM.PROF_ANY[1].name }, 130)
     if dd.SetupMenu then
         dd:SetupMenu(function(_, root)
-            local function Chosen() return FM.TableProf(FM.GetSettings()) or false end
-            local function IsSelected(value) return Chosen() == value end
+            local level = OnLevelUp()
+            local function IsSelected(value)
+                if not level then return FM.ProfessionEntry() == value end
+                local p = FM.LevelUpProf()
+                return p ~= nil and p.value == value
+            end
             local function SetSelected(value)
-                if Chosen() == value then return end
-                FM.GetSettings().tableProf = value or nil
-                RecipesChosen()
+                if level then
+                    FM.SetLevelUpProf(value)
+                elseif FM.SetProfessionEntry(value) then
+                    RecipesChosen()
+                end
             end
-            root:CreateRadio("All professions", IsSelected, SetSelected, false)
-            local sources = FM.Sources()
-            local names = { "All professions" }
-            for _, p in ipairs(FM.ProfessionChoices(sources)) do
-                names[#names + 1] = p.name
-                root:CreateRadio(p.name, IsSelected, SetSelected, p.value)
+            local sources, char = FM.Sources(), level and FM.TableChar() or nil
+            local names = {}
+            local function Entry(e)
+                names[#names + 1] = e.name
+                root:CreateRadio(e.name, IsSelected, SetSelected, e.value)
             end
-            FitDropdown(dd, names, 130)
-            local unread = sources.unread or {}
+            if not level then
+                for _, e in ipairs(FM.PROF_ANY) do Entry(e) end
+            end
+            for _, p in ipairs(FM.ProfessionChoices(sources, char)) do Entry(p) end
+            dd:SetEnabled(names[1] ~= nil)
+            MeasureDropdown(dd, names[1] and names or { NO_PROFESSION }, 130)
+            local unread = FM.ProfessionsUnread(sources, char)
             if unread[1] and root.CreateTitle then
                 root:CreateTitle("Recipes not read yet: open the window once on")
                 for _, u in ipairs(unread) do
@@ -196,8 +232,12 @@ local function ProfDropdown(f)
                 end
             end
         end)
+        -- nil: the entry selected
+        if dd.SetSelectionText then
+            dd:SetSelectionText(function() return OnLevelUp() and not FM.LevelUpProf() and NO_PROFESSION or nil end)
+        end
     end
-    DropdownTip(dd, "Profession", "Only crafts and recipes of this profession. Together with the character left of Refresh; vendor flips and AH flips on Picks stay.")
+    DropdownTip(dd, "Profession", function() return OnLevelUp() and PROF_TIP_LEVEL or PROF_TIP end)
     return dd
 end
 
@@ -246,11 +286,11 @@ local function CharDropdown(f)
                 names[#names + 1] = c.name
                 root:CreateRadio(FM.CharacterLabel(c), IsSelected, SetSelected, c.key)
             end
-            FitDropdown(dd, names, 110)
+            MeasureDropdown(dd, names, 110)
             FM.ForgetMenu(root)
         end)
     end
-    DropdownTip(dd, "Character", "Whose recipes count: one character's with its professions, skill, level and reputations, or All characters, where a craft counts when any of them passes the filters. Default: the character you play.")
+    DropdownTip(dd, "Character", "Whose recipes count: one character's with its professions, skill, level and reputations, or All characters, where a craft counts when any of them passes the filters. Default: the character you play. Without a profession chosen, the dropdown left of it follows: Any profession (this character) or (all characters).")
     dd:Hide()
     return dd
 end

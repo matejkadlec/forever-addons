@@ -1,5 +1,12 @@
 # Changelog: Forever Free Market
 
+## 1.264.0
+
+- **Picks, Craft, Learn:** the profession dropdown now starts with "Any profession (this character)", the default, and "Any profession (all characters)", in place of "All professions". Each of them sets the character dropdown beside it too, and changing that one changes the entry shown, so the two always say the same
+- **Level up:** it shows a route right away. The profession is always one the chosen character has: the one you picked there last, else the one your other tabs show, else the first that still has skill to gain. Picking one there no longer changes Picks, Craft and Recipes
+- **Level up:** a character without a crafting profession, or whose recipes were never read, is named with what to do
+- The two dropdowns no longer reach over the controls beside them when the row is full
+
 ## 1.263.1
 
 - **Buying:** clicks on Buy and Bid no longer lead nowhere in the minutes after a deep scan. The game goes on loading the scan's list for 3 to 6 minutes and ignores clicks meanwhile. Forever Free Market now keeps the item you are buying loaded, and Buy waits up to 3 seconds for it ("Loading the item...")

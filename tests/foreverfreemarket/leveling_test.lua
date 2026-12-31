@@ -614,10 +614,10 @@ H.test("level up list: Vendor only, Target skill, no profession, and the route a
     -- from 40: the route starts there
     FM = Table({ skill = 40 })
     H.eq(FM.TableTabRows("levelup")[1].stretch.from, 40, "from your skill")
-    -- All professions: none
+    -- any profession on the other tabs: the one this character has (FRV-1260)
     FM = Table({ prof = false })
-    H.eq(#FM.TableTabRows("levelup"), 0, "no profession")
-    H.eq(FM.TableEmptyText("levelup", 0):find("Choose a profession", 1, true), 1, "choose one")
+    H.eq(#FM.TableTabRows("levelup"), 3, "a route at once")
+    H.eq(FM.GetSettings().tableProf, nil, "the other tabs stay on any profession")
     -- the default target is the profession's cap
     FM.GetSettings().levelUpTarget = nil
     H.eq(FM.LevelUpTarget(), 300, "300")
@@ -641,8 +641,124 @@ H.test("level up list: the character chosen decides whose profession it is", fun
     s.tableProf = "Tail"
     H.eq(FM.LevelUpProf(), profs[4], "one you do not have: the higher skill")
     s.tableChar = nil
-    H.same({ FM.LevelUpProf() }, { nil, "char" }, "you chosen: you have no Tailoring")
-    H.eq(FM.TableEmptyText("levelup", 0):find("The character chosen does not have this profession", 1, true), 1, "and it says so")
+    H.eq(FM.LevelUpProf(), profs[1], "you chosen: you have no Tailoring, so your Blacksmithing (FRV-1260)")
+    H.eq(s.tableProf, "Tail", "the other tabs keep it")
+end)
+
+---------------------------------------------------------------- Level up's own profession (FRV-1260)
+
+-- Professions of three characters: Smith (logged in) Blacksmithing 1, Cooking 300 and Tailoring 50, Alt Tailoring 90,
+-- Bare none
+local function Professions(o)
+    local FM, env = Table(o)
+    FM.CraftCharacters = function() return { { key = "Smith", current = true, name = "Smith" }, { key = "Alt", name = "Alt" },
+        { key = "Bare", name = "Bare" } } end
+    FM.CharacterLabel = function(c) return c.name end -- (scan/Characters.lua)
+    local profs = FM.sources.profs
+    profs[2] = { name = "Tailoring", short = "Tail", skill = 50, max = 300, char = "Smith", current = true, value = "Tail" }
+    profs[3] = { name = "Cooking", short = "Cook", skill = 300, max = 300, char = "Smith", current = true, value = "Cook" }
+    profs[4] = { name = "Tailoring", short = "Tail", skill = 90, max = 300, char = "Alt", value = "Tail" }
+    return FM, env
+end
+
+H.test("level up's profession: its own choice, then the other tabs' one, then the first under Target skill, then the first", function()
+    local FM = Professions({ prof = false })
+    local s, profs = FM.GetSettings(), FM.sources.profs
+    H.eq(FM.LevelUpProf(), profs[1], "nothing chosen: Blacksmithing, the first by name")
+    profs[1].skill = 80
+    H.eq(FM.LevelUpProf(), profs[2], "Blacksmithing and Cooking at Target skill (80): Tailoring")
+    profs[2].skill = 80
+    H.eq(FM.LevelUpProf(), profs[1], "all at Target skill: the first")
+    s.tableProf = "Cook"
+    H.eq(FM.LevelUpProf(), profs[3], "the other tabs on Cooking: Cooking, also at Target skill")
+    s.levelUpProf = "Tail"
+    H.eq(FM.LevelUpProf(), profs[2], "Tailoring chosen here")
+    s.levelUpProf = "Gone"
+    H.eq(FM.LevelUpProf(), profs[3], "one nobody has: the next rule")
+    H.same({ s.tableProf, s.levelUpProf }, { "Cook", "Gone" }, "reading it saves nothing")
+end)
+
+H.test("level up's profession: a choice is Level up's alone and survives /reload; another character has its own", function()
+    local FM = Professions()
+    local s, profs, drawn = FM.GetSettings(), FM.sources.profs, 0
+    FM.RefreshTable = function() drawn = drawn + 1 end
+    H.eq(FM.SetLevelUpProf("BS"), false, "the one shown: nothing to draw")
+    H.same({ s.levelUpProf, drawn }, { "BS", 0 }, "but chosen from now on")
+    H.eq(FM.SetLevelUpProf("Tail"), true, "Tailoring chosen")
+    H.same({ FM.LevelUpProf() == profs[2], s.levelUpProf, s.tableProf, drawn }, { true, "Tail", "BS", 1 }, "Picks, Craft and Recipes keep theirs")
+    s.tableProf = "Cook"
+    H.eq(FM.LevelUpProf(), profs[2], "nor does theirs change Level up")
+    -- the character dropdown: a profession that character has
+    FM.SetTableChar("Alt")
+    H.eq(FM.LevelUpProf(), profs[4], "Alt's Tailoring")
+    s.levelUpProf = "BS"
+    H.eq(FM.LevelUpProf(), profs[4], "Alt has no Blacksmithing: what it has")
+    FM.SetTableChar("Smith")
+    H.eq(FM.LevelUpProf(), profs[1], "back on Smith: Smith's choice")
+    FM.SetTableChar("all")
+    s.levelUpProf = "Tail"
+    H.eq(FM.LevelUpProf(), profs[2], "All characters: yours before Alt's higher one")
+end)
+
+H.test("level up's profession: a character without one, or whose recipes were never read, says so", function()
+    local FM = Professions()
+    FM.SetTableChar("Bare")
+    H.eq(FM.LevelUpProf(), nil, "none")
+    H.same({ #FM.TableTabRows("levelup"), Plain(FM.TableEmptyText("levelup", 0)), FM.LevelUpSummary() },
+        { 0, "Bare has no crafting profession yet.", "" }, "said once")
+    FM.sources.unread = { { char = "Bare", prof = "Alchemy" }, { char = "Alt", prof = "Mining" } }
+    H.eq(Plain(FM.TableEmptyText("levelup", 0)),
+        "Recipes of Bare not read yet: open the profession's window once on that character (Alchemy).", "not read")
+    FM.sources.profs = {}
+    FM.SetTableChar("all")
+    H.eq(Plain(FM.TableEmptyText("levelup", 0)),
+        "Recipes not read yet: open each profession's window once, Alchemy on Bare, Mining on Alt.", "of all characters")
+    FM.sources.unread = {}
+    FM.RecipesMissing = function() return "none" end
+    H.eq(Plain(FM.TableEmptyText("levelup", 0)), "None of your characters has a crafting profession yet.", "nobody has one")
+    FM.SetTableChar("Smith")
+    H.eq(Plain(FM.TableEmptyText("levelup", 0)), "Smith has no crafting profession yet.", "you")
+    FM.RecipesMissing = function() return "artisan" end
+    H.eq(FM.TableEmptyText("levelup", 0), FM.RECIPES_MISSING_TEXT.artisan, "ForeverArtisan's modules are missing")
+end)
+
+H.test("level up's profession: the dropdown lists the character's professions there, the 'any' entries elsewhere", function()
+    local FM, env = Professions({ prof = false })
+    FM.sources.unread = { { char = "Bare", prof = "Alchemy" } }
+    require("ui_stubs").Install(env)
+    local make, text = env.CreateFrame, nil
+    env.CreateFrame = function(...)
+        local f = make(...)
+        function f:SetSelectionText(fn) text = fn end
+        return f
+    end
+    FM.TableTipHook = function() end
+    local dd = FM.TableUI.ProfDropdown(env.CreateFrame("Frame"))
+    local function Entries()
+        local out, pick = {}, {}
+        dd.fillMenu(dd, {
+            CreateRadio = function(_, name, isSelected, choose, value)
+                out[#out + 1] = name .. (isSelected(value) and "*" or "")
+                pick[name] = function() choose(value) end
+            end,
+            CreateTitle = function(_, title) out[#out + 1] = "[" .. Plain(title) .. "]" end })
+        return out, pick
+    end
+    H.same((Entries()), { "Blacksmithing*", "Cooking", "Tailoring" }, "Smith's, by name, none of them 'any'")
+    H.same({ dd:IsEnabled(), text() }, { true, nil }, "enabled, its text the entry selected")
+    select(2, Entries())["Tailoring"]()
+    H.same((Entries()), { "Blacksmithing", "Cooking", "Tailoring*" }, "Tailoring picked")
+    H.eq(FM.GetSettings().tableProf, nil, "Picks stays on any profession")
+    FM.SetTableChar("Alt")
+    H.same((Entries()), { "Tailoring*" }, "Alt's")
+    FM.SetTableChar("Bare")
+    H.same((Entries()), { "[Recipes not read yet: open the window once on]", "[Alchemy: Bare]" }, "none, and why")
+    H.same({ dd:IsEnabled(), text() }, { false, "No profession" }, "greyed, and what it says")
+    -- Learn's recipes: the other tabs' entries
+    FM.SetTableLearnList("learn")
+    H.same((Entries()), { "Any profession (this character)*", "Any profession (all characters)", "Blacksmithing", "Cooking",
+        "Tailoring", "[Recipes not read yet: open the window once on]", "[Alchemy: Bare]" }, "everyone's")
+    H.same({ dd:IsEnabled(), text() }, { true, nil }, "enabled again")
 end)
 
 H.test("level up list: the mode picks the route, is saved, and a mode looked at before shows at once", function()
@@ -756,9 +872,10 @@ H.test("level up list: the route is worked out in slices and the table drawn aga
         "the loader: " .. text)
     H.eq(busy.cause, "scan", "and what started it: the new pass's cause (FRV-950)")
     H.eq(FM.TableBusyOf("learn"), nil, "not over Learn's recipes")
-    FM.GetSettings().tableProf = nil
-    H.eq(FM.TableBusyOf("levelup"), nil, "not over the line that asks for a profession")
-    FM.GetSettings().tableProf = "BS"
+    local profs = FM.sources.profs
+    FM.sources.profs = {}
+    H.eq(FM.TableBusyOf("levelup"), nil, "not over the line of a character without a profession")
+    FM.sources.profs = profs
     env.FlushTimers()
     H.eq(FM.TableBusyOf("levelup"), nil, "gone with the route")
     H.eq(drawn, 1, "drawn again once")
