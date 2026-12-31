@@ -4,7 +4,8 @@
 --     ITEM_REQ_REPUTATION), after its "Use: Teaches you how to ..." line (the lines before it are the made item's):
 --     a vendor pattern's lines ForeverArtisan_Contacts saved, else the client's tooltip of the pattern item; nothing
 --     while the client has not loaded the item, the line once it has
---   * the merchant's own "Requires Friendly with this faction." names no faction: the pattern's tooltip names it
+--   * the merchant's own "Requires Friendly with this faction." or "You must be Friendly with this faction." (FRV-1234)
+--     names no faction: the pattern's tooltip names it
 --   * only a recipe still to learn has the line; a recipe without a requirement has none
 --   * your standing comes from your faction list and is read again after UPDATE_FACTION: "(you have Honored)", "(you
 --     have no standing yet)" for a faction not in it; the line is red while you are below the standing asked
@@ -98,6 +99,10 @@ H.test("reputation: a pattern's own line names the faction and the standing, the
     H.eq(unnamed, nil, "named")
     rep, unnamed = FM.RepOfLines({ "Requires Leatherworking (200)", "Requires Friendly with this faction." })
     H.same({ rep, unnamed }, { nil, 5 }, "the merchant's own faction: Friendly (5), no name")
+    for i, name in ipairs({ "Friendly", "Honored", "Revered" }) do
+        H.same({ FM.RepOfLines({ "Requires Leatherworking (200)", "You must be " .. name .. " with this faction." }) }, { nil, 4 + i },
+            "the same as a sentence: " .. name .. ", no name")
+    end
     -- a vendor's own condition, a sentence (Gorhak's recipes, FRV-533)
     rep = FM.RepOfLines({ "Recipe: X", "Use: Teaches you how to craft X.", "Requires Alchemy (185)",
         "You must be Exalted with the Magram Clan Centaur." })

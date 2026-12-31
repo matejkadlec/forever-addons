@@ -211,6 +211,13 @@ local CITIES = { Alliance = { [1453] = true, [1455] = true, [1457] = true }, Hor
 local REPUTATION = { [120] = 21, [474] = 369, [69] = 470, [855] = 577, [794] = 529, [814] = 529, [994] = 609, [1475] = 59,
     [471] = 349, [1354] = 809, [1574] = 270, [776] = 910 }
 local NEUTRAL = 4 -- the standing from which a vendor not opened yet is taken to sell
+
+-- The neutral towns, whose trainers and vendors serve both factions (AreaTable IDs): Booty Bay, Ratchet, Gadgetzan,
+-- Steamwheedle Port, Thorium Point, Everlook, Light's Hope Chapel, Nighthaven, Cenarion Hold, Shen'dar Village, Valanaar
+local NEUTRAL_TOWNS = { 35, 392, 976, 977, 1446, 2255, 2268, 2361, 3425, 16624, 16638 }
+-- Places of one faction whose own reputation starts at Neutral, so Neutral says nothing there: Aerie Peak, Wildhammer
+-- Keep, Refuge Pointe (the League of Arathor), Hammerfall (the Defilers), Revantusk Village
+local SIDE_TOWNS = { 348, 349, 320, 321, 3317 }
 local SAME_SPOT = 30 -- yards a character may have moved and still counts as standing where it stood
 
 -- x and y of a vector the client returned, nil when it did not say them
@@ -316,13 +323,45 @@ local function Sellers(key)
     return list
 end
 
+-- Your faction, nil while the client does not say it
+local function MySide()
+    local faction = UnitFactionGroup and UnitFactionGroup("player")
+    if FM.IsSecret(faction) then return nil end
+    return faction
+end
+
+-- Whether a subzone is one of these places (area IDs), by its name in the client's language
+local function InTown(sub, towns)
+    local api = _G.C_Map and _G.C_Map.GetAreaInfo
+    if not api or type(sub) ~= "string" or sub == "" then return false end
+    for _, id in ipairs(towns) do
+        local ok, name = pcall(api, id)
+        if ok and not FM.IsSecret(name) and name == sub then return true end
+    end
+    return false
+end
+
+-- Whether a trainer or vendor of ForeverArtisan's Trade Contacts serves only the other faction (FRV-898). A contact's
+-- faction is the one of the character that opened it last, so a neutral NPC carries the other side's too: one in a city of
+-- that faction is out of reach, else QuestieDB says whom the NPC is friendly to, else it is neutral in a neutral
+-- town, and where it stood at Neutral with its visitor, but for the places whose own faction starts there
+function FM.OtherSides(entry)
+    local side, mine = entry.faction, MySide()
+    if not mine or not CITIES[side or ""] or side == mine then return false end
+    local zone = ZoneOf(FM.OfferMap(entry))
+    if zone and CITIES[side][zone] then return true end
+    local friendly = FM.QuestieFriendly and FM.QuestieFriendly(tonumber(entry.npcId))
+    if friendly ~= nil then return not friendly end
+    if InTown(entry.subzone, NEUTRAL_TOWNS) then return false end
+    return (tonumber(entry.reaction) or NEUTRAL + 1) > NEUTRAL or InTown(entry.subzone, SIDE_TOWNS)
+end
+
 -- Whether a vendor sells to a character: one that sold to it when it opened it does
 local function Serves(s, char)
     local offer = s.offer
     local first = char == FM.PlayerName() and FM.PlayerFirstName() or char
     if offer and offer.by == first then return true end
-    local faction = UnitFactionGroup and UnitFactionGroup("player")
-    if FM.IsSecret(faction) then faction = nil end
+    local faction = MySide()
     -- (the characters a plan counts are all of your faction)
     if faction and s.zone and CITIES[faction == "Alliance" and "Horde" or "Alliance"][s.zone] then return false end
     if not s.quest and faction and offer and offer.side and offer.side ~= faction then return false end
