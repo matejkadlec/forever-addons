@@ -1,5 +1,13 @@
 # Changelog: Forever Free Market
 
+## 1.268.0
+
+- **Flip, Picks:** more flips of items sold one per auction (gear, recipes and the like), as 46 days of prices showed that they pay:
+  - A Buy-out, where you buy every cheap one and list them right away, is also shown for an item whose price moves up and down more: up to 80% around its middle, 60% until now. A Dip still wants the calmer price
+  - An item that few players buy (3 to 10 a day) gets its Buy-out however much its price moves. It still pays at most 40% of the usual price and 5g
+  - An item with 7 to 10 buyers a day can be a Dip too. Until now it needed 10
+  - The Backtest lines of the tooltips are measured again with these rules
+
 ## 1.267.0
 
 - **`/ffm perf`** says more about why the marketplace computed and what slowed it down:

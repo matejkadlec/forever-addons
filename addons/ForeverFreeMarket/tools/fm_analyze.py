@@ -1332,8 +1332,9 @@ def cmd_craft(m, args):
 # too and with a lot up to 10g since 1.136, FRV-376, measured in FRV-357): the guards table (GUARDS) measures the Dip
 # with and without each, the shallow Dip's bounds until 1.135 too, by both halves of the days and a bootstrap over the
 # items.
-# An item with 3 to under 10 buyers a day (a thin market, FRV-336, measured in FRV-313) gets the Buy-out alone, of
-# units up to 40% of usual and 5g in all: its rows are reported apart, and THIN_VARIANTS measures each of its constants.
+# An item with 3 to under 10 buyers a day (a thin market, FRV-336, measured in FRV-313) gets the Buy-out of units up to
+# 40% of usual and 5g in all: its rows are reported apart, and THIN_VARIANTS measures each of its constants. From 7
+# buyers a day it gets a Dip where that gives none (FRV-1288), one of the items' Dips below.
 # The backtest runs on covered hours (FRV-355, measured in FRV-342): a listing's clock runs only inside record
 # intervals of at most CLEAN_GAP_MIN, as a record after a night without scans shows about no sale (scan/Diff.lua);
 # the count by the clock stays beside it as the lower bound.
@@ -1356,6 +1357,8 @@ FLIP = {'MARGIN': 0.20, 'CAP': 1.10, 'WALL_MIN': 0.85, 'WALL_UNITS': 3, 'WALL_SH
         # FRV-1285 (measured in FRV-377): the swing gate is an item's alone. None = a commodity's Dip and Buy-out at any
         # swing that is known (0.60 until 1.264)
         'SWING': {False: 0.60, True: None},
+        # FRV-1286 (measured in FRV-377): an item's Buy-out has a gate of its own, its Dip keeps SWING; 0.60 until 1.267
+        'BUYOUT_SWING': 0.80,
         'MIN_BUYERS': {False: 10, True: 50},   # FRV-1287: a commodity 100 until 1.264
         'BATCH': {False: 0.5, True: 0.06},
         # FRV-1025: under this Confidence a flip listed now is none. LIST_OWN is the port's alone: True measures the list
@@ -1401,9 +1404,12 @@ FLIP = {'MARGIN': 0.20, 'CAP': 1.10, 'WALL_MIN': 0.85, 'WALL_UNITS': 3, 'WALL_SH
         # the guard the shallow Dip had until 1.135 (the 24h median known and at that x usual or more, 0.95)
         'SHALLOW': 0.87, 'SHALLOW_BUY': 0.84, 'SHALLOW_COST': 100000, 'SHALLOW_SLIDE': None,
         # FRV-336 (measured in FRV-313): a thin market, an item with THIN_BUYERS to under MIN_BUYERS buyers a day, gets
-        # the Buy-out alone, of units at most THIN_TOP x usual, THIN_GOLD in all (None in a variant: any gold), no
-        # more. THIN_SWING is the port's alone: False measures these rows without the SWING gate
-        'THIN_BUYERS': 3, 'THIN_TOP': 0.40, 'THIN_GOLD': 50000, 'THIN_SWING': True}
+        # the Buy-out of units at most THIN_TOP x usual, THIN_GOLD in all (None in a variant: any gold), never an
+        # Underpriced flip, and from DIP_BUYERS buyers on, where that gives none, the Dip of an item with 10 (FRV-1288,
+        # measured in FRV-377; no Dip until 1.267).
+        # THIN_SWING is the port's alone: None = that Buy-out at any swing, also one not known (FRV-1286); a number measures
+        # it under a gate (0.60 until 1.267)
+        'THIN_BUYERS': 3, 'THIN_TOP': 0.40, 'THIN_GOLD': 50000, 'THIN_SWING': None, 'DIP_BUYERS': 7}
 FLIP_MARGIN_BUY = FLIP['TARGET'] * (1 - AH_CUT) / (1 + FLIP['MARGIN'])   # the Dip's dearest unit x usual by the margin
 FLIP_NAME = {'under': 'Underpriced', 'buyout': 'Buy-out', 'dip': 'Dip'}
 FLIP_BURST_SHARE, FLIP_BURST_KEEP, FLIP_OLD_RECORD = 0.3, 0.15, 0.3   # FM.Buyers (Picks' Demand)
@@ -1507,7 +1513,8 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
     -> the list price, its Confidence, why there is none: FlipSeries.lister, or conf: the Confidence at the rule's own
     price), lim = {maxUnits, maxCost, any}. strategies: the hourly records have
     no full ladders, so the backtest runs only the Dip on them (FRV-137 did the same). An item with THIN_BUYERS to
-    under MIN_BUYERS buyers a day (a thin market, FRV-336; not with any) gets the Buy-out alone: its row has thin. A row's
+    under MIN_BUYERS buyers a day (a thin market, FRV-336; not with any) gets the Buy-out, whose row has thin, and from
+    DIP_BUYERS on an ordinary Dip (FRV-1288). A row's
     clear is the rule's own price (every unit of others under it is bought), sell the list price; ahead, the port's alone:
     the units of others that stay under the list price"""
     if not ladder:
@@ -1521,8 +1528,10 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
     if U < c['MIN_USUAL'] and not anyl:
         return None, 'usual price under 20c'
     buyers = st.get('buyers') or 0
-    # a thin market (FRV-336): an item with THIN_BUYERS to under MIN_BUYERS buyers a day, the Buy-out alone
+    # a thin market (FRV-336): an item with THIN_BUYERS to under MIN_BUYERS buyers a day, the Buy-out, from DIP_BUYERS on
+    # a Dip (FRV-1288)
     thin = not com and not anyl and c['THIN_BUYERS'] <= buyers < c['MIN_BUYERS'][False]
+    thin_dip = thin and buyers >= c['DIP_BUYERS']
     if buyers < c['MIN_BUYERS'][com] and not anyl and not thin:
         return None, 'too few buyers'
     listed = sum(q for _, q in ladder)
@@ -1581,7 +1590,8 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
                 and (lim.get('maxCost') is None or cost <= lim['maxCost']))
 
     full = best = unlisted = None   # unlisted: why the flip it would be is none, its listing
-    why = ('a thin market: a Buy-out only, of a market at 75% of its usual price or under' if thin
+    why = ('a thin market: a Buy-out or a Dip only, of a market at 75% of its usual price or under' if thin_dip
+           else 'a thin market: a Buy-out only, of a market at 75% of its usual price or under' if thin
            else 'no cheap units under a wall')
     if 'under' in strategies and not thin:
         units = cost = 0
@@ -1620,8 +1630,13 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
     why = unlisted or why
     if 'buyout' not in strategies and 'dip' not in strategies:
         return None, why
-    # the Dip's gates (a Buy-out passes them too): the market itself is under the usual price
+    # the Dip's gates (a Buy-out passes them too, with a swing of its own): the market itself is under the usual price
     rp = _robust_now(ladder, listed)
+
+    def swings(most):
+        """FM.FlipSwings: whether the price swings too much, most None = any swing that is known"""
+        swing = st.get('swing')
+        return swing is None or most is not None and swing >= most
     # a commodity's shallow dip (FRV-319): over the dip line and at most SHALLOW of usual
     shallow = rp > c['DIP'] * U
     if shallow and not (com and 'dip' in strategies and rp <= c['SHALLOW'] * U):
@@ -1631,9 +1646,9 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
             return None, unlisted or 'under usual for over a day: a new price, not a dip'
         if listed >= c['FLOOD'] * (st.get('listed72') or listed):
             return None, unlisted or 'a flood: 1.5 times the usual units listed'
-        swing, most_swing = st.get('swing'), c['SWING'][com]
-        if ((swing is None or most_swing is not None and swing >= most_swing)
-                and not (thin and not c['THIN_SWING'])):
+        # an item's Buy-out has a gate of its own, a thin market's none (FRV-1286); the Dip's comes after it
+        gate = c['SWING'][True] if com else c['THIN_SWING'] if thin else c['BUYOUT_SWING']
+        if swings(gate) and not (thin and gate is None):
             return None, unlisted or 'the price swings too much for a usual price'
         # a shallow Dip has no slide guard since 1.136 (FRV-376); SHALLOW_SLIDE measures the one it had
         if shallow and c['SHALLOW_SLIDE'] is not None:
@@ -1697,10 +1712,12 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
         if full:
             # the market has a Buy-out this pick's limits cannot pay for: no part of it and no wait behind the rest
             return None, 'the limits leave no buy-out of the units under the list price', full
-    if thin:
-        return None, unlisted or thin_why   # a thin market has no Dip (FRV-336)
+    if thin and not thin_dip:
+        return None, unlisted or thin_why   # under DIP_BUYERS buyers a day a thin market has no Dip (FRV-336, FRV-1288)
     if 'dip' not in strategies:
         return None, why
+    if not anyl and swings(c['SWING'][com]):
+        return None, unlisted or 'the price swings too much for a usual price'   # an item's Dip (FRV-1286)
     # a dear item's Dip (FRV-310, FRV-311): only a deeper dip, and none after a slide; the Buy-out above keeps the
     # general line, an amount you set passes
     if not com and U > c['DEAR'] and not anyl:
@@ -2712,6 +2729,8 @@ SWEEPS = [('MARGIN', 'margin after the cut', [0.10, 0.15, 0.20, 0.25, 0.30], Tru
           ('STOCK_DAYS', 'days of stock listed at most', [1, 2, 3, 4], True),
           ('SWING', 'the swing a Dip allows (item / commodity)',
            [(0.4, None), (0.5, None), (0.6, None), (0.8, None), (1.0, None), (0.6, 0.6), (0.6, 1.0)], True),
+          ('BUYOUT_SWING', 'the swing an item\'s Buy-out allows', [0.6, 0.8, 1.0], False),
+          ('DIP_BUYERS', 'an item\'s Dip from buyers a day', [5, 7, 10], True),
           ('CAP', 'the price a flip buys up to at most x usual', [1.0, 1.05, 1.10, 1.20], False),
           ('DIP', 'the dip line x usual', [0.65, 0.70, 0.75, 0.80], True),
           ('DEAR', 'a dear item: usual price over', [10000, 20000, 30000, 50000, 100000], True),
@@ -2804,7 +2823,7 @@ GUARDS = [(False, 'the rule', {}),
 FLIP_DRAWS = 4000   # resamples of the items (FRV-308's bootstrap, seed 7)
 # A thin market's Buy-out (FRV-336) as variants of its constants: (the line, the constants that differ). THIN_TOP 0.50
 # measures again the band from 40 to 50% of usual that FRV-336 left out; THIN_BUYERS 10 is the rule until 1.94 (none)
-THIN_VARIANTS = [('the rule: 3 to 10 buyers, units up to 40% of usual, 5g, SWING on', {}),
+THIN_VARIANTS = [('the rule: 3 to 10 buyers, units up to 40% of usual, 5g, any swing', {}),
                  ('units up to 30% of usual', {'THIN_TOP': 0.30}),
                  ('units up to 50% of usual', {'THIN_TOP': 0.50}),
                  ('units up to 60% of usual', {'THIN_TOP': 0.60}),
@@ -2814,8 +2833,8 @@ THIN_VARIANTS = [('the rule: 3 to 10 buyers, units up to 40% of usual, 5g, SWING
                  ('from 2 buyers a day', {'THIN_BUYERS': 2}),
                  ('from 4 buyers a day', {'THIN_BUYERS': 4}),
                  ('from 5 buyers a day', {'THIN_BUYERS': 5}),
-                 ('without the SWING gate', {'THIN_SWING': False}),
-                 ('units up to 50% of usual, without the SWING gate', {'THIN_TOP': 0.50, 'THIN_SWING': False})]
+                 ('a swing under 60% (FRV-1286: the rule until 1.267)', {'THIN_SWING': 0.60}),
+                 ('units up to 50% of usual, a swing under 60%', {'THIN_TOP': 0.50, 'THIN_SWING': 0.60})]
 
 
 def _flip_split(rows, dips):
@@ -3244,7 +3263,7 @@ def cmd_flips(m, args):
                 band = [r for r in rs if r['top'] > FLIP['THIN_TOP'] * r['U']]
                 t.append(['  of them over %d%% of usual' % (100 * FLIP['THIN_TOP'])] + _flip_thin_cells(band, split))
         _say('\nA thin market\'s Buy-out (FRV-336, measured in FRV-313: an item with %d to under %d buyers a day gets the '
-             'Buy-out alone, of units up to %d%% of usual and %s in all, the SWING gate on) with each of its constants, '
+             'Buy-out of units up to %d%% of usual and %s in all, at any swing) with each of its constants, '
              'on the full ladders (the hourly records have no exact ladders here: FRV-313 measured those apart). The '
              'rows with a strict count, their gold in, both strict counts, the halves of the days (split at %s), the '
              'share of %d draws over the items with a gain and 90%% of the draws'

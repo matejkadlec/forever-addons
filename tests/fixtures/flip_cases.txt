@@ -62,6 +62,9 @@
 # _at_77 and _lot_5_to_10g the 2 units at 83% their second batch lacked, each worked out by hand, and moved the refusal
 # to units at 85%. FRV-1285 (the swing gate is an item's alone) and FRV-1287 (a commodity from 50 buyers a day, 100 until
 # 1.264) added the cases at the end. No other row or reason changed.
+# FRV-1286 (an item's Buy-out to a swing of 0.8, a thin market's at any) made thin_swing and thin_swing_unknown the Buy-out
+# of thin_buyout; it and FRV-1288 (the Dip of an item from 7 buyers a day) added the cases at the end. No other row or
+# reason changed.
 
 case Deepfury_Bracers
 ladder 65599x1 88999x4
@@ -523,18 +526,18 @@ ladder 30000x1 40000x1
 st commodity=0 u72=200000 u7d=none buyers=5 listed72=2 swing=0.3 fresh=1 dep8=none
 expect kind=buyout units=1 top=30000 cost=30000 sell=39999 chance=0.8 expected=5839 thin=1
 
-# the price swings: the SWING gate of an item's Dip holds for it (0.6 or more, or not known)
+# the price swings: no gate of a thin market's Buy-out (FRV-1286), also where the swing is not known
 case thin_swing
 ladder 3000x1
 st commodity=0 u72=10000 u7d=none buyers=5 listed72=2 swing=0.6 fresh=1 dep8=none
-none the price swings too much for a usual price
+expect kind=buyout units=1 top=3000 cost=3000 sell=9500 chance=0.8 hours=0 expected=4687 worst=4006 thin=1
 
 case thin_swing_unknown
 ladder 3000x1
 st commodity=0 u72=10000 u7d=none buyers=5 listed72=2 swing=none fresh=1 dep8=none
-none the price swings too much for a usual price
+expect kind=buyout units=1 top=3000 cost=3000 sell=9500 chance=0.8 hours=0 expected=4687 worst=4006 thin=1
 
-# more cheap units than two listings sell: no Buy-out, and no Dip in a thin market
+# more cheap units than two listings sell: no Buy-out, and no Dip in a thin market under 7 buyers a day
 case thin_three_units
 ladder 3000x3
 st commodity=0 u72=10000 u7d=none buyers=5 listed72=3 swing=0.3 fresh=1 dep8=none
@@ -777,3 +780,95 @@ case commodity_40_buyers
 ladder 7000x5 10000x10
 st commodity=1 u72=10000 u7d=none buyers=40 listed72=15 swing=0.3 fresh=1 med24=10000 dep8=none
 none too few buyers
+
+# ---------------------------------------------------------------- an item's Buy-out swings more than its Dip (FRV-1286)
+# An item with 30 buyers a day: one listing is 5, a Buy-out 10 at most. The whole market 10 at 70s: the Buy-out of
+# commodity_buyout_swing_90, up to a swing of 0.8
+case item_buyout_swing_70
+ladder 7000x10
+st commodity=0 u72=10000 u7d=none buyers=30 listed72=10 swing=0.7 fresh=1 med24=10000 dep8=none
+expect kind=buyout units=10 top=7000 cost=70000 sell=9500 chance=0.8 hours=0 expected=14870 worst=63
+
+case item_buyout_swing_80
+ladder 7000x10
+st commodity=0 u72=10000 u7d=none buyers=30 listed72=10 swing=0.8 fresh=1 med24=10000 dep8=none
+none the price swings too much for a usual price
+
+case item_buyout_swing_unknown
+ladder 7000x10
+st commodity=0 u72=10000 u7d=none buyers=30 listed72=10 swing=none fresh=1 med24=10000 dep8=none
+none the price swings too much for a usual price
+
+# 20 at 70s are more than the 10 a Buy-out buys: a Dip of 5 at a swing of 0.5, none at 0.7, nor at 0.85
+case item_dip_swing_50
+ladder 7000x20 10000x20
+st commodity=0 u72=10000 u7d=none buyers=30 listed72=40 swing=0.5 fresh=1 med24=10000 dep8=none
+expect kind=dip units=5 top=7000 cost=35000 sell=9500 depth=15 batches=1
+
+case item_dip_swing_70
+ladder 7000x20 10000x20
+st commodity=0 u72=10000 u7d=none buyers=30 listed72=40 swing=0.7 fresh=1 med24=10000 dep8=none
+none the price swings too much for a usual price
+
+case item_dip_swing_85
+ladder 7000x20 10000x20
+st commodity=0 u72=10000 u7d=none buyers=30 listed72=40 swing=0.85 fresh=1 med24=10000 dep8=none
+none the price swings too much for a usual price
+
+# a thin market's Buy-out at a swing of 1.2; its lines hold there: 40% of usual, 5g in all
+case thin_swing_120
+ladder 3000x1
+st commodity=0 u72=10000 u7d=none buyers=5 listed72=2 swing=1.2 fresh=1 dep8=none
+expect kind=buyout units=1 top=3000 cost=3000 sell=9500 chance=0.8 hours=0 expected=4687 worst=4006 thin=1
+
+case thin_swing_120_over_40
+ladder 4100x1
+st commodity=0 u72=10000 u7d=none buyers=5 listed72=2 swing=1.2 fresh=1 dep8=none
+none a thin market: no unit at 40% of the usual price or under
+
+case thin_swing_120_over_5g
+ladder 60000x1
+st commodity=0 u72=200000 u7d=none buyers=5 listed72=2 swing=1.2 fresh=1 dep8=none
+none a thin market: a buy over 5g
+
+# ---------------------------------------------------------------- the Dip of an item from 7 buyers a day (FRV-1288)
+# One listing of 8 buyers a day is 1 unit (half of the 2.7 of 8h). 3 at 70s: over the 40% of a thin market's Buy-out, so
+# the Dip buys one; the 2 left under the 95s are 6 hours of buyers
+case dip_8_buyers
+ladder 7000x3 10000x5
+st commodity=0 u72=10000 u7d=none buyers=8 listed72=8 swing=0.3 fresh=1 med24=10000 dep8=none
+expect kind=dip units=1 top=7000 cost=7000 sell=9500 depth=2 batches=1
+
+case dip_7_buyers
+ladder 7000x3 10000x5
+st commodity=0 u72=10000 u7d=none buyers=7 listed72=8 swing=0.3 fresh=1 med24=10000 dep8=none
+expect kind=dip units=1 top=7000 cost=7000 sell=9500 depth=2 batches=1
+
+case dip_6_buyers
+ladder 7000x3 10000x5
+st commodity=0 u72=10000 u7d=none buyers=6 listed72=8 swing=0.3 fresh=1 med24=10000 dep8=none
+none a thin market: no unit at 40% of the usual price or under
+
+# the Dip keeps an item's gates there: the swing, and a dear item's line (75% of 10g is over its 70%)
+case dip_8_buyers_swing_70
+ladder 7000x3 10000x5
+st commodity=0 u72=10000 u7d=none buyers=8 listed72=8 swing=0.7 fresh=1 med24=10000 dep8=none
+none the price swings too much for a usual price
+
+case dip_8_buyers_dear
+ladder 75000x3 100000x5
+st commodity=0 u72=100000 u7d=none buyers=8 listed72=8 swing=0.3 fresh=1 med24=100000 dep8=none
+none an item over 5g: a Dip only at 70% of the usual price or under
+
+# a unit at 35% of usual: the thin market's Buy-out comes first. 0.80 x (90s 25c - 35s) - 0.20 x 6s 65c = 42s 87c; worst
+# 70s 06.25c - 35s = 35s 06.25c
+case thin_buyout_8_buyers
+ladder 3500x1
+st commodity=0 u72=10000 u7d=none buyers=8 listed72=2 swing=0.3 fresh=1 med24=10000 dep8=none
+expect kind=buyout units=1 top=3500 cost=3500 sell=9500 chance=0.8 hours=0 expected=4287 worst=3506 thin=1
+
+# never an Underpriced flip: the market of underpriced_at_12_buyers
+case thin_no_underpriced_8_buyers
+ladder 5000x1 9000x5
+st commodity=0 u72=10000 u7d=none buyers=8 listed72=6 swing=0.3 fresh=1 med24=10000 dep8=none
+none a thin market: a Buy-out or a Dip only, of a market at 75% of its usual price or under

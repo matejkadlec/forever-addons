@@ -155,14 +155,14 @@ H.test("flip rule: on 2,000 generated ladders no flip listed now leaves a listin
     H.eq(dips > 10, true, "and dips: " .. dips)
 end)
 
-H.test("flip rule: on 2,000 generated thin markets only a Buy-out, of units at 40% of usual, 5g at most (FRV-336)", function()
+H.test("flip rule: on 2,000 generated thin markets a Buy-out of units at 40% of usual, 5g at most, or from 7 buyers a Dip (FRV-336)", function()
     local FM = Load()
     local seed = 11
     local function Rand(n)
         seed = (seed * 1103515245 + 12345) % 2147483648
         return seed % n
     end
-    local buyouts, why = 0, {}
+    local buyouts, dips, why = 0, 0, {}
     for _ = 1, 2000 do
         local usual = 2000 + Rand(200000)
         local ladder, price, listed = {}, math.floor(usual * (5 + Rand(60)) / 100), 0
@@ -174,9 +174,13 @@ H.test("flip rule: on 2,000 generated thin markets only a Buy-out, of units at 4
         end
         local buyers = 3 + Rand(700) / 100 -- 3 to 9.99 a day
         local f, reason = FM.FlipRule(ladder, St(usual, listed, { buyers = buyers }))
-        if f then
+        if f and f.kind == "dip" then
+            dips = dips + 1
+            H.eq(buyers >= 7, true, "a Dip from 7 buyers a day (FRV-1288): " .. buyers)
+            H.same({ f.units, f.thin }, { 1 }, "one unit, an ordinary Dip")
+        elseif f then
             buyouts = buyouts + 1
-            H.same({ f.kind, f.thin }, { "buyout", true }, "a thin market's flip is a Buy-out")
+            H.same({ f.kind, f.thin }, { "buyout", true }, "a thin market's flip listed now is a Buy-out")
             H.eq(f.top <= 0.40 * usual, true, "its units at 40% of usual at most")
             H.eq(f.cost <= 50000, true, "5g at most")
             H.eq(f.units <= 2, true, "two listings of one unit at most")
@@ -189,6 +193,7 @@ H.test("flip rule: on 2,000 generated thin markets only a Buy-out, of units at 4
         end
     end
     H.eq(buyouts > 50, true, "enough thin Buy-outs to mean something: " .. buyouts)
+    H.eq(dips > 50, true, "and Dips: " .. dips)
     H.eq(why["a thin market: no unit at 40% of the usual price or under"], true, "the 40% line refuses some")
     H.eq(why["a thin market: a buy over 5g"], true, "and the 5g some")
 end)
@@ -409,7 +414,8 @@ H.test("flip rule: a commodity's shallow Dip from its records, after a slide too
     H.eq(now, 8200, "the robust price now is its third value")
     -- the watch's dip follows the swing gate too: an item's alone, a commodity's swing only has to be known (FRV-1285)
     local cheap, swings = { { 7000, 60 }, { 10000, 100 } }, "the price swings too much for a usual price"
-    for _, case in ipairs({ { true, 0.9, 7000 }, { true, 2, 7000 }, { true, nil, nil, swings }, { false, 0.9, nil, swings }, { false, 0.5, 7000 } }) do
+    for _, case in ipairs({ { true, 0.9, 7000 }, { true, 2, 7000 }, { true, nil, nil, swings }, { false, 0.9, nil, swings },
+        { false, 0.7, nil, swings }, { false, 0.5, 7000 } }) do -- (0.7: the Buy-out's gate alone is wider, FRV-1286)
         local st = Copy(steady)
         st.commodity, st.swing = case[1], case[2]
         local price, no = FM.FlipDip(cheap, st, 10000, FM.FLIP.DIP)
@@ -996,6 +1002,11 @@ H.test("flip picks: units you hold of a Buy-out the gold cannot pay for wait at 
     H.eq(row.kind, "buyout", "still a Buy-out of 2")
     H.eq(pick and pick.wait and pick.wait.dip or nil, nil,
         "no Dip wait behind 27 hours of buyers (Picks' own wait, HeldWait, may still apply)")
+    -- a price that swings 70%: the item's Buy-out as at 30%, but it would be no Dip, so what you hold waits as none (FRV-1286)
+    pick, out, row = HeldOfBuyout({ { 6000, 3 }, { 6500, 10 } },
+        { u72 = 10000, buyers = 108, listed72 = 13, swing = 0.7, fresh = true, conf = 0.8, floor = 100 }, 50000, 5)
+    H.same({ row.kind, row.cost }, { "buyout", 83000 }, "the market: the Buy-out of all 13 at a swing of 0.7")
+    H.eq(pick and pick.wait and pick.wait.dip or nil, nil, "and no Dip wait at a swing no Dip has")
 end)
 
 H.test("flip picks: an Underpriced row whose listings now make a Dip follows Exclude dip flips", function()
