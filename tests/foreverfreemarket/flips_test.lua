@@ -2,9 +2,9 @@
 -- FRV-137, its Confluence page "ForeverFreeMarket Flip: the strategies and the rule (Underpriced, Dip), with the backtest").
 -- Rules:
 --   * three strategies: Underpriced (cheap units of others under a wall at 85%+ of the usual price, bought in whole price
---     levels when they fit one listing's buyers, listed now just under the cheapest listing that stays, at most 110% of
---     the usual price), Buy-out (FRV-279: the whole market at most 75% of usual, fresh, no flood, a steady price, and
---     every unit under the list price fits two listings: all bought, listed now under what stays) and Dip (the same
+--     levels when they fit one listing's buyers, up to just under the cheapest listing that stays, at most 110% of the
+--     usual price), Buy-out (FRV-279: the whole market at most 75% of usual, fresh, no flood, a steady price, and
+--     every unit under its own price fits two listings: all bought, listed now) and Dip (the same
 --     gates, no Buy-out: one batch of the cheapest units with the margin, a commodity's clean Dip two (FRV-853), listed
 --     once the price is back at 95% of usual, behind at most 24 hours of buyers under its target, its chances from that
 --     depth, a commodity's also from a slide before it and a price over 1g (FRV-852))

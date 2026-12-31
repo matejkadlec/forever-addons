@@ -646,8 +646,8 @@ local TAB_TIPS = {
     end,
     flips = function()
         local lines = { "Items to buy and list again for more.",
-            "Underpriced, Buy-out: bought and relisted now under what stays. Dip: bought in a dip, listed once the price is back.",
-            "Vendor flips: bought from a vendor, only items that circulated in the last 3 days, sold at most at the usual price.",
+            "Underpriced, Buy-out: bought and listed again now, at the price that brings the most for its Confidence, the chance that it sells in 8h. Dip: bought in a dip, listed once the price is back.",
+            "Vendor flips: bought from a vendor and listed now the same way, only items that circulated in the last 3 days.",
             -- FRV-559
             "Min. Flip profit (Settings > Marketplace, Rows) hides the flips that earn less per item than a % of what one costs and / or an amount." }
         -- what a flip waits for (FRV-419), from the rule's constants (trade/calc/)
@@ -663,7 +663,7 @@ local TAB_TIPS = {
             "The selected row's listings show on the right, the bar under them adds up what its units cost up to its price. Select a row to check its price at the AH, or use Check all." }
     end,
     sell = function()
-        return { "What your bags hold that can go to the AH, with its price to list at: 1c under the cheapest of others, never under your own.",
+        return { "What your bags hold that can go to the AH, with its price to list at: the one that brings the most for its Confidence, the chance that it sells, never under your own while nobody is cheaper.",
             "Select a row to post it with the bar under the list." }
     end,
     learn = function()

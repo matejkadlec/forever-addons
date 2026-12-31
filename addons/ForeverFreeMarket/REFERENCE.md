@@ -2787,8 +2787,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     A flip (Underpriced, Buy-out, Dip, a Dip's units that wait) and the Flip tab stay at 8h. The action, the Deposit line and
     the Confidence line name it ("list 4 at 2g 10s for 2h", "75% at 2g 10s for 2h"), and a 2h pick says why: "For 2h an unsold
     unit loses 10c in place of 40c; 8h would be 79%". A plan that is held keeps each pick's length; an amount you set gets its length with that
-    amount and keeps it with "Keep edits"; every other pick gets it again with each new plan. Selling starts the item
-    with it.
+    amount and keeps it with "Keep edits"; every other pick gets it again with each new plan. Selling
+    chooses its own by the same price rule (1.261; until 1.260 it started the item with the pick's).
   * **The Confidence of a pick** (1.259, FRV-1022; `pick.conf`): the one number for how likely it sells, **The Confidence**
     (below) at the price it lists at, for its units and its length. For one that waits (Craft and wait, Stock, wait, a Dip) it is
     the chance that the price comes back times the Confidence of its listing at the target then (`pick.listConf`). The
@@ -2797,8 +2797,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     minutes, what lowers it the most, the item tooltip's reason line ("Few buyers: about 4 a day for your 3 units")
     * **Under 15% nothing is a pick** ("no fair chance to sell: 5% at 49g 89s 97c", rounded down); an amount you set still is one
     * It took the place of two numbers. **Sells**, the share of one 8h listing that sells (1.124 to 1.257, FRV-441, FRV-444:
-      `FM.SellShare` with your last ten listings of the item), which the Flip tab, the Sell tab's length and Min. price and the
-      Profit tab's Expected still count by. And the old **Conf.** (1.40 to 1.257), how far a pick's numbers could be trusted:
+      `FM.SellShare` with your last ten listings of the item), which Min. price's deposit and the
+      Profit tab's Expected still count by (the Sell tab's length until 1.260, the Flip tab had fixed shares until 1.261). And the old **Conf.** (1.40 to 1.257), how far a pick's numbers could be trusted:
       100% times 0.9 for an item not sold by you yet, 0.6 for estimated buyers or a price maybe cornered, 0.7 for little price
       history, 0.8 for estimated prices, for a station or a tool that could not be had or checked, 0.85 for over 4 days of
       others' stock, for a week not in profit or a flip no search had confirmed, 0.9 for few materials at their price, 35% to
@@ -4120,8 +4120,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   Expected profit, Worst case and a Why note of how the units were sized, which the columns show or, the sizing, the
   help's word "Vendor flip" and the Strategy column's tooltip say since 1.152, FRV-551), and right-click keeps
   **Track <NPC>**. The Vendor tab's rules come along: only items that
-  circulated in the last 3 days, sold at most at the usual price (the Flip tab's tooltip says so; its footer until
-  1.97), Hide outlier rows hides one
+  circulated in the last 3 days (the Flip tab's tooltip says so; its footer until
+  1.97; until 1.261 also sold at most at the usual price), Hide outlier rows hides one
   listed at 10 times its vendor price or more. Favorites and the Watchlist take a Vendor flip as an item's best use
   like any other Flip row. Until 1.88 the Vendor tab's columns were Item, PPG, Vendor price, List at, On AH, C/8h,
   C/24h and Vendor (the NPC and zone, "limited n" in orange first)
