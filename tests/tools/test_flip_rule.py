@@ -422,14 +422,14 @@ class FlipGuardsTest(unittest.TestCase):
 
     def test_shallow_dip_variants(self):
         # the guards table's variants of a commodity's shallow Dip (FRV-319; the rule's cases are in the shared file):
-        # a commodity at 82% of its 2g, 300 buyers a day, one batch of 6 at 1g 64s is 9g 84s; clean, it buys all 10 of
-        # those units, up to two batches (FRV-853), the lot's gold is one batch's
+        # a commodity at 82% of its 2g, 300 buyers a day, one batch of 6 at 1g 64s is 9g 84s; clean, it buys 12, two
+        # batches (FRV-853), 2 of them at 1g 66s (FRV-1284), the lot's gold is one batch's
         st = {"commodity": True, "u72": 20000, "buyers": 300, "listed72": 150, "swing": 0.3, "fresh": True,
               "med24": 20000}
         ladder = [(16400, 10), (16600, 40), (20000, 100)]
         # the rule takes a lot up to 10g (FRV-376); the lot up to 5g (the rule until 1.135) refuses it, naming its gold
         row = fa.flip_rule(ladder, dict(st))[0]
-        self.assertEqual((row["kind"], row["units"], row["cost"], row["shallow"]), ("dip", 10, 164000, True))
+        self.assertEqual((row["kind"], row["units"], row["cost"], row["shallow"]), ("dip", 12, 197200, True))
         # one batch of every Dip (the rule until FRV-853)
         row = fa.flip_rule(ladder, dict(st), c=dict(fa.FLIP, DIP_BATCHES=1))[0]
         self.assertEqual((row["kind"], row["units"], row["cost"], row["shallow"]), ("dip", 6, 98400, True))
@@ -437,7 +437,15 @@ class FlipGuardsTest(unittest.TestCase):
                          (None, "a shallow dip: a buy over 5g"))
         # a lot of any gold
         row = fa.flip_rule(ladder, dict(st), c=dict(fa.FLIP, SHALLOW_COST=None))[0]
-        self.assertEqual((row["kind"], row["units"], row["cost"], row["shallow"]), ("dip", 10, 164000, True))
+        self.assertEqual((row["kind"], row["units"], row["cost"], row["shallow"]), ("dip", 12, 197200, True))
+        # its units up to 82% of usual (the rule until 1.264, FRV-1284)
+        row = fa.flip_rule(ladder, dict(st), c=dict(fa.FLIP, SHALLOW_BUY=0.82))[0]
+        self.assertEqual((row["kind"], row["units"], row["cost"]), ("dip", 10, 164000))
+        # the swing gate per kind (FRV-1285): none for a commodity, 0.6 of an item in a variant (the rule until 1.264)
+        swung = dict(st, swing=0.9)
+        self.assertEqual(fa.flip_rule(ladder, dict(swung))[0]["kind"], "dip")
+        self.assertEqual(fa.flip_rule(ladder, dict(swung), c=dict(fa.FLIP, SWING={False: 0.6, True: 0.6}))[:2],
+                         (None, "the price swings too much for a usual price"))
         # the slide guard the shallow Dip had until 1.135 (SHALLOW_SLIDE, the port's alone): after a day at 94% of
         # usual, and without a price of the day before, the rule's row stays, the variant refuses it
         slid = dict(st, med24=18800)
@@ -458,7 +466,7 @@ class FlipGuardsTest(unittest.TestCase):
         self.assertAlmostEqual(fa.FLIP_MARGIN_BUY, 0.752083, places=6)
         margin = dict(fa.FLIP, SHALLOW_BUY=fa.FLIP_MARGIN_BUY)
         self.assertEqual(fa.flip_rule(ladder, dict(st), c=margin)[:2],
-                         (None, "a shallow dip: no unit at 82% of the usual price or under"))
+                         (None, "a shallow dip: no unit at 84% of the usual price or under"))
         # a dip under the rule's own line is the rule's Dip either way, with the margin's units
         deep = [(14000, 60), (20000, 100)]
         plain = fa.flip_rule(deep, dict(st))[0]
@@ -471,6 +479,13 @@ class FlipGuardsTest(unittest.TestCase):
         self.assertEqual(fa.flip_rule(cheap, dict(st1), strategies=("dip",))[0]["shallow"], True)
         self.assertEqual(fa.flip_rule(cheap, dict(st1), strategies=("under", "buyout"))[:2],
                          (None, "no cheap units under a wall"))
+
+    def test_sweeps_hold_the_rule(self):
+        # each constant is measured at the rule's own value too, the pairs of FLIP_PER_KIND as an item's and a commodity's
+        for name, _, values, _ in fa.SWEEPS:
+            rule = fa.FLIP[name]
+            self.assertIn((rule[False], rule[True]) if name in fa.FLIP_PER_KIND else rule, values, name)
+        self.assertEqual(fa._sweep_value((0.6, None), "SWING"), "0.6/off")
 
     def test_halves_and_bootstrap(self):
         def row(key, t, cost, gold):

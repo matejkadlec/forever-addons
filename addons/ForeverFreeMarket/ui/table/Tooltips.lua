@@ -154,7 +154,7 @@ end
 -- repeated there (FRV-551); onList: a row of Favorites, Ignored or the Watchlist, whose columns show none of them,
 -- keeps them
 -- The Backtest header (FRV-428): its numbers and a Dip's chances were measured on the author's realm, an estimate on
--- another (FLIP.BACKTEST: tools/fm_analyze.py flips on 45.8 days to 2026-12-30)
+-- another (FLIP.BACKTEST: tools/fm_analyze.py flips on 46.1 days to 2026-12-31)
 local BACKTEST_HEAD = "Backtest" .. GREY .. "  measured on the author's realm, Nov to Dec 2026|r"
 local function FlipTooltip(row, onList)
     if row.kind == "vendor" then return VendorTooltip(row, onList) end -- a Vendor flip (FRV-327)

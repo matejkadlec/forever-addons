@@ -1,11 +1,20 @@
 # Changelog: Forever Free Market
 
-## 1.265.0
+## 1.266.0
 
 - **Buying:** an auction whose item the game has not loaded yet no longer reads "[]". It shows the item's name from the list on the left, in the listings and in the bar, and gets its full name as soon as the game has loaded it, without a new search. Selling's listings show the name too
 - **Buying:** gear whose "of the ..." is not known yet is marked "loading". Buy leaves it out until it is known, so it never buys another variant than the one you want. On a row of the whole item a click on that auction still buys it
 - **Upgrades:** the "Buy this listing" window keeps its item loaded, as Buying does. Buy waits up to 3 seconds for it ("Loading the item..."), and the window says while the game is still loading the scan's list
 - **Upgrades:** when an auction has to be looked up again before you can buy it, the window says so ("Buy waits: the list is checked.") and no longer speaks of a click without an answer
+
+## 1.265.0
+
+- **Flip, Picks:** more flips of commodities (materials, potions and other goods sold by the unit), as 46 days of prices showed that they pay:
+  - A commodity whose price moves up and down a lot is flipped too when it is cheap (Dip and Buy-out). Until now it was left out as "the price swings too much for a usual price". An item sold per auction still is
+  - A shallow Dip buys units up to 84% of the usual price, 82% until now
+  - A commodity needs 50 buyers a day, 100 until now
+  - The Backtest lines of the tooltips are measured again with these rules
+- **Price watch:** "% under its usual price" follows the same rule, so it also tells you about a commodity whose price moves a lot
 
 ## 1.264.5
 

@@ -1352,8 +1352,12 @@ RECORD_DAYS = 2
 
 FLIP = {'MARGIN': 0.20, 'CAP': 1.10, 'WALL_MIN': 0.85, 'WALL_UNITS': 3, 'WALL_SHARE': 0.10, 'DIP': 0.75,
         'DEAR': 50000, 'DIP_DEAR': 0.70, 'SLIDE': 0.95,   # FRV-310, FRV-311: the Dip of an item over 5g
-        'TARGET': 0.95, 'FLOOD': 1.5, 'STOCK_DAYS': 2, 'SWING': 0.60,
-        'MIN_BUYERS': {False: 10, True: 100}, 'BATCH': {False: 0.5, True: 0.06},
+        'TARGET': 0.95, 'FLOOD': 1.5, 'STOCK_DAYS': 2,
+        # FRV-1285 (measured in FRV-377): the swing gate is an item's alone. None = a commodity's Dip and Buy-out at any
+        # swing that is known (0.60 until 1.264)
+        'SWING': {False: 0.60, True: None},
+        'MIN_BUYERS': {False: 10, True: 50},   # FRV-1287: a commodity 100 until 1.264
+        'BATCH': {False: 0.5, True: 0.06},
         # FRV-1025: under this Confidence a flip listed now is none. LIST_OWN is the port's alone: True measures the list
         # price until 1.261, the rule's own, with its Confidence
         'LEAST': 0.15, 'LIST_OWN': False,
@@ -1391,10 +1395,11 @@ FLIP = {'MARGIN': 0.20, 'CAP': 1.10, 'WALL_MIN': 0.85, 'WALL_UNITS': 3, 'WALL_SH
                                  'slid': {'p8': 0.20, 'p24': 0.34, 'p48': 0.57, 'hours': 41}}}},
         'MIN_RECORDS': 24,
         # FRV-319: a commodity's shallow Dip: the robust price over DIP and at most SHALLOW x usual, units up to
-        # SHALLOW_BUY x usual, one batch of them SHALLOW_COST at most (None in a variant: any gold; 5g until 1.135).
+        # SHALLOW_BUY x usual (0.82 until 1.264, FRV-1284), one batch of them SHALLOW_COST at most (None in a variant: any
+        # gold; 5g until 1.135).
         # SHALLOW_SLIDE is the port's alone: None = after a slide too (FRV-376, measured in FRV-357); a number measures
         # the guard the shallow Dip had until 1.135 (the 24h median known and at that x usual or more, 0.95)
-        'SHALLOW': 0.87, 'SHALLOW_BUY': 0.82, 'SHALLOW_COST': 100000, 'SHALLOW_SLIDE': None,
+        'SHALLOW': 0.87, 'SHALLOW_BUY': 0.84, 'SHALLOW_COST': 100000, 'SHALLOW_SLIDE': None,
         # FRV-336 (measured in FRV-313): a thin market, an item with THIN_BUYERS to under MIN_BUYERS buyers a day, gets
         # the Buy-out alone, of units at most THIN_TOP x usual, THIN_GOLD in all (None in a variant: any gold), no
         # more. THIN_SWING is the port's alone: False measures these rows without the SWING gate
@@ -1626,7 +1631,9 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
             return None, unlisted or 'under usual for over a day: a new price, not a dip'
         if listed >= c['FLOOD'] * (st.get('listed72') or listed):
             return None, unlisted or 'a flood: 1.5 times the usual units listed'
-        if (st.get('swing') is None or st['swing'] >= c['SWING']) and not (thin and not c['THIN_SWING']):
+        swing, most_swing = st.get('swing'), c['SWING'][com]
+        if ((swing is None or most_swing is not None and swing >= most_swing)
+                and not (thin and not c['THIN_SWING'])):
             return None, unlisted or 'the price swings too much for a usual price'
         # a shallow Dip has no slide guard since 1.136 (FRV-376); SHALLOW_SLIDE measures the one it had
         if shallow and c['SHALLOW_SLIDE'] is not None:
@@ -1720,7 +1727,7 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
     if units < 1:
         if ladder[0][0] <= ymax and not (under and ladder[0][0] >= under):
             return None, 'the limits leave no buy'
-        return None, ('a shallow dip: no unit at 82% of the usual price or under' if shallow
+        return None, ('a shallow dip: no unit at 84% of the usual price or under' if shallow
                       else 'the dip is not deep enough for the margin')
     promised = units * z * cut - cost
     if promised < c['MIN_PROFIT']:
@@ -2697,18 +2704,21 @@ def _flip_depth_rows(rows, rows_off, c=FLIP):
 
 
 # each constant, its values, and whether the Dip on the hourly records reads it (BUYOUT is the Buy-out's, LIST_OWN and
-# CAP is Underpriced's and the Buy-out's, the depth is not known on the hourly records)
+# CAP is Underpriced's and the Buy-out's, the depth is not known on the hourly records). FLIP_PER_KIND: a value is a pair,
+# an item's and a commodity's
+FLIP_PER_KIND = ('MIN_BUYERS', 'SWING')
 SWEEPS = [('MARGIN', 'margin after the cut', [0.10, 0.15, 0.20, 0.25, 0.30], True),
-          ('MIN_BUYERS', 'buyers a day (item / commodity)', [(5, 50), (10, 100), (15, 150), (20, 200)], True),
+          ('MIN_BUYERS', 'buyers a day (item / commodity)', [(5, 50), (10, 25), (10, 50), (10, 100), (20, 200)], True),
           ('STOCK_DAYS', 'days of stock listed at most', [1, 2, 3, 4], True),
-          ('SWING', 'the swing a Dip allows', [0.4, 0.5, 0.6, 0.8, 1.0], True),
+          ('SWING', 'the swing a Dip allows (item / commodity)',
+           [(0.4, None), (0.5, None), (0.6, None), (0.8, None), (1.0, None), (0.6, 0.6), (0.6, 1.0)], True),
           ('CAP', 'the price a flip buys up to at most x usual', [1.0, 1.05, 1.10, 1.20], False),
           ('DIP', 'the dip line x usual', [0.65, 0.70, 0.75, 0.80], True),
           ('DEAR', 'a dear item: usual price over', [10000, 20000, 30000, 50000, 100000], True),
           ('DIP_DEAR', 'a dear item\'s dip line x usual (0.75: none)', [0.65, 0.70, 0.75], True),
           ('SLIDE', 'no Dip of a dear item: 24h median under x usual (0: off)', [0, 0.90, 0.95, 1.0], True),
           ('SHALLOW', 'a commodity\'s shallow dip up to x usual (0.75: none)', [0.75, 0.80, 0.84, 0.87, 0.90], True),
-          ('SHALLOW_BUY', 'a shallow dip\'s units up to x usual', [0.78, 0.80, 0.82, 0.84], True),
+          ('SHALLOW_BUY', 'a shallow dip\'s units up to x usual', [0.80, 0.82, 0.84, 0.86], True),
           ('SHALLOW_COST', 'a shallow dip\'s lot at most', [20000, 50000, 100000, 200000, None], True),
           ('SHALLOW_SLIDE', 'no shallow Dip: 24h median under x usual (off: none)', [None, 0.90, 0.95, 1.0], True),
           ('BUYOUT', 'a Buy-out: listings at most', [1, 2, 3], False),
@@ -2773,7 +2783,7 @@ def _sweep_value(v, name=None):
         return money(v) if v is not None else 'any gold'
     if name == 'SHALLOW_SLIDE' and v is None:
         return 'off'
-    return '/'.join(str(x) for x in v) if isinstance(v, tuple) else str(v)
+    return '/'.join('off' if x is None else str(x) for x in v) if isinstance(v, tuple) else str(v)
 
 
 # The Dip's guards (FRV-310, FRV-311) and the shallow Dip of commodities (FRV-319) as variants of the constants, each
@@ -2783,7 +2793,7 @@ GUARDS = [(False, 'the rule', {}),
           (False, 'without the slide guard (SLIDE 0)', {'SLIDE': 0}),
           (False, 'without a dear item\'s dip line (DIP_DEAR = DIP)', {'DIP_DEAR': FLIP['DIP']}),
           (False, 'without both (the rule until 1.91)', {'SLIDE': 0, 'DIP_DEAR': FLIP['DIP']}),
-          (True, 'the rule (a shallow Dip: up to 87% of usual, bought up to 82%, after a slide too, the lot up to 10g)',
+          (True, 'the rule (a shallow Dip: up to 87% of usual, bought up to 84%, after a slide too, the lot up to 10g)',
            {}),
           (True, 'without the shallow Dip (the rule until 1.91)', {'SHALLOW': FLIP['DIP']}),
           (True, 'a shallow Dip not after a slide (FRV-376: the rule until 1.135)', {'SHALLOW_SLIDE': FLIP['SLIDE']}),
@@ -3175,12 +3185,12 @@ def cmd_flips(m, args):
             res = []
             for v in values:
                 c = dict(FLIP)
-                c[name] = {False: v[0], True: v[1]} if name == 'MIN_BUYERS' else v
+                c[name] = {False: v[0], True: v[1]} if name in FLIP_PER_KIND else v
                 rs = rows_of(c)
                 g, cost, n = _flip_gold(rs)
                 gn, cn, _ = _flip_gold(rs, 'g_new')
                 res.append((v, g, cost, n, gn, cn, _flip_gold(dips_of(c)) if hourly else None))
-            now = (FLIP[name][False], FLIP[name][True]) if name == 'MIN_BUYERS' else FLIP[name]
+            now = (FLIP[name][False], FLIP[name][True]) if name in FLIP_PER_KIND else FLIP[name]
             # the best value only where the values earn different gold (no rows: none is best; None is a value here)
             nothing = object()
             best = max(res, key=lambda x: x[1])[0] if len({_round(x[1]) for x in res}) > 1 else nothing
@@ -5390,7 +5400,10 @@ HOLD = {'TARGET': 0.95,        # back: the robust price at 95% of usual or more 
         'NEW_DIP': 0.87,       # a new dip: yesterday's price at 87% of usual or more
         'DAYS': 7, 'MIN_DAYS': 4,   # usual: the median price of the 7 days before, 4 of them priced
         'DAY_PRICES': 4,       # a day's price: the median robust price of its 4+ records with one, else its rollup
-        'THIN': 5,             # rows down to a fifth of the Flip's MIN_BUYERS, thin under MIN_BUYERS
+        # liquid: this many buyers a day (the Flip's until 1.264; its commodity gate is 50 since, FRV-1287, and the holds
+        # stay comparable with docs/invest-holds.md)
+        'MIN_BUYERS': {False: 10, True: 100},
+        'THIN': 5,             # rows down to a fifth of MIN_BUYERS, thin under MIN_BUYERS
         'RECORDS': 60, 'START': 24,   # an item with 60+ records, entries from its 25th
         'CHEAP': 0.85,         # materials: a day at 85% of usual or under without a slide is a day to stock up
         'STOCK_UP': 3}         # ... with the use of the next 3 days, at most once in 3 days
@@ -5709,7 +5722,7 @@ def hold_rows(s, prices, c=HOLD, waits=HOLD_WAITS, trends=HOLD_TRENDS, skipped=N
             continue
         st = s.signals(i)
         buyers = st.get('buyers') or 0
-        if buyers < FLIP['MIN_BUYERS'][com] / c['THIN']:
+        if buyers < c['MIN_BUYERS'][com] / c['THIN']:
             continue
         lad = s.ladder(i)
         if not lad:
@@ -5720,7 +5733,7 @@ def hold_rows(s, prices, c=HOLD, waits=HOLD_WAITS, trends=HOLD_TRENDS, skipped=N
         flip, why = flip_rule(lad, st, strategies=('dip',))[:2]
         base = {'key': s.key, 't': t0, 'c': com, 'U': U, 'rp': rp0, 'dev': dev, 'slope': slope, 'y1': y1,
                 'stock': listed / buyers, 'flip': bool(flip), 'why': None if flip else why,
-                'thin': buyers < FLIP['MIN_BUYERS'][com]}
+                'thin': buyers < c['MIN_BUYERS'][com]}
         for v in todo:
             kind, days = v
             if kind == 'dip':
@@ -5785,7 +5798,7 @@ def hold_stock(s, prices, c=HOLD, hours=HOLD_STOCK, skipped=None):
         if not u or (last_t - t0) / 3600 < 24 + HOLD_FOLLOW:
             continue
         buyers = s.signals(i).get('buyers') or 0
-        if buyers < FLIP['MIN_BUYERS'][com]:
+        if buyers < c['MIN_BUYERS'][com]:
             continue
         U, slope, y1 = u
         n = max(1, int(math.floor(FLIP['BATCH'][com] * buyers * 8 / 24)))
@@ -6023,7 +6036,7 @@ def cmd_holds(m, args):
          'three listings of 8 covered hours (the clock runs only inside record intervals of at most 8h, FRV-355; a hold\'s '
          'own listings the same) 1c under the robust price then (never above the one before), a unit not sold losing '
          'its deposit each time, what is left at half its last price; a sale without 24 covered hours of records '
-         'after it is left out and its rows counted ("left out"), as flips does. Liquid = the Flip\'s MIN_BUYERS (10 '
+         'after it is left out and its rows counted ("left out"), as flips does. Liquid = at least MIN_BUYERS (10 '
          'buyers a day, a commodity 100), thin = a fifth of that up to it. The range: the 5%% and 95%% points of strict gold / cost over '
          '%d draws of the items (an item with all its rows, seed 7)' % draws)
     _say('\nDip hold: at a robust price at %d%% of usual or under, every unit at or under %d%% of usual x %.2f / %.2f '

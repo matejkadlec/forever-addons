@@ -196,7 +196,7 @@ local RISE_TIP = "Met when fewer than Min. units of others are listed under this
 local CHANGE_TIP = "Met when the price moved this many percent from the price at the last notification (the first time: the price when you saved the watch), in the direction chosen; with \"and at least\" also by that much. Each notification moves the reference to the price then, so a steady slide notifies once per step."
 local UNITS_TIP = "The price that counts is that of the Nth cheapest unit of others: with 20, a single cheap unit does not trip Drops to. Your own auctions never count."
 -- the conditions that follow the market by themselves (FRV-150)
-local DIP_TIP = "A dip, as the Flip tab calls it: met when the market is at least this many percent under the item's usual price, the one the Flip tab uses (the lower of the median robust price of the last 72 hours and of the 7 days before today; an item needs 24 scans for it). The Flip tab's test decides: the price where a few units of others wait (one cheap unit is no dip), not under usual for over a day already, no flood of listings, a price that does not swing; the price that counts (Min. units) must be under it too. It moves with the usual price: no price to type. 25% (the default) is the depth the Flip tab calls a dip. It notifies once; then it stays met and silent until a later check finds the price 3% above the dip price."
+local DIP_TIP = "A dip, as the Flip tab calls it: met when the market is at least this many percent under the item's usual price, the one the Flip tab uses (the lower of the median robust price of the last 72 hours and of the 7 days before today; an item needs 24 scans for it). The Flip tab's test decides: the price where a few units of others wait (one cheap unit is no dip), not under usual for over a day already, no flood of listings, for an item sold per auction (no commodity) a price that does not swing; the price that counts (Min. units) must be under it too. It moves with the usual price: no price to type. 25% (the default) is the depth the Flip tab calls a dip. It notifies once; then it stays met and silent until a later check finds the price 3% above the dip price."
 -- the feed's snapshots only where its AddOn is installed (FRV-432)
 local LOW_TIP = "Met when the price is at or under the lowest price of others of these days: today and the days before it (scans, " .. FM.IfFeed("feed snapshots, ", "") .. "daily rollups and your searches of the item; the data being checked left out). An item with fewer days of data uses the days it has; 1 is today alone. It notifies once; then it stays met and silent until a later check finds the price 3% above that low."
 local AGAIN_TIP = "For an item nobody else lists: met when others list it again (at least Min. units of them) after a check found none. It notifies once, and again only after the item was gone and came back."
@@ -254,7 +254,7 @@ end
 
 -- The light grey notes of the conditions without a price (FRV-150): the price each is about now, from the boxes as typed.
 -- Under usual names the dip price, not a price that meets it alone: the Flip tab's dip test decides (the price where a
--- few units wait, a fresh dip, no flood, a steady price), so the last check's reason it saw no dip follows
+-- few units wait, a fresh dip, no flood, an item's steady price), so the last check's reason it saw no dip follows
 local function MarketNotes(w, now)
     local pct = tonumber(w.dip.box:GetText() or "")
     local usual = FM.WatchUsual and FM.WatchUsual(w.key, now)
