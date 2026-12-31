@@ -195,7 +195,7 @@ class HoldRowsTest(unittest.TestCase):
         rows = self.rows(s, lambda d: 1000)
         self.assertEqual({v: [(r["t"] - T0) / HOUR for r in rs] for v, rs in rows.items() if v[0] == "dip"},
                          {("dip", 2): [40.0, 120.0], ("dip", 3): [40.0], ("dip", 5): [40.0], ("dip", 7): []})
-        # nobody buys: under a fifth of the Flip's MIN_BUYERS, no hold at all
+        # nobody buys: under a fifth of MIN_BUYERS, no hold at all
         s = series(lambda k: 800 if 40 <= k < 50 else 1000, hours=220)
         self.assertEqual([r for rs in self.rows(s, lambda d: 1000).values() for r in rs], [])
 

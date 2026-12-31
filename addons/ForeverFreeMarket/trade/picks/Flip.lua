@@ -652,7 +652,7 @@ local function EvaluateFlip(c)
     -- an amount you set for this pick in the table (FRV-154, FRV-188: P.want, what it still buys of your number): it
     -- buys up to that many, whatever the market's mood, its share of the gold and your minimum profit say; the flip
     -- rule's prices still hold (whole price levels listed under what stays; a dip's margin; a commodity's shallow dip
-    -- its units up to 82% of usual, FLIP.SHALLOW_BUY, while your number passes its 10g gate: FRV-340, FRV-376)
+    -- its units up to 84% of usual, FLIP.SHALLOW_BUY, while your number passes its 10g gate: FRV-340, FRV-376)
     local want = PP.P.want[row.key]
     if Yours(row.key) > 0 and not want then return nil, "you list it yourself" end
     local d = Demand(row.key)

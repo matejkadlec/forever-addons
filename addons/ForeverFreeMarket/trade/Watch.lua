@@ -10,7 +10,7 @@ local _, FM = ...
 -- and three that follow the market by themselves, no price typed in (FRV-150):
 --   b  "N % under its usual price" (a dip): the Flip tab's dip test at that depth (FM.FlipDip on FM.FlipSignals and its
 --      usual price FM.FlipUsual, trade/calc/FlipRule.lua: one rule for both; the robust price of the ladder, a fresh dip, no
---      flood, a steady price), and the price that counts at most (100 - N) % of the usual price too; 25 % by default,
+--      flood, an item's steady price), and the price that counts at most (100 - N) % of the usual price too; 25 % by default,
 --      the Flip tab's dip depth FLIP.DIP
 --   y  "Cheapest of the last N days": the price is at or under the lowest price of others of those days (today and the
 --      N - 1 before it, the data checked left out: per-scan records, daily rollups, your searches; an item with fewer
