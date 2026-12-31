@@ -100,7 +100,7 @@ and the ones the best fit below marks). Only the latest snapshot has them: the n
 `last`, and the item's price history stays per item ID. A Battle.net feed import brings the feed's own (1.55, FRV-201:
 the feed reads the same numbers from the API's item auctions; a feed from an older feed program or server brings none,
 and `FM.GearSnapshot()` is nil until the next deep scan then). The extra link read costs one `GetReplicateItemLink` per gear
-auction (about 108,000 of the maintainer's 282,000 on 2026-11-25), the walk still reads 2,000 auctions per frame: `/ffm
+auction (about 108,000 of the maintainer's 282,000 on 2026-11-25), the walk reads what a frame has time for (below, How the work is spread): `/ffm
 scanlog` shows how long reading the list took, the time spent reading and the gear links read.
 
 **Gear links read again** (1.61, FRV-215). A link whose name is empty (`|h[]|h`: the client has not loaded the item's
@@ -110,7 +110,7 @@ about 4 in 10 gear auctions were unread, and the Upgrades tab knew no suffix for
 the walk keeps those auctions aside (`FM.VARIANT_LATER`, `snap.unread`) and, before the snapshot is saved, asks the
 client for their items' data (`C_Item.RequestLoadItemDataByID`, 200 items per tick, none for an item already loaded:
 `C_Item.IsItemDataCachedByID`), waits for the answers (`ITEM_DATA_LOAD_RESULT` / `GET_ITEM_INFO_RECEIVED`), at most 8
-seconds, and reads each of those auctions' links once more, 2,000 per frame; the full scan's list stays in the client
+seconds, and reads each of those auctions' links once more, by the frame's time as the walk; the full scan's list stays in the client
 until the next one, so its indexes still name the same auctions (Auctionator's own full scan reads late links the
 same way). An auction whose link still has no name stays under the empty variant. The walk is complete before this
 second reading, so closing the Auction House during it ends only the reading: the links not read again stay under
@@ -860,7 +860,13 @@ builds it from Blizzard's Battle.net API (format and budget:
 [`docs/releasing.md`](../../docs/releasing.md#market-data)). It gives a new player prices and a week of history before his
 first scan. Tests: `marketdata_test.lua`.
 
-* **Reading** (`FM.ReadPack`): at login the index loads, then the folder of your region (`GetCurrentRegionName()`) alone. A
+* **When it is read** (1.273, FRV-1225): nothing of it in the login's own frame. From the next one on the index loads, then
+  the folder of your region, a frame each, then the pack is read in pieces (`FM.InPieces`), for about a second. `FM.pack` is nil
+  until its house is known and all of it is read, then it is there at once. Meanwhile every pass waits (`FM.PackReading`), also
+  with the marketplace open, so no row is made without its prices only to be made again; the Items tab's pass and the rest in
+  the background wait too. A house not known yet waits for a feed import, whose snapshot can tell it; a deep scan saved
+  meanwhile is looked at once the pack is there
+* **Reading** (`FM.ReadPack`): the index, then the folder of your region (`GetCurrentRegionName()`) alone. A
   pack is checked whole before anything of it is used: the format's version, the source, a head that fits together, not
   from the future, at most 30 days old (Blizzard's terms), every line whole and as many as the head names. One that fails
   is ignored with its reason (`/ffm debug market`, `/ffm status`, Settings > About). An item's line is turned into numbers
@@ -902,8 +908,9 @@ first scan. Tests: `marketdata_test.lua`.
   (`FM.PackLogout`), and one ever left behind is taken out at load. Measured on the maintainer's data (8,021 items): the
   same session with and without the pack differs in that one line
 * **What it costs** (lua5.1, the maintainer's data and house of 7,913 items, 0.9 MB of text): 0.04 to 0.06 s to load the
-  region's folder and 0.1 s to read the pack at login, 0.17 s more when its prices stand in; 1 to 2 MB of memory. Not yet
-  verified in game: that `GetCurrentRegionName()` answers "EU" there, and the login's time
+  region's folder, in one frame, then 0.1 s of work to read the pack, 0.17 s more when its prices stand in and 0.2 s when the
+  house is looked for, over 20 to 60 frames; 1 to 2 MB of memory. Until 1.272 all of it stood in the login, 0.12 to 0.35 s. Not
+  yet verified in game: that `GetCurrentRegionName()` answers "EU" there, and the first frames' time
 
 ## Shared channel (1.235, FRV-819: share/)
 
@@ -4983,7 +4990,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   with source `api` (Backfill of "Past 3 days" skips them: their items only have records when something
   changed). Feed records only exist when something happened or the market changed, else a full record every 4
   hours (never `=`: the record it refers to may be skipped). Records never land before an item's newest record, so an
-  import cut short by a /reload is safe to repeat; deep scans wait while an import runs (`FM.feedImporting`).
+  import cut short by a /reload is safe to repeat; deep scans wait while an import runs (`FM.feedImporting`). Nothing of it
+  runs in the login's own frame (1.273, FRV-1225; 0.3 s of it until then): the file loads in the next one, what is new in it is
+  looked up in the one after, then the records go in by each frame's time; what waits for an import waits from the login on.
   Only the realm bucket the feed was matched to imports (`bucket`), `ForeverMarketDB.feedImported[bucket]` tells
   the feed what the game already has.
 * **The settings page** (`/ffm options`, the gear in the window's title bar; 1.85, FRV-255: tabs; one long column of options
@@ -5663,6 +5672,16 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
     skill-up, a vendor's goods, a character forgotten) calls `FM.ForgetSources()`, never `FM.sources = nil`. They are built
     again in pieces, behind a pass, a fight, a scan and an import; whoever needs them before gets whole ones at once
     (`FM.Sources()`). A build during which they are forgotten again starts again, at most 3 times.
+  * **Reading a deep scan's list** (1.273, FRV-1224): 2,000 auctions a frame until 1.272, frames of 25 to 37 ms among them. Now
+    what 8 ms hold, also without a loader on the screen (`FM.FrameTimeLeft(true)`: at the open Auction House you wait for it; 4 ms
+    in combat), at least 200. 344,210 auctions, outside the game: 191 frames instead of 172, longest 19 instead of 37 ms, 4 over
+    10 ms instead of 56. In the
+    maintainer's game a frame of the walk held 40 to 80 ms (`/ffm scanlog`: 6.4 to 13.7 s of reading in 160 to 175 frames, 12 to
+    24 s in all), so there it takes an estimated 1.1 to 1.7 times as long at 60 frames a second, smooth meanwhile.
+    An update of the list meanwhile is still the list's own (`LIST_GAP`)
+  * **An item's records are read from their end** (1.273, FRV-1224; tests `recordfold_test.lua`): `FM.LatestDeepRecord` finds the
+    newest one without a look at the rest (0.4 to 0.07 s for the items of a scan), and `FM.PruneDetail` walks those it folds by
+    position and writes the item's two lists once (one feed snapshot of 6,844 records: 107 MB of garbage instead of 329)
   * Saving a deep scan is smooth and takes longer: 7,348 items in 394 frames, 6.6 s at 60 frames a second, instead of
     30 frames of up to 0.19 s. The scan counts once it is saved, as before; a logout or `/reload` meanwhile finishes it
     at once (`PLAYER_LOGOUT`, the gold in its record the last one recorded: the client says 0 there).
@@ -9075,10 +9094,10 @@ Two things check them:
 | An item tooltip | A refresh under 0.05 ms, a first hover under 0.5 ms | Scenes of `s_tip_run.sh`; count `tooltipPrices` |
 | Standing at the open Auction House | Under 1.5 ms of ours a second on any tab | Scene `s_ah_open` (`ah_run.sh`); counts `showHandlers`, `closeHandlers`, `showRequests`, `closeRequests`, `cancelRows`, `queueTicks` |
 | From an answer of the Auction House to the screen | 2 frames for a complete answer | Scenes `s_ah_flows` and `s_snipe` (`ah_run.sh`); counts `clickSearches`, `clickAgain`, `buyStarts`, `buyConfirms`, `buySearches`, `posts`, `stepStarts`, `stepConfirms` (the requests behind a click) |
-| Login | `PLAYER_LOGIN` and `ADDON_LOADED` under 60 ms of ours together; no pass at login | Scene `s_login` (`r.sh`) |
+| Login | `PLAYER_LOGIN` and `ADDON_LOADED` under 30 ms of ours together, also with a feed file or a Market Data pack; no pass at login | Scenes `s_login` (`r.sh`), `feed1` and `pack` (`share_run.sh`) |
 | Logout | Under 1 ms | Scene `s_login` (`r.sh`) |
 | The shared channel | A message under 0.05 ms, never a pass or a redraw | Scene `channel` (`share_run.sh`); count `channelWork` |
-| The feed's import | One pass per import, each record appended once | Scene `feed` (`share_run.sh`); counts `importPasses`, `importAppends` |
+| The feed's import | One pass per import, each record appended once; under 130 MB of garbage for an hour's snapshot | Scenes `feed` and `feed1` (`share_run.sh`); counts `importPasses`, `importAppends` |
 
 A budget is the aim, not always today's value: several are met only once the tickets of FRV-1207 are merged. For a count
 the table `CEILINGS` says so: today's value stands there with the ticket that lowers it and to what.

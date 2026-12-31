@@ -299,11 +299,12 @@ end
 local readyAt = 0 -- GetTime() from which the pass may run: LOGIN_DELAY after login
 
 -- Why work nobody waits for holds now, nil when it may go on: combat, the first seconds after login, a deep scan read or
--- saved, the feed imported. The session's first pass goes by it too (trade/calc/, FRV-569)
+-- saved, the feed imported, the Market Data read. The session's first pass goes by it too (trade/calc/, FRV-569)
 function FM.BackgroundHeld()
     if InCombatLockdown and InCombatLockdown() then return "combat" end
     if GetTime and GetTime() < readyAt then return "login" end
     if FM.feedImporting then return "feed" end
+    if FM.PackReading and FM.PackReading() then return "pack" end
     local state = FM.deep and FM.deep.state
     if state == "walking" or state == "saving" then return "scan" end
     return nil

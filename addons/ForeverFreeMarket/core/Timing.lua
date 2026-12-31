@@ -104,6 +104,8 @@ end
 -- only where a frame ends moves, and the results are the same for every budget
 --   * loader: you look at a loader of the marketplace (ui/table/Busy.lua) and wait for this work. 8 ms is decided (the
 --     maintainer, 2026-12-13: the game stays smooth while it shows, also when the work then takes longer)
+--     The reading of a deep scan's list takes as much without a loader (FRV-1224, the maintainer: at the open Auction House, the
+--     sooner it is read the fresher it is): it asks for it
 --   * quiet: nobody waits for it (the window closed or on a tab that waits for nothing, a deep scan being saved, an
 --     import at login), and always in combat
 -- Milliseconds of work in one frame; a block that cannot be cut (one entry, one step) may take longer
@@ -111,16 +113,23 @@ FM.FRAME_BUDGET = { loader = 8, quiet = 4 }
 
 local frame = { at = nil, from = 0, till = 0 } -- the frame the deadline belongs to (its GetTime()), its first look at the clock
 
+local function InFight()
+    return InCombatLockdown and InCombatLockdown() and true or false
+end
+
 -- Whether this frame's sliced work may go on: before the deadline, which the frame's first call sets. nil without the
--- client's clock: the caller keeps its fixed count then
-function FM.FrameTimeLeft()
+-- client's clock: the caller keeps its fixed count then. loader: the caller's frame has the loader's budget in any case (never
+-- in combat), counted from the frame's first look too
+function FM.FrameTimeLeft(loader)
     if type(debugprofilestop) ~= "function" or type(GetTime) ~= "function" then return nil end
     local at, now = GetTime(), debugprofilestop()
     -- (a clock behind the frame's first look: another AddOn started the client's one profiling clock again)
     if frame.at ~= at or now < frame.from then
-        local waits = FM.TableLoading and FM.TableLoading() and not (InCombatLockdown and InCombatLockdown())
+        local waits = (loader or FM.TableLoading and FM.TableLoading()) and not InFight()
         frame.at, frame.from = at, now
         frame.till = now + (waits and FM.FRAME_BUDGET.loader or FM.FRAME_BUDGET.quiet)
+    elseif loader and now >= frame.till and now < frame.from + FM.FRAME_BUDGET.loader and not InFight() then
+        frame.till = frame.from + FM.FRAME_BUDGET.loader -- (other work set the frame's deadline by the small one)
     end
     return now < frame.till
 end
@@ -178,10 +187,6 @@ function FM.InPieces(work, alive, done, run, now)
 end
 
 local afterFight, fightOrder = {}, {} -- [key] = the work that waits for the end of the fight; the keys in their order
-
-local function InFight()
-    return InCombatLockdown and InCombatLockdown() and true or false
-end
 
 -- One of them a frame, the first at the fight's end
 local function RunAfterFight()

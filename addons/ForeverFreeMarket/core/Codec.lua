@@ -22,9 +22,15 @@ for i = 1, 36 do
 end
 
 -- Non-negative integer -> base36 string ("" for nil)
+-- A record is full of the same small numbers (units, gaps, days, counts): each up to ENC_KEPT is worked out once a session
+-- (FRV-1224)
 local buffer = {}
+local ENC_KEPT = 2047
+local kept = {}
 local function Enc(n)
     if n == nil then return "" end
+    local known = kept[n]
+    if known then return known end
     n = math_floor(n + 0.5)
     if n == 0 then return "0" end
     if n < 0 then return "-" .. Enc(-n) end
@@ -38,6 +44,7 @@ local function Enc(n)
     for i = count + 1, #buffer do buffer[i] = nil end
     return string_reverse(table_concat(buffer, "", 1, count))
 end
+for i = 0, ENC_KEPT do kept[i] = Enc(i) end
 FM.Enc = Enc
 
 -- base36 string -> number, "" or nil -> nil
