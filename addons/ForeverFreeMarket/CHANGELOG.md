@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.270.0
+## 1.270.1
 
 - **Learn, Level up:** Ctrl+click adds the row to Forever Craft Queue, as on Picks. A Level up row goes in with its crafts. A row of Recipes asks how many items to make first. The bars, bolts and other materials you craft for it go before it
   - Also a recipe you have not learned yet, whatever your skill. The queue shows it in red and passes over it until you learn it. That needs Forever Craft Queue 1.12.0

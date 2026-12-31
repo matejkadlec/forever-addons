@@ -8732,7 +8732,8 @@ Picks skip).
   Craft Queue and is not crafted yet; gone once its recipes leave the queue. list = `{ { k, s, n, y, a, b, m, h }, ... }`: k = the
   item, s = the recipe ID, n = crafts left, y = units one makes, a and b = the skill its Level up stretch goes from and to (none
   for a number you typed), m = `{ [material] = { n = units left to craft on the way, y = units a craft takes } }`, h =
-  `{ [material] = units you held that it uses }`. from = `{ [item] = { t, c, p } }`: the numbers count from c, the units crafted
+  `{ [material] = units of yours that it uses }`, those
+  crafted for it since too. from = `{ [item] = { t, c, p } }`: the numbers count from c, the units crafted
   since t, and p, the units the queued picks had left. picks = `{ [item] = true }`, the queued picks. Broken entries are dropped
 * `craftsFor` (1.188, FRV-739, optional) `{ [key] = { ["t,char"] = { [pick's item] = crafts } } }`: of a batch of the craft
   log (`crafts`, its time and character) the crafts made for a pick that makes the item itself as a material, no progress of

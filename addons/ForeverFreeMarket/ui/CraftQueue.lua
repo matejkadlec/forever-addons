@@ -157,7 +157,8 @@ end
 -- r.queueAsked[character] = { list, from, picks }: what was asked for and is still queued.
 --   list = the route's stretches by their skill, then the numbers you typed: { k = the item, s = its recipe, n = crafts left,
 --     y = units one makes, a and b = the skill its stretch goes from and to (nil: a number you typed), m = { [material] = { n =
---     units left to craft on the way, y = units a craft takes } }, h = { [material] = units of yours it uses } }
+--     units left to craft on the way, y = units a craft takes } }, h = { [material] = units of yours it uses, those
+--     crafted for it too } }
 --   from = { [item] = { t, c, p } }, what the list's numbers count from: c = the units of it crafted since t, p = the units
 --     the queued picks had left of it. What was crafted after that is the picks' first, then the list's in its order
 --   picks = { [item] = true }, the queued picks, which a /reload would forget
@@ -188,9 +189,9 @@ local function PicksUnits(ctx, key)
     return own * math_max(1, tonumber(craft and craft.makes) or 1) + units
 end
 
--- What is left of the list: entry -> crafts, entry -> { [material] = units }
+-- What is left of the list: entry -> crafts, entry -> { [material] = units }; and entry -> { [material] = the units crafted }
 local function AskedLeft(ctx)
-    local runs, mats, spare = {}, {}, {}
+    local runs, mats, crafted, spare = {}, {}, {}, {}
     -- takes up to so many units off what was crafted of an item since the last click and is no pick's
     local function Take(key, units)
         local from = ctx.from[key]
@@ -207,16 +208,19 @@ local function AskedLeft(ctx)
         runs[e] = math_ceil((e.n * e.y - Take(e.k, e.n * e.y)) / e.y - 1e-9)
     end
     for _, e in ipairs(ctx.list) do
-        mats[e] = {}
-        for key, m in pairs(e.m) do mats[e][key] = math_min(m.n - Take(key, m.n), runs[e] * m.y) end
+        mats[e], crafted[e] = {}, {}
+        for key, m in pairs(e.m) do
+            local done = Take(key, m.n)
+            crafted[e][key], mats[e][key] = done, math_min(m.n - done, runs[e] * m.y)
+        end
     end
-    return runs, mats
+    return runs, mats, crafted
 end
 
 -- The list's numbers as they are now, and what they count from. An entry that is made, or whose recipe left the queue,
 -- goes
 local function Settle(ctx)
-    local runs, mats = AskedLeft(ctx)
+    local runs, mats, crafted = AskedLeft(ctx)
     local list, from, now = ctx.list, ctx.from, FM.Now()
     for i = #list, 1, -1 do
         local e = list[i]
@@ -224,11 +228,14 @@ local function Settle(ctx)
         if left <= 0 or ctx.api.GetCount(e.s) == nil then
             table_remove(list, i)
         else
+            for key, units in pairs(e.h) do e.h[key] = math_ceil(units * left / e.n - 1e-9) end
             for key, m in pairs(e.m) do
                 m.n = mats[e][key]
+                -- what was crafted for the crafts left is yours now, and theirs
+                local held = math_min((e.h[key] or 0) + crafted[e][key], left * m.y - m.n)
+                e.h[key] = held > 0 and held or nil
                 if m.n <= 0 then e.m[key] = nil end
             end
-            for key, units in pairs(e.h) do e.h[key] = math_ceil(units * left / e.n - 1e-9) end
             e.n = left
         end
     end
@@ -266,8 +273,10 @@ local function QueuedPicks(ctx, pick)
     end
     for _, p in ipairs(ctx.picks) do
         local c = p ~= pick and RecipeOf(p.key)
-        queued[p] = p == pick or c and ctx.api.GetCount(c.spell) ~= nil
-            and (added[p.key] or ctx.saved[p.key] or not material[p.key] and not learn[p.key]) or false
+        local there = c and ctx.api.GetCount(c.spell) ~= nil
+        -- its row was removed or is made: a later one for Learn's sake is not the pick's
+        if c and not there then added[p.key], ctx.saved[p.key] = nil, nil end
+        queued[p] = p == pick or there and (added[p.key] or ctx.saved[p.key] or not material[p.key] and not learn[p.key]) or false
     end
     return queued
 end
@@ -581,7 +590,6 @@ local function QueueCrafts(craft, runs, stretch)
     local unknown = PlanMaterials(entry, craft, AskedKept(ctx))
     list[#list + 1] = entry
     table_sort(list, ByRoute)
-    ctx.queued = QueuedPicks(ctx)
     local count = Wanted(ctx, key, craft)
     local ok, now, was = ctx.api.SetRecipe(Info(key, craft, stretch and stretch.cand and stretch.cand.way), count)
     if not ok then
