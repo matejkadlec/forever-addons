@@ -1,5 +1,12 @@
 # Changelog: Forever Free Market
 
+## 1.263.0
+
+- **Picks, Craft, Learn:** the profession dropdown now starts with "Any profession (this character)", the default, and "Any profession (all characters)", in place of "All professions". Each of them sets the character dropdown beside it too, and changing that one changes the entry shown, so the two always say the same
+- **Level up:** it shows a route right away. The profession is always one the chosen character has: the one you picked there last, else the one your other tabs show, else the first that still has skill to gain. Picking one there no longer changes Picks, Craft and Recipes
+- **Level up:** a character without a crafting profession, or whose recipes were never read, is named with what to do
+- The two dropdowns no longer reach over the controls beside them when the row is full
+
 ## 1.262.2
 
 - **Selling:** List at and Length now come from the same rule as the item tooltip's prices with Shift: the price that brings the most for its Confidence, the real chance that it sells, for 2, 8 or 24 hours. A longer listing is chosen only when it earns its deposit. Until now List at was always one copper under the cheapest

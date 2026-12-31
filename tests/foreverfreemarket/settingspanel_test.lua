@@ -1439,7 +1439,7 @@ local PICKS_ROW = { tableInvestPicks = 6, tableInvestPct = 44, tableInvestPctOn 
 local BUDGET = { snipeUniversalPct = 12, snipeAutoRefresh = false, snipeManual = true, snipeManualAmount = 900 }
 local FILTERS = { tableProf = "Cooking", tableChar = "Alt", tableRarities = { picks = { [1] = false } }, tableListedCountOn = false,
     tableListedValueOn = true, tableListedShare8On = false, tableListedShare24On = true, tablePicksLockManual = false,
-    levelUpTarget = 150, levelUpVendorOnly = true, levelUpMode = "fastest", upgradeBIS = false, upgradeBCS = true,
+    levelUpTarget = 150, levelUpVendorOnly = true, levelUpMode = "fastest", levelUpProf = "AL", upgradeBIS = false, upgradeBCS = true,
     upgradeOnly = false, upgradeSets = false, upgradeSlots = { INVTYPE_HEAD = false },
     upgradeRarities = { [0] = true, [1] = true, [2] = true, [3] = true, [4] = true, [5] = true },
     perfChar = "*", perfOwn = false, buyLeftOnly = false }

@@ -439,6 +439,7 @@ H.test("filters: two characters differ on every tab, through /reload, a relog an
     alt.SetTableRarity("picks", 0, false)
     s.upgradeRarities[4], s.upgradeSlots.INVTYPE_HEAD, s.upgradeBIS, s.upgradeBCS = false, false, false, true
     s.levelUpMode, s.levelUpTarget, s.levelUpVendorOnly = "fastest", 150, true
+    s.levelUpProf = "Tail"
     s.perfChar, s.perfOwn = "*", false
     local function Shown(FM)
         local now = FM.GetSettings()
@@ -446,10 +447,10 @@ H.test("filters: two characters differ on every tab, through /reload, a relog an
             FM.FilterSet("learn").learnProfitable, FM.FilterSet("flips").noDip, FM.FilterSet("farm").farmElites,
             now.tableListedShare8On, now.tableProf or "-", now.tableChar or "-", FM.TableRarityOn("picks", 0), now.upgradeRarities[4],
             now.upgradeSlots.INVTYPE_HEAD == nil, now.upgradeBIS, now.upgradeBCS, now.levelUpMode, now.levelUpTarget or "-",
-            now.levelUpVendorOnly or "-", now.perfChar or "-", now.perfOwn }
+            now.levelUpVendorOnly or "-", now.levelUpProf or "-", now.perfChar or "-", now.perfOwn }
     end
-    local ALT = { 1, true, 2, true, false, true, false, "AL", "all", false, false, false, false, true, "fastest", 150, true, "*", false }
-    local MAIN = { 0, false, 0, false, true, false, true, "LW", "-", true, true, true, true, false, "cheapest", "-", "-", "-", true }
+    local ALT = { 1, true, 2, true, false, true, false, "AL", "all", false, false, false, false, true, "fastest", 150, true, "Tail", "*", false }
+    local MAIN = { 0, false, 0, false, true, false, true, "LW", "-", true, true, true, true, false, "cheapest", "-", "-", "-", "-", true }
     H.same(Shown(alt), ALT, "the alt's")
     H.same(Shown(Session(db, "Main", "G-Main")), MAIN, "the main: untouched, what it used before")
     H.same(Shown(Session(db, "Alt", "G-Alt")), ALT, "the alt after a relog")

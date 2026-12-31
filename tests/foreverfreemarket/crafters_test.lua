@@ -9,8 +9,11 @@
 --   * one row per product: the logged-in character's when it knows the recipe, else another character's that knows
 --     it, else the one that can learn it cheapest (the logged-in one at the same price); sources.variants[key] has each
 --     character's own craft of a product two or more of them have
---   * the profession dropdown: each profession any of your characters has, once ("LW"); a profession ForeverArtisan knows
---     a character has but whose recipes it never read is listed apart (unread)
+--   * the profession dropdown: "Any profession (this character)" (the default), "Any profession (all characters)", then
+--     each profession any of your characters has, once ("LW"); a profession ForeverArtisan knows a character has but whose
+--     recipes it never read is listed apart (unread)
+--   * the two "any" entries stand for both dropdowns (FRV-1292): the one shown follows from the profession and the
+--     character saved, each sets both, and one click draws the list once
 --   * the character dropdown: one character (the logged-in one by default) or all of them. One chosen: only its crafts
 --     and recipes. All: a product is listed when any character passes the tab's filters at its own numbers, named in
 --     order: who knows the recipe before who would learn it, then the logged-in one, the better placed one, the higher
@@ -19,6 +22,7 @@
 --   * Picks' steps of another character's recipe start "On Bankalt: "
 
 local H = require("harness")
+local UI = require("ui_stubs")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Characters.lua", "trade/sources/",
     "trade/Places.lua", "trade/calc/", "trade/Crafters.lua" }
@@ -233,13 +237,13 @@ H.test("crafters: a profession of the dropdown; one saved with a character befor
     local FM = Load()
     local s = FM.BuildSources()
     local mine, alt = s.byKey["2002"], s.byKey["2004"]
-    H.eq(FM.CraftInProf(mine, nil), true, "all professions")
+    H.eq(FM.CraftInProf(mine, nil), true, "any profession")
     H.eq(FM.CraftInProf(mine, "LW"), true, "your Leatherworking")
     H.eq(FM.CraftInProf(alt, "LW"), true, "Bankalt's too")
     H.eq(FM.CraftInProf(alt, "Tail"), false, "another profession")
     H.eq(FM.TableProf({ tableProf = "LW" }), "LW", "read: kept")
     H.eq(FM.TableProf({ tableProf = "LW@Bankalt" }), "LW", "an earlier version's Leatherworking (Bankalt)")
-    H.eq(FM.TableProf({}), nil, "nothing saved: all professions")
+    H.eq(FM.TableProf({}), nil, "nothing saved: any profession")
 end)
 
 H.test("crafters: the character dropdown: every character by name, the logged-in one by default, the choice kept", function()
@@ -258,6 +262,119 @@ H.test("crafters: the character dropdown: every character by name, the logged-in
     H.eq(FM.GetSettings().tableChar, nil, "nothing saved for it: whoever is logged in")
     FM.GetSettings().tableChar = "Gone"
     H.eq(FM.TableChar(), "Tester", "a character no longer known: the logged-in one")
+end)
+
+-- The two dropdowns of the filter row (ui/table/FilterRow.lua) over Tester's and Bankalt's professions. Returns FM and
+-- { prof, char = each its Entries() and Pick(name), draws = how often the list was drawn, tab = the tab shown }
+local ONE, ALL = "Any profession (this character)", "Any profession (all characters)"
+local function Dropdowns(opts)
+    local FM, env = Load(opts)
+    UI.Install(env)
+    local o = { draws = 0, tab = { id = "latest", crafts = true } }
+    FM.TableUI = { CurrentTab = function() return o.tab end }
+    FM.TableTipHook = function() end
+    FM.TableFromTop = function() end
+    FM.RefreshTable = function() o.draws = o.draws + 1 end
+    local chunk = assert(loadfile("addons/ForeverFreeMarket/ui/table/FilterRow.lua"))
+    setfenv(chunk, env)
+    chunk("ForeverFreeMarket", FM)
+    FM.sources = FM.BuildSources()
+    local function Of(dd)
+        local d = { frame = dd }
+        -- the entries as "name" or "name*" for the one selected, the titles in brackets
+        function d.Entries()
+            local out, entries = {}, {}
+            dd.fillMenu(dd, {
+                CreateRadio = function(_, name, isSelected, choose, value)
+                    out[#out + 1] = name .. (isSelected(value) and "*" or "")
+                    entries[name] = function() choose(value) end
+                end,
+                CreateTitle = function(_, text) out[#out + 1] = "[" .. text .. "]" end })
+            return out, entries
+        end
+        function d.Pick(name) select(2, d.Entries())[name]() end
+        function d.Selected()
+            local found
+            for _, name in ipairs((d.Entries())) do
+                if name:sub(-1) == "*" then
+                    H.eq(found, nil, "one entry is selected")
+                    found = name:sub(1, -2)
+                end
+            end
+            return found
+        end
+        return d
+    end
+    local f = env.CreateFrame("Frame")
+    o.prof, o.char = Of(FM.TableUI.ProfDropdown(f)), Of(FM.TableUI.CharDropdown(f))
+    return FM, o
+end
+
+H.test("crafters: the profession dropdown starts with the two 'any' entries, this character the default (FRV-1292)", function()
+    local FM, o = Dropdowns()
+    H.same((o.prof.Entries()), { ONE .. "*", ALL, "Leatherworking", "[Recipes not read yet: open the window once on]",
+        "[Tailoring: Bankalt]" }, "the order")
+    H.same({ FM.GetSettings().tableProf, FM.TableChar() }, { nil, "Tester" }, "the logged-in character")
+    o.prof.Pick(ONE)
+    H.same({ FM.GetSettings().tableProf, FM.GetSettings().tableChar, o.draws }, { nil, nil, 0 }, "the one shown again: nothing")
+end)
+
+H.test("crafters: an 'any' entry sets both dropdowns, with one draw per click (FRV-1292)", function()
+    local FM, o = Dropdowns()
+    local s = FM.GetSettings()
+    local function Now() return { s.tableProf or "-", FM.TableChar(), o.prof.Selected(), o.char.Selected(), o.draws } end
+    o.prof.Pick(ALL)
+    H.same(Now(), { "-", "all", ALL, "All characters", 1 }, "all characters: the character dropdown too")
+    o.prof.Pick(ONE)
+    H.same(Now(), { "-", "Tester", ONE, "Tester", 2 }, "from All characters: the logged-in one")
+    H.eq(s.tableChar, nil, "whoever is logged in")
+    s.tableChar = "Bankalt"
+    o.prof.Pick("Leatherworking")
+    H.same(Now(), { "LW", "Bankalt", "Leatherworking", "Bankalt", 3 }, "a profession: the character stays")
+    o.prof.Pick(ONE)
+    H.same(Now(), { "-", "Bankalt", ONE, "Bankalt", 4 }, "a character already chosen stays")
+    o.prof.Pick("Leatherworking")
+    o.prof.Pick(ALL)
+    H.same(Now(), { "-", "all", ALL, "All characters", 6 }, "from a profession of one character to all of all")
+    o.prof.Pick("Leatherworking")
+    H.same(Now(), { "LW", "all", "Leatherworking", "All characters", 7 }, "a profession with All characters")
+    o.prof.Pick(ONE)
+    H.same(Now(), { "-", "Tester", ONE, "Tester", 8 }, "and back to one character")
+end)
+
+H.test("crafters: the character dropdown changes the 'any' entry shown, not a profession chosen (FRV-1292)", function()
+    local FM, o = Dropdowns()
+    H.eq(o.prof.Selected(), ONE, "one character")
+    o.char.Pick("All characters")
+    H.same({ o.prof.Selected(), o.draws }, { ALL, 1 }, "All characters")
+    o.char.Pick(FM.CharacterLabel({ name = "Bankalt", class = "MAGE" }))
+    H.same({ o.prof.Selected(), o.draws }, { ONE, 2 }, "Bankalt")
+    o.prof.Pick("Leatherworking")
+    o.char.Pick("All characters")
+    H.same({ o.prof.Selected(), FM.GetSettings().tableProf }, { "Leatherworking", "LW" }, "a profession stays")
+end)
+
+H.test("crafters: a saved profession and a saved All characters are kept (FRV-1292)", function()
+    local FM, o = Dropdowns()
+    local s = FM.GetSettings()
+    s.tableProf, s.tableChar = "LW", nil
+    H.same({ o.prof.Selected(), o.char.Selected() }, { "Leatherworking", "Tester" }, "a profession")
+    s.tableProf, s.tableChar = nil, "all"
+    H.same({ o.prof.Selected(), o.char.Selected() }, { ALL, "All characters" }, "All characters")
+    s.tableProf = "LW@Bankalt"
+    H.eq(o.prof.Selected(), "Leatherworking", "one of a version before 1.164")
+    H.same({ s.tableProf, s.tableChar, o.draws }, { "LW@Bankalt", "all", 0 }, "looking at them changes nothing")
+end)
+
+H.test("crafters: two dropdowns too wide for the row give up what is too much, neither under 90 px (FRV-1292)", function()
+    local FM = Dropdowns()
+    local function Pair(prof, char, over) return { FM.NarrowPair(prof, char, over), FM.NarrowPair(char, prof, over) } end
+    H.same(Pair(250, 130, 0), { 250, 130 }, "room enough: in full")
+    H.same(Pair(250, 130, -20), { 250, 130 }, "room to spare")
+    H.same(Pair(250, 130, 40), { 230, 110 }, "half of it each")
+    H.same(Pair(250, 130, 100), { 190, 90 }, "the character at its least: the profession gives the rest")
+    H.same(Pair(110, 250, 100), { 90, 170 }, "the other way round")
+    H.same(Pair(250, 130, 900), { 90, 90 }, "never under 90")
 end)
 
 -- The maps of these tests: 1453 Stormwind (a capital) and 1429 Elwynn Forest in the Eastern Kingdoms (1415), 1439

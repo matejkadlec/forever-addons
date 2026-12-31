@@ -98,7 +98,7 @@ local function Busy(tab)
     if not (FM.TradeBusy and FM.TradeBusy()) then
         if not (tab.levelUp and FM.LevelBusy) then return nil end
         local busy, since, _, cause = FM.LevelBusy()
-        if not busy or (FM.LevelUpProf and not FM.LevelUpProf()) then return nil end -- no profession chosen: its line shows
+        if not busy or (FM.LevelUpProf and not FM.LevelUpProf()) then return nil end -- no profession: its line shows
         return { since = since or Now(), cause = cause, Progress = function()
             local _, _, share = FM.LevelBusy()
             return share, Percent("Working out the route...", share)

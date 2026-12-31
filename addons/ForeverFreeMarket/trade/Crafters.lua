@@ -58,18 +58,67 @@ function FM.SetTableChar(value)
     return true
 end
 
--- The professions any of your characters has, each once, by name: { value (its short name, settings.tableProf), name }
-function FM.ProfessionChoices(sources)
+-- Whether an entry of FM.Sources()' profs or unread is of the characters that count (char: FM.TableChar's, nil: all)
+local function OfChar(entry, char)
+    return char == nil or char == FM.CHAR_ALL or entry.char == char
+end
+
+-- The professions any of your characters has, or the one chosen (char), each once, by name: { value (its short name,
+-- settings.tableProf), name }
+function FM.ProfessionChoices(sources, char)
     local list, seen = {}, {}
     for _, p in ipairs(type(sources) == "table" and sources.profs or {}) do
         local value = p.short or p.value
-        if value and not seen[value] then
+        if value and not seen[value] and OfChar(p, char) then
             seen[value] = true
             list[#list + 1] = { value = value, name = p.name or value }
         end
     end
     table_sort(list, function(a, b) return a.name < b.name end)
     return list
+end
+
+-- The professions ForeverArtisan knows a character has but whose recipes it never read (sources.unread), of the
+-- characters that count
+function FM.ProfessionsUnread(sources, char)
+    local list = {}
+    for _, u in ipairs(type(sources) == "table" and sources.unread or {}) do
+        if OfChar(u, char) then list[#list + 1] = u end
+    end
+    return list
+end
+
+---------------------------------------------------------------- the profession dropdown (FRV-1292)
+
+-- Its two entries without a profession, in this order above the professions. Each stands for a value of both dropdowns:
+-- no profession (settings.tableProf nil), and one character or all of them (settings.tableChar)
+FM.PROF_ANY_ONE, FM.PROF_ANY_ALL = "any", "any:all"
+FM.PROF_ANY = {
+    { value = FM.PROF_ANY_ONE, name = "Any profession (this character)" },
+    { value = FM.PROF_ANY_ALL, name = "Any profession (all characters)" },
+}
+
+-- The entry shown: the profession chosen, else the "any" entry the character dropdown says. Nothing of it is saved
+function FM.ProfessionEntry(settings)
+    settings = settings or FM.GetSettings()
+    return FM.TableProf(settings) or FM.TableChar(settings) == FM.CHAR_ALL and FM.PROF_ANY_ALL or FM.PROF_ANY_ONE
+end
+
+-- An entry chosen; true when it changed. "This character" keeps a character already chosen, from All characters it goes
+-- to the logged-in one; a profession leaves the character as it is
+function FM.SetProfessionEntry(value)
+    local settings = FM.GetSettings()
+    if FM.ProfessionEntry(settings) == value then return false end
+    if value == FM.PROF_ANY_ALL then
+        settings.tableProf = nil
+        FM.SetTableChar(FM.CHAR_ALL)
+    elseif value == FM.PROF_ANY_ONE then
+        settings.tableProf = nil
+        if FM.TableChar(settings) == FM.CHAR_ALL then FM.SetTableChar(FM.PlayerName()) end
+    else
+        settings.tableProf = value
+    end
+    return true
 end
 
 ---------------------------------------------------------------- whose rows count

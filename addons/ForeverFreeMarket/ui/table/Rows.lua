@@ -143,7 +143,7 @@ end
 
 ---------------------------------------------------------------- rows
 
--- nil = all professions, else a profession's short name ("LW", FM.CraftInProf)
+-- nil = any profession, else a profession's short name ("LW", FM.CraftInProf)
 local function ProfFilter()
     return FM.TableProf(Settings())
 end

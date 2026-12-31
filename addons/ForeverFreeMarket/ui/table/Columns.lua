@@ -518,7 +518,7 @@ end
 FM.TablePaybackCell = PaybackCell -- for the tests
 
 -- PPD before PPG and no PPG 7d (FRV-361, 1.99.6: the usual-price PPG stays in the row tooltip); the default sort by PPD
--- (Tabs.lua). Profession and Character last: shown only while the dropdown says "All professions" (ShownCount;
+-- (Tabs.lua). Profession and Character last: shown only while the dropdown says "Any profession" (ShownCount;
 -- Character also only while more than one of your characters has professions, FRV-12), so the other columns and a
 -- saved sort keep their places; Where to get takes their width then (fill). Pays back is as wide as its longest text
 -- with the days, "1,234 crafts (99+ d)" (FRV-510: 32 px more, from Where to get), Cost as wide as "30 Merchant's Favor"

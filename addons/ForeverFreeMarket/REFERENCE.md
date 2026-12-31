@@ -1877,6 +1877,14 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   color. The default is the character you are logged in with; the choice is the character's own, like every filter
   (`tableChar`). The profession dropdown left of it lists each profession any of your characters has, once (until 1.163
   another character's was an entry of its own, "Tailoring (Bankalt)"; such a saved choice reads as the profession).
+  * **Any profession** (1.263, FRV-1292, `FM.PROF_ANY`; until 1.262 one entry, "All professions"): two entries above the
+    professions, each for both dropdowns. **Any profession (this character)**, the default: no profession filter and one
+    character, the one chosen, or from All characters the one you play. **Any profession (all characters)**: no profession
+    filter and All characters. Nothing of it is saved: the entry shown follows from the profession and the character
+    (`FM.ProfessionEntry`), so the character dropdown changes it too while no profession is chosen. A profession chosen
+    leaves the character as it is, and the other way round
+  * Both dropdowns are as wide as their longest entry. Where the row's other controls need the room they give up half
+    of it each, neither under 90 px; what one cannot give the other does (`FM.NarrowPair`)
   * **One character chosen:** only its recipes and professions count, at its own skill, level, specializations and
     standing. Craft lists what it knows (and what it could learn), Learn what it can still learn, also when another
     character knows it already, Picks plans only its crafts; the gold and the purchases stay the logged-in
@@ -1912,7 +1920,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   time), PPG of the week (PPG 7d, the PPG over the last 7 days `row.p1g7`, until 1.99.5, still computed
   for the row tooltip), Where to get (a way with a price now beats one without, then a trainer or vendor beats a pattern on the AH, then the
   cheapest; a pattern shows "Pattern on the AH", its price is Cost; a pattern that only drops what drops it, 1.157,
-  FRV-535, below), then **Profession**, only while the dropdown says "All professions", and
+  FRV-535, below), then **Profession**, only while the dropdown says "Any profession", and
   **Character** last (1.99, FRV-12, below); Where to get takes the width of the hidden ones. A green arrow marks the recipes the picks would take once you have the
   skill (`FM.trade.pickLevels`, up to 3, the "Level for" rows of Picks until 1.17); its tooltip says why. Default
   sort: PPD, the most first, then the lowest skill (1.231, FRV-1144; PPH since 1.99.6, FRV-361, whose `sortVersion = 1`
@@ -2108,10 +2116,16 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     vendors you opened are read. Not yet verified in game
 * **Level up** (1.153, FRV-539, `trade/Leveling.lua`, `ui/LevelUp.lua`; the rule measured in FRV-531): Learn's second
   list, chosen in the dropdown right of its search box (Recipes or Level up, account-wide like Items' list). It shows
-  a route from the skill of the profession chosen, as the character chosen has it (with All characters the one
+  a route from the skill of a profession, as the character chosen has it (with All characters the one
   you play, else the highest skill; 1.164), to **Target skill**
   (a box right of the dropdown, 1 to 300, the profession's cap by default), one row per stretch of one recipe, picked by
   the **mode** in the dropdown left of the profession's (1.166, FRV-629; the cheapest route only until 1.165):
+  * **The profession** (1.263, FRV-1260; until 1.262 the one of the other tabs, and no route without one): the dropdown
+    lists only those the character chosen has (with All characters those of any), without the two "Any profession"
+    entries, so there is a route at once. In this order (`FM.LevelUpProf`): the one chosen on Level up last
+    (`levelUpProf`, each character's own); the one Picks, Craft and Recipes are filtered to; the first in the dropdown
+    whose skill is under Target skill; the first. One the character chosen does not have is passed over and stays
+    saved. A choice here never changes the other tabs, and one it makes by itself is not saved
   * **Modes** (`levelUpMode`, `FM.LEVEL_MODES`; each character's own, Cheapest by default).
     The total of a route is materials - comes back + recipes:
     * **Profitable:** only stretches whose result is in plus after the recipe's price, and of those the best total
@@ -2180,8 +2194,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     recipe, result and time. A row's click, Shift+click, Ctrl+click and right-click act on its recipe as on Learn; the
     menu's **Add item to Picks...** opens with the stretch's crafts (times what one makes) as its Amount. A row without
     a recipe has only Ctrl+Alt+click
-  * With no profession chosen (All professions), or one the character chosen does not have, the list says so; at Target
-    skill already it says so too
+  * A character without a profession: the dropdown is greyed ("No profession") and the list says "Bankalt has no crafting
+    profession yet.", or, when ForeverArtisan never read its recipes, whose profession's window to open once. At Target
+    skill already the list says so too
 * **Filters** (1.29, FRV-89; `ui/Filters.lua`, the values in `core/TabFilters.lua`): Picks, Craft, Flip (1.74, FRV-259),
   Learn and Farm (1.86, FRV-298) each have their own set (`settings.tableFilters.picks` / `.latest` / `.flips` /
   `.learn` / `.farm`); Picks, Craft, Learn and Farm have a **Filters** button (Flip none since 1.89). Changing one tab's set never changes another's (until 1.28 "Not learned" was shared by Craft and
@@ -2235,7 +2250,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     * every set of a Filters dialog and of the filter rows (`tableFilters`: Picks, Craft, Flip, Learn, Farm), the
       boxes of the thresholds of "Exclude already listed items" and Keep edits
     * the profession and the character dropdown, the Rarities of Picks, Craft, Flip, Learn and Items, Level up's
-      Target skill, Vendor only and mode
+      Target skill, Vendor only, mode and profession
     * the Upgrades tab's Rarities, Slots, Upgrade, BIS, BCS and Set (its Level and scale were the character's already)
     * the Profit tab's character dropdown and "Ignore non-profit purchases"
     * **A character's first load** with 1.175 copies the values it used until then (`SettleFilters`: those of its own

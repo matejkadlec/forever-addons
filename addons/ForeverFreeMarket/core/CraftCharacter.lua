@@ -7,7 +7,7 @@ local ipairs = ipairs
 
 ---------------------------------------------------------------- the character of a craft (FRV-12, trade/sources/Build.lua)
 
--- Whether a craft is of a profession (its short name, "LW"; nil: all professions). Whose it is decides the character
+-- Whether a craft is of a profession (its short name, "LW"; nil: any profession). Whose it is decides the character
 -- dropdown (FRV-622, trade/Crafters.lua)
 function FM.CraftInProf(craft, value)
     return value == nil or (type(craft) == "table" and craft.prof == value)
@@ -21,7 +21,8 @@ function FM.EachCrafterRow(rows, fn)
     end
 end
 
--- The profession chosen in the dropdown (settings.tableProf): its short name, nil for all. Until 1.163 another
+-- The profession chosen in the dropdown (settings.tableProf): its short name, nil for any (which of its two "any" entries
+-- shows then: FM.ProfessionEntry, trade/Crafters.lua). Until 1.163 another
 -- character's profession was an entry of its own ("LW@Bankalt", FRV-12): read as the profession (FRV-622)
 function FM.TableProf(settings)
     local value = type(settings) == "table" and settings.tableProf or nil
