@@ -337,6 +337,13 @@ local function PickedDone(p)
     PauseClicks()
 end
 
+-- Buy waits for the name of a listing (FirstLoading): what Offer returns then
+local function NamesLoad(row, auction)
+    local no, color = NotListed(row, auction) -- (another item's list never tells their names)
+    if no then return nil, no, auction, color end
+    return nil, NAMES_LOAD, nil, WHITE
+end
+
 -- What a click on Buy buys of the selected row, from the prices the bar shows (p: the price info, at: its time, raw: the
 -- answer as it came): { kind "c", units, shown (their total), take } or { kind "i", auction (its listing), units (how many
 -- clicks are left) }; nil and why when it buys nothing; third the auction it would buy with the client's list (NotListed),
@@ -356,6 +363,9 @@ local function Offer(row, form, p, at, raw)
             end
         end
         if not first then
+            -- (the rest of a row you bought from can be one of those without a name: FollowRest waits for it, FRV-1315)
+            local loads = not (buys[1] or bids[1]) and next(U.picked) and FirstLoading(p)
+            if loads then return NamesLoad(row, loads) end
             return nil, bids[2] and "No buyout: select one of these auctions to bid on it."
                 or bids[1] and "No buyout: this auction only takes bids."
                 or buys[1] and (buys[1].over and "Nothing you selected is at or under Up to." or "Type how many units to buy.")
@@ -385,9 +395,7 @@ local function Offer(row, form, p, at, raw)
             end
             local loads = FirstLoading(p, upTo)
             if not loads then return nil, none end
-            no, color = NotListed(row, loads) -- (another item's list never tells their names)
-            if no then return nil, no, loads, color end
-            return nil, NAMES_LOAD, nil, WHITE
+            return NamesLoad(row, loads)
         end
         if gold and auction.unit > gold then return nil, "Your gold does not pay this auction." end
         no, color = NotListed(row, auction)
@@ -516,8 +524,15 @@ local BID_TEXT = {
 local AUCTION_TEXT = Undecided("Not bought", "Buy")
 for result, text in pairs(Undecided("No bid placed", "Bid")) do BID_TEXT[result] = text end
 
+-- (FRV-1310: the list that decides it can be there a moment after the click, so "Buy waits" was never seen)
+local function ListChanged(p)
+    return (p.bid and "No bid placed" or "Nothing bought") .. ": the list had just changed, it was checked again."
+end
+
 local function ResultText(p)
-    if p.first == "unknown" and (p.result == "again" or p.result == "lost") then return nil end -- (nothing was asked)
+    if p.first == "unknown" and (p.result == "again" or p.result == "lost") then -- (nothing was asked)
+        return not FM.PurchaseDeaf(p.key) and ListChanged or nil
+    end
     -- (after DEAF such clicks the bar's own line says what to do, NotNow)
     if (p.result == "nottaken" or p.result == "again" and p.first == "nottaken") and FM.PurchaseDeaf(p.key) then return nil end
     return p.bid and BID_TEXT[p.result] or p.kind == "i" and AUCTION_TEXT[p.result] or not p.bid and RESULT_TEXT[p.result] or nil
@@ -551,7 +566,8 @@ local function OnPurchase(p)
     if p.result == "stopped" then return end -- you chose something else: the tab is being drawn for that
     local text = ResultText(p)
     local of = p.result ~= "bought" and p.result ~= "placed" and not Seen(p) and (What(p) .. ": ") or "" -- not the row you see
-    U.said = text and { text = of .. text(p), t = GetTime(), stays = true, again = p.result == "again" and p or nil, of = of } or nil
+    local again = p.result == "again" and p.first ~= "unknown" and p or nil
+    U.said = text and { text = of .. text(p), t = GetTime(), stays = true, again = again, of = of } or nil
     local undecided = p.kind == "i" and FM.PurchaseUndecided(p.key)
     if undecided and undecided.p == p then -- (a late "bought" of another auction counts at once)
         -- the list tells what happened, from the moment its search can: at once on the row you see, else once
