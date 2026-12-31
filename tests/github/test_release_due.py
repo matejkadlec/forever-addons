@@ -96,7 +96,7 @@ class World:
         file_id = file_id or 1000 + len(self.files)
         detail = "%d %s" % (file_id, when) if state == "uploaded" else when if state == "started" else ""
         if state == "uploaded":
-            self.files[file_id] = {"name": "%s-%s.zip" % (name, version), "type": "beta" if "beta" in version else "release"}
+            self.files[file_id] = {"name": ra.zip_names(name, version)[0], "type": "beta" if "beta" in version else "release"}
         self.tags[tag] = sha or ("%x" % (len(self.tags) + 1)) * 40
         self.runs.setdefault(self.tags[tag][:40], [self.run()])
         self.tags[tag] = self.tags[tag][:40]
@@ -235,14 +235,14 @@ class World:
             with open(os.path.join(self.root, "dist", "release-notes.md"), encoding="utf-8") as handle:
                 self.releases.append({"id": len(self.releases) + 1, "tag_name": item["tag"], "draft": False,
                                       "published_at": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "body": handle.read(),
-                                      "assets": [{"name": item["tag"].replace("-v", "-", 1) + ".zip"}]})
+                                      "assets": [{"name": os.path.basename(ra.load_info(self.root)["zip"])}]})
         elif step("mark"):
             return 1, printed
         return step("cf-upload"), printed
 
     def state_of(self, tag):
         release = self.github.release(tag)
-        return ra.release_state(release, "")[0] if release else None
+        return ra.release_state(release)[0] if release else None
 
     def report(self, now=NOW, **env):
         env = dict({"ROWS": json.dumps(self.rows)}, **env)
@@ -343,7 +343,7 @@ class BetaTests(Case):
         self.assertEqual(item["tag"], "Camp-v1.1.3-beta")
         self.assertEqual(self.world.job(item)[0], 0)
         name, kind, changelog = self.world.uploads[0]
-        self.assertEqual((name, kind), ("Camp-1.1.3-beta.zip", "beta"))
+        self.assertEqual((name, kind), ("Camp-1.1.3.zip", "beta"))
         self.assertTrue(changelog.startswith("## 1.1.3\n\n- a fix\n\n## 1.1.2\n\n- Internal: tidied"))
         self.assertNotIn("before", changelog)
 
@@ -467,8 +467,18 @@ class ReleaseTests(Case):
         self.assertEqual(self.world.uploads, [])
         self.assertEqual(self.world.updates, [{"fileID": file_id, "changelog": "- change 1.2.0", "changelogType": "markdown",
                                                "displayName": "Test Camp 1.2.0", "releaseType": "release"}])
+        self.assertEqual(self.world.files[file_id], {"name": "Camp-1.2.0.zip", "type": "release"})
         self.assertEqual(self.world.state_of("Camp-v1.2.0"), "uploaded")
         self.assertEqual(self.tags(), [])
+
+    def test_a_beta_of_the_old_name_becomes_the_release(self):
+        self.betas(("1.2.0", 4))
+        file_id = max(self.world.files)
+        self.world.files[file_id]["name"] = "Camp-1.2.0-beta.zip"
+        self.world.approved.add(file_id)
+        self.assertEqual(self.world.job(self.world.plan()[0])[0], 0)
+        self.assertEqual((self.world.uploads, self.world.files[file_id]["type"]), ([], "release"))
+        self.assertEqual(self.world.state_of("Camp-v1.2.0"), "uploaded")
 
     def test_a_refused_change_uploads_the_same_code(self):
         self.betas(("1.2.0", 4))
@@ -476,7 +486,59 @@ class ReleaseTests(Case):
         code, printed = self.world.job(self.world.plan()[0])
         self.assertEqual(code, 0)
         self.assertIn("::warning::CurseForge refused", printed)
-        self.assertEqual(self.world.uploads, [("Camp-1.2.0.zip", "release", "- change 1.2.0")])
+        self.assertEqual(self.world.uploads, [("Camp-1.2.0-release.zip", "release", "- change 1.2.0")])
+
+    def test_a_refused_change_does_not_take_the_betas_file_for_the_release(self):
+        self.betas(("1.2.0", 4))
+        beta = max(self.world.files)
+        self.world.approved.add(beta)  # the public list has a file of the Release's name: the Beta
+        self.world.update_answer, self.world.upload_answer = 400, TimeoutError("timed out")
+        item = self.world.plan()[0]
+        self.assertEqual(self.world.job(item)[0], 1)
+        self.assertEqual([name for name, _, _ in self.world.uploads], ["Camp-1.2.0-release.zip"])
+        # its answer was lost: the Beta's file does not settle it, and nothing is sent again
+        self.world.upload_answer = None
+        code, printed = self.world.job(self.world.plan()[0])
+        self.assertEqual((code, len(self.world.uploads), self.world.state_of("Camp-v1.2.0")), (1, 1, "started"))
+        self.assertIn('sent Camp-1.2.0-release.zip ("Test Camp 1.2.0") to CurseForge', printed)
+        self.world.approved.add(5000)
+        self.assertEqual((self.world.job(self.world.plan()[0])[0], len(self.world.uploads)), (0, 1))
+        self.assertIn("uploaded 5000 ", self.world.github.release("Camp-v1.2.0")["body"])
+
+    def test_two_files_of_one_name_do_not_hide_each_other(self):
+        # should CurseForge take a second file of the name, the Release is found whichever the list names first
+        self.betas(("1.2.0", 4))
+        for beta, release in ((1, 2), (4, 3)):
+            self.world.files = {number: {"name": "Camp-1.2.0.zip", "type": "beta" if number == beta else "release"}
+                                for number in sorted((beta, release))}
+            self.world.approved = {beta, release}
+            self.world.releases = [entry for entry in self.world.releases if entry["tag_name"] != "Camp-v1.2.0"]
+            self.world.out("1.2.0", ago(0), state="started")
+            code, _ = self.world.job({"tag": "Camp-v1.2.0", "sha": self.world.tags["Camp-v1.2.0"]}, automatic=False)
+            self.assertEqual((code, self.world.uploads), (0, []))
+            self.assertIn("uploaded %d " % release, self.world.github.release("Camp-v1.2.0")["body"])
+
+    def test_a_release_by_hand_after_its_beta_has_a_name_of_its_own(self):
+        self.betas(("1.2.0", 1))
+        for public_down in (False, True):
+            self.world.public_down = public_down
+            self.assertEqual(self.world.job({"tag": "Camp-v1.2.0", "sha": ""}, automatic=False)[0], 0)
+            self.assertEqual(self.world.uploads.pop()[:2], ("Camp-1.2.0-release.zip", "release"))
+            self.world.releases.pop()
+        # the Beta's GitHub release was deleted: its file is still in the public list
+        self.world.public_down = False
+        self.world.releases.pop()
+        self.world.approved = set(self.world.files)
+        for entry in self.world.files.values():
+            entry["type"] = "beta"
+        self.assertEqual(self.world.job({"tag": "Camp-v1.2.0", "sha": ""}, automatic=False)[0], 0)
+        self.assertEqual(self.world.uploads.pop()[:2], ("Camp-1.2.0-release.zip", "release"))
+
+    def test_a_beta_that_never_arrived_leaves_the_name_free(self):
+        self.betas(("1.2.0", 1))
+        self.world.releases[-1]["body"] = ra.with_mark("x", "pending")
+        self.assertEqual(self.world.job({"tag": "Camp-v1.2.0", "sha": ""}, automatic=False)[0], 0)
+        self.assertEqual(self.world.uploads[0][:2], ("Camp-1.2.0.zip", "release"))
 
     def test_a_change_without_an_answer_is_tried_again_and_uploads_nothing(self):
         self.betas(("1.2.0", 4))
@@ -732,7 +794,7 @@ class OnceTests(Case):
         metadata = {"changelog": "x", "changelogType": "markdown", "displayName": "x", "gameVersions": [1], "releaseType": "beta"}
         quiet(ra.upload_once, self.world.github, info, metadata, b"zip", "t", ra.ANSWER_THERE,
               self.world.open_curseforge, self.world.open_public)
-        self.assertEqual((self.uploads(), ra.release_state(release, "")[0]), (1, "uploaded"))
+        self.assertEqual((self.uploads(), ra.release_state(release)[0]), (1, "uploaded"))
 
     def test_an_upload_that_could_not_be_recorded(self):
         self.world.job(self.item, break_before="cf-upload")
@@ -760,11 +822,14 @@ class OnceTests(Case):
         self.assertEqual((self.world.job(self.item)[0], self.uploads()), (0, 1))
 
     def test_a_file_already_in_the_public_list(self):
-        # its GitHub release was deleted, or he uploaded it by hand and forgot the changelog's mark
-        self.world.files[77] = {"name": "Camp-1.2.0-beta.zip", "type": "beta"}
+        # its GitHub release was deleted, or he uploaded it by hand and forgot the changelog's mark; also under the name
+        # from before FRV-1316, and when he made that file the Release himself
         self.world.approved.add(77)
-        self.assertEqual((self.world.job(self.item)[0], self.uploads()), (0, 0))
-        self.assertEqual(self.world.state_of(self.item["tag"]), "uploaded")
+        for name, kind in (("Camp-1.2.0.zip", "beta"), ("Camp-1.2.0-beta.zip", "beta"), ("Camp-1.2.0.zip", "release")):
+            self.world.files[77] = {"name": name, "type": kind}
+            self.assertEqual((self.world.job(self.item)[0], self.uploads()), (0, 0), (name, kind))
+            self.assertEqual(self.world.state_of(self.item["tag"]), "uploaded")
+            self.world.releases.pop()
 
     def test_a_job_that_is_no_longer_due(self):
         for env in ({"RELEASE_HOLD": "Camp"}, {"CODE_SHA": "c" * 40}):
@@ -805,11 +870,18 @@ class ReviewTests(Case):
         self.world.addon("1.1.0", "## 1.1.0\n- x\n")
         self.world.out("1.1.0-beta", ago(9), file_id=1)
         self.world.out("1.1.0", ago(4), file_id=1)
-        self.world.files[1] = {"name": "Camp-1.1.0-beta.zip", "type": "beta"}
-        self.world.approved = {1}
-        self.assertIn("as a Release", self.warned()[1])
-        self.world.files[1]["type"] = "release"
-        self.assertFalse(self.warned()[0])
+        self.world.approved = {1, 2}
+        for name in ("Camp-1.1.0.zip", "Camp-1.1.0-beta.zip"):  # the second from before FRV-1316
+            self.world.files = {1: {"name": name, "type": "beta"}}
+            self.assertIn("as a Release", self.warned()[1], name)
+            self.world.files[1]["type"] = "release"
+            self.assertFalse(self.warned()[0], name)
+        # a Release that is a file of its own beside its Beta
+        for name in ("Camp-1.1.0.zip", "Camp-1.1.0-release.zip"):
+            for first, second in (("beta", "release"), ("release", "beta")):
+                names = {"beta": "Camp-1.1.0.zip", "release": name}
+                self.world.files = {1: {"name": names[first], "type": first}, 2: {"name": names[second], "type": second}}
+                self.assertFalse(self.warned()[0], (name, first))
 
     def test_a_list_that_cannot_be_read(self):
         self.world.addon("1.1.0", "## 1.1.0\n- x\n")

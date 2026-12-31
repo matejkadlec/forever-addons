@@ -206,6 +206,15 @@ class PrepareTests(unittest.TestCase):
         with self.assertRaises(ra.ReleaseError):
             ra.prepare(self.repo.root, "TestCamp-v1.2.4-beta")
 
+    def test_the_zip_of_a_beta_is_named_like_its_release(self):
+        # FRV-1316: CurseForge changes the Beta's type and display name later, never its file name
+        for version, name in (("1.2.3-beta", "1.2.3"), ("1.2.3", "1.2.3"), ("1.2.3-beta2", "1.2.3-beta2"),
+                              ("1.2.3-beta.2", "1.2.3-beta.2"), ("1.2.3-alpha", "1.2.3-alpha")):
+            self.assertEqual(ra.prepare(self.repo.root, "TestCamp-v" + version)["zip"], "dist/TestCamp-%s.zip" % name, version)
+        self.assertEqual(ra.zip_names("TestCamp", "1.2.3-beta"), ["TestCamp-1.2.3.zip", "TestCamp-1.2.3-beta.zip"])
+        self.assertEqual(ra.zip_names("TestCamp", "1.2.3"), ["TestCamp-1.2.3.zip", "TestCamp-1.2.3-release.zip"])
+        self.assertEqual(ra.zip_names("TestCamp", "1.2.3-alpha"), ["TestCamp-1.2.3-alpha.zip"])
+
     def test_unknown_folder_and_backports(self):
         self.repo.write("backports/Skada/Skada.toc", "## Interface: 16001\n## Version: 1.0.0\n")
         for tag in ("Unknown-v1.0.0", "testcamp-v1.2.3", "Skada-v1.0.0"):
@@ -408,11 +417,13 @@ class ChangelogTests(unittest.TestCase):
             release("TestCamp-v1.2.5", ra.mark("none")),
             release("TestCamp-v1.2.6", ra.mark("uploaded", "43"), draft=True),
             release("TestCampTwo-v5.0.0", ra.mark("uploaded", "44")), release("other"),
+            release("TestCamp-v1.1.9-beta", "- from before the marks", ["TestCamp-1.1.9-beta.zip"]),
         ]
         entries = ra.addon_releases(releases, "TestCamp")
-        self.assertEqual([entry["state"] for entry in entries], ["uploaded", "uploaded", "pending", "started", "pending", "none"])
-        self.assertEqual(ra.released_versions(entries, "123456"), ["1.2.0", "1.2.1"])
-        self.assertEqual(ra.released_versions(entries, ""), ["1.2.0", "1.2.1", "1.2.5"], "GitHub is all it needs")
+        self.assertEqual([entry["state"] for entry in entries], ["uploaded", "uploaded", "pending", "started", "pending", "none",
+                                                                     "uploaded"])
+        self.assertEqual(ra.released_versions(entries, "123456"), ["1.2.0", "1.2.1", "1.1.9-beta"])
+        self.assertEqual(ra.released_versions(entries, ""), ["1.2.0", "1.2.1", "1.2.5", "1.1.9-beta"], "GitHub is all it needs")
 
     def test_the_mark_of_a_release_changes_and_its_text_stays(self):
         body = ra.with_mark("- the fix\n", "pending")
@@ -766,6 +777,19 @@ class MainTests(unittest.TestCase):
         self.assertIn("dry run skips the game version lookup", printed)
         self.assertEqual(self.run_main("cf-upload", api, DRY_RUN="true", CURSEFORGE_API_TOKEN="secret-token")[0], 1)
         self.assertEqual(api.requests, [])
+
+    def test_a_dry_run_of_a_beta(self):
+        self.repo.write("addons/TestCamp/CHANGELOG.md", "## 1.2.3\n- the fix\n")
+        env = {"DRY_RUN": "true", "RELEASE_TAG": "TestCamp-v1.2.3-beta"}
+        for command in ("prepare", "build", "cf-metadata"):
+            result, printed = self.run_main(command, FakeApi(), **env)
+            self.assertEqual(result, 0, command)
+        self.assertIn("CurseForge project 123456 gets TestCamp-1.2.3.zip with this metadata", printed)
+        self.assertIn('"displayName": "Forever Test Camp 1.2.3-beta"', printed)
+        self.assertIn('"releaseType": "beta"', printed)
+        self.assertTrue(os.path.exists(os.path.join(self.repo.root, "dist", "TestCamp-1.2.3.zip")))
+        with open(os.path.join(self.repo.root, "dist", "release-notes.md"), encoding="utf-8") as handle:
+            self.assertIn("folder of `TestCamp-1.2.3.zip`", handle.read())
 
     def test_without_project_id_nothing_goes_to_curseforge(self):
         self.repo.write("addons/TestCamp/TestCamp.toc", TOC.replace("## X-Curse-Project-ID: 123456\n", ""))

@@ -10,7 +10,7 @@ is built from the commit of its Beta, with the scripts of master):
                (then release_due.py state adds the versions already released, and says whether to go on)
   check        luac5.1 -p on every Lua file of the AddOn, then its Lua tests in tests/<addon>/
   build        the changelog (every CHANGELOG.md section since the AddOn's previous release: FRV-667; none
-               stops a tag run: FRV-431), then dist/<AddOn>-<version>.zip with only <AddOn>/ at its top
+               stops a tag run: FRV-431), then dist/<AddOn>-<version>.zip (zip_names) with only <AddOn>/ at its top
                (without what ## X-Release-Exclude names: FRV-429) and the notes
   cf-metadata  looks up the CurseForge game version IDs, writes dist/curseforge.json
   mark         gives a GitHub release somebody else made its mark, before the zip goes onto it
@@ -128,6 +128,17 @@ def parse_tag(tag):
             "(a pre-release ends in -alpha or -beta)" % (tag or "")
         )
     return match.group("addon"), match.group("version"), match.group("base"), match.group("pre") or "release"
+
+
+def zip_names(addon, version):
+    """The names a version's zip can have on CurseForge and on GitHub, first the one it is built with. CurseForge never
+    renames a file, so the zip of a Beta (plain -beta, no -beta2) is named like the Release it becomes; until FRV-1316 it
+    kept its -beta. A Release whose Beta has that name there already is uploaded under the second one."""
+    match = VERSION_RE.match(version)
+    if match.group("pre") == "beta" and not match.group("number"):
+        return ["%s-%s.zip" % (addon, match.group("base")), "%s-%s.zip" % (addon, version)]
+    names = ["%s-%s.zip" % (addon, version)]
+    return names if match.group("pre") else names + ["%s-%s-release.zip" % (addon, version)]
 
 
 def read_toc(path):
@@ -275,7 +286,7 @@ def prepare(root, tag):
         "release_type": release_type,
         "prerelease": release_type != "release",
         "display_name": "%s %s" % (title, version),
-        "zip": "%s/%s-%s.zip" % (DIST, addon, version),
+        "zip": "%s/%s" % (DIST, zip_names(addon, version)[0]),
         "game_versions": game_versions,
         "project_id": project_id,
         "relations": relations,
@@ -398,13 +409,13 @@ def with_mark(body, state, detail=""):
     return "%s\n\n%s\n" % (text, mark(state, detail)) if text else mark(state, detail) + "\n"
 
 
-def release_state(release, zip_name):
+def release_state(release, names=()):
     """(state, detail) of a GitHub release. One without a mark is from before the marks (FRV-1086) when it carries the
-    release zip: all of those reached CurseForge. Without the zip, somebody made it by hand and its run is not done."""
+    release zip (one of these names): all of those reached CurseForge. Without the zip, somebody made it by hand and its run is not done."""
     found = list(MARK_RE.finditer(release.get("body") or ""))
     if found:
         return found[-1].group("state"), found[-1].group("detail") or ""
-    if any(asset.get("name") == zip_name for asset in release.get("assets") or []):
+    if any(asset.get("name") in names for asset in release.get("assets") or []):
         return "uploaded", ""
     return "pending", ""
 
@@ -417,7 +428,7 @@ def addon_releases(releases, addon):
         if not match or match.group("addon") != addon or release.get("draft"):
             continue
         version = match.group("version")
-        state, detail = release_state(release, "%s-%s.zip" % (addon, version))
+        state, detail = release_state(release, zip_names(addon, version))
         entries.append({"version": version, "state": state, "detail": detail, "published": release.get("published_at") or ""})
     return entries
 
@@ -716,8 +727,8 @@ class GitHub:
 
 
 def public_files(project_id, opener=None):
-    """{zip name: (file ID, release type)} of the project's newest approved files; ReleaseError when the list cannot
-    be read."""
+    """[(zip name, file ID, release type)] of the project's newest approved files, newest first (two can have the same
+    name); ReleaseError when the list cannot be read."""
     request = urllib.request.Request(CF_PUBLIC_FILES % project_id)
     request.add_header("Accept", "application/json")
     request.add_header("User-Agent", "forever-addons-release")
@@ -725,7 +736,7 @@ def public_files(project_id, opener=None):
         with (opener or urllib.request.urlopen)(request, timeout=30) as response:
             files = json.loads(response.read().decode("utf-8"))["data"]
         kinds = {1: "release", 2: "beta", 3: "alpha"}
-        return {entry["fileName"]: (entry["id"], kinds.get(entry.get("releaseType"), "")) for entry in files}
+        return [(entry["fileName"], entry["id"], kinds.get(entry.get("releaseType"), "")) for entry in files]
     except (OSError, http.client.HTTPException, ValueError, KeyError, TypeError) as error:
         raise ReleaseError("CurseForge's public file list of project %s could not be read: %s"
                            % (project_id, error or type(error).__name__))
@@ -792,9 +803,9 @@ def multipart(metadata, zip_name=None, zip_bytes=None):
     return b"".join(parts), "multipart/form-data; boundary=" + boundary
 
 
-def curseforge_upload(info, metadata, zip_bytes, token, opener=no_redirect_open):
-    """Upload the zip to the AddOn's CurseForge project; return the new file's ID."""
-    body, content_type = multipart(metadata, os.path.basename(info["zip"]), zip_bytes)
+def curseforge_upload(info, metadata, zip_bytes, token, opener=no_redirect_open, zip_name=None):
+    """Upload the zip (as zip_name, else under its own name) to the AddOn's CurseForge project; return the new file's ID."""
+    body, content_type = multipart(metadata, zip_name or os.path.basename(info["zip"]), zip_bytes)
     url = "%s/projects/%s/upload-file" % (CF_API, info["project_id"])
     status, response = api_request(url, token, data=body, content_type=content_type, opener=opener, timeout=300)
     if status == 404:
@@ -826,6 +837,17 @@ def utc_now():
     return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def upload_name(github, info, files):
+    """The name the zip is uploaded under. CurseForge may refuse a second file of one name (not known), so a Release
+    gets its second name when its Beta was sent there: by the Beta's GitHub release or by the public files."""
+    names = zip_names(info["addon"], info["version"])
+    if info["release_type"] != "release":
+        return names[0]
+    beta = github.release("%s-v%s-beta" % (info["addon"], info["version"]))
+    sent = beta is not None and release_state(beta, zip_names(info["addon"], info["version"] + "-beta"))[0] in ("uploaded", "started")
+    return names[1] if sent or any(name == names[0] for name, _, _ in files) else names[0]
+
+
 def upload_once(github, info, metadata, zip_bytes, token, answer="", opener=no_redirect_open, public_opener=None):
     """Upload the version unless CurseForge has it already; return the file's ID ("" when only he said it is there).
     The release's mark says "started" before the file leaves, so whatever breaks after that is never sent again
@@ -833,11 +855,11 @@ def upload_once(github, info, metadata, zip_bytes, token, answer="", opener=no_r
     release = github.release(info["tag"])
     if release is None:
         raise ReleaseError("there is no GitHub release %s to record the upload on: nothing was uploaded" % info["tag"])
-    zip_name = os.path.basename(info["zip"])
-    state, detail = release_state(release, zip_name)
+    names = zip_names(info["addon"], info["version"])
+    state, detail = release_state(release, names)
     # A release without a mark is no proof here: this run put the zip onto it a step ago
     if state == "uploaded" and MARK_RE.search(release.get("body") or ""):
-        print("%s is on CurseForge already (%s): nothing to upload" % (zip_name, detail or "recorded"))
+        print("%s is on CurseForge already (%s): nothing to upload" % (info["tag"], detail or "recorded"))
         return detail.split(" ")[0]
     if state != "started":
         answer = ""
@@ -848,26 +870,30 @@ def upload_once(github, info, metadata, zip_bytes, token, answer="", opener=no_r
             return str(info["promotes"])
     if answer == ANSWER_THERE:
         github.set_mark(release, "uploaded", "by-hand " + utc_now())
-        notice("%s: recorded as on CurseForge, as you said; nothing was uploaded" % zip_name)
+        notice("%s: recorded as on CurseForge, as you said; nothing was uploaded" % info["tag"])
         return ""
     try:
-        listed = public_files(info["project_id"], public_opener).get(zip_name)
+        files = public_files(info["project_id"], public_opener)
     except ReleaseError as error:
         notice("%s. The upload goes by the GitHub release alone" % error)
-        listed = None
+        files = []
+    # A Release's zip has the name of its Beta's: only a file of the type Release proves that the Release is there
+    listed = next(((name, file_id) for name, file_id, kind in files
+                   if name in names and (kind == "release" or info["release_type"] != "release")), None)
     if listed is not None:
-        github.set_mark(release, "uploaded", "%s %s" % (listed[0], utc_now()))
-        notice("%s is in CurseForge's public list already (file %s): nothing was uploaded" % (zip_name, listed[0]))
-        return str(listed[0])
+        github.set_mark(release, "uploaded", "%s %s" % (listed[1], utc_now()))
+        notice("%s is in CurseForge's public list already (%s, file %s): nothing was uploaded" % ((info["tag"],) + listed))
+        return str(listed[1])
+    zip_name = upload_name(github, info, files)
     if state == "started" and answer != ANSWER_NOT_THERE:
         raise ReleaseError(
-            "an earlier run sent %s to CurseForge and got no clear answer, so it may be there. Look at the Files tab of "
-            "project %s in the authors console, then run Actions -> Due releases -> Run workflow for %s with the answer "
-            "\"%s\" or \"%s\"" % (zip_name, info["project_id"], info["addon"], ANSWER_THERE, ANSWER_NOT_THERE)
+            "an earlier run sent %s (\"%s\") to CurseForge and got no clear answer, so it may be there. Look at the Files "
+            "tab of project %s in the authors console, then run Actions -> Due releases -> Run workflow for %s with the answer "
+            "\"%s\" or \"%s\"" % (zip_name, info["display_name"], info["project_id"], info["addon"], ANSWER_THERE, ANSWER_NOT_THERE)
         )
     github.set_mark(release, "started", utc_now())
     try:
-        file_id = curseforge_upload(info, metadata, zip_bytes, token, opener=opener)
+        file_id = curseforge_upload(info, metadata, zip_bytes, token, opener=opener, zip_name=zip_name)
     except NotUploaded as refusal:
         try:
             github.set_mark(release, "pending")
