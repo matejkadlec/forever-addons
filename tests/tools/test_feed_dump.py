@@ -212,7 +212,7 @@ class NoDipTest(unittest.TestCase):
                     recs.append(rec(h, min=p, median=p, qty=200, q5=100, q20=150, n=20 if commodity else 200, sold=20,
                                     soldLow=20))
                 data[str(k)] = fa.FlipSeries(str(k), recs, [], commodity, lambda u, p, t=None: 1)
-            for change in ({}, {"SHALLOW_BUY": 0.84}, {"MARGIN": 0.10}):
+            for change in ({}, {"SHALLOW_BUY": 0.86}, {"MARGIN": 0.10}):
                 c = dict(fa.FLIP, **change)
                 rows = fa._flip_dips(data, c)
                 for s in data.values():

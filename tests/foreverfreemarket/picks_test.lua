@@ -2100,13 +2100,12 @@ H.test("wait: an item Dip's 18 units you hold: Stock, wait with the Dip's own Ex
 end)
 
 -- FRV-375: a commodity's shallow Dip has its own pair (FLIP.BACK.shallow: 100% of the target, 0.3 deposits): its units
--- you hold count by it too. 10 at 82s, 40 at 83s and 100 at 1g, usual 1g, 300 buyers a day, the day before at 1g: a
--- shallow Dip of the 10 at 82s, up to two listings of 6, behind 40 of others (97%, 4 hours), as tests/fixtures/
--- flip_cases.txt's commodity_shallow_dip_at_82
+-- you hold count by it too. 10 at 82s, 40 at 85s (over the 84% it buys up to) and 100 at 1g, usual 1g, 300
+-- buyers a day, the day before at 1g: a shallow Dip of the 10 at 82s, up to two listings of 6, behind 40 of others (97%, 4 hours)
 H.test("wait: a commodity shallow Dip's 12 units you hold: Stock, wait with the shallow Dip's own pair (FRV-375)", function()
     local FM, env = DipSetup()
     FM.Deposit = function(_, n) return 665 * (n or 1) end
-    local ladder = { { 8200, 10 }, { 8300, 40 }, { 10000, 100 } }
+    local ladder = { { 8200, 10 }, { 8500, 40 }, { 10000, 100 } }
     local st = { commodity = true, u72 = 10000, buyers = 300, listed72 = 150, swing = 0.3, fresh = true, conf = 0.8, med24 = 10000, dep8 = 665 }
     local row = FM.FlipRule(ladder, st)
     row.key, row.st, row.usual, row.qty, row.own, row.sold12 = "107", st, row.U, 150, 0, 50

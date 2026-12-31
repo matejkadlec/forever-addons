@@ -23,9 +23,7 @@ local SEEDS = {
 -- (a part of the text is enough), and where else it was seen (profile, seeds), tried when the seeds above do not show it: a
 -- change of anything in a run moves its later steps, so a finding can wander to other seeds without being fixed. story = a
 -- function that decides for a rare one: true while it is still there
-local KNOWN = {
-    { kind = "nameless", text = "for a name on the tab buy", ticket = "FRV-1268", profile = "afterscan", seeds = { 6, 12, 13 } },
-}
+local KNOWN = {}
 
 local function Known(finding)
     for _, known in ipairs(KNOWN) do

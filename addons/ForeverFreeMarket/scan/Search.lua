@@ -269,11 +269,11 @@ local function ListOf(rows)
         if n > 0 then
             -- (its auction ID and its "of the ..." for a click that buys it, FRV-496)
             list[#list + 1] = { unit = unit, qty = n, left = row.left, link = row.link, auctionID = row.auctionID, bonus = row.bonus,
-                minBid = row.minBid, myBid = row.myBid }
+                minBid = row.minBid, myBid = row.myBid, from = row.from }
         end
         if row.qty > n then
             list[#list + 1] = { unit = unit, qty = row.qty - n, own = true, ownID = row.auctionID, left = row.left, link = row.link,
-                minBid = row.minBid }
+                minBid = row.minBid, from = row.from }
         end
     end
     return list
@@ -324,6 +324,15 @@ local function EntryOf(list, kind, t, bids)
         entry.unread = FM.SortedLevels(unread)
     end
     return entry
+end
+
+-- An entry with these listings and bids in place of its own, as FM.ReadNames (scan/ItemList.lua) read them again
+function FM.LiveEntryWith(entry, list, bids)
+    local new = EntryOf(list, entry.kind, entry.t, bids)
+    for k, v in pairs(entry) do
+        if new[k] == nil then new[k] = v end
+    end
+    return new
 end
 
 -- The price watch of an item on what an answer listed; a neutral Auction House's prices are not the ones it watches (FRV-896)
@@ -821,14 +830,19 @@ local function BidOf(r)
     return minBid, mine or nil
 end
 
+-- The key of the search whose answer the client told a listing in, for a link without a name yet (FM.ReadNames)
+local function FromOf(link, itemKey)
+    return FM.LinkNameless(link) and itemKey or nil
+end
+
 -- A row without a buyout as a listing of entry.bids
-local function BidRow(r)
+local function BidRow(r, itemKey)
     local link = type(r.itemLink) == "string" and not FM.IsSecret(r.itemLink) and r.itemLink or nil
     local qty = type(r.quantity) == "number" and not FM.IsSecret(r.quantity) and r.quantity > 0 and r.quantity or 1
     local own = not FM.IsSecret(r.containsOwnerItem) and r.containsOwnerItem or nil
     local minBid, mine = BidOf(r)
     local id = type(r.auctionID) == "number" and not FM.IsSecret(r.auctionID) and r.auctionID or nil
-    return { minBid = minBid, myBid = mine, qty = qty, own = own, ownID = own and id or nil, link = link,
+    return { minBid = minBid, myBid = mine, qty = qty, own = own, ownID = own and id or nil, link = link, from = FromOf(link, itemKey),
         left = r.timeLeftSeconds or FM.BAND_MIN_SECONDS[r.timeLeft or 0] or 0,
         bonus = link and not FM.LinkNameless(link) and FM.GearBonusKey(FM.GearVariant(link)) or nil,
         auctionID = not own and id or nil }
@@ -859,7 +873,7 @@ local function CaptureItem(itemKey)
             local key = FM.KeyFromLink(r.itemLink) or FM.KeyFromItemKey(itemKey)
             if key then
                 bids[key] = bids[key] or {}
-                table.insert(bids[key], BidRow(r))
+                table.insert(bids[key], BidRow(r, itemKey))
                 all[#all + 1] = bids[key][#bids[key]]
             end
         end
@@ -901,7 +915,7 @@ local function CaptureItem(itemKey)
                 rows[#rows + 1] = { aid = r.auctionID or i, qty = qty, buyout = r.buyoutAmount * qty, left = left,
                     owner = OwnerTag(r.owners, r.containsOwnerItem), bonus = bonus,
                     othersQty = mixed and math.min(owners - 1, qty - 1) or nil, minBid = minBid, myBid = myBid,
-                    link = (type(link) == "string" and not FM.IsSecret(link)) and link or nil, -- the Buy tab's listing (FRV-97)
+                    link = (type(link) == "string" and not FM.IsSecret(link)) and link or nil, from = FromOf(link, itemKey), -- the Buy tab's listing (FRV-97)
                     -- (which of a mixed row's auctions the ID names is not told: it may be yours)
                     auctionID = not mixed and type(r.auctionID) == "number" and not FM.IsSecret(r.auctionID) and r.auctionID or nil }
                 all[#all + 1] = rows[#rows]

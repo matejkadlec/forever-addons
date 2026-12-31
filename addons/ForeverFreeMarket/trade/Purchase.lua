@@ -1138,12 +1138,12 @@ function FM.PurchaseAuctions(p, bonus, upTo)
 end
 
 -- The auction a click buys when you selected none: one whose late answer can still come (FM.PurchaseAgain), else the cheapest
--- of them, never a ghost; nil without one
+-- of them, never a ghost nor one whose variant is still loading (FM.ListingLoads); nil without one
 function FM.PurchaseNext(p, upTo, bonus)
     local first
     for _, e in ipairs(FM.PurchaseAuctions(p, bonus, upTo)) do
         if FM.PurchaseAgain(e.auctionID) then return e end
-        if not e.ghost and (not first or e.unit < first.unit) then first = e end
+        if not e.ghost and (not first or e.unit < first.unit) and not (FM.ListingLoads and FM.ListingLoads(e)) then first = e end
     end
     return first
 end

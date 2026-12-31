@@ -348,7 +348,9 @@ local LINE_NOTES = {
     own = "Your own auction.",
     old = "A snapshot's price. Refresh checks it live.",
     others = "Other \"of the ...\" variants of this item: not what this row buys.",
+    loading = "Its name is still loading: it can be bought here once it is known to be this row's \"of the ...\".",
 }
+local LOADS_NOTE = "Its name is still loading: Buy leaves it out until then, unless you click it."
 -- What your last click on an auction did when it did not end with it (FM.AuctionTried)
 local TRIED_NOTES = {
     noanswer = "Your click got no answer from the AH: a new list tells whether it is still there.",
@@ -360,6 +362,7 @@ local TRIED_NOTES = {
 -- short: without what a click does (Shift is not held); nil with nothing to say
 function FM.BuyLineTip(line, short)
     local note = line.myBid and "Your bid is the highest on it." or TRIED_NOTES[line.ghost and "ghost" or line.tried] or LINE_NOTES[line.state]
+        or line.loading and LOADS_NOTE or nil
     local click = not short and LINE_CLICKS[line.state] and LINE_CLICKS[line.state]() or nil
     return note and click and (note .. "\n" .. click) or note or click
 end
@@ -795,7 +798,7 @@ BP.DrawBar = function()
     bar.totalRoom = bar.totalWide - (offersAH and OPEN_W or 0)
     if take and take.units > 0 then
         ShowTotal(bar, LABEL .. "Total|r  " .. Money(take.total), GREY .. "(" .. FM.FormatMoney(math_floor(take.avg + 0.5)) .. " each)|r")
-    elseif form and not buys and (units or 0) > 0 and ladder then
+    elseif form and not buys and (units or 0) > 0 and ladder and not (take and take.loads) then
         ShowTotal(bar, LABEL .. "Total|r  " .. ORANGE .. (upTo and "none at or under Up to" or "none listed") .. "|r")
     else
         ShowTotal(bar, LABEL .. "Total|r  " .. Money(nil))
@@ -821,7 +824,7 @@ BP.DrawBar = function()
     -- the panel
     if not (panel and panel:IsShown()) then return end
     local seen = bonus and not at and FM.BuySnapshotPrices(row) or nil
-    local lines = FM.BuyListingLines(p, not buys and take or nil, bonus, at ~= nil, seen)
+    local lines = FM.BuyListingLines(p, not buys and take or nil, bonus, at ~= nil, seen, true)
     if at then BidLines(lines, p, key, bonus) end
     U.lines = lines -- what a click on a line goes by
     local item, yours, myBids, picks, green = false, 0, {}, {}, {}
@@ -832,6 +835,7 @@ BP.DrawBar = function()
         or chosen and chosen.auctionID
     for _, l in ipairs(lines) do
         if type(l.link) == "string" or l.bidOnly then item = true end
+        l.name = QualityName(key, row.name) -- (in place of a link whose name is not loaded)
         if FM.BidState(l.auctionID) then l.myBid = true end
         if l.myBid then myBids[#myBids + 1] = tostring(l.auctionID) end
         local n = l.auctionID and (l.state == "buy" or l.state == "bid") and green[l.auctionID]

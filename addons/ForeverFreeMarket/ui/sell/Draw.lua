@@ -100,6 +100,7 @@ local function UpdatePanel(row, form)
     local item, listed, yours = false, 0, 0
     for _, line in ipairs(lines) do
         if type(line.link) == "string" then item = true end
+        line.name = QualityName(row.key, row.name) -- (in place of a link whose name is not loaded)
         if line.state == "own" then yours = yours + line.qty end
         if not line.ghost and line.state ~= "others" then listed = listed + line.qty end
     end

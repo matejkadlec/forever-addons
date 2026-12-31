@@ -58,6 +58,10 @@
 # units x (0.85 x 0.95 x sell - dep8) - cost (Deepfury_Bracers: 0.8 x (84548.1 - 65599) - 0.2 x 6229.86 = 13913;
 # buyout_level_then_jump: 0.8 x (20 x 9024.05 - 100000) - 0.2 x 20 x 664.93 = 61725), and added the cases at the end. No
 # row and no other reason changed.
+# FRV-1284 (a commodity's shallow Dip buys units up to 84% of usual, 82% until 1.264) gave commodity_shallow_dip_at_82,
+# _at_77 and _lot_5_to_10g the 2 units at 83% their second batch lacked, each worked out by hand, and moved the refusal
+# to units at 85%. FRV-1285 (the swing gate is an item's alone) and FRV-1287 (a commodity from 50 buyers a day, 100 until
+# 1.264) added the cases at the end. No other row or reason changed.
 
 case Deepfury_Bracers
 ladder 65599x1 88999x4
@@ -352,23 +356,23 @@ expect kind=dip units=2 top=68000 cost=136000 sell=95000 chance=0.95 hours=10 de
 # ---------------------------------------------------------------- a commodity's shallow Dip (FRV-319)
 # A commodity with a usual price of 1g and 300 buyers a day: one listing is 6 (6% of the buyers of 8h). 10 at 82s are
 # the robust price (2% of the 150 listed are 3 units): 82% of usual, over the dip line of 75% and within 87%: a shallow
-# Dip, no Buy-out. No slide before it and 3.2 hours of buyers left after it, so up to two batches (FRV-853): all 10
-# bought (82s is at most 82% of usual), listed at 95s; the 40 left under it are the cell of 2 to 4 hours without a slide
-# (97%, 4 hours). Expected (FRV-375, a shallow Dip's own pair; the 4 over one batch at 0.96 x its yield): the price back
-# 6 x (1.00 x 90s 25c - 0.3 x the deposit 6s 65c) + 4 x (0.96 x 90s 25c - 0.3 x 6s 65c) - 8g 20s = 48s 11c, no way back
-# 10 x (0.85 x 77s 90c - 6s 65c) - 8g 20s = -2g 24s 35c: 0.97 x the first + 0.03 x the second = 39s 94c
+# Dip, no Buy-out. No slide before it and 3 hours of buyers left after it, so two batches (FRV-853): all 10 and 2 of
+# those at 83s bought (at most 84% of usual), listed at 95s; the 38 left under it are the cell of 2 to 4 hours without a slide
+# (97%, 4 hours). Expected (FRV-375, a shallow Dip's own pair; the 6 over one batch at 0.96 x its yield): the price back
+# 6 x (1.00 x 90s 25c - 0.3 x the deposit 6s 65c) + 6 x (0.96 x 90s 25c - 0.3 x 6s 65c) - 9g 86s = 51s 40c, no way back
+# 12 x (0.85 x 77s 90c - 6s 65c) - 9g 86s = -2g 71s 22c: 0.97 x the first + 0.03 x the second = 41s 72c
 case commodity_shallow_dip_at_82
 ladder 8200x10 8300x40 10000x100
 st commodity=1 u72=10000 u7d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=10000 dep8=none
-expect kind=dip units=10 top=8200 cost=82000 sell=9500 chance=0.97 hours=4 expected=3994 worst=-22435 depth=40 batches=2
+expect kind=dip units=12 top=8300 cost=98600 sell=9500 chance=0.97 hours=4 expected=4172 worst=-27122 depth=38 batches=2
 
-# cheaper units and a known deposit of 1s a unit: 10 at 77s, 6 x (1.00 x 90s 25c - 0.3 x 1s) + 4 x (0.96 x 90s 25c - 0.3 x
-# 1s) - 7g 70s = 1g 15s 06c when the price is back, 10 x (0.85 x 73s 15c - 1s) - 7g 70s = -1g 58s 22.5c when it is not:
-# 1g 06s 86c expected
+# cheaper units and a known deposit of 1s a unit: 10 at 77s and 2 at 83s, 6 x (1.00 x 90s 25c - 0.3 x 1s) + 6 x (0.96 x
+# 90s 25c - 0.3 x 1s) - 9g 36s = 1g 21s 74c when the price is back, 12 x (0.85 x 73s 15c - 1s) - 9g 36s = -2g 01s 87c when
+# it is not: 1g 12s 03c expected
 case commodity_shallow_dip_at_77
 ladder 7700x10 8300x40 10000x100
 st commodity=1 u72=10000 u7d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=10000 dep8=100
-expect kind=dip units=10 top=7700 cost=77000 sell=9500 chance=0.97 hours=4 expected=10686 worst=-15822 depth=40 batches=2
+expect kind=dip units=12 top=8300 cost=93600 sell=9500 chance=0.97 hours=4 expected=11203 worst=-20187 depth=38 batches=2
 
 # after a slide (the day before at 94% of usual) still a row (FRV-376: until 1.135 none, "under usual for a day: a slide,
 # not a dip"), of one batch: 6 at 82s, the 44 left 3.5 hours of buyers after a slide (91%, 10 hours). The price back 6 x
@@ -386,15 +390,15 @@ st commodity=1 u72=10000 u7d=none buyers=300 listed72=150 swing=0.3 fresh=1 dep8
 expect kind=dip units=6 top=8200 cost=49200 sell=9500 chance=0.91 hours=10 expected=2204 worst=-13461 depth=44 batches=1
 
 # a commodity at 2g: 6 at 1g 64s are 9g 84s, a lot of 5 to 10g (FRV-376: until 1.135 none, over 5g). The 10g are for one
-# batch, so its two (FRV-853; 10 have the price) may cost more: 16g 40s. Listed at 1g 90s, the 40 left under it 3.2 hours
-# of buyers; over 1g the dear cell without a slide (81%, 11 hours) promises less than that depth's. The price back 6 x
-# (1.00 x 1g 80s 50c - 0.3 x the deposit 13s 30c) + 4 x (0.96 x 1g 80s 50c - 3s 99c) - 16g 40s = 96s 22c, no way back 10 x
-# (0.85 x 1g 55s 80c - 13s 30c) - 16g 40s = -4g 48s 70c: 0.81 x the first + 0.19 x the second = -7s 31c, a row no minimum
+# batch, so its two (FRV-853; 10 at 1g 64s, 2 at 1g 66s) may cost more: 19g 72s. Listed at 1g 90s, the 38 left under it 3
+# hours of buyers; over 1g the dear cell without a slide (81%, 11 hours) promises less than that depth's. The price back 6 x
+# (1.00 x 1g 80s 50c - 0.3 x the deposit 13s 30c) + 6 x (0.96 x 1g 80s 50c - 3s 99c) - 19g 72s = 1g 02s 80c, no way back 12 x
+# (0.85 x 1g 55s 80c - 13s 30c) - 19g 72s = -5g 42s 44c: 0.81 x the first + 0.19 x the second = -19s 80c, a row no minimum
 # profit takes
 case commodity_shallow_dip_lot_5_to_10g
 ladder 16400x10 16600x40 20000x100
 st commodity=1 u72=20000 u7d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=20000 dep8=none
-expect kind=dip units=10 top=16400 cost=164000 sell=19000 chance=0.81 hours=11 expected=-731 worst=-44870 depth=40 batches=2
+expect kind=dip units=12 top=16600 cost=197200 sell=19000 chance=0.81 hours=11 expected=-1980 worst=-54244 depth=38 batches=2
 
 # a commodity at 3g: 6 at 2g 46s are 14g 76s, over 10g
 case commodity_shallow_dip_over_10g
@@ -416,11 +420,19 @@ st commodity=1 u72=10000 u7d=none buyers=300 listed72=150 swing=0.3 fresh=1 med2
 lim maxCost=20000
 expect kind=dip units=2 top=8200 cost=16400 sell=9500 chance=0.97 hours=4 depth=48
 
-# the robust price at 83% of usual is a shallow dip, but its units are over 82% of usual: no buy
-case commodity_shallow_dip_units_over_82
-ladder 8300x10 8400x40 10000x100
+# units at 83% of usual are bought (FRV-1284: until 1.264 none), those at 85% not: 10 at 83s, the 40 at 85s stay under the
+# target. The price back 6 x (1.00 x 90s 25c - 0.3 x 6s 65c) + 4 x (0.96 x 90s 25c - 0.3 x 6s 65c) - 8g 30s = 38s 11c, no
+# way back 10 x (0.85 x 78s 85c - 6s 65c) - 8g 30s = -2g 26s 27.5c: 0.97 x the first + 0.03 x the second = 30s 18c
+case commodity_shallow_dip_at_83
+ladder 8300x10 8500x40 10000x100
 st commodity=1 u72=10000 u7d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=10000 dep8=none
-none a shallow dip: no unit at 82% of the usual price or under
+expect kind=dip units=10 top=8300 cost=83000 sell=9500 chance=0.97 hours=4 expected=3018 worst=-22627 depth=40 batches=2
+
+# the robust price at 85% of usual is a shallow dip, but its units are over 84% of usual: no buy
+case commodity_shallow_dip_units_over_84
+ladder 8500x10 8600x40 10000x100
+st commodity=1 u72=10000 u7d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=10000 dep8=none
+none a shallow dip: no unit at 84% of the usual price or under
 
 # at 88% of usual it is no dip at all: the Underpriced flip's reason stays
 case commodity_at_88
@@ -511,7 +523,7 @@ ladder 30000x1 40000x1
 st commodity=0 u72=200000 u7d=none buyers=5 listed72=2 swing=0.3 fresh=1 dep8=none
 expect kind=buyout units=1 top=30000 cost=30000 sell=39999 chance=0.8 expected=5839 thin=1
 
-# the price swings: the SWING gate of the Dip holds for it (0.6 or more, or not known)
+# the price swings: the SWING gate of an item's Dip holds for it (0.6 or more, or not known)
 case thin_swing
 ladder 3000x1
 st commodity=0 u72=10000 u7d=none buyers=5 listed72=2 swing=0.6 fresh=1 dep8=none
@@ -700,3 +712,68 @@ ladder 5000x1 9000x5
 st commodity=0 u72=10000 u7d=none buyers=5 listed72=6 swing=0.3 fresh=1 dep8=none conf=0.1
 lim maxUnits=1 any=1
 expect kind=under units=1 top=5000 sell=8999 chance=0.1 expected=-212 worst=1637
+
+# ---------------------------------------------------------------- the swing gate is an item's alone (FRV-1285)
+# A commodity's Dip at any swing: 60 at 70s with a usual price of 1g, as the clean Dip of FRV-853 above
+case commodity_dip_swing_90
+ladder 7000x60 10000x100
+st commodity=1 u72=10000 u7d=none buyers=300 listed72=160 swing=0.9 fresh=1 med24=10000 dep8=none
+expect kind=dip units=12 top=7000 cost=84000 sell=9500 chance=0.97 hours=4 depth=48 batches=2
+
+case commodity_dip_swing_200
+ladder 7000x60 10000x100
+st commodity=1 u72=10000 u7d=none buyers=300 listed72=160 swing=2.0 fresh=1 med24=10000 dep8=none
+expect kind=dip units=12 top=7000 cost=84000 sell=9500 chance=0.97 hours=4 depth=48 batches=2
+
+# a swing that is not known (too few prices in the 72 hours) stays refused
+case commodity_dip_swing_unknown
+ladder 7000x60 10000x100
+st commodity=1 u72=10000 u7d=none buyers=300 listed72=160 swing=none fresh=1 med24=10000 dep8=none
+none the price swings too much for a usual price
+
+# its shallow Dip too: commodity_shallow_dip_at_82
+case commodity_shallow_dip_swing_90
+ladder 8200x10 8300x40 10000x100
+st commodity=1 u72=10000 u7d=none buyers=300 listed72=150 swing=0.9 fresh=1 med24=10000 dep8=none
+expect kind=dip units=12 top=8300 cost=98600 sell=9500 chance=0.97 hours=4 expected=4172 worst=-27122 depth=38 batches=2
+
+# and its Buy-out: the whole market 10 at 70s, within two batches, listed at the target. 0.80 x (10 x 90s 25c - 7g) - 0.20 x
+# 10 x the deposit 6s 65c = 1g 48s 70c; nothing sold 10 x (0.85 x 90s 25c - 6s 65c) - 7g = 62.5c
+case commodity_buyout_swing_90
+ladder 7000x10
+st commodity=1 u72=10000 u7d=none buyers=300 listed72=10 swing=0.9 fresh=1 med24=10000 dep8=none
+expect kind=buyout units=10 top=7000 cost=70000 sell=9500 chance=0.8 hours=0 expected=14870 worst=63
+
+case commodity_buyout_swing_200
+ladder 7000x10
+st commodity=1 u72=10000 u7d=none buyers=300 listed72=10 swing=2.0 fresh=1 med24=10000 dep8=none
+expect kind=buyout units=10 top=7000 cost=70000 sell=9500 chance=0.8 hours=0 expected=14870 worst=63
+
+case commodity_buyout_swing_unknown
+ladder 7000x10
+st commodity=1 u72=10000 u7d=none buyers=300 listed72=10 swing=none fresh=1 med24=10000 dep8=none
+none the price swings too much for a usual price
+
+# the same market of an item with 30 buyers a day is still refused
+case item_dip_swing_90
+ladder 7000x10
+st commodity=0 u72=10000 u7d=none buyers=30 listed72=10 swing=0.9 fresh=1 med24=10000 dep8=none
+none the price swings too much for a usual price
+
+# ---------------------------------------------------------------- a commodity from 50 buyers a day (FRV-1287)
+# One listing is 1 unit (6% of the 20 buyers of 8h, rounded down), a clean Dip two of them: 2 of the 5 at 70s, the 3 left
+# 1.2 hours of buyers (the cell up to 2 hours without a slide: 97%, 2 hours)
+case commodity_60_buyers
+ladder 7000x5 10000x10
+st commodity=1 u72=10000 u7d=none buyers=60 listed72=15 swing=0.3 fresh=1 med24=10000 dep8=none
+expect kind=dip units=2 top=7000 cost=14000 sell=9500 chance=0.97 hours=2 depth=3 batches=2
+
+case commodity_50_buyers
+ladder 7000x5 10000x10
+st commodity=1 u72=10000 u7d=none buyers=50 listed72=15 swing=0.3 fresh=1 med24=10000 dep8=none
+expect kind=dip units=2 top=7000 cost=14000 sell=9500 chance=0.97 hours=2 depth=3 batches=2
+
+case commodity_40_buyers
+ladder 7000x5 10000x10
+st commodity=1 u72=10000 u7d=none buyers=40 listed72=15 swing=0.3 fresh=1 med24=10000 dep8=none
+none too few buyers

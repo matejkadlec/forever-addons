@@ -857,11 +857,6 @@ local function World(env, options, strict)
             Fire(event, id, unpack(args))
         end, "item data")
     end
-    -- A link as the client gives it now: without the item's data it has no name
-    local function LinkNow(id, link)
-        if link and o.forgets and not Held(id) then return (link:gsub("%[.-%]", "[]")) end
-        return link
-    end
     -- options.needsItem: the client does nothing with this call
     local function Ignored(kind, call, id)
         if not o.needsItem[kind] or Held(id) then return false end
@@ -983,6 +978,14 @@ local function World(env, options, strict)
     local function Row(index) return index < C.fullShown and C.full[index + 1] or nil end
     -- the client has no name of it now: it has none at all (w.unnamed), or not this item's data (options.itemData, forgets)
     local function Unnamed(a) return w.unnamed or (o.itemData or o.forgets) and not Held(a.item) end
+    -- a listing as the client tells it at this moment: its link without a name while it has not the item's data (FRV-1268)
+    local function AsTold(row)
+        if not (row and row.itemLink and (o.itemData or o.forgets) and not Held(row.itemKey.itemID)) then return row end
+        local told = {}
+        for k, v in pairs(row) do told[k] = v end
+        told.itemLink = row.itemLink:gsub("%[.-%]", "[]")
+        return told
+    end
     -- your first name and, where the client tells it, your surname (measured, FRV-56)
     local function YourName()
         local first, surname = (env.UnitNameUnmodified or env.UnitName)("player")
@@ -1130,16 +1133,7 @@ local function World(env, options, strict)
         return More("commodity", "RequestMoreCommoditySearchResults", "search", C.commodity[id], function() Fire("COMMODITY_SEARCH_RESULTS_ADDED", id) end)
     end
     api.GetNumItemSearchResults = function(itemKey) local e = C.item[KeyName(itemKey)] return e and e.shown or 0 end
-    api.GetItemSearchResultInfo = function(itemKey, i)
-        local e = C.item[KeyName(itemKey)]
-        local row = e and i <= e.shown and e.rows[i] or nil
-        local link = row and LinkNow(itemKey.itemID, row.itemLink)
-        if not row or link == row.itemLink then return row end
-        local now = {}
-        for k, v in pairs(row) do now[k] = v end
-        now.itemLink = link
-        return now
-    end
+    api.GetItemSearchResultInfo = function(itemKey, i) local e = C.item[KeyName(itemKey)] return e and i <= e.shown and AsTold(e.rows[i]) or nil end
     api.HasFullItemSearchResults = function(itemKey) return Whole(C.item[KeyName(itemKey)]) end
     api.RequestMoreItemSearchResults = function(itemKey)
         Called("RequestMoreItemSearchResults", itemKey)
@@ -1159,7 +1153,7 @@ local function World(env, options, strict)
         local a = S.auctions[id]
         if a and (w.unknown[id] or o.restID and not Told(id)) then return nil end
         return a and a.item == C.searched
-            and { auctionID = id, buyoutAmount = a.unit, itemKey = KeyOf(a), itemLink = LinkNow(a.item, LinkOf(a.item, a.shows or a.variant)) } or nil
+            and AsTold({ auctionID = id, buyoutAmount = a.unit, itemKey = KeyOf(a), itemLink = LinkOf(a.item, a.shows or a.variant) }) or nil
     end
     -- One row per key (a variant has its own), the cheapest first; without a buyout the bid counts as the price (assumed)
     local function BrowseRows(match)

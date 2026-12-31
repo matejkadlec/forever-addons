@@ -3,7 +3,7 @@
 -- Rules:
 --   * three strategies: Underpriced (cheap units of others under a wall at 85%+ of the usual price, bought in whole price
 --     levels when they fit one listing's buyers, up to just under the cheapest listing that stays, at most 110% of the
---     usual price), Buy-out (FRV-279: the whole market at most 75% of usual, fresh, no flood, a steady price, and
+--     usual price), Buy-out (FRV-279: the whole market at most 75% of usual, fresh, no flood, an item's steady price, and
 --     every unit under its own price fits two listings: all bought, listed now) and Dip (the same
 --     gates, no Buy-out: one batch of the cheapest units with the margin, a commodity's clean Dip two (FRV-853), listed
 --     once the price is back at 95% of usual, behind at most 24 hours of buyers under its target, its chances from that
@@ -401,12 +401,21 @@ H.test("flip rule: a commodity's shallow Dip from its records, after a slide too
         "the usual price 1g, the day before the newest record at it")
     local f, why = FM.FlipRule(ladder, Copy(steady))
     H.same({ f and f.kind, f and f.units, f and f.batches, f and f.top, f and f.sell, f and f.shallow, f and f.expected },
-        { "dip", 10, 2, 8200, 9500, true, 5807 }, "a shallow Dip: up to two batches at 82% of usual at most, listed at 95%; not " .. tostring(why))
+        { "dip", 12, 2, 8300, 9500, true, 6349 }, "a shallow Dip: two batches at 84% of usual at most, listed at 95%; not " .. tostring(why))
     -- the price watch's dip (FRV-150) keeps the dip line: 82% of usual is none for it
     local rp, notDip, now = FM.FlipDip(ladder, steady, 10000, FM.FLIP.DIP)
     H.eq(rp, nil, "the watch's dip keeps its line of 75%")
     H.eq(notDip, nil, "and gives no reason above it")
     H.eq(now, 8200, "the robust price now is its third value")
+    -- the watch's dip follows the swing gate too: an item's alone, a commodity's swing only has to be known (FRV-1285)
+    local cheap, swings = { { 7000, 60 }, { 10000, 100 } }, "the price swings too much for a usual price"
+    for _, case in ipairs({ { true, 0.9, 7000 }, { true, 2, 7000 }, { true, nil, nil, swings }, { false, 0.9, nil, swings }, { false, 0.5, 7000 } }) do
+        local st = Copy(steady)
+        st.commodity, st.swing = case[1], case[2]
+        local price, no = FM.FlipDip(cheap, st, 10000, FM.FLIP.DIP)
+        H.eq(price, case[3], "commodity " .. tostring(case[1]) .. ", swing " .. tostring(case[2]))
+        H.eq(no, case[4], "and why")
+    end
     -- the day before at 94s (94% of usual): a slide, still a shallow Dip since 1.136 (FRV-376: until then none), of one
     -- batch and with a slide's chances (FRV-852, FRV-853)
     local slide = Signals("721", 9400)
@@ -421,7 +430,7 @@ H.test("flip rule: a commodity's shallow Dip from its records, after a slide too
     local unknown, why3 = FM.FlipRule(ladder, Copy(blind))
     H.same({ unknown and unknown.kind, unknown and unknown.units, unknown and unknown.shallow }, { "dip", 6, true },
         "the day not known: the same shallow Dip; not " .. tostring(why3))
-    -- an amount you set: the prices hold, 8 of the units up to 82% of usual
+    -- an amount you set: the prices hold, 8 of the units up to 84% of usual
     local set = FM.FlipRule(ladder, Copy(slide), { any = true, maxUnits = 8 })
     H.same({ set and set.kind, set and set.units, set and set.top }, { "dip", 8, 8200 }, "an amount you set: a shallow Dip of it")
     -- a dip under the dip line is the rule's Dip as before, after the same slide too

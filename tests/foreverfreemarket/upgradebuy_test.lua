@@ -21,10 +21,13 @@
 --   * the game blocking PlaceBid turns Buy off for the session and offers the item on the Buy tab (FRV-503)
 --   * no answer to the search says so; the window closed, its request is dropped; closing the AH closes the window
 --   * the item's own tooltip on hover keeps Pawn's lines when the item's data arrives while it shows (FRV-961)
+--   * the listing's item is kept loaded (FRV-1269): Buy waits for it, 3 s at most, asked for twice a second at most; the window says
+--     so, and while the deep scan's list still loads; an ignored click there leaves Buy on
 -- Whether the client takes Buy's click for PlaceBid is the in-game test's job.
 
 local H = require("harness")
 local AH = require("test_ah")
+local UI = require("ui_stubs")
 local ItemTip = require("item_tooltip")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/AHTraffic.lua", "scan/ItemList.lua", "trade/Upgrades.lua",
@@ -36,8 +39,8 @@ local ITEMS = { [GREAVES] = { name = "Champion's Greaves", stack = 1, vendor = 9
     [33] = { name = "Champion's Greaves of Power", bonus = 12733 }, [24] = { name = "Champion's Greaves of the Bear", bonus = 12724 } } } }
 
 -- The files at an open AH; w: its world; ah: what the test's search queue was asked (sent) and what the server lists
-local function Load()
-    local w = AH.With(FILES, { seed = 204, frame = 0.1, money = 40262, items = ITEMS }) -- 4g 02s 62c
+local function Load(itemData, ui)
+    local w = AH.With(FILES, { seed = 204, frame = 0.1, money = 40262, items = ITEMS, itemData = itemData, ui = ui }) -- 4g 02s 62c
     local FM, env = w.FM, w.env
     FM.InitializeSavedData()
     FM.R().last = { t = env.clock - 300, fp = {}, gear = {}, source = "fm" }
@@ -49,6 +52,7 @@ local function Load()
     FM.live, FM.livePartial, FM.liveVariant = {}, {}, {}
     FM.ListingBonus = function(e) return e.bonus end -- (scan/Search.lua)
     FM.SearchKind = function() return "i", true end
+    FM.SearchLoadItem = function(key) env.C_Item.RequestLoadItemDataByID(FM.ItemIDFromKey(key)) end -- (scan/SearchForms.lua)
     FM.BuyOpenInAH = function(key)
         ah.opened = key
         return true
@@ -122,7 +126,8 @@ end
 -- What a check of the greaves reads: every variant listed is searched, the one of this bonus last, so the client's list is that
 local function Read(FM, env, ah, bonus)
     local w, api = ah.w, env.C_AuctionHouse
-    local own, listed, order = SUFFIX[bonus] or 0, {}, {}
+    local own, listed, order, bonusOf = SUFFIX[bonus] or 0, {}, {}, { [0] = "" }
+    for b, suffix in pairs(SUFFIX) do bonusOf[suffix] = b end
     for _, a in ipairs(w.server.Truth(GREAVES)) do listed[a.variant or 0] = true end
     for _, suffix in ipairs({ 0, 24, 33 }) do
         if listed[suffix] and suffix ~= own then order[#order + 1] = suffix end
@@ -134,8 +139,10 @@ local function Read(FM, env, ah, bonus)
         local itemKey = api.MakeItemKey(GREAVES, LEVEL, suffix)
         for i = 1, api.GetNumItemSearchResults(itemKey) do
             local r = api.GetItemSearchResultInfo(itemKey, i)
+            -- (a link without a name yet: the variant searched, as the queue has it)
+            local told = FM.LinkNameless(r.itemLink) and bonusOf[suffix] or FM.GearBonusKey(FM.GearVariant(r.itemLink))
             list[#list + 1] = { auctionID = r.auctionID, unit = r.buyoutAmount, qty = r.quantity, own = r.containsOwnerItem or nil,
-                bonus = not ah.unreadable[r.auctionID] and FM.GearBonusKey(FM.GearVariant(r.itemLink)) or nil }
+                bonus = not ah.unreadable[r.auctionID] and told or nil }
         end
     end
     table.sort(list, function(x, y) return x.unit < y.unit end)
@@ -669,11 +676,73 @@ H.test("upgrade buy: an auction the game does not know is not clicked but looked
     ah.Buy()
     w.Run(0.1)
     local state = FM.UpgradeBuyState()
-    H.same({ #ah.Bids(), #ah.sent, state.buy, Plain(state.line2 or ""):find("did not take", 1, true) }, { 0, 2, false, nil }, "searched, not clicked")
+    H.same({ #ah.Bids(), #ah.sent, state.buy }, { 0, 2, false }, "searched, not clicked")
+    H.same({ Plain(state.line1), Plain(state.line2) }, { "Looking for this listing at the Auction House...", "Buy waits: the list is checked." }, "and why")
     w.unknown[3] = nil
     Answer(FM, env, ah)
     H.eq(FM.UpgradeBuyState().buy, true, "then Buy is on")
     ah.Buy()
     ah.Till("AUCTION_HOUSE_PURCHASE_COMPLETED")
     H.eq(w.server.bought[1].id, 3, "and buys")
+end)
+
+H.test("upgrade buy: Buy waits for an item the client dropped, asks for it, and is on once it is there (FRV-1269)", function()
+    local FM, env, ah, w = Load(1.2, true)
+    ah.List(Auction(3, "12733", 8800))
+    FM.UpgradeBuyOpen(Row(FM))
+    Answer(FM, env, ah)
+    local function State()
+        local state = FM.UpgradeBuyState()
+        return { state.state, state.buy, Plain(state.line2) }
+    end
+    H.same(State(), { "found", true, "" }, "(loaded)")
+    w.notLoaded[GREAVES] = true
+    w.Run(0.6)
+    H.same(State(), { "found", false, "Loading the item..." }, "off, and why")
+    H.same({ ah.Buy(), #ah.Bids() }, { false, 0 }, "no click")
+    w.Run(1.8)
+    H.same(State(), { "found", true, "" }, "back")
+    H.eq(#w.Calls("RequestLoadItemDataByID") <= 4, true, "asked for at most twice a second")
+    -- as the mouse comes to Buy
+    w.notLoaded[GREAVES] = true
+    local n, buy = #w.Calls("RequestLoadItemDataByID"), env.ForeverMarketUpgradeBuy.buy
+    UI.Fire(buy, "OnEnter")
+    H.same({ #w.Calls("RequestLoadItemDataByID") - n, FM.UpgradeBuyState().buy }, { 1, false }, "looked at at once")
+    w.Run(2)
+    H.eq(ah.Buy(), true, "then it goes out")
+    ah.Till("AUCTION_HOUSE_PURCHASE_COMPLETED")
+    H.eq(w.server.bought[1].id, 3, "and buys")
+end)
+
+H.test("upgrade buy: an item that does not load: Buy is on after 3 s all the same; an ignored click then leaves it on (FRV-1269)", function()
+    local FM, env, ah, w = Load(1)
+    ah.List(Auction(3, "12733", 8800))
+    w.notLoaded[GREAVES] = "never"
+    FM.UpgradeBuyOpen(Row(FM))
+    Answer(FM, env, ah)
+    H.eq(FM.UpgradeBuyState().buy, false, "off")
+    local from = env.clock
+    H.eq(w.Until(function() return FM.UpgradeBuyState().buy end, 5), true, "on")
+    H.eq(env.clock - from <= 3.7, true, "after 3 s: " .. env.clock - from)
+    w.nextMute.bid = true
+    ah.Buy()
+    w.Run(0.1)
+    local state = FM.UpgradeBuyState()
+    H.same({ state.buy, Plain(state.line2) }, { true, "The game ignored the click: click Buy again" }, "offered at once")
+    ah.Buy()
+    ah.Till("AUCTION_HOUSE_PURCHASE_COMPLETED")
+    H.eq(w.server.bought[1].id, 3, "the next click buys")
+end)
+
+H.test("upgrade buy: while the deep scan's list still loads the window says so, and Buy is not held (FRV-1269)", function()
+    local FM, env, ah, w = Load()
+    ah.List(Auction(3, "12733", 8800))
+    FM.UpgradeBuyOpen(Row(FM))
+    Answer(FM, env, ah)
+    w.Fire("REPLICATE_ITEM_LIST_UPDATE")
+    w.Run(0.6)
+    local state = FM.UpgradeBuyState()
+    H.same({ state.buy, Plain(state.line2) }, { true, FM.SCAN_LIST_LOADS }, "said")
+    w.Run(6)
+    H.eq(Plain(FM.UpgradeBuyState().line2), "", "then gone")
 end)
