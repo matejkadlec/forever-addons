@@ -253,10 +253,11 @@ local function Chain(posts, cancels, late, book, now, Add, Left)
     -- sale took, with sent and the sale's mail inv (paid: the sale settled this post's deposit) }
     local out = {}
     local nextCancel = 1
-    local function Waiting(list, since)
+    -- The units back since then, without those whose sale's mail came before the post made at t: no later one listed them
+    local function Waiting(list, since, t)
         local keep = {}
         for _, s in ipairs(list) do
-            if s.t >= since then keep[#keep + 1] = s end
+            if s.t >= since and not (t and s.sent and s.sent < t) then keep[#keep + 1] = s end
         end
         table_sort(keep, function(a, b)
             if a.first ~= b.first then return a.first < b.first end
@@ -264,16 +265,19 @@ local function Chain(posts, cancels, late, book, now, Add, Left)
         end)
         return keep
     end
-    -- Whether a sale was at the price of a post made after this one and not at this one's
-    local function OfLater(post, s)
-        if AtPrice(post, s.inv) then return false end
+    -- Whether a sale whose mail came after an auction's end was a later post's. An item's mail goes out within MAIL_LATE of
+    -- the end; before that, and for a commodity, whose mail has the minute you read it, the prices tell: a post made
+    -- before the mail has the sale's price (and this one, for an item, does not)
+    local function OfLater(post, s, over)
+        local here, there = AtPrice(post, s.inv), false
         for _, other in ipairs(posts) do
-            if other.t > post.t and other.t <= s.sent and AtPrice(other, s.inv) then return true end
+            there = there or other.t > post.t and other.t <= s.sent and AtPrice(other, s.inv)
         end
-        return false
+        if post.kind == "c" then return there or not here end
+        return s.sent > over + MAIL_LATE or there and not here
     end
     -- n units of a post are back at t: its unsold ones, then those sold only later. An auction that ran out (over) keeps the
-    -- sales whose mail came within MAIL_LATE of its end, unless they were at the price of a later post
+    -- sales that were its own
     local function Return(post, n, t, over)
         local function Back(first, u, s)
             back[#back + 1] = { n = u, first = first, t = t, sent = s.sent, inv = s.inv }
@@ -281,7 +285,7 @@ local function Chain(posts, cancels, late, book, now, Add, Left)
         end
         local later, rest = {}, {}
         for _, s in ipairs(post.sold) do
-            local on = s.sent > t + MINUTE and (not over or s.sent > t + MAIL_LATE or OfLater(post.post, s))
+            local on = s.sent > t + MINUTE and (not over or OfLater(post.post, s, t))
             local list = on and later or rest
             list[#list + 1] = s
         end
@@ -310,7 +314,7 @@ local function Chain(posts, cancels, late, book, now, Add, Left)
     for _, post in ipairs(posts) do
         Until(post.t + MINUTE)
         -- its units: those that came back before it, the first put up first, the rest is put up for the first time
-        back = Waiting(back, post.t - wait)
+        back = Waiting(back, post.t - wait, post.t)
         local segs, sold = {}, {}
         local fresh = TakeSegments(back, post.qty, function(first, u, s)
             local list = s.sent and sold or segs

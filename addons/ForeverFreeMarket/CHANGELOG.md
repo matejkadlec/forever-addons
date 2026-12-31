@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.274.0
+## 1.274.1
 
 - **Profit, Expected:** the line no longer falls because your goods are at the Auction House and not sold yet. A day now counts the goods you put up for sale by then, whenever they sell: with what they really brought, or with what they should still bring. It falls only when something is really lost: sold under cost, a lost deposit, goods used up
   - The past days are drawn anew from your logs, so they differ from before. The last dot and the Realized result are the same

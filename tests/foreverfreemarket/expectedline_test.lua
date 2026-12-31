@@ -251,6 +251,37 @@ H.test("expected line: cancelled, run out and sold the next day at the price it 
     end
 end)
 
+-- Leather cancelled at 1000 and sold in a 2 hour auction at 900, its mail read at 23:30; the next leather up at the hour of
+-- the 21st's midnight at price, sold or not
+local function LeatherReadLate(hour, price, sold)
+    local FM, env, state, r = Session(DAY1 + DAY + 14 * HOUR)
+    local function Up(t, unit, duration)
+        r.posts[#r.posts + 1] = table.concat({ FM.Stamp(t), "Ada", LEATHER, B(5), B(unit), duration, "c", "" }, ",")
+    end
+    Buy(r, DAY1 + 8 * HOUR, LEATHER, 5, 2000)
+    Up(DAY1 + 18 * HOUR, 1000, "2")
+    r.events[#r.events + 1] = table.concat({ FM.Stamp(DAY1 + 19 * HOUR), "Ada", "ocancel", LEATHER, B(5), B(1000), "77",
+        FM.Stamp(DAY1 + 19 * HOUR) }, ",")
+    Up(DAY1 + 19 * HOUR + 300, 900, "1")
+    Sale(FM, r, LEATHER, 5, 4500, DAY1 + 23.5 * HOUR)
+    Buy(r, DAY1 + (hour < 24 and 23 or 32) * HOUR, LEATHER, 5, 2000)
+    Up(DAY1 + hour * HOUR, price, hour < 24 and "3" or "2")
+    if sold then Sale(FM, r, LEATHER, 5, 5 * price, DAY1 + 36 * HOUR) end
+    return Line(FM, env)
+end
+
+H.test("expected line: a commodity sold in a short auction, its mail read hours later: the next goods count on their day", function()
+    local at = LeatherReadLate(33, 900, true)
+    Near(at[21].value, 4500 * 0.95 - 2000 - 500, "the first five, less the cancelled deposit")
+    Near(at[22].change, 4500 * 0.95 - 2000, "the next five on their own day")
+    at = LeatherReadLate(33, 900, false)
+    Near(at[21].still, 0, "still for sale: none of it on the first day")
+    H.eq(at[22].units, 5, "the next five are for sale")
+    -- put up before the mail was read, at another price
+    at = LeatherReadLate(23.2, 950, false)
+    H.eq(at[21].units, 5, "both on the 21st: the next five are still for sale")
+end)
+
 H.test("expected line: an auction sold by a bid, its mail after the end, keeps its sale", function()
     local FM, env, _, r = Session(DAY1 + DAY + 16 * HOUR)
     Buy(r, DAY1 + 8 * HOUR, GLOVES, 1, 6000)
