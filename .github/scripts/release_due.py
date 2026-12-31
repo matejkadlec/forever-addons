@@ -460,8 +460,9 @@ def review_warnings(root, addons, releases, now, public_opener=None):
             ra.notice("%s. Whether its files are approved was not checked" % error)
             continue
         shown = {"release": [], "beta": []}
-        for file_name, (_, kind) in listed.items():
-            match = re.match("^" + re.escape(name) + "-(" + ra.VERSION + r")\.zip$", file_name)
+        for file_name, _, kind in listed:
+            # Every form of ra.zip_names(): what a file is says its type, not its name
+            match = re.match("^" + re.escape(name) + "-(" + ra.VERSION + r")(?:-release)?\.zip$", file_name)
             if match:
                 key = ra.base_key(match.group(1))
                 shown["beta"].append(key)  # a version that is there at all is approved
@@ -508,7 +509,7 @@ def report(root, env, github, public_opener=None, now=None):
             if part["status"] != DUE or show_only:
                 continue
             release = github.release(part["tag"])
-            how, detail = ra.release_state(release, "") if release else (None, "")
+            how, detail = ra.release_state(release) if release else (None, "")
             if how == "uploaded":
                 file_id = detail.split(" ")[0]
                 part.update(status=OUT, why=part["why"] + (", CurseForge file " + file_id if file_id.isdigit() else ""))
