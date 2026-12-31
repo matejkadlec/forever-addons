@@ -26,7 +26,7 @@
 --   ignored   a click whose call the client ignored: within a second the tab says something about it
 --   unbought  an auction the player can pay is bought after five clicks on Buy, a second apart; when Buy is off, a Refresh
 --             brings it back
---   twice     never more purchases than clicks on Buy
+--   twice     never more purchases than clicks on Buy, in the whole run and for each auction the player wants
 --   nameless  no tab and no chat line shows "[]" for an item's name
 
 local AH = require("test_ah")
@@ -333,6 +333,22 @@ function Random.Run(profile, seed, steps)
         w.Safe("BuySelect", FM.BuySelect, row)
         w.Run(0.3)
         local bought, clicks = Sc.Bought(w, id), 0
+        local clicksBefore, callsBefore, boughtBefore = #w.clicks, #w.calls, #S.bought
+        -- More bought than clicked for this one: a click that bought nothing earlier in the run must not hide it (FRV-1302). An
+        -- auction asked for before can still arrive now: only those asked for since then count
+        local function CheckTwice()
+            local clicked, got, asked = 0, 0, {}
+            for i = clicksBefore + 1, #w.clicks do
+                if w.clicks[i].what == "Buy (wanted)" and w.clicks[i].how == "clicked" then clicked = clicked + 1 end
+            end
+            for i = callsBefore + 1, #w.calls do
+                if w.calls[i].name == "PlaceBid" then asked[w.calls[i].args[1]] = true end
+            end
+            for i = boughtBefore + 1, #S.bought do
+                if S.bought[i].item == id and asked[S.bought[i].id] then got = got + 1 end
+            end
+            if got > clicked then Finding("twice", "an auction the player wants: " .. got .. " bought with " .. clicked .. " click(s) on Buy") end
+        end
         while clicks < 5 do
             local function On()
                 local b = Sc.Buy(w)
@@ -353,7 +369,10 @@ function Random.Run(profile, seed, steps)
             end
             LookAndClick(Sc.Buy(w).bar.buy, "Buy (wanted)", 1)
             clicks = clicks + 1
-            if w.Until(function() return Sc.Bought(w, id) > bought end, 1) then return end
+            if w.Until(function() return Sc.Bought(w, id) > bought end, 1) then
+                w.Run(1) -- (a second purchase of the same click comes a moment later)
+                return CheckTwice()
+            end
         end
         Finding("unbought", "an auction the player can pay is not bought after five clicks (" .. Sc.Buy(w).line:gsub("%d+", "N") .. ")")
     end
