@@ -330,6 +330,9 @@ H.test("the filter row's controls never overlap on Picks, Craft, Learn and Level
         for _, id in ipairs({ "picks", "latest", "learn", "learn:levelup" }) do
             Select(FM, env, id)
             T.Render()
+            -- a click on each opens its menu, which the client fills again, with no draw after it
+            Fill(f.prof)
+            Fill(f.char)
             local shown = {}
             local function Add(name, part)
                 if part and part:IsShown() and part:GetLeft() then shown[#shown + 1] = { name, part:GetLeft(), part:GetRight() } end

@@ -1877,7 +1877,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   color. The default is the character you are logged in with; the choice is the character's own, like every filter
   (`tableChar`). The profession dropdown left of it lists each profession any of your characters has, once (until 1.163
   another character's was an entry of its own, "Tailoring (Bankalt)"; such a saved choice reads as the profession).
-  * **Any profession** (1.263, FRV-1292, `FM.PROF_ANY`; until 1.262 one entry, "All professions"): two entries above the
+  * **Any profession** (1.264, FRV-1292, `FM.PROF_ANY`; until 1.263 one entry, "All professions"): two entries above the
     professions, each for both dropdowns. **Any profession (this character)**, the default: no profession filter and one
     character, the one chosen, or from All characters the one you play. **Any profession (all characters)**: no profession
     filter and All characters. Nothing of it is saved: the entry shown follows from the profession and the character
@@ -2120,7 +2120,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   you play, else the highest skill; 1.164), to **Target skill**
   (a box right of the dropdown, 1 to 300, the profession's cap by default), one row per stretch of one recipe, picked by
   the **mode** in the dropdown left of the profession's (1.166, FRV-629; the cheapest route only until 1.165):
-  * **The profession** (1.263, FRV-1260; until 1.262 the one of the other tabs, and no route without one): the dropdown
+  * **The profession** (1.264, FRV-1260; until 1.263 the one of the other tabs, and no route without one): the dropdown
     lists only those the character chosen has (with All characters those of any), without the two "Any profession"
     entries, so there is a route at once. In this order (`FM.LevelUpProf`): the one chosen on Level up last
     (`levelUpProf`, each character's own); the one Picks, Craft and Recipes are filtered to; the first in the dropdown

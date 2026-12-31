@@ -135,9 +135,11 @@ local function LayoutFilters(v, tab)
     if FM.BuyLayoutFilters then FM.BuyLayoutFilters(f) end
 end
 
--- A dropdown as wide as the longest of these texts (FRV-622; the template's text starts 8 px in and ends at its arrow),
--- at least `least`; the width is kept as dd.fitWidth (LayoutFilters)
-local function FitDropdown(dd, texts, least)
+-- The width a dropdown needs for the longest of these texts (FRV-622; the template's text starts 8 px in and ends at its
+-- arrow), at least `least`, kept as dd.fitWidth: LayoutFilters sets it on every draw. A menu's own function only
+-- measures: the client also runs it when the player opens the menu, with no draw after it, so a width set there would
+-- undo the narrowing (FRV-1292)
+local function MeasureDropdown(dd, texts, least)
     local measure = dd.measure
     if not measure then
         measure = dd:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
@@ -151,7 +153,12 @@ local function FitDropdown(dd, texts, least)
         if type(w) == "number" and not FM.IsSecret(w) then width = math_max(width, math_ceil(w) + 42) end
     end
     dd.fitWidth = width
-    dd:SetWidth(width)
+end
+
+-- The same, and the dropdown gets that width
+local function FitDropdown(dd, texts, least)
+    MeasureDropdown(dd, texts, least)
+    dd:SetWidth(dd.fitWidth)
 end
 
 -- What a change of the profession or the character does: the tabs of recipes from their first row (FRV-360), the table
@@ -215,7 +222,7 @@ local function ProfDropdown(f)
             end
             for _, p in ipairs(FM.ProfessionChoices(sources, char)) do Entry(p) end
             dd:SetEnabled(names[1] ~= nil)
-            FitDropdown(dd, names[1] and names or { NO_PROFESSION }, 130)
+            MeasureDropdown(dd, names[1] and names or { NO_PROFESSION }, 130)
             local unread = FM.ProfessionsUnread(sources, char)
             if unread[1] and root.CreateTitle then
                 root:CreateTitle("Recipes not read yet: open the window once on")
@@ -279,7 +286,7 @@ local function CharDropdown(f)
                 names[#names + 1] = c.name
                 root:CreateRadio(FM.CharacterLabel(c), IsSelected, SetSelected, c.key)
             end
-            FitDropdown(dd, names, 110)
+            MeasureDropdown(dd, names, 110)
             FM.ForgetMenu(root)
         end)
     end

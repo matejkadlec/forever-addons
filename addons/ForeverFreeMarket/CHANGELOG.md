@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.263.0
+## 1.264.0
 
 - **Picks, Craft, Learn:** the profession dropdown now starts with "Any profession (this character)", the default, and "Any profession (all characters)", in place of "All professions". Each of them sets the character dropdown beside it too, and changing that one changes the entry shown, so the two always say the same
 - **Level up:** it shows a route right away. The profession is always one the chosen character has: the one you picked there last, else the one your other tabs show, else the first that still has skill to gain. Picking one there no longer changes Picks, Craft and Recipes
