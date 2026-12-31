@@ -8,7 +8,8 @@
 --     whole pass fits into the call that asked for it, and an error in it is no step's
 --   * the rows, the plan and the records saved are the same for every budget; the loader's share never goes back
 --   * a logout in the middle of a save finishes it
---   * the feed's import: its first 400 records within the login, then what each frame has time for
+--   * the feed's import: nothing of it within the login, then what each frame has time for (FRV-1225)
+--   * a deep scan's list: at least 200 auctions a frame, then up to 8 ms, also without a loader (FRV-1224)
 
 local H = require("harness")
 local F = require("fixtures")
@@ -280,7 +281,7 @@ end)
 
 ---------------------------------------------------------------- the feed's import
 
-H.test("frame budget: the feed's import takes 400 records at the login, then what each frame has time for", function()
+H.test("frame budget: the feed's import leaves the login's frame alone, then takes what each frame has time for", function()
     local function Import(n, clock, quiet)
         local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua",
             "scan/Snapshot.lua", "scan/Feed.lua" })
@@ -299,7 +300,9 @@ H.test("frame budget: the feed's import takes 400 records at the login, then wha
             recs[i] = i .. "|" .. table.concat(f, ",")
         end
         env.C_AddOns.DoesAddOnExist = function() return true end
+        local loads = 0
         env.C_AddOns.LoadAddOn = function()
+            loads = loads + 1
             env.ForeverMarketFeedData = { v = 1, faction = "Alliance", bucket = "", variants = "",
                 snapshots = { { t = t, n = n, items = n, recs = table.concat(recs, ";") } }, last = { t = t, fp = {} } }
             return true
@@ -308,22 +311,76 @@ H.test("frame budget: the feed's import takes 400 records at the login, then wha
         FM.OnDeepScanSaved = function() done = done + 1 end
         FM.GetSettings().chatSummary = not quiet
         env.FireEvent("PLAYER_LOGIN")
-        local now = 0
-        for _ in pairs(FM.R().items) do now = now + 1 end
-        local atLogin = done
+        local function Count()
+            local count = 0
+            for _ in pairs(FM.R().items) do count = count + 1 end
+            return count
+        end
+        H.same({ loads, Count(), done, FM.feedImporting }, { 0, 0, 0, true }, "the login loads and imports nothing, what waits for it waits")
+        env.Frame()
+        H.same({ loads, Count(), FM.feedImporting }, { 1, 0, true }, "the file in a frame of its own")
+        env.Frame()
+        H.same({ loads, Count(), FM.feedImporting }, { 1, 0, true }, "then what is new in it")
+        env.Frame()
+        local first = Count()
         env.AllFrames()
+        H.eq(FM.feedImporting, nil, "over")
         local items = {}
         for key, item in pairs(FM.R().items) do items[key] = item.d end
-        return items, now, atLogin, done, env.frames, #env.printed
+        return items, first, done, env.frames, #env.printed
     end
     local want = Import(900, false)
-    local items, now, _, done, frames = Import(900, true)
+    local items, first, done, frames = Import(900, true)
     H.same(items, want, "the same records")
-    H.eq(now >= 400 and now < 430, true, "400 at the login, a little more when there is time (" .. now .. ")")
+    H.eq(first > 0 and first < 20, true, "what a frame has time for (" .. first .. ")")
     H.eq(done, 1, "followed by one pass")
     H.eq(frames > 20, true, "the others over the frames (" .. frames .. ")")
-    local _, all, atLogin = Import(300, true)
-    H.same({ all, atLogin }, { 300, 1 }, "a small import is done within the login")
+    H.same({ (select(2, Import(300, false))), (select(2, Import(900, false))) }, { 300, 400 }, "without the clock 400")
     -- its chat line is one of the "Chat lines for automatic scans" (FRV-595)
-    H.same({ (select(6, Import(10, true))), (select(6, Import(10, true, true))) }, { 1, 0 }, "one line, none with them off")
+    H.same({ (select(5, Import(10, true))), (select(5, Import(10, true, true))) }, { 1, 0 }, "one line, none with them off")
+end)
+
+H.test("frame budget: a feed that brings nothing, or breaks, holds nothing up", function()
+    local function Login(data, load)
+        local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua",
+            "scan/Snapshot.lua", "scan/Feed.lua" })
+        FM.InitializeSavedData()
+        Frames(env, 0.5)
+        FM.FeedAuctionatorKeys = function() end
+        env.geterrorhandler = function() return function() FM.failed = (FM.failed or 0) + 1 end end
+        env.C_AddOns.DoesAddOnExist = function() return true end
+        env.C_AddOns.LoadAddOn = load or function()
+            env.ForeverMarketFeedData = data
+            return true
+        end
+        env.FireEvent("PLAYER_LOGIN")
+        H.eq(FM.feedImporting, true, "(it may bring something)")
+        env.AllFrames()
+        return FM.feedImporting, FM.failed
+    end
+    local now = 1795000000
+    H.same({ Login({ v = 2 }) }, {}, "another version")
+    H.same({ Login({ v = 1, faction = "Horde" }) }, {}, "the other faction")
+    H.same({ Login({ v = 1, snapshots = {} }) }, {}, "nothing new")
+    H.same({ Login(nil, function() return false, "DISABLED" end) }, {}, "not loaded")
+    H.same({ Login({ v = 1, snapshots = { { t = now, recs = "2589|x;;|" } }, last = { t = now, fp = {}, gear = 5 } }) }, {},
+        "a broken record")
+    local importing, failed = Login({ v = 1, variants = {} })
+    H.same({ importing == nil, failed }, { true, 1 }, "an error is told and ends it")
+end)
+
+H.test("frame budget: a caller's own loader has 8 ms of a frame, whoever looked at the clock first, never in combat", function()
+    local FM, env = Load()
+    local function Left(ms, loader)
+        env.ms = env.ms + ms
+        return FM.FrameTimeLeft(loader)
+    end
+    env.Frame()
+    H.same({ Left(0, true), Left(7, true), Left(1, true) }, { true, true, false }, "8 ms")
+    env.Frame()
+    H.same({ Left(0), Left(5), Left(0, true), Left(2), Left(1, true) }, { true, false, true, true, false },
+        "after other work took the frame's 4: up to 8 from the frame's first look")
+    env.InCombatLockdown = function() return true end
+    env.Frame()
+    H.same({ Left(0, true), Left(5, true) }, { true, false }, "in combat 4")
 end)

@@ -21,6 +21,7 @@ local tonumber = tonumber
 local string_byte = string.byte
 local string_find = string.find
 local string_gmatch = string.gmatch
+local string_match = string.match
 local string_sub = string.sub
 local table_concat = table.concat
 local type = type
@@ -229,19 +230,28 @@ local function Cheapest(f)
     return Dec(f[21]) or Dec(f[2])
 end
 
+-- The last record of a ";" list that fits a pattern (one of the two below), nil without one. Looked for from the end, in a short
+-- piece of the list that grows until it holds one (FRV-1224): the newest record is asked for once per item and scan
+local TAIL = 300
+local DEEP_RECORD = "^.*;(r[^;]*)"                 -- a deep one
+local FULL_RECORD = "^.*;(r[^,;]*,[^=;][^;]*)"     -- a deep one that is not "=" (unchanged)
+local function LastRecord(list, pattern)
+    local size, span = #list, TAIL
+    while span < size do
+        local record = string_match(string_sub(list, -span), pattern)
+        if record then return record end
+        span = span * 4
+    end
+    return string_match(";" .. list, pattern)
+end
+
 -- The newest full deep record of a ";" list of records (an unchanged one carries its state): its units listed, what
 -- FM.Buyers takes as the units listed before the record after them, and its cheapest price; found false without one
 local function NewestFull(detail)
-    while detail and detail ~= "" do
-        local start = string.match(detail, ".*;()") or 1
-        local record = string_sub(detail, start)
-        if string_sub(record, 1, 1) == "r" then
-            local f = FM.Split(record, ",")
-            if f[2] ~= "=" then return Dec(f[3]) or 0, Cheapest(f), true end
-        end
-        detail = start > 1 and string_sub(detail, 1, start - 2) or ""
-    end
-    return nil, nil, false
+    local record = LastRecord(detail, FULL_RECORD)
+    if not record then return nil, nil, false end
+    local f = FM.Split(record, ",")
+    return Dec(f[3]) or 0, Cheapest(f), true
 end
 
 -- The scans of one part of a merge with a buy: a merged record's field 24, else 1 when its buyers took units
@@ -408,20 +418,12 @@ end
 -- Last full deep record (expanded), used to decide whether the next one is unchanged
 function FM.LatestDeepRecord(item)
     local detail = item and item.d
-    if not detail or detail == "" then return nil end
-    local records = FM.Split(detail, ";")
-    for i = #records, 1, -1 do
-        if string_sub(records[i], 1, 1) == "r" then
-            local f = FM.Split(records[i], ",")
-            if f[2] ~= "=" then return f end
-            local expanded = FM.DetailRecords(item)
-            for j = #expanded, 1, -1 do
-                if string_sub(expanded[j][1], 1, 1) == "r" then return expanded[j] end
-            end
-            return nil
-        end
-    end
-    return nil
+    local record = detail and LastRecord(detail, DEEP_RECORD)
+    if not record then return nil end
+    local f = FM.Split(record, ",")
+    if f[2] ~= "=" then return f end
+    local full = LastRecord(detail, FULL_RECORD) -- (the newest one is unchanged: this one is before it)
+    return FM.ExpandUnchanged(f, full and FM.Split(full, ","))
 end
 
 -- Gear variants of the latest snapshot (FRV-200): the time of r.last when it holds them, else nil (a snapshot saved

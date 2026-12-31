@@ -3,7 +3,7 @@ local _, FM = ...
 -- Reads a pack of the Market Data AddOn (FRV-817): the prices of one auction house as the feed server writes them from
 -- Blizzard's Battle.net API, one text with a head and a line per item. The format: services/forever-market-feed/README.md,
 -- The Market Data pack (one of its lines: "2589|4g,14,5k|20,2s,5k,2s,2s,3f|3a,2s,5;2s,2s,5"). Text in, numbers out: no
--- game call and nothing saved. Which house is yours and what the prices are used for: scan/MarketData.lua. Tests:
+-- game call and nothing saved; read inside FM.InPieces it takes the frames it needs (FM.PieceBreak, core/Timing.lua). Which house is yours and what the prices are used for: scan/MarketData.lua. Tests:
 -- marketdata_test.lua, on the same fixture as the server's (tests/fixtures/pack_cases.txt)
 
 local Dec = FM.Dec
@@ -20,6 +20,7 @@ local SOURCE = "Blizzard Battle.net API"
 local MAX_AGE = 30 * 86400 -- an older pack says nothing of today's market
 local MAX_AHEAD = 86400    -- a pack from later than this is no pack of now (a wrong clock on either side)
 local MAX_DAYS = 30
+local PIECE = 20           -- lines between two looks at the frame's time
 
 local HEAD = "^v=(%d+)|region=(%l+)|house=(%d+)|faction=(%a+)|name=([^|\n]*)|rulesets=[%d,]*|generated=(%d+)|t=(%d+)"
     .. "|day=(%d+)|days=(%d+)|items=(%d+)|source=([^|\n]*)()\n"
@@ -81,8 +82,10 @@ end
 
 -- Which days before the pack's own any item has a price of: the snapshots of a day the server missed are in no line
 local function DaysCovered(lines, days)
-    local covered, n = {}, 0
+    local covered, n, looked = {}, 0, 0
     for _, body in pairs(lines) do
+        looked = looked + 1
+        if looked % PIECE == 0 then FM.PieceBreak() end
         local ago, at = 0, string_find(body, "|[^|]*$") + 1
         while at do
             local stop = string_find(body, ";", at, true)
@@ -112,6 +115,7 @@ function FM.ReadPack(text, now)
         end
         lines[id] = body
         n, read = n + 1, read + #id + #body + 2
+        if n % PIECE == 0 then FM.PieceBreak() end
     end
     if n ~= pack.items or read ~= #text then
         return nil, string.format("it holds %d whole lines where its head names %d", n, pack.items)
@@ -133,9 +137,11 @@ end
 -- How many of your prices ({ [item ID] = unit price }) the newest prices of a pack's text hold to the copper, and how many
 -- of those items it lists at all: what tells your house from the others of your region (scan/MarketData.lua)
 function FM.PackMatch(text, prices)
-    local same, compared = 0, 0
+    local same, compared, n = 0, 0, 0
     for id, low in string_gmatch(text, "\n(%d+)|([%l%d]+)") do
         local mine = prices[id]
+        n = n + 1
+        if n % (10 * PIECE) == 0 then FM.PieceBreak() end -- (a line costs a tenth of what reading it does)
         if mine then
             compared = compared + 1
             if Dec(low) == mine then same = same + 1 end

@@ -34,7 +34,9 @@ local table_sort = table.sort
 local tostring = tostring
 local type = type
 
-local WALK_PER_FRAME = 2000
+local WALK_PER_FRAME = 2000   -- auctions read per frame without the client's clock (FRV-1224: else what the frame has time for)
+local WALK_FLOOR = 200        -- at least so many in every frame, and the clock is looked at every WALK_CHUNK more
+local WALK_CHUNK = 50
 local QUIET_SECONDS = 1.5
 local MAX_WAIT_AFTER_FIRST_EVENT = 25
 local MAX_WAIT_FOR_RESPONSE = 60
@@ -410,10 +412,23 @@ local function ReadEntry(snap, index)
     return true
 end
 
+-- One frame of a reading (FRV-1224): Read(i) for the entries from first on, at most to last, while the frame has time (the
+-- loader's budget, FM.FrameTimeLeft). Returns the next entry
+local function ReadFrame(first, last, Read)
+    local timed = FM.FrameTimeLeft(true) ~= nil -- (the frame's time counts from here)
+    local at, count = first, timed and WALK_FLOOR or WALK_PER_FRAME
+    repeat
+        local stop = math_min(last, at + count - 1)
+        for i = at, stop do Read(i) end
+        at, count = stop + 1, WALK_CHUNK
+    until at > last or not timed or not FM.FrameTimeLeft(true)
+    return at
+end
+
 -- The gear auctions whose link could not be read in the walk (FRV-215), read again: their items' data is asked for
 -- (C_Item.RequestLoadItemDataByID, LOAD_PER_FRAME items per frame; one already loaded needs no answer), and once
 -- every answer is there (ITEM_DATA_LOAD_RESULT / GET_ITEM_INFO_RECEIVED) or LOAD_WAIT seconds passed, each of those
--- auctions' links is read once more, WALK_PER_FRAME per frame. The list of the full scan stays in the client until
+-- auctions' links is read once more, as many per frame as the walk (ReadFrame). The list of the full scan stays in the client until
 -- the next one, so its indexes still name the same auctions (Auctionator's own full scan reads late links the same
 -- way). A link that still has no name leaves its auction under "". The walk is complete by then, so the Auction
 -- House closing ends only this second reading: the auctions not read again yet stay under "" and the snapshot is
@@ -474,30 +489,29 @@ local function Reread(snap, a, done)
         StopTicker()
         if a then a.rwait = math_floor((GetTime() - started) * 10 + 0.5) / 10 end
         local getLink = AH().GetReplicateItemLink
+        local function ReadAgain(i)
+            local u = unread[i]
+            local variant = ""
+            local ok, link = false, nil
+            if getLink then ok, link = pcall(getLink, u.index) end
+            if ok and type(link) == "string" and not FM.IsSecret(link) and not FM.LinkNameless(link) then
+                variant = snap.variantOf[link]
+                if not variant then
+                    variant = FM.GearVariant(link)
+                    snap.variantOf[link] = variant
+                end
+                again = again + 1
+                if u.first ~= nil and u.first == variant then same = same + 1 end
+            else
+                still = still + 1
+            end
+            FM.SnapshotGear(snap, u.key, u.slot, variant, u.buyout, u.band)
+        end
         local function step()
             if deep.snap ~= snap or ended then return end
             -- the list is the open Auction House's: closed, the rest stays unread
             if not FM.ahOpen then return End() end
-            local stop = math_min(#unread, index + WALK_PER_FRAME)
-            for i = index + 1, stop do
-                local u = unread[i]
-                local variant = ""
-                local ok, link = false, nil
-                if getLink then ok, link = pcall(getLink, u.index) end
-                if ok and type(link) == "string" and not FM.IsSecret(link) and not FM.LinkNameless(link) then
-                    variant = snap.variantOf[link]
-                    if not variant then
-                        variant = FM.GearVariant(link)
-                        snap.variantOf[link] = variant
-                    end
-                    again = again + 1
-                    if u.first ~= nil and u.first == variant then same = same + 1 end
-                else
-                    still = still + 1
-                end
-                FM.SnapshotGear(snap, u.key, u.slot, variant, u.buyout, u.band)
-            end
-            index = stop
+            index = ReadFrame(index + 1, #unread, ReadAgain) - 1
             if index < #unread then
                 C_Timer.After(0, step)
                 return
@@ -589,21 +603,18 @@ local function Walk(cut)
     -- what the walk costs (FRV-200 reads the link of every gear auction): its time and the time spent reading
     local walkStart, readMs = GetTime(), 0
     local clock = debugprofilestop
+    local function ReadOne(i)
+        if ReadEntry(snap, i) then read = read + 1 end
+    end
     local function step()
         if deep.snap ~= snap then return end
         if not FM.ahOpen then
             AbortClosed()
             return
         end
-        local stop = math_min(total, index + WALK_PER_FRAME)
         local started = clock and clock()
-        FM.InHouse(snap.house, function()
-            for i = index, stop - 1 do
-                if ReadEntry(snap, i) then read = read + 1 end
-            end
-        end)
+        index = FM.InHouse(snap.house, ReadFrame, index, total - 1, ReadOne)
         if started then readMs = readMs + (clock() - started) end
-        index = stop
         deep.progress = index / total
         if FM.UpdateAHButton then FM.UpdateAHButton() end
         if index < total then
@@ -764,7 +775,11 @@ local function OnListUpdate()
         ListUpdate()
         return
     end
-    if deep.state ~= "idle" and deep.state ~= "queued" then return end -- our own list is read already
+    if deep.state ~= "idle" and deep.state ~= "queued" then
+        -- our own list, read now or saved: how long that takes must not age its last update (LIST_GAP, FRV-1224)
+        if n == deep.listN then deep.listAt = GetTime() end
+        return
+    end
     if not FM.ahOpen or FM.aucReplicateRunning then return end -- Auctionator's own: scan/Auctionator.lua
     if SameList(n) then
         -- the list read already: no new full scan and no late answer; its first update after the 15 minutes is logged

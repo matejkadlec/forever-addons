@@ -348,7 +348,8 @@ H.test("gear variants: closing the AH during the walk itself still ends the scan
     local list = {}
     for i = 1, 4500 do list[i] = { id = LINEN, buyout = 500 + i } end
     local FM, env, w = DeepScan(list, {})
-    -- the walk reads 2,000 auctions per frame: the AH closes after the first frame
+    -- without the client's clock the walk reads 2,000 auctions per frame: the AH closes after the first frame
+    env.debugprofilestop = nil
     local after, read = env.C_Timer.After, nil
     env.C_Timer.After = function(delay, fn)
         after(delay, fn)
