@@ -317,7 +317,7 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
     rule below): "2h: 1g 11s 95c (55% Conf.)", "8h: 1g 11s 95c (69% Conf.)", "24h: 1g 11s 95c (76% Conf.)". They are for the
     units in your bags and bank (at least 1); what you have on the AH counts as listed beside them
     * "8h: no price with a fair chance": no price above "Sell at least" reaches 15%. "8h: no price that pays": the market
-      stands under "Sell at least", or the lost deposits would eat the profit. "8h: disenchanting gives more" (1.274.3, FRV-1313):
+      stands under "Sell at least", or the lost deposits would eat the profit. "8h: disenchanting gives more" (1.274.4, FRV-1313):
       one copper under the cheapest listing covers what it cost you and what a vendor pays, and only disenchanting brings more
     * a grey line that ends with ", not worth its deposit": the longer listing brings less than a shorter one
     * ", little data": its buyers are not known yet
@@ -6197,7 +6197,7 @@ them).
     or 2, 8 or 24 hours; only this tab reads it). **List at** is the price of that length, the one the row tooltip's line of
     that length shows. Until 1.260 List at was 1c under the cheapest of others (half way back to the week's average in a
     risen market) and Length the item's pick's or Listing length's 2h or 8h
-  * **Where the rule names no price** for the length (1.274.3, FRV-1313; `FM.StandInPrice`; from 1.261 to 1.274.2 List at said so in
+  * **Where the rule names no price** for the length (1.274.4, FRV-1313; `FM.StandInPrice`; from 1.261 to 1.274.2 List at said so in
     words and the boxes stayed empty): the row and the bar take a stand-in, the same for 2, 8 and 24 hours: 1c under the cheapest
     listing of others; your own cheapest auction's price while nobody is cheaper; with none of others listed the usual price (a
     commodity: the median of its last days, at most the last price of an answer's first part). Never under what an auction may
@@ -6294,7 +6294,8 @@ them).
 * **Check price** (1.247, FRV-1232; `Doubt` in `ui/sell/Post.lua`, `ui/sell/Ask.lua`): a price nobody typed (List at, or a click on
   a listing) that is under what the units cost you is not posted by a click or the action key. The bar's Profit is under zero
   then (a stack with only some units' cost known by those units); units without a known cost, or that cost nothing, are checked
-  when the price is under half of the item's usual price, and without a usual price nothing changes
+  when the price is under half of the item's usual price, and without a usual price nothing changes. A filled in price that is under what the units you paid for cost you is checked
+  too where looted ones make the whole a profit (1.274.4, FRV-1313): the button and the reason under the bar say the same
   * The button reads "Check price", the line "Under what it cost you (10g 20s 0c each)." in orange, and its tooltip, which shows
     without Shift, what you would lose. The guards above it still come first (a vendor pays more, units, gold)
   * A price typed into the boxes brings Post back at once, also one under the cost: it is yours until another row is selected

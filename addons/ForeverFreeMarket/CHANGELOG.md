@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.274.3
+## 1.274.4
 
 - **Selling:** the price boxes fill themselves for every item again. Where no price has a fair chance and pays, they were empty and the row said "no price that pays". Now it is 1c under the cheapest listing of others (your own price while nobody is cheaper, the usual price while none is listed), with You get and Profit
   - The line under the bar and the row's tooltip say why: "Disenchanting gives ~57g 00s (an estimate), this price 51g 88s after the cut.", "Under what it cost you", "A vendor pays more", "Others answer your price within minutes" or "Under 15% to sell within 8h at this price."

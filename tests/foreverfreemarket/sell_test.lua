@@ -590,6 +590,26 @@ H.test("sell tab: a commodity under its cost is filled in, red and checked; no p
     H.same({ #calls, calls[2].args[1], calls[2].args[4] }, { 2, LEATHER, 320 }, "posted at it")
 end)
 
+H.test("sell tab: units you paid for beside looted ones: the profit of all of them posts nothing at a loss (FRV-1313, review round 1)", function()
+    for _, c in ipairs({ { "40 bought, 60 looted", 0.4 }, { "the bought ones are at the AH already", 0 } }) do
+        local FM, w = Load({ { id = LEATHER, n = 100 } })
+        FM.ahOpen = true
+        Costs(FM, 300)
+        FM.PaidBasis = function(_, n) return n * c[2], n * c[2] * 300, n * (1 - c[2]) end
+        Snapshot(FM, LEATHER, { { 205, 100 } })
+        FM.SellSelect(tostring(LEATHER))
+        Answer(w, LEATHER, { { 205, 100 } })
+        w.Run(1)
+        local row = RowsByKey(FM)[tostring(LEATHER)]
+        H.same({ row.why, row.profit > 0 }, { "cost", true }, c[1] .. ": all of them bring a profit")
+        local kind, label, why, _, doubt = FM.SellPostState()
+        H.same({ kind, label, Plain(why), Plain(doubt.ask) }, { "check", "Check price", "Under what it cost you (3s 0c each).",
+            "The units you paid for cost you 3s 0c each, this price brings 1s 94c." }, c[1])
+        Click(w)
+        H.eq(#w.Calls("PostCommodity"), 0, c[1] .. ": the click posts nothing")
+    end
+end)
+
 -- FRV-1313: the scenes of the ticket, an item sold per auction with its numbers of 31.12.2026
 local function Leggings(o)
     local FM, w = Load({ { id = SWORD, n = o.units or 1 } })

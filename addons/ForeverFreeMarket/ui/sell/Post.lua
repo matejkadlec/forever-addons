@@ -209,7 +209,8 @@ end
 
 -- Why the bar's price is not posted by one click (FRV-1232), nil when it is: the AddOn filled it in, nobody typed it, and
 -- the units would bring less than they cost you (the bar's Profit is red), or, when they cost nothing or it is not known, it
--- is under half of the item's usual price. { line = under the bar, tip = the button's tooltip, ask = the window's words }
+-- is under half of the item's usual price. Also when only the units that cost gold cost more than it brings, the reason a
+-- stand-in has then (form.none = "cost"): the others make the whole a profit, those go at a loss (FRV-1313). { line = under the bar, tip = the button's tooltip, ask = the window's words }
 local function Doubt(row, form)
     if form.typed or FM.GetSettings().tableSellCheck == false then return nil end
     local units, price = form.units, form.price
@@ -226,6 +227,12 @@ local function Doubt(row, form)
                 units > 1 and " each" or "", lose, some and (" on " .. some) or ""),
             ask = some and string_format("For %s you paid %s, you lose %s on them.", some, cost, lose)
                 or string_format("It cost you %s, you lose %s.", cost, lose) }
+    end
+    if form.none == "cost" then
+        local cost, brings = FM.FormatMoney(math_floor(form.listing.cost + 0.5)), FM.FormatMoney(math_floor(price * (1 - CUT) + 0.5))
+        return { line = WhyLine(form.listing, "cost", price, form.duration),
+            tip = string_format("This price brings %s each after the 5%% cut, less than the units you paid for cost you (%s each).", brings, cost),
+            ask = string_format("The units you paid for cost you %s each, this price brings %s.", cost, brings) }
     end
     if (gold or 0) < 0.5 and IsNumber(row.usual) and price < LOW_SHARE * row.usual then
         local text = "This is under half of its usual price (" .. FM.FormatMoney(row.usual) .. ")."
