@@ -1113,7 +1113,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   lines ForeverArtisan_Contacts saved, else the game's tooltip of the pattern item (a vendor's, on the AH or one
   QuestieDB names), kept per pattern once read; while the game has not
   loaded the item there is no line (it is asked for, the next hover shows it). At the merchant the game writes
-  "Requires Friendly with this faction." or "You must be Friendly with this faction." (1.270.2, FRV-1234) without the
+  "Requires Friendly with this faction." or "You must be Friendly with this faction." (1.270.3, FRV-1234) without the
   faction: the pattern's own tooltip names it. A vendor's own
   condition is a sentence, "You must be Honored with the Magram Clan Centaur." (Gorhak's recipes for Carved Centaur
   Totems), read from the saved lines (1.157, FRV-533; both sentences also in German, French, Spanish, Russian and
@@ -2056,14 +2056,16 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     Learning a recipe, a profession window after which ForeverArtisan lists more learned recipes or that lists one it
     does not, and such an item arriving each compute the tabs again a second later; a held Picks plan stays, and
     Refresh's tooltip names "a recipe you learned" among what changed since the plan
-  * The other faction's trainers and vendors (1.270.2, FRV-898, `FM.OtherSides` in `trade/Places.lua`): Trade Contacts
+  * The other faction's trainers and vendors (1.270.3, FRV-898, `FM.OtherSides` in `trade/Places.lua`): Trade Contacts
     are the whole account's, and a contact carries the faction of the character that opened it last. One of the other
     faction is no way to learn, for Learn, Level up, Picks and Track alike; one without a faction stays. A neutral NPC
     carries the other side's faction too once such a character opened it, so it is left out only when it stands in one of
     that faction's cities, or QuestieDB says it is not friendly to yours; without QuestieDB's word it stays when it was
     Neutral to its visitor or stands in a neutral town (Booty Bay, Ratchet, Gadgetzan, Steamwheedle Port, Everlook,
-    Thorium Point, Light's Hope Chapel, Nighthaven, Cenarion Hold, Shen'dar Village, Valanaar). A recipe you learned
-    already stays a craft when only the lines of such a vendor tell of it
+    Thorium Point, Light's Hope Chapel, Nighthaven, Cenarion Hold, Shen'dar Village, Valanaar). Neutral does not count
+    in Aerie Peak, Wildhammer Keep, Refuge Pointe, Hammerfall and Revantusk Village: they are one faction's, and their
+    own reputation starts there. A recipe you learned already stays a craft when only the lines of such a vendor tell
+    of it
   * A recipe nothing teaches (no trainer, no vendor you opened, no pattern on the AH) gets the vendors QuestieDB names
     for its pattern that are friendly to your faction: Where to get "Pratt McGrubben, Feralas, not visited yet", Cost
     "?" and the tooltip "price not known yet ... not visited yet (QuestieDB)" (QuestieDB has no prices), the skill and

@@ -81,7 +81,7 @@ local function Load(opts)
     end
     for key, entry in pairs(opts.contacts or {}) do entries[key] = entry end
     env.ForeverArtisanContactsDB = { entries = entries }
-    local areas = { [976] = "Gadgetzan", [1581] = "The Deadmines", [10] = "Duskwood", [40] = "Westfall", [267] = "Hillsbrad Foothills" }
+    local areas = { [976] = "Gadgetzan", [349] = "Wildhammer Keep", [1581] = "The Deadmines", [10] = "Duskwood", [40] = "Westfall", [267] = "Hillsbrad Foothills" }
     local cities = { [1414] = { name = "Kalimdor", mapType = 2, parentMapID = 0 },
         [1454] = { name = "Orgrimmar", mapType = 3, parentMapID = 1414 } }
     env.C_Map = { GetMapInfo = function(map)
@@ -326,6 +326,8 @@ H.test("other faction: an NPC both sides can use stays, whoever opened it last",
     H.eq(One({ reaction = 5, mapID = 1454 }, "AH"), false, "a neutral one in Orgrimmar is out of reach")
     H.eq(One({ reaction = 4, mapID = 1454 }), false, "without QuestieDB too")
     H.eq(One({ reaction = 4 }), true, "Neutral to its visitor")
+    H.eq(One({ reaction = 4, subzone = "Wildhammer Keep" }), false, "a faction's own place that starts at Neutral")
+    H.eq(One({ reaction = 4, subzone = "Wildhammer Keep" }, "AH"), true, "QuestieDB knows better there too")
     H.eq(One({ reaction = 5, subzone = "Gadgetzan" }), true, "in a neutral town")
     H.eq(One({ reaction = 5, subzone = "Razor Hill" }), false, "nothing says it is neutral")
 end)
