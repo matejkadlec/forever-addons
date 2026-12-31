@@ -599,17 +599,6 @@ local function Nameless(options)
     for k, v in pairs(options or {}) do o[k] = v end
     local w = World(o)
     local api = w.env.C_AuctionHouse
-    local function Blank(r)
-        if not (r and w.ah.notLoaded[r.itemKey.itemID]) then return r end
-        local out = {}
-        for k, v in pairs(r) do out[k] = v end
-        out.itemLink = r.itemLink:gsub("%[.-%]", "[]")
-        return out
-    end
-    for _, name in ipairs({ "GetItemSearchResultInfo", "GetAuctionInfoByID" }) do
-        local fn = api[name]
-        api[name] = function(...) return Blank(fn(...)) end
-    end
     function w.Key(suffix) return api.MakeItemKey(SWORD, 22, suffix) end
     -- the swords others have: { id, buyout, suffix }
     function w.Swords(auctions)

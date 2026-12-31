@@ -126,7 +126,8 @@ end
 -- What a check of the greaves reads: every variant listed is searched, the one of this bonus last, so the client's list is that
 local function Read(FM, env, ah, bonus)
     local w, api = ah.w, env.C_AuctionHouse
-    local own, listed, order = SUFFIX[bonus] or 0, {}, {}
+    local own, listed, order, bonusOf = SUFFIX[bonus] or 0, {}, {}, { [0] = "" }
+    for b, suffix in pairs(SUFFIX) do bonusOf[suffix] = b end
     for _, a in ipairs(w.server.Truth(GREAVES)) do listed[a.variant or 0] = true end
     for _, suffix in ipairs({ 0, 24, 33 }) do
         if listed[suffix] and suffix ~= own then order[#order + 1] = suffix end
@@ -138,8 +139,10 @@ local function Read(FM, env, ah, bonus)
         local itemKey = api.MakeItemKey(GREAVES, LEVEL, suffix)
         for i = 1, api.GetNumItemSearchResults(itemKey) do
             local r = api.GetItemSearchResultInfo(itemKey, i)
+            -- (a link without a name yet: the variant searched, as the queue has it)
+            local told = FM.LinkNameless(r.itemLink) and bonusOf[suffix] or FM.GearBonusKey(FM.GearVariant(r.itemLink))
             list[#list + 1] = { auctionID = r.auctionID, unit = r.buyoutAmount, qty = r.quantity, own = r.containsOwnerItem or nil,
-                bonus = not ah.unreadable[r.auctionID] and FM.GearBonusKey(FM.GearVariant(r.itemLink)) or nil }
+                bonus = not ah.unreadable[r.auctionID] and told or nil }
         end
     end
     table.sort(list, function(x, y) return x.unit < y.unit end)

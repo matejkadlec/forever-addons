@@ -912,6 +912,14 @@ local function World(env, options, strict)
     local function Row(index) return index < C.fullShown and C.full[index + 1] or nil end
     -- the client has no name of it yet: it has none at all (w.unnamed), or not this item's data (options.itemData)
     local function Unnamed(a) return w.unnamed or o.itemData and w.notLoaded[a.item] end
+    -- a listing as the client tells it at this moment: its link without a name while it has not the item's data (FRV-1268)
+    local function AsTold(row)
+        if not (row and row.itemLink and o.itemData and w.notLoaded[row.itemKey.itemID]) then return row end
+        local told = {}
+        for k, v in pairs(row) do told[k] = v end
+        told.itemLink = row.itemLink:gsub("%[.-%]", "[]")
+        return told
+    end
     -- your first name and, where the client tells it, your surname (measured, FRV-56)
     local function YourName()
         local first, surname = (env.UnitNameUnmodified or env.UnitName)("player")
@@ -1058,7 +1066,7 @@ local function World(env, options, strict)
         return More("commodity", "RequestMoreCommoditySearchResults", "search", C.commodity[id], function() Fire("COMMODITY_SEARCH_RESULTS_ADDED", id) end)
     end
     api.GetNumItemSearchResults = function(itemKey) local e = C.item[KeyName(itemKey)] return e and e.shown or 0 end
-    api.GetItemSearchResultInfo = function(itemKey, i) local e = C.item[KeyName(itemKey)] return e and i <= e.shown and e.rows[i] or nil end
+    api.GetItemSearchResultInfo = function(itemKey, i) local e = C.item[KeyName(itemKey)] return e and i <= e.shown and AsTold(e.rows[i]) or nil end
     api.HasFullItemSearchResults = function(itemKey) return Whole(C.item[KeyName(itemKey)]) end
     api.RequestMoreItemSearchResults = function(itemKey)
         Called("RequestMoreItemSearchResults", itemKey)
@@ -1078,7 +1086,7 @@ local function World(env, options, strict)
         local a = S.auctions[id]
         if a and (w.unknown[id] or o.restID and not Told(id)) then return nil end
         return a and a.item == C.searched
-            and { auctionID = id, buyoutAmount = a.unit, itemKey = KeyOf(a), itemLink = LinkOf(a.item, a.shows or a.variant) } or nil
+            and AsTold({ auctionID = id, buyoutAmount = a.unit, itemKey = KeyOf(a), itemLink = LinkOf(a.item, a.shows or a.variant) }) or nil
     end
     -- One row per key (a variant has its own), the cheapest first; without a buyout the bid counts as the price (assumed)
     local function BrowseRows(match)
