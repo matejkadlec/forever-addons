@@ -193,7 +193,7 @@ function Random.Run(profile, seed, steps)
             if scan and #w.ignored > ignored and w.ignored[ignored + 1].call == "PlaceBid" then
                 local function Told()
                     local line = Line()
-                    return line ~= "" and line ~= before or line:find("ignored the click", 1, true) ~= nil or w.Said(said):find("%S") ~= nil
+                    return line ~= "" and line ~= before and not line:find("^Buying ") and not line:find("^Bidding ") or line:find("ignored the click", 1, true) ~= nil or w.Said(said):find("%S") ~= nil
                 end
                 if not w.Until(Told, 0.88) then
                     Finding("ignored", what .. ": the client ignored the click and a second later nothing was said (the line stays \"" .. before:gsub("%d+", "N") .. "\")")

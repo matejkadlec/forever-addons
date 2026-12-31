@@ -797,6 +797,11 @@ H.test("test AH: options.forgets: an item's data is there for a while, or until 
     item.RequestLoadItemDataByID(SACK)
     w.Run(1)
     H.same({ (w.api.GetReplicateItemInfo(0)), w.api.GetReplicateItemLink(0):match("%[.-%]") }, { "Huge Brown Sack", "[Huge Brown Sack]" }, "loaded")
+    w.o.forgets = false
+    H.eq(Count(w, "ITEM_DATA_LOAD_RESULT", function()
+        item.RequestLoadItemDataByID(SACK)
+        w.Run(1)
+    end), 1, "a client that forgets no more still answers")
 end)
 
 H.test("test AH: options.needsItem: a search or a bid for an item the client does not have is ignored, without an event", function()

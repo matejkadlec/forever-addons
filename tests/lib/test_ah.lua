@@ -845,7 +845,7 @@ local function World(env, options, strict)
     local function Load(id, event, ...)
         local what = event .. id
         if w.notLoaded[id] == "never" or cache.asked[what] then return end
-        local args, wait = { ... }, o.itemData
+        local args, wait = { ... }, o.itemData or 0
         if o.forgets then
             wait = Held(id) and 0 or rng.between(o.forgets.load[1], o.forgets.load[2])
             cache.asked[what] = true
