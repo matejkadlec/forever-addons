@@ -7013,14 +7013,18 @@ AH (below): loot, quests, trainers, repairs and flights never move it.
     * Sold by then: the AH's money and what the logs say you held at that moment, at cost. Not from the readings of what
       you held, so one that misses auctions, or sees a sale's money before the goods are gone, moves nothing
     * Sold later: what was put up by then and sold after it, with what it brought after the cut, less its cost, less the
-      deposits lost on the way
+      deposits lost on the way. A deposit is lost once its auction ended unsold or was cancelled, not while it runs, also
+      when the logs' book gave a newer auction's sale to it (1.274.5)
     * Still for sale, expected: what was put up by then and is for sale now, with today's estimate (below)
     * A unit counts from its **first** post: one that comes back unsold (or cancelled) and is posted again within 7 days
       keeps that day. New posts take the units put up first. Which post a sale was of (`Match`): the oldest at its price
-      that could still run when the mail went out; for a commodity, whose mail has the minute you read it, else the
-      newest at its price that had ended; else (a bid) the oldest that could still run. A cancel: the auction of its ID,
-      else one at its price. Two posts of an item at one price can still be taken for each other: the result then
-      counts on the other one's day, the last dot and the Realized result do not change
+      that could still run when the mail went out, else (a bid) the oldest that could still run. A commodity's mail has the
+      minute you read it: there the newest at its price that had ended comes first (1.274.5, FRV-1317), unless its goods came
+      back. A cancel: the auction of its ID, else one at its price. An expired mail: the auction that ended nearest to it.
+      Before the oldest line of a log that dropped lines (`ExpiredSince`; until 1.245.14 the expired mails went too) nothing
+      tells what came back: an ended commodity auction comes after those that could still run. Two
+      posts of an item at one price can still be taken for each other: the result then counts on the other one's day, the
+      last dot and the Realized result do not change
     * What left without a sale (used up, lost) is lost once, spread evenly from its arrival (or the first reading of what
       you held) to the moment it was found gone, at the latest the next arrival of the item; a recipe, a bag or gear at
       once. Units are gone only when every reading of 24 hours missed them (`R.missing`); without a record yet, what the

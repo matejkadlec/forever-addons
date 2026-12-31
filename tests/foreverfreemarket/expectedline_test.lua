@@ -164,13 +164,14 @@ H.test("expected line: a cancelled auction put up again keeps its day", function
     Near(at[22].change, 0, "nothing on the day it was put up again")
 end)
 
--- A counted reading at t with the gloves in the bags, as before their first post
-local function GlovesRead(FM, env, state, t)
+-- A counted reading at t with the goods in the bags (one pair of gloves, or units of key), as before their first post
+local function ReadAt(FM, env, state, t, key, units)
+    key = key or GLOVES
     local clock = env.clock
-    env.clock, state.bags[GLOVES] = t, 1
+    env.clock, state.bags[key] = t, units or 1
     FM.R().mailbox.Ada = FM.Stamp(t - HOUR) .. "|0|"
     FM.RecordWorth(true)
-    env.clock, state.bags[GLOVES] = clock, nil
+    env.clock, state.bags[key] = clock, nil
 end
 
 -- A look at one auction whose sale's mail came after its end, then the next pair of gloves (bought on the 22nd)
@@ -339,6 +340,64 @@ H.test("expected line: goods put up at the same price before the mail of the las
     Near(at[22].change, 2512, "the next five at another one, the cut rounded up")
 end)
 
+-- Two pairs, up on the 21st at 20:00 and on the 22nd at 09:00 for 24 hours each: the second one sells at 12:00
+local function NewerSellsFirst(clock)
+    local FM, env, state, r = Session(clock)
+    Buy(r, DAY1 + 8 * HOUR, GLOVES, 2, 12000)
+    Post(FM, r, DAY1 + 20 * HOUR, GLOVES, 1, 9000, 3)
+    Post(FM, r, DAY1 + DAY + 9 * HOUR, GLOVES, 1, 8000, 3)
+    Sale(FM, r, GLOVES, 1, 8000, DAY1 + DAY + 12 * HOUR)
+    if clock > DAY1 + DAY + 20 * HOUR then state.bags[GLOVES] = 1 end -- the first one came back
+    return Line(FM, env)
+end
+
+H.test("expected line: a newer auction sells while an older one runs: the older one's deposit is not lost", function()
+    local at, v = NewerSellsFirst(DAY1 + DAY + 14 * HOUR)
+    Near(at[21].sold + at[21].later, 0, "the older one still runs: nothing lost")
+    H.eq(at[21].units, 1, "it is for sale")
+    Near(at[21].still, v.gains[#v.gains], "with the estimate")
+    Near(at[22].change, 8000 * 0.95 - 6000, "the newer one's result on its day")
+    at = NewerSellsFirst(DAY1 + 2 * DAY + 14 * HOUR)
+    Near(at[21].sold + at[21].later, -100, "ended unsold: its deposit, once")
+    Near(at[22].change - at[22].still + at[21].still, 8000 * 0.95 - 6000, "nothing of it on the next day")
+    Near(at[23].change - at[23].still + at[22].still, 0, "nor on the one after")
+end)
+
+-- Five leather up on the 21st at 10:00 for 8 hours, five at the same price on the 22nd at 09:00, a sale's mail read at
+-- 09:10. back: the first five came back unsold and are the ones put up again; lost: the log dropped that mail since
+local function LeatherMailNextDay(back, lost)
+    local FM, env, state, r = Session(DAY1 + DAY + 14 * HOUR)
+    Buy(r, DAY1 + 8 * HOUR, LEATHER, 5, 2000)
+    ReadAt(FM, env, state, DAY1 + 9 * HOUR, LEATHER, 5) -- the Realized result goes by the readings, not by the logs' book
+    r.mailbox.Ada = FM.Stamp(DAY1 + DAY + 9 * HOUR + 600) .. "|0|"
+    if not back then Buy(r, DAY1 + DAY + 8 * HOUR, LEATHER, 5, 2000) end
+    for _, t in ipairs({ DAY1 + 10 * HOUR, DAY1 + DAY + 9 * HOUR }) do
+        r.posts[#r.posts + 1] = table.concat({ FM.Stamp(t), "Ada", LEATHER, B(5), B(900), "2", "c", "" }, ",")
+    end
+    if lost then
+        r.eventsKept = { FM.Stamp(DAY1 + DAY + 8 * HOUR) .. ",Ada,mexpired," .. NAMES[GLOVES] }
+    elseif back then
+        r.events[#r.events + 1] = FM.Stamp(DAY1 + 18 * HOUR) .. ",Ada,mexpired," .. NAMES[LEATHER] .. " (5)"
+    end
+    Sale(FM, r, LEATHER, 5, 4500, DAY1 + DAY + 9 * HOUR + 600)
+    return Line(FM, env)
+end
+
+H.test("expected line: a commodity's mail read after the next goods went up: the ended auction's, unless its goods came back", function()
+    local at, v = LeatherMailNextDay()
+    Near(at[21].value, 4500 * 0.95 - 2000, "the first five sold")
+    Near(at[21].still, 0, "none of the estimate on their day")
+    H.eq(at[22].units, 5, "the next five are for sale")
+    Near(at[22].change, v.gains[#v.gains], "with their estimate")
+    for _, lost in ipairs({ false, true }) do
+        at = LeatherMailNextDay(true, lost)
+        local what = lost and "the mail is not in the log: " or "an expired mail: "
+        Near(at[21].value, 4500 * 0.95 - 2000 - 500, what .. "the sale and the first auction's deposit on the first day")
+        -- without the mail the reading of right now takes the second auction for running: the last dot goes by it
+        if not lost then Near(at[22].change, 0, what .. "nothing on the day it was put up again") end
+    end
+end)
+
 H.test("expected line: an auction sold by a bid, its mail after the end, keeps its sale", function()
     local FM, env, _, r = Session(DAY1 + DAY + 16 * HOUR)
     Buy(r, DAY1 + 8 * HOUR, GLOVES, 1, 6000)
@@ -355,7 +414,7 @@ end)
 H.test("expected line: a sold auction whose mail is not read moves no day by its deposit", function()
     local FM, env, state, r = Session(DAY1 + DAY + 12 * HOUR)
     Buy(r, DAY1 + 8 * HOUR, GLOVES, 1, 6000)
-    GlovesRead(FM, env, state, DAY1 + 9 * HOUR)
+    ReadAt(FM, env, state, DAY1 + 9 * HOUR)
     Post(FM, r, DAY1 + 20 * HOUR, GLOVES, 1, 10000, 3) -- would run until the 22nd, 20:00
     -- the list saw it sold at 11:00; the money and its deposit are on their way
     r.mailbox.Ada = FM.Stamp(DAY1 + 21 * HOUR) .. "|0|"
@@ -371,7 +430,7 @@ end)
 H.test("expected line: a cancelled auction's deposit is lost on the day of the first post, before its end too", function()
     local FM, env, state, r = Session(DAY1 + DAY + 12 * HOUR)
     Buy(r, DAY1 + 8 * HOUR, GLOVES, 1, 6000)
-    GlovesRead(FM, env, state, DAY1 + 9 * HOUR)
+    ReadAt(FM, env, state, DAY1 + 9 * HOUR)
     Post(FM, r, DAY1 + 20 * HOUR, GLOVES, 1, 10000, 3)
     r.events[#r.events + 1] = table.concat({ FM.Stamp(DAY1 + DAY + 9 * HOUR), "Ada", "ocancel", GLOVES, B(1), B(10000), "77",
         FM.Stamp(DAY1 + DAY + 9 * HOUR) }, ",")

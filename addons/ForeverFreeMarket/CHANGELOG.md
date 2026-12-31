@@ -1,5 +1,12 @@
 # Changelog: Forever Free Market
 
+## 1.274.5
+
+- **Profit, Expected:** while two auctions of the same item were out, a past day could be a little wrong until both were settled
+  - The deposit of an auction that still runs no longer counts as lost when a newer auction of the item sells first
+  - A stack that sold counts on its own day again when you read its mail only after you put up the next one at the same price. Mails of expired auctions now tell which goods came back
+  - The last dot and the Realized result are the same
+
 ## 1.274.4
 
 - **Selling:** the price boxes fill themselves for every item again. Where no price has a fair chance and pays, they were empty and the row said "no price that pays". Now it is 1c under the cheapest listing of others (your own price while nobody is cheaper, the usual price while none is listed), with You get and Profit
