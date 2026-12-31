@@ -244,6 +244,25 @@ local function KeptRows(trade, set)
     return out
 end
 
+-- An Items row's best use (KeptRows' entry of the item). It looks through all rows of the tabs, and one row tooltip asks for
+-- it many times (its text, each click hint): within a function made by OneHover(fn) an item is looked up once (FRV-1226)
+local found -- the entries of the hover going on, by item; nil outside of one
+local function BestUse(key)
+    local best = found and found[key]
+    if best then return best end
+    best = KeptRows(FM.trade, { [key] = true })[1]
+    if found then found[key] = best end
+    return best
+end
+local function OneHover(fn)
+    return function(...)
+        found = {}
+        local ok, err = pcall(fn, ...)
+        found = nil -- (also after an error: a click later looks at the rows of its own time)
+        if not ok then error(err, 0) end
+    end
+end
+
 -- The craft of an item for "Add item to sniper" (FRV-712): from as FM.AddPickFrom names it ("craft", "learn") and the
 -- recipe, out of the rows KeptRows finds an Items row's craft use in; nil without one. No rows yet in this session: the
 -- recipes those rows are made of (FM.BuildSources)
@@ -561,4 +580,4 @@ end
 
 -- Handed on to the files after this one
 T.Settings, T.TipsOnHover, T.CurrentTab, T.SortState, T.SortBy = Settings, TipsOnHover, CurrentTab, SortState, SortBy
-T.ProfFilter, T.KeptRows, T.BuildRows = ProfFilter, KeptRows, BuildRows
+T.ProfFilter, T.BestUse, T.OneHover, T.BuildRows = ProfFilter, BestUse, OneHover, BuildRows

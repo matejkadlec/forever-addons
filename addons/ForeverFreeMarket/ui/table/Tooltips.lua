@@ -19,7 +19,7 @@ local GREY, GREEN, RED, ORANGE, LEVEL_ICON, WHITE = T.GREY, T.GREEN, T.RED, T.OR
 local Money, P1g, Count, IconText, QualityColor, Name = T.Money, T.P1g, T.Count, T.IconText, T.QualityColor, T.Name
 local LevelFor, FarmLevel, KIND_LABEL, PickKind = T.LevelFor, T.FarmLevel, T.KIND_LABEL, T.PickKind
 local TAB_BY_ID, USE_SHORT = T.TAB_BY_ID, T.USE_SHORT
-local CurrentTab, KeptRows, ViewOf = T.CurrentTab, T.KeptRows, T.ViewOf
+local CurrentTab, BestUse, OneHover, ViewOf = T.CurrentTab, T.BestUse, T.OneHover, T.ViewOf
 
 ---------------------------------------------------------------- tooltips
 -- Sections with a gold heading and a blank line before, "label: value" lines and material lines that wrap (one string
@@ -860,7 +860,7 @@ local function RowSource(row, tab)
     -- a Database row (FRV-77): the item's best use among Craft, Flip and Learn as Favorites finds it, so Snipe
     -- and Ctrl+click (its recipe) work as there; an item in none of them has neither
     if tab.database then
-        local best = type(row.key) == "string" and KeptRows(FM.trade, { [row.key] = true })[1]
+        local best = type(row.key) == "string" and BestUse(row.key)
         if best and best.src and best.use then return TAB_BY_ID[best.use], best.src end
         return nil, row
     end
@@ -1404,7 +1404,7 @@ local function RowHints(tab, row)
     if FM.RowTipShiftDown() then return TabHints(tab, row) end
     FM.HintLine(GameTooltip, FM.GuideHint("row.shiftFull", nil, nil, tab), HINT_R, HINT_G, HINT_B)
 end
-FM.TableRowHints = function(row) GameTooltip:AddLine(" ") TabHints(CurrentTab(), row) end -- the list, for the tests (FRV-192)
+FM.TableRowHints = OneHover(function(row) GameTooltip:AddLine(" ") TabHints(CurrentTab(), row) end) -- the list, for the tests (FRV-192)
 
 -- The picks you hid whose time runs (FRV-193, FRV-627): { { key, e = { t, till } }, ... }, the next to come back first
 FM.TableHiddenPicks = function()
@@ -1450,7 +1450,7 @@ local function RowIsCut(button)
     return false
 end
 
-local function ShowRowTooltip(button)
+local ShowRowTooltip = OneHover(function(button)
     local row = button.row
     if not row then
         -- the heading of the picks out of scope (FRV-547): what out of scope means, once here instead of under each one
@@ -1502,7 +1502,7 @@ local function ShowRowTooltip(button)
     if hints then hints() end
     GameTooltip:Show()
     ShowRowCut(button)
-end
+end)
 
 -- The list drawn again under the pointer (Render.lua): the tooltip of an Upgrades or Gear view row follows when the row's
 -- Upgrade is another one now, so the two never differ (FRV-961). Only then: each drawing asks the client for the item again

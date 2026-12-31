@@ -205,6 +205,52 @@ H.test("saved limit: the count works in slices and waits while a scan is saved",
     H.eq(slices > 5, true, "in several frames: " .. slices)
 end)
 
+-- FRV-1227: a large table is read in pieces, so that a slice ends at its budget; the count is the same however it is cut
+H.test("saved limit: the clock is looked at every 100 entries, also within one large table; the count stays the same", function()
+    local FM, env = Load()
+    local r = Bucket(FM, 3000, NOW - 60, 1)
+    FM.db.realms[HERE] = r
+    FM.realm = nil
+    FM.R()
+    -- goOn: every look's answer; between: run between two frames
+    local function Run(goOn, between)
+        local looks, frames, got = 0, 0, nil
+        FM.FrameTimeLeft = function()
+            looks = looks + 1
+            return goOn
+        end
+        local After = env.C_Timer.After
+        env.C_Timer.After = function(s, fn)
+            frames = frames + 1
+            if between then between(frames) end
+            return After(s, fn)
+        end
+        FM.CountSaved(function(tally, err)
+            H.eq(err, nil, "no error")
+            got = tally
+        end)
+        env.FlushTimers()
+        env.C_Timer.After = After
+        local parts = {}
+        for i, part in ipairs(got.parts) do parts[i] = (part.key or "") .. " " .. tostring(part.own) .. " " .. part.n end
+        return got.total, parts, looks, frames
+    end
+    r.plans = {}
+    local _, _, before = Run(true)
+    for i = 1, 5000 do r.plans[i] = "plan" .. i end -- one table of 5,000 entries
+    local total, parts, looks = Run(true)
+    local cut, cutParts, _, frames = Run(false)
+    H.eq(cut, total, "the same total")
+    H.same(cutParts, parts, "and the same parts")
+    H.eq(looks - before >= 49, true, "looks in it: " .. looks - before)
+    H.eq(frames >= looks - 1, true, "a frame's work ends at the first look over its budget: " .. frames)
+    -- the table changes while it is read
+    Run(false, function(n)
+        r.plans[5001 - n] = nil
+        r.items["new" .. n] = { q = n }
+    end)
+end)
+
 -- The acceptance test: four realms, 300,000 values and more. The compiler refuses the file as the game does
 H.test("saved limit: a record of several realms past the limit is brought under it, compiles and keeps all that is yours", function()
     local FM, env = Load()

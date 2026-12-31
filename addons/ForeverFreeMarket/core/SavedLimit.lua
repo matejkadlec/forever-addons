@@ -9,8 +9,8 @@ local _, FM = ...
 local type, pairs, ipairs, next = type, pairs, ipairs, next
 local tonumber, tostring = tonumber, tostring
 local pcall, error = pcall, error
-local math_floor, math_max = math.floor, math.max
-local string_format = string.format
+local math_floor, math_max, math_min = math.floor, math.max, math.min
+local string_format, string_byte = string.format, string.byte
 local table_sort, table_concat = table.sort, table.concat
 
 FM.SAVED_LIMITS = {
@@ -26,7 +26,8 @@ local LIMITS = FM.SAVED_LIMITS
 local LOGIN_DELAY = 60      -- the first count of a session: after the sweep (core/Store.lua, 20 s after login)
 local SAVE_DELAY = 5        -- a count after a saved scan or a feed import
 local BUSY_WAIT = 5         -- the next look while a scan is saved or a pass runs
-local LOOK_EVERY = 500      -- entries between two looks at the frame's clock
+local LOOK_EVERY = 100      -- entries between two looks at the frame's clock, and the most of a table read at once (FRV-1227)
+local DROP_COST = 500       -- the entries one that goes counts as
 local PER_FRAME = 4000      -- entries a frame without the client's clock
 local SAY_EVERY = 7 * 86400 -- the login line comes at most this often
 local GEAR_DAYS_KEPT = 3    -- days before today: what a variant's usual price needs (trade/Variants.lua)
@@ -39,12 +40,24 @@ local MARKET = { items = true, last = true, gearDays = true, scans = true, scanL
 
 ---------------------------------------------------------------- counting
 
--- A tally: total = the different values, refs[value] = how often each stands in the file, so a dropped entry frees
--- exactly the values nothing else holds. part.n: the values first met in that part
+-- A tally: total = the different values, refs[shard][value] = how often each stands in the file, so a dropped entry frees
+-- exactly the values nothing else holds. part.n: the values first met in that part.
+-- In 16 tables by the value's last character or its remainder: a table of 65,536 entries grows at once, for 7 ms (FRV-1227)
+local SHARDS = 16
+local function NewRefs()
+    local refs = {}
+    for i = 0, SHARDS - 1 do refs[i] = {} end
+    return refs
+end
+local function RefsOf(tally, value, kind)
+    local shard = (kind == "string" and string_byte(value, -1) or kind == "number" and math_floor(value) or 0) % SHARDS
+    return tally.refs[shard] or tally.refs[0] -- (an infinite number has no remainder)
+end
+
 local function AddValue(tally, value, part)
     local kind = type(value)
     if (kind ~= "string" and kind ~= "number") or value ~= value then return end
-    local refs = tally.refs
+    local refs = RefsOf(tally, value, kind)
     local n = refs[value]
     if n then
         refs[value] = n + 1
@@ -56,26 +69,62 @@ local function AddValue(tally, value, part)
 end
 
 local function DropValue(tally, value)
-    local n = tally.refs[value]
+    local refs = RefsOf(tally, value, type(value))
+    local n = refs[value]
     if not n then return end
     if n > 1 then
-        tally.refs[value] = n - 1
+        refs[value] = n - 1
     else
-        tally.refs[value] = nil
+        refs[value] = nil
         tally.total = tally.total - 1
     end
 end
 
--- fn on every key and value of one table; its tables go to Deeper. A list's positions are not written into the file.
--- Returns the number of its entries
+-- fn on one key and value of a table whose list part has n entries; a table goes to Deeper. A list's positions are not
+-- written into the file
+local function VisitEntry(tally, key, value, n, fn, part, Deeper)
+    if not (type(key) == "number" and key >= 1 and key <= n and key % 1 == 0) then fn(tally, key, part) end
+    if type(value) == "table" then Deeper(value, part) else fn(tally, value, part) end
+end
+
+-- fn on every key and value of one table
 local function Visit(tally, t, fn, part, Deeper)
-    local n, seen = #t, 0
-    for key, value in pairs(t) do
-        seen = seen + 1
-        if not (type(key) == "number" and key >= 1 and key <= n and key % 1 == 0) then fn(tally, key, part) end
-        if type(value) == "table" then Deeper(value, part) else fn(tally, value, part) end
+    local n = #t
+    for key, value in pairs(t) do VisitEntry(tally, key, value, n, fn, part, Deeper) end
+end
+
+-- Counts the next LOOK_EVERY entries of a table (read = { t, part, n }); returns how many it read and whether it is through.
+-- The other keys of a larger table are listed at its first piece (read.keys): it can change between two frames, and `next`
+-- would go wrong after that. An entry gone by then is passed over
+local function CountPiece(tally, read, Deeper)
+    local t, part, n, keys = read.t, read.part, read.n, read.keys
+    local seen = 0
+    if keys then
+        local at, last = read.at, math_min(read.at + LOOK_EVERY - 1, #keys)
+        for i = at, last do
+            local key = keys[i]
+            local value = t[key]
+            if value ~= nil then VisitEntry(tally, key, value, n, AddValue, part, Deeper) end
+        end
+        read.at = last + 1
+        return last - at + 1, last == #keys
     end
-    return seen
+    local key, value = next(t)
+    while key ~= nil do
+        if seen == LOOK_EVERY then
+            keys = {}
+            while key ~= nil do
+                keys[#keys + 1] = key
+                key = next(t, key)
+            end
+            read.keys, read.at = keys, 1
+            return seen, false
+        end
+        seen = seen + 1
+        VisitEntry(tally, key, value, n, AddValue, part, Deeper)
+        key, value = next(t, key)
+    end
+    return seen, true
 end
 
 -- fn on everything in a value at once (one entry that is dropped or changed)
@@ -163,7 +212,7 @@ end
 -- Counts the values of the saved file (this AddOn's account variables), a few ms a frame; onDone(tally, err).
 -- tally.parts: { key, own, n } per realm and side of it, key nil for what belongs to no realm
 function FM.CountSaved(onDone)
-    local tally = { total = 0, refs = {}, parts = {} }
+    local tally = { total = 0, refs = NewRefs(), parts = {} }
     local stack, owners, top = {}, {}, 0
     local function Push(t, part)
         top = top + 1
@@ -198,12 +247,17 @@ function FM.CountSaved(onDone)
         if name ~= "realms" then Add(value, account) end
     end
     if type(JimsForeverAddOnsDB) == "table" then Push(JimsForeverAddOnsDB, account) end
+    local read -- the table being read; what it holds waits on the stack until it is through
     Sliced(function()
-        if top == 0 then return true end
-        local t, part = stack[top], owners[top]
-        stack[top], owners[top] = nil, nil
-        top = top - 1
-        return false, Visit(tally, t, AddValue, part, Push) + 1
+        if not read then
+            if top == 0 then return true end
+            read = { t = stack[top], part = owners[top], n = #stack[top] }
+            stack[top], owners[top] = nil, nil
+            top = top - 1
+        end
+        local seen, through = CountPiece(tally, read, Push)
+        if through then read = nil end
+        return false, seen + 1
     end, function(err) onDone(tally, err) end)
 end
 
@@ -403,7 +457,7 @@ local function MakeRoom(tally, Stop, onDone)
         end
         local entry = list[i]
         DROP[entry.what](tally, entry.bucket, entry.key)
-        return false, entry.what == "item" and 10 or LOOK_EVERY -- (folding an item's records can take a millisecond)
+        return false, entry.what == "item" and 10 or DROP_COST -- (folding an item's records can take a millisecond)
     end, function(err) onDone(err, emptied) end)
 end
 

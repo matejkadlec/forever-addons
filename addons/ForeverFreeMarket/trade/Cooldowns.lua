@@ -180,7 +180,7 @@ end
 ---------------------------------------------------------------- a craft made by using an item (FRV-544)
 
 local LOGIN_READ = 5          -- seconds after login until the items' cooldowns are read
-local EVENT_READ = 1          -- seconds after BAG_UPDATE_COOLDOWN until they are (it comes with every global cooldown)
+local EVENT_READ = 1          -- seconds after BAG_UPDATE_COOLDOWN until they are (it comes with every global cooldown; in a fight they wait for its end)
 local ASK_AGAIN = 2           -- seconds between two reads a plan or a tooltip asks for
 local USE_READ = 2            -- seconds after a use until its item's cooldown is read (the cast's global cooldown is over)
 local GLOBAL_COOLDOWN = 2     -- a duration up to this is the global cooldown's, which says nothing
@@ -246,18 +246,35 @@ function FM.UseCooldownAsk()
     Read()
 end
 
-local function ReadLater(seconds) C_Timer.After(seconds, Read) end
+-- Never during a fight (FRV-1227): the client tells of cooldowns with every global cooldown there, and a craft's lasts hours.
+-- What came meanwhile is one read at its end
+local afterFight = false
+local function InFight() return InCombatLockdown and InCombatLockdown() end
+local function ReadOutside()
+    if InFight() then afterFight = true else Read() end
+end
+FM.On("PLAYER_REGEN_ENABLED", function()
+    if not afterFight then return end
+    afterFight = false
+    Read()
+end)
+
+local function ReadLater(seconds) C_Timer.After(seconds, ReadOutside) end
 
 FM.On("PLAYER_LOGIN", function() ReadLater(LOGIN_READ) end)
 
 -- The client has an item cooldown to tell (also the first time after a login): one read a burst
 local reading = false
 FM.On("BAG_UPDATE_COOLDOWN", function()
+    if InFight() then
+        afterFight = true
+        return
+    end
     if reading then return end
     reading = true
     C_Timer.After(EVENT_READ, function()
         reading = false
-        Read()
+        ReadOutside()
     end)
 end)
 
