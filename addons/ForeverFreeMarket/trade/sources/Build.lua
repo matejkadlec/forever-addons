@@ -528,10 +528,11 @@ function FM.BuildSources()
             -- (FRV-638: until 1.169 those two counted only for a recipe ForeverArtisan does not list at all)
             local isLearned = product and (r.learned or (type(r.id) == "number"
                 and (windowKnown[recipeName] == r.id or (c.current and learnedNow[recipeName] == r.id)))) and true or false
-            -- its ways to learn of its name that teach its spell (FRV-458), its pattern on the AH
+            -- its ways to learn of its name that teach its spell (FRV-458), none of the other faction's vendors
+            -- (FRV-898); its pattern on the AH
             local mine = {}
             for _, route in ipairs(product and routes[recipeName] or {}) do
-                if SameRecipe(r, route.spell) then mine[#mine + 1] = route end
+                if not route.otherSide and SameRecipe(r, route.spell) then mine[#mine + 1] = route end
             end
             local patternKey = product and ByRecipe(patterns, recipeName, r, PatternSpell) or nil
             -- nothing teaches it: the vendors of its pattern QuestieDB names, "not visited yet" (FRV-199), else what
@@ -830,8 +831,8 @@ end
 
 -- What ForeverArtisan's Trade Contacts and your own merchant readings know (FRV-424: the texts that tell a new player
 -- to open trainers and vendors once): { contacts = ForeverArtisan_Contacts is loaded (its saved table exists),
--- trainers = a trainer of the professions read was seen (one of its skills needs one of them, read as ReadContacts
--- reads skillReq: Trade Contacts keep class trainers as kind "trainer" too, review round 1 of PR 174), vendors = a
+-- trainers = a trainer of the professions read that serves your faction was seen (one of its skills needs one of them,
+-- read as ReadContacts reads skillReq: Trade Contacts keep class trainers as kind "trainer" too, review round 1 of PR 174), vendors = a
 -- vendor's goods were seen (Trade Contacts, or R.vendorSeen) }
 function FM.VisitsKnown()
     local db = _G.ForeverArtisanContactsDB
@@ -839,7 +840,7 @@ function FM.VisitsKnown()
     local trainers, vendors = false, false
     for _, entry in pairs(type(entries) == "table" and entries or {}) do
         if type(entry) == "table" then
-            if entry.kind == "trainer" and not trainers then
+            if entry.kind == "trainer" and not trainers and not (FM.OtherSides and FM.OtherSides(entry)) then
                 for _, skill in ipairs(List(entry.skills)) do
                     -- in the client's language too (FRV-433)
                     local prof = type(skill) == "table" and string_match(tostring(skill.skillReq or ""), "^(.-)%s+%d+$")

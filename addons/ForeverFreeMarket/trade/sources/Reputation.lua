@@ -75,7 +75,7 @@ local function FactionName(factionID)
 end
 
 -- The reputation one line asks for: the faction's name and the standing (1 to 8); false and the standing for the
--- merchant's "Requires Friendly with this faction."; nil for another line. A vendor's own condition names the faction in
+-- merchant's "Requires Friendly with this faction." or "You must be Friendly with this faction."; nil for another line. A vendor's own condition names the faction in
 -- a sentence, "You must be Honored with the Magram Clan Centaur." (Gorhak's recipes for Carved Centaur Totems, FRV-533):
 -- true as the third value, another vendor of the same pattern may not ask for it. Both sentences come from a table of the
 -- client's that no global string holds, so in another language they are known by their whole text
@@ -96,6 +96,7 @@ local function RepOfLine(text)
     if standing then return false, standing end
     standingText, faction = string_match(text, "^You must be (.+) with (.-)%.?$")
     standing = standingText and StandingOf(standingText)
+    if standing and faction == "this faction" then return false, standing end -- (the vendor's own, FRV-1234)
     if standing and faction ~= "" then return (faction:gsub("^the ", "")), standing, true end
     return nil
 end

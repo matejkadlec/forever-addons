@@ -18,6 +18,9 @@
 --   * Track leads to the first mob's spot; without QuestieDB nothing changes
 --   * with other players' counts (FRV-799, trade/FarmPlayers.lua) Learn shows the mobs they saw drop it first, the best
 --     chance on top, with "1 in N kills", the corpses it rests on and the time for one; Picks' words stay QuestieDB's
+--   * a trainer or vendor that serves only the other faction (FRV-898) is no way to learn, for Learn, Track and Level up
+--     alike; one without a faction, of your own, or that serves both is. Trade Contacts save the last visitor's faction,
+--     so a neutral NPC is told by QuestieDB, else by its reaction to the visitor or its town; none in the other's cities
 --   * the row tooltips of Items (FRV-800, FM.ItemDrops): the three best mobs with a chance and how many others have one, over
 --     20 mobs "drops widely"; nothing for an item without a mob with a chance
 
@@ -47,7 +50,7 @@ local CHEST, CHEST_PLANS, CHEST_SPELL = "2864", 2881, 2667 -- Runed Copper Breas
 
 -- A blacksmith at 120 (cap 150). opts: goods (Stondry Darkhammer's items), more (another vendor's), recipes (its list
 -- in ForeverArtisan), qdb ({ items, npcs, objects, quests } of a QuestieDB stub), faction, names (more known items),
--- players ({ [NPC ID] = a mob of Forever Drop Tables Data })
+-- players ({ [NPC ID] = a mob of Forever Drop Tables Data }), contacts (more entries of Trade Contacts)
 local function Load(opts)
     opts = opts or {}
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", opts.players and FARM_FILES or FILES)
@@ -76,9 +79,13 @@ local function Load(opts)
         entries.t1 = { kind = "trainer", name = "Smith Argus", zone = "Elwynn Forest", mapID = 1429, x = 41, y = 65,
             skills = { { name = opts.trainer, skillReq = "Blacksmithing 80", priceCopper = 400, status = "available" } } }
     end
+    for key, entry in pairs(opts.contacts or {}) do entries[key] = entry end
     env.ForeverArtisanContactsDB = { entries = entries }
-    local areas = { [1581] = "The Deadmines", [10] = "Duskwood", [40] = "Westfall", [267] = "Hillsbrad Foothills" }
+    local areas = { [976] = "Gadgetzan", [1581] = "The Deadmines", [10] = "Duskwood", [40] = "Westfall", [267] = "Hillsbrad Foothills" }
+    local cities = { [1414] = { name = "Kalimdor", mapType = 2, parentMapID = 0 },
+        [1454] = { name = "Orgrimmar", mapType = 3, parentMapID = 1414 } }
     env.C_Map = { GetMapInfo = function(map)
+            if cities[map] then return cities[map] end
             return areas[map - 5000] and { name = areas[map - 5000], mapType = map == 6581 and 4 or 3 } or nil
         end,
         GetAreaInfo = function(area) return areas[area] end }
@@ -260,6 +267,80 @@ H.test("learn routes: a way with a price is Learn's before one paid in Merchant'
     prices[tostring(CHEST_PLANS)] = nil
     row = Pass(FM, env, prices)[CHEST]
     H.same({ row.route.kind, FM.TableLearnCostCell(row) }, { "vendor", "30 Merchant's Favor" }, "the vendor and its cost")
+end)
+
+---------------------------------------------------------------- the other faction's trainers and vendors (FRV-898)
+
+-- A trainer of the breastplate as Trade Contacts save it; more: its other fields
+local function Trainer(name, price, more)
+    local entry = { kind = "trainer", name = name, zone = "Tanaris",
+        skills = { { name = "Runed Copper Breastplate", skillReq = "Blacksmithing 80", priceCopper = price, status = "available" } } }
+    for k, v in pairs(more or {}) do entry[k] = v end
+    return entry
+end
+-- A vendor of its plans
+local function Seller(name, price, more)
+    local entry = Trainer(name, 0, more)
+    entry.kind, entry.skills, entry.items = "vendor", nil, { Plans(CHEST_PLANS, "Runed Copper Breastplate", 80, nil, price) }
+    return entry
+end
+-- Who teaches the breastplate with these contacts, by name
+local function Teachers(contacts, qdb, faction)
+    local FM, env = Load({ contacts = contacts, qdb = qdb, faction = faction })
+    local out = {}
+    for i, route in ipairs(Routes(FM, env, CHEST) or {}) do out[i] = route.npc or route.where end
+    table.sort(out)
+    return out, FM
+end
+
+H.test("other faction: its trainers and vendors are no way to learn, your own and those without a faction are", function()
+    local contacts = { a = Trainer("Horde Smith", 100, { faction = "Horde" }), b = Seller("Horde Vendor", 100, { faction = "Horde", reaction = 5 }),
+        c = Trainer("Alliance Smith", 400, { faction = "Alliance", mapID = 5010, x = 41, y = 65 }), d = Seller("Alliance Vendor", 500, { faction = "Alliance" }),
+        e = Trainer("Old Smith", 600), f = Seller("Old Vendor", 700) }
+    H.same(Teachers(contacts), { "Alliance Smith", "Alliance Vendor", "Old Smith", "Old Vendor" }, "for an Alliance character")
+    H.same(Teachers(contacts, nil, "Horde"), { "Horde Smith", "Horde Vendor", "Old Smith", "Old Vendor" }, "for a Horde one")
+    -- the row, its price, Track and Level up's way are of the ways left
+    local FM, env = Load({ contacts = contacts, names = { [CHEST] = "Runed Copper Breastplate" } })
+    local row = Pass(FM, env, { ["2840"] = 10, [CHEST] = 10000 })[CHEST]
+    H.same({ row.route.npc, row.learnCost }, { "Alliance Smith", 400 }, "Learn: not the cheaper Horde ones")
+    H.eq(FM.TrackTarget(CHEST).npc, "Alliance Smith", "Track")
+    H.eq(#row.craft.learnAll, 4, "Level up reads the same ways")
+end)
+
+H.test("other faction: only its contacts known: the trainer counts as not opened", function()
+    local names, FM = Teachers({ a = Trainer("Horde Smith", 100, { faction = "Horde" }), b = Seller("Horde Vendor", 100, { faction = "Horde" }) })
+    H.same(names, {}, "no way")
+    H.eq(FM.VisitsKnown().trainers, false, "Learn's empty text still says to open a trainer")
+end)
+
+H.test("other faction: an NPC both sides can use stays, whoever opened it last", function()
+    local function One(more, friendly)
+        more.faction, more.npcId = "Horde", 7
+        local qdb = friendly and { npcs = { [7] = { name = "Goblin", friendlyToFaction = friendly } } } or nil
+        local trainer, vendor = Teachers({ a = Trainer("Goblin", 100, more) }, qdb), Teachers({ a = Seller("Goblin", 100, more) }, qdb)
+        H.eq(#trainer, #vendor, "trainer and vendor alike")
+        return #trainer == 1
+    end
+    H.eq(One({ reaction = 5 }, "AH"), true, "QuestieDB: friendly to both")
+    H.eq(One({ reaction = 4, subzone = "Gadgetzan" }, "H"), false, "QuestieDB: the Horde's, whatever else speaks for it")
+    H.eq(One({ reaction = 5, mapID = 1454 }, "AH"), false, "a neutral one in Orgrimmar is out of reach")
+    H.eq(One({ reaction = 4, mapID = 1454 }), false, "without QuestieDB too")
+    H.eq(One({ reaction = 4 }), true, "Neutral to its visitor")
+    H.eq(One({ reaction = 5, subzone = "Gadgetzan" }), true, "in a neutral town")
+    H.eq(One({ reaction = 5, subzone = "Razor Hill" }), false, "nothing says it is neutral")
+end)
+
+H.test("other faction: a recipe learned already stays a craft when only its vendor's lines tell of it", function()
+    local chest = Seller("Horde Vendor", 100, { faction = "Horde" })
+    chest.items[1].tooltip[4] = "Copper Bar (12)"
+    local FM, env = Load({ contacts = { a = chest }, recipes = { ["Guard's Chain Belt"] = { id = BELT_SPELL, itemId = 250514,
+        learned = true, reagents = { { id = 2840, n = 12 } } } } })
+    H.eq(Routes(FM, env, CHEST), nil, "not learned: no way, no row")
+    env.C_TooltipInfo = { GetItemByID = function(id)
+        return { lines = { { leftText = id == CHEST_PLANS and "Already known" or "?" } } } end }
+    FM.sources = nil
+    local _, craft = Routes(FM, env, CHEST)
+    H.eq(craft and craft.learned, true, "learned from plans off the AH: still a craft")
 end)
 
 ---------------------------------------------------------------- plans that only drop (FRV-535)
