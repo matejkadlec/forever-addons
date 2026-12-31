@@ -729,6 +729,7 @@ local function ItemHere(r)
     if r.call == "i" and Varied(r) then
         local form, variantKey = NextSearch(r)
         if ENDS[form] or form == "browse" then return true end
+        if form == "wait" then return false end -- (a watched item's check whose item lost its name again: CallKnown is not asked)
         itemKey = variantKey
     elseif r.call == "i" then
         local itemID = FM.ItemIDFromKey(r.key)

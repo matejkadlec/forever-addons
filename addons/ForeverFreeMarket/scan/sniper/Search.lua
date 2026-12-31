@@ -305,8 +305,8 @@ end
 local function NextWatch(b, waited)
     if not WatchChecksOn() or (next(S.hits) ~= nil and not waited) or WatchPageShown() then return nil end
     local going, ready = FM.SearchWatchGoing()
-    if going ~= S.watchAgain then S.watchAgain = nil end
     if going and WatchCheckable(going, b) then return ready and going or nil end
+    S.watchAgain = nil -- (that check is over, or its watch paused or removed: no turn in the middle of a round any more)
     local keys = FM.WatchKeys()
     local n = #keys
     if n == 0 then return nil end
@@ -333,10 +333,9 @@ end
 -- the next free one (S.watchAgain)
 local function SendWatchSearch(key)
     local now, last, lastWatch = GetTime(), S.lastSent, S.watchSent
-    S.lastSent, S.watchSent = now, now
+    S.lastSent, S.watchSent, S.watchAgain = now, now, nil
     if Kind(key) == "item" and FM.SearchWatchVaried(key) then
         local itemID, sent = FM.SearchWatchSend(key)
-        S.watchAgain = nil
         if itemID then
             PaceSent(sent)
             S.watchAsked[itemID] = now

@@ -1081,6 +1081,47 @@ H.test("a watched item among ten sniped ones: what the client ignores goes again
     H.eq(most, 1, "never two searches of the watch in a row: " .. w.Sent())
 end)
 
+H.test("a watched item whose search was ignored and whose watch is paused then: the sniped items are searched as before (FRV-1267)", function()
+    local w = WatchWorld({ d = 5150 })
+    for id = 7001, 7003 do
+        w.List(id, { { 500, 5 } })
+        w.FM.SnipeSet(tostring(id), 100)
+    end
+    w.List(CLOTH, { { 500, 5 } })
+    w.Search(CLOTH)
+    w.Settle()
+    H.eq(w.FM.WatchSave(tostring(CLOTH), { d = 100 }, w.env.clock), true, "a watched commodity too")
+    w.from = #w.calls
+    w.nextMute.browse = true
+    w.Start()
+    H.eq(w.Until(function() return w.FM.snipeState.watchAgain == tostring(SWORD) end, 20), true, "ignored: " .. w.Sent())
+    w.FM.WatchSetPaused(tostring(SWORD), true)
+    w.Wait(15)
+    local row, most = 0, 0
+    for _, sent in ipairs(w.Asked()) do
+        row = sent:find("^plain 70") and 0 or row + 1
+        most = math.max(most, row)
+    end
+    H.eq(most <= 2, true, "a watched item once in a while: " .. w.Sent())
+end)
+
+H.test("a watched item whose name the client drops after an ignored search: no search of the bare item ID (FRV-1267)", function()
+    local w = WatchWorld({ d = 5150 })
+    w.Search(CLOTH)
+    w.Settle()
+    w.from = #w.calls
+    w.nextMute.browse = true
+    w.Start()
+    H.eq(w.Until(function() return w.Sent() == "browse Gladius" end, 5), true, "ignored")
+    local Name, back = w.FM.ItemBaseName, w.env.clock + 1
+    w.FM.ItemBaseName = function(...)
+        if w.env.clock < back then return nil end
+        return Name(...)
+    end
+    w.Wait(10)
+    H.eq(w.Sent(), "browse Gladius, browse Gladius, plain 2488:61, plain 2488:60", "again once the name is back")
+end)
+
 H.test("a watched item: an answer that is not complete never says that nothing is listed", function()
     -- fewer units known than the watch counts
     local w = WatchWorld({ u = 90000, a = true, n = 4 })
