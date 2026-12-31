@@ -37,12 +37,16 @@ end
 -- own units first, as its steps take them, named from your side (FRV-354)
 local function MaterialPlan(row, trial, crafter)
     local plan = {}
+    -- (a part the trial wrote nothing into is missing, FRV-1220)
+    local stock, fromMade, used, top = trial.stock or EMPTY, trial.fromMade or EMPTY, trial.used or EMPTY, trial.top or EMPTY
+    local short, vendor, crafted = trial.short or EMPTY, trial.vendor or EMPTY, trial.crafted or EMPTY
+    local craftWhy, buyWhy = trial.craftWhy or EMPTY, trial.buyWhy or EMPTY
     local function describe(key)
         local e = plan[key]
         if e then return e end
         e = {}
         plan[key] = e
-        local fromStock = (trial.stock[key] or 0) - (trial.fromMade[key] or 0)
+        local fromStock = (stock[key] or 0) - (fromMade[key] or 0)
         if fromStock > 0 then
             -- what waits in your mail on its own (FRV-309) and what is on your other characters, by their names (FRV-11)
             -- (after the units the picks before it use, FRV-337)
@@ -58,20 +62,20 @@ local function MaterialPlan(row, trial, crafter)
             for i, t in ipairs(taken) do e.taken[i] = { rank = t.rank, n = t.n } end
         end
         e.own = StockOf(key)
-        if (trial.used[key] or 0) > 0 then e.ah, e.top = trial.used[key], trial.top[key] end
-        if (trial.short[key] or 0) > 0 then e.short = trial.short[key] end
-        if (trial.vendor[key] or 0) > 0 then
+        if (used[key] or 0) > 0 then e.ah, e.top = used[key], top[key] end
+        if (short[key] or 0) > 0 then e.short = short[key] end
+        if (vendor[key] or 0) > 0 then
             -- barterPct: your Bartering's discount on the vendor's price, in percent (FRV-477)
             local unit, offer = FM.VendorUnit(key, false)
-            e.vendor, e.vendorUnit, e.barterPct = trial.vendor[key], unit, FM.BarterPct and FM.BarterPct(offer) or nil
+            e.vendor, e.vendorUnit, e.barterPct = vendor[key], unit, FM.BarterPct and FM.BarterPct(offer) or nil
         end
-        if (trial.crafted[key] or 0) > 0 then e.craft, e.craftWhy = trial.crafted[key], trial.craftWhy[key] or nil end
+        if (crafted[key] or 0) > 0 then e.craft, e.craftWhy = crafted[key], craftWhy[key] or nil end
         return e
     end
     for _, part in ipairs(row.parts) do
         local e = describe(part.key)
         -- why the plan buys one it could craft: what crafting would have cost, what ran out, why it cannot be crafted
-        if (e.ah or 0) + (e.vendor or 0) > 0 then e.buyWhy, e.noCraft = trial.buyWhy[part.key], part.noCraft end
+        if (e.ah or 0) + (e.vendor or 0) > 0 then e.buyWhy, e.noCraft = buyWhy[part.key], part.noCraft end
         local craft = part.src == "craft" and part or part.craftAlt
         if (e.craft or 0) > 0 and craft and craft.parts then
             for _, sub in ipairs(craft.parts) do describe(sub.key) end
@@ -82,8 +86,9 @@ end
 
 local function MainPurchase(trial)
     local bestKey, bestSpent
-    for key, n in pairs(trial.used) do
-        local spent = n * (trial.top[key] or 0)
+    local top = trial.top or EMPTY
+    for key, n in pairs(trial.used or EMPTY) do
+        local spent = n * (top[key] or 0)
         if not bestSpent or spent > bestSpent then bestKey, bestSpent = key, spent end
     end
     return bestKey
@@ -102,14 +107,15 @@ local function Purchases(trial)
         end
         return e
     end
-    for key, n in pairs(trial.used) do
+    local top, ahCost = trial.top or EMPTY, trial.ahCost or EMPTY
+    for key, n in pairs(trial.used or EMPTY) do
         if n > 0 then
             local e = Entry(key)
-            e.ah, e.top, e.cost = n, trial.top[key], trial.ahCost[key]
-            e.spent = e.spent + n * (trial.top[key] or 0)
+            e.ah, e.top, e.cost = n, top[key], ahCost[key]
+            e.spent = e.spent + n * (top[key] or 0)
         end
     end
-    for key, n in pairs(trial.vendor) do
+    for key, n in pairs(trial.vendor or EMPTY) do
         if n > 0 then
             local e = Entry(key)
             e.vendor = n

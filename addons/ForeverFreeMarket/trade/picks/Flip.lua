@@ -17,7 +17,7 @@ local GREY, ORANGE, WHITE = PP.GREY, PP.ORANGE, PP.WHITE
 local Earns, UnderProfit, Ladder, Yours, Room = PP.Earns, PP.UnderProfit, PP.Ladder, PP.Yours, PP.Room
 local ListingNote, Deposit8, Demand, Batch = PP.ListingNote, PP.Deposit8, PP.Demand, PP.Batch
 local HeldOf, StockWhere = PP.HeldOf, PP.StockWhere
-local NewTrial = PP.NewTrial
+local NewTrial, TrialPut, TrialAdd = PP.NewTrial, PP.TrialPut, PP.TrialAdd
 local AHBuys, NoGold, Pct, WhenText = PP.AHBuys, PP.NoGold, PP.Pct, PP.WhenText
 local TooSmall, LessForWait, HeldUnit, HeldLine, SellAtLeastNote = PP.TooSmall, PP.LessForWait, PP.HeldUnit, PP.HeldLine, PP.SellAtLeastNote
 local NoExpected, StockPick, HeldWait = PP.NoExpected, PP.StockPick, PP.HeldWait
@@ -734,7 +734,8 @@ local function EvaluateFlip(c)
     end
     if f then
         n, cost = f.units, f.cost
-        trial.used[row.key], trial.top[row.key] = n, capTop or f.top
+        TrialPut(trial, "used", row.key, n)
+        TrialPut(trial, "top", row.key, capTop or f.top)
     elseif not dipOff then
         -- no buy within the gold that earns the margin (an Underpriced one or a Buy-out listed under every listing that
         -- stays): what it could buy of the market's flip, for the reason
@@ -745,8 +746,8 @@ local function EvaluateFlip(c)
             if take <= 0 then break end
             n = n + take
             cost = cost + take * level[1]
-            trial.used[row.key] = (trial.used[row.key] or 0) + take
-            trial.top[row.key] = level[1]
+            TrialAdd(trial, "used", row.key, take)
+            TrialPut(trial, "top", row.key, level[1])
         end
     end
     PP.P.tried = trial -- what the flip would buy, for the reason of a later drop (FRV-133)

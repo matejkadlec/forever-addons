@@ -8881,7 +8881,7 @@ Two things check them:
 | --- | --- | --- |
 | A frame while a pass, a save or a scan works | 8 ms of ours with a loader shown, 4 ms without (FRV-567, `FM.FRAME_BUDGET`); no single frame over 50 ms | Scenes `s_pass` (`r.sh`), `pass` (`s_win_run.sh`) and `s_ah_scan` (`ah_run.sh`); counts `startRows`, `passRenders`, `parses` |
 | What starts a pass | Nothing is computed again that did not change | Scene `s_late` (`r.sh`); counts `itemRequests`, `filterPasses`, `buyPasses`, `mailPasses`, `craftPasses` |
-| A plan | Under 130 MB of garbage | Scene `s_dump` with `GC=1` (`r.sh`); count `trialTables` |
+| A plan | Under 130 MB of garbage for each camp station it is tried with (3 planning passes, `plans=` in its line) | Scene `s_dump` with `GC=1` (`r.sh`); count `trialTables` |
 | The marketplace's window | A draw makes and places only what changed; an idle window draws nothing | Scenes `tabs`, `actions`, `idle` and `perf` (`s_win_run.sh`); counts `openRenders`, `cellsAgain`, `menus`, `providers`, `idleRenders`, `worthReads` |
 | Away from the Auction House | No work without an event or a due timer; an event's handling under 0.1 ms; no frame of ours over 17 ms; nothing heavy during a fight | Scenes of `s_idle_run.sh`; counts `clocks`, `cooldownReads` |
 | An item tooltip | A refresh under 0.05 ms, a first hover under 0.5 ms | Scenes of `s_tip_run.sh`; count `tooltipPrices` |

@@ -1,5 +1,9 @@
 # Changelog: Forever Free Market
 
+## 1.264.1
+
+- **Picks:** a new plan is made with less work and leaves far less memory for the game to clean up, so the game stutters less while it is computed. What it picks, and at which prices, is the same as before
+
 ## 1.264.0
 
 - **Picks, Craft, Learn:** the profession dropdown now starts with "Any profession (this character)", the default, and "Any profession (all characters)", in place of "All professions". Each of them sets the character dropdown beside it too, and changing that one changes the entry shown, so the two always say the same

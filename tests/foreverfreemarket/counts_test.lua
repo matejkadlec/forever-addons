@@ -31,7 +31,7 @@ local CEILINGS = {
     craftPasses = { "whole passes after a craft with nothing else new", 0, "stays" },
     startRows = { "times the rows are built at a pass's start", 1, "FRV-867 to 0" },
     parses = { "times a record is parsed by the trade pass and the Items pass together", 1, "stays" },
-    trialTables = { "tables made per trial of a plan", 16, "FRV-1220 to 1" },
+    trialTables = { "tables made per trial of a plan", 1, "stays" },
     -- the marketplace's window (ui/table/)
     openRenders = { "renders per opening", 2, "FRV-1218 to 1" },
     cellsAgain = { "cells placed again in a second render with the same columns", 0, "stays" },

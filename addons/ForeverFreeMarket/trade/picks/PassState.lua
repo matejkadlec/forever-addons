@@ -744,9 +744,9 @@ end
 
 -- Your materials the plan uses, the most first: { key, n } (not the spare units of its own crafts)
 local function FromStock(trial)
-    local list = {}
-    for key, n in pairs(trial.stock) do
-        local own = n - (trial.fromMade[key] or 0)
+    local list, fromMade = {}, trial.fromMade or EMPTY
+    for key, n in pairs(trial.stock or EMPTY) do
+        local own = n - (fromMade[key] or 0)
         if own > 0 then list[#list + 1] = { key = key, n = own } end
     end
     table_sort(list, function(a, b)
