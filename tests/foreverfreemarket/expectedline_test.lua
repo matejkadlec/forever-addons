@@ -282,6 +282,63 @@ H.test("expected line: a commodity sold in a short auction, its mail read hours 
     H.eq(at[21].units, 5, "both on the 21st: the next five are still for sale")
 end)
 
+H.test("expected line: of two auctions side by side the price tells which one sold", function()
+    local FM, env, _, r = Session(DAY1 + 3 * DAY + 12 * HOUR)
+    Buy(r, DAY1 + 8 * HOUR, GLOVES, 1, 6000)
+    Buy(r, DAY1 + DAY + 8 * HOUR, GLOVES, 1, 6000)
+    Post(FM, r, DAY1 + 20 * HOUR, GLOVES, 1, 9000, 3) -- sold last
+    Post(FM, r, DAY1 + DAY + 9 * HOUR, GLOVES, 1, 12000)
+    Sale(FM, r, GLOVES, 1, 12000, DAY1 + DAY + 12 * HOUR)
+    Sale(FM, r, GLOVES, 1, 9000, DAY1 + DAY + 19 * HOUR)
+    local at = Line(FM, env)
+    Near(at[21].value, 9000 * 0.95 - 6000, "the first auction's own price")
+    Near(at[22].change, 12000 * 0.95 - 6000, "the second one's")
+end)
+
+H.test("expected line: a cancel takes the auction of its ID, else the one at its price", function()
+    for _, id in ipairs({ "a2", "" }) do
+        local FM, env, state, r = Session(DAY1 + 3 * DAY + 12 * HOUR)
+        state.bags[GLOVES] = 1 -- the cancelled one, back
+        Buy(r, DAY1 + 8 * HOUR, GLOVES, 1, 6000)
+        Buy(r, DAY1 + DAY + 8 * HOUR, GLOVES, 1, 6000)
+        for i, up in ipairs({ { DAY1 + 20 * HOUR, 9000 }, { DAY1 + DAY + 9 * HOUR, id == "" and 12000 or 9000 } }) do
+            r.posts[#r.posts + 1] = table.concat({ FM.Stamp(up[1]), "Ada", GLOVES, B(1), B(up[2]), "3", "i", "a" .. i }, ",")
+        end
+        r.events[#r.events + 1] = table.concat({ FM.Stamp(DAY1 + DAY + 10 * HOUR), "Ada", "ocancel", GLOVES, B(1),
+            B(id == "" and 12000 or 9000), id, FM.Stamp(DAY1 + DAY + 10 * HOUR) }, ",")
+        Sale(FM, r, GLOVES, 1, 9000, DAY1 + DAY + 12 * HOUR)
+        local at = Line(FM, env)
+        Near(at[21].value, 9000 * 0.95 - 6000, "the first one sold")
+        Near(at[22].change < 0 and at[22].change or -100, -100, "the second one's deposit is lost")
+    end
+end)
+
+H.test("expected line: goods put up at the same price before the mail of the last ones is read count on their own day", function()
+    local function Next(before, price, sold)
+        local FM, env, state, r = Session(DAY1 + DAY + 14 * HOUR)
+        state.bags[LEATHER] = not sold and 5 or nil -- back unsold
+        local function Up(t, unit) r.posts[#r.posts + 1] = table.concat({ FM.Stamp(t), "Ada", LEATHER, B(5), B(unit), "2", "c", "" }, ",") end
+        for i = 1, before do
+            Buy(r, DAY1 + (8 + i) * HOUR, LEATHER, 5, 2000)
+            Up(DAY1 + 15 * HOUR + i * 600, 900)
+        end
+        Buy(r, DAY1 + 23.5 * HOUR, LEATHER, 5, 2000)
+        Up(DAY1 + 24 * HOUR + 600, price)
+        for _ = 1, before do Sale(FM, r, LEATHER, 5, 4500, DAY1 + 24.5 * HOUR) end
+        if sold then Sale(FM, r, LEATHER, 5, 5 * price, DAY1 + 36 * HOUR) end
+        return Line(FM, env)
+    end
+    local at = Next(1, 900, true)
+    Near(at[21].value, 2275, "the first five")
+    Near(at[22].change, 2275, "the next five, sold")
+    at = Next(1, 900, false)
+    Near(at[21].value, 2275, "the first five, the next ones not sold yet")
+    H.eq(at[22].units, 5, "they are for sale")
+    at = Next(2, 950, true)
+    Near(at[21].value, 4550, "two auctions side by side at one price")
+    Near(at[22].change, 2512, "the next five at another one, the cut rounded up")
+end)
+
 H.test("expected line: an auction sold by a bid, its mail after the end, keeps its sale", function()
     local FM, env, _, r = Session(DAY1 + DAY + 16 * HOUR)
     Buy(r, DAY1 + 8 * HOUR, GLOVES, 1, 6000)

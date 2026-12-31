@@ -552,7 +552,7 @@ local function Replay(r, char, intake, track, stops, pause)
             if post.left > 0 and post.t <= sent and post.ends + MAIL_LATE >= sent then
                 local take = math_min(post.left, need)
                 post.left, need = post.left - take, need - take
-                -- which posts a sale's units came from, for the Expected line (trade/ExpectedLine.lua, FRV-1128)
+                -- when the book takes a post's deposits off, for the Expected line (trade/ExpectedLine.lua, FRV-1128)
                 if intake.takes then
                     post.takes = post.takes or {}
                     post.takes[#post.takes + 1] = { inv = inv, n = take }

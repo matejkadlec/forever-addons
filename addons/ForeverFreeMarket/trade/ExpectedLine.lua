@@ -1,7 +1,7 @@
 local _, FM = ...
 
 -- The Expected line of the Profit tab from your logs (FRV-1128): a day gets the result of the goods put up for sale by
--- then, whenever they sell. Until 1.272 a dot was the Realized result plus that day's own guess of what was for sale
+-- then, whenever they sell. Until 1.273 a dot was the Realized result plus that day's own guess of what was for sale
 -- (FM.ExpectedAt), so a reading that missed goods, or a guess that did not come true, made it fall although nothing was
 -- lost. Now every dot but the last is worked out anew from what is known today:
 --   * sold: the AH's money by then and what the logs say you held (trade/Basis.lua), so money and goods move in the
@@ -10,8 +10,8 @@ local _, FM = ...
 --     cost, less the deposits its auctions lost after that moment
 --   * still: what was put up by then and is for sale now, with today's estimate (FM.ExpectedItems)
 -- A unit's day is that of its first post: one that came back unsold and is posted again within WAIT_DAYS keeps it, and
--- the deposits it lost on the way count there too. The last dot stays what you have right now, the Realized result plus
--- the estimate (FM.ExpectedNow).
+-- the deposits it lost on the way count there too. Which post a sale was of, its price tells first (Match). The last
+-- dot stays what you have right now, the Realized result plus the estimate (FM.ExpectedNow).
 --
 -- What left you without a sale (used up, lost) is lost once, between its arrival and the moment it was found gone:
 -- evenly, a recipe, a bag or gear at once (as FM.OwnUse places your own use). Units count as gone only when every reading of
@@ -174,7 +174,7 @@ local function TakeSegments(list, n, each)
     return n
 end
 
--- The cancels of your auctions: who -> key -> { { t, qty }, ... } oldest first
+-- The cancels of your auctions: who -> key -> { { t, qty, unit = the price, aid }, ... } oldest first
 local function Cancels(r, char, cover)
     local out = {}
     for _, ledger in ipairs(FM.Ledgers(r)) do
@@ -187,7 +187,7 @@ local function Cancels(r, char, cover)
                     out[f[2]] = out[f[2]] or {}
                     local list = out[f[2]][f[4]] or {}
                     out[f[2]][f[4]] = list
-                    list[#list + 1] = { t = t, qty = qty }
+                    list[#list + 1] = { t = t, qty = qty, unit = FM.Dec(f[6] or ""), aid = f[7] }
                 end
             end
         end
@@ -198,168 +198,136 @@ local function Cancels(r, char, cover)
     return out
 end
 
--- Whether a sale was at a post's price
-local function AtPrice(post, inv)
-    return post.unit and math_abs(post.unit - inv.money / math_max(inv.qty, 1)) < 1
+-- The sales by character and item, the first sent first: who -> key -> invoices
+local function SalesOf(intake)
+    local out = {}
+    for _, inv in ipairs(intake.invoices) do
+        if inv.kind == "seller" and inv.key then
+            out[inv.who] = out[inv.who] or {}
+            local list = out[inv.who][inv.key] or {}
+            out[inv.who][inv.key] = list
+            list[#list + 1] = inv
+        end
+    end
+    for _, byKey in pairs(out) do
+        for _, list in pairs(byKey) do
+            table_sort(list, function(a, b) return (a.sent or a.t) < (b.sent or b.t) end)
+        end
+    end
+    return out
 end
 
--- The sales the logs give no post, as post -> { { inv, n }, ... }: a commodity's mail has the minute you read it, so a sale
--- read long after its auction's end finds none that still ran (trade/Basis.lua). It is the newest post's that had ended by
--- then with units no sale took, at the sale's price
-local function LateSales(intake)
-    local taken, free, late = {}, {}, {}
-    for _, byKey in pairs(intake.posts) do
-        for _, posts in pairs(byKey) do
+-- Which of one character's posts of an item (in time order) each cancel and each sale was of: post -> { { n, t }, ... } and
+-- post -> { { n, inv }, ... }. The logs' own book gives a sale to the oldest post that could still run (trade/Basis.lua);
+-- here the price tells first:
+--   * a cancel: the post of its auction, else one that ran at its price, else any that ran
+--   * a sale: the oldest post at its price that could still run when the mail went out; for a commodity, whose mail has the
+--     minute you read it, else the newest at its price that had ended; else (a bid) the oldest that could still run
+local function Match(posts, sales, cancels)
+    local free, back, sold = {}, {}, {}
+    for _, post in ipairs(posts) do free[post] = post.qty end
+    local function Give(to, post, n, entry)
+        n = math_min(free[post], n)
+        free[post] = free[post] - n
+        entry.n = n
+        to[post] = to[post] or {}
+        to[post][#to[post] + 1] = entry
+        return n
+    end
+    for _, c in ipairs(cancels or {}) do
+        local left = c.qty
+        for pass = 1, 3 do
             for _, post in ipairs(posts) do
-                free[post] = post.qty
-                for _, take in ipairs(post.takes or {}) do
-                    taken[take.inv] = (taken[take.inv] or 0) + take.n
-                    free[post] = free[post] - take.n
+                if left > TINY and free[post] > TINY and post.t <= c.t + MINUTE and post.ends > c.t
+                    and (pass == 3 or pass == 2 and post.unit == c.unit or pass == 1 and c.aid ~= "" and post.aid == c.aid) then
+                    left = left - Give(back, post, left, { t = c.t })
                 end
             end
         end
     end
-    for _, inv in ipairs(intake.invoices) do
-        local need = inv.kind == "seller" and inv.key and inv.qty - (taken[inv] or 0) or 0
-        local posts = need > TINY and intake.posts[inv.who] and intake.posts[inv.who][inv.key]
-        local sent = inv.sent or inv.t
-        while posts and need > TINY do
-            local best
-            for _, post in ipairs(posts) do
-                if post.kind == "c" and free[post] > TINY and post.ends + MAIL_LATE < sent and sent - post.ends <= MAIL_KEPT
-                    and AtPrice(post, inv) and (not best or post.t > best.t) then best = post end
+    for _, inv in ipairs(sales or {}) do
+        local left, sent = inv.qty, inv.sent or inv.t
+        local unit = inv.money / math_max(inv.qty, 1)
+        for pass = 1, 3 do
+            local first, last, step = 1, #posts, 1
+            if pass == 2 then first, last, step = #posts, 1, -1 end
+            for i = first, last, step do
+                local post = posts[i]
+                if left > TINY and free[post] > TINY and post.t <= sent then
+                    local runs = post.ends + MAIL_LATE >= sent
+                    local priced = post.unit and math_abs(post.unit - unit) < 1
+                    if pass == 1 and runs and priced or pass == 3 and runs
+                        or pass == 2 and priced and post.kind == "c" and sent - post.ends <= MAIL_KEPT then
+                        left = left - Give(sold, post, left, { inv = inv })
+                    end
+                end
             end
-            if not best then break end
-            local n = math_min(free[best], need)
-            free[best], need = free[best] - n, need - n
-            late[best] = late[best] or {}
-            late[best][#late[best] + 1] = { inv = inv, n = n }
         end
     end
-    return late
+    return back, sold
 end
 
 -- One character's posts of one item in time order: which units each of them listed, what those brought and which are left.
 -- Add(first, settled, copper, lost): units first put up at first, whose sale or lost deposit the logs book at settled; lost:
--- it is lost already, the logs only hold a cancelled auction's deposit until its end.
+-- it is so already, the logs only hold the deposit until later.
 -- Left(first, units, ends, deposit): units no sale took, on the AH until ends (deposit: a unit's, still out) or, without
 -- them, back unsold for WAIT_DAYS at most.
--- The logs give a sale to the oldest post that could still run, also to one you had cancelled by then (trade/Basis.lua): such
--- units go on with the moment they were sold (sent), so the posts that really listed them know their first day
-local function Chain(posts, cancels, late, book, now, Add, Left)
+local function Chain(posts, sales, cancels, book, now, Add, Left)
     local wait = FM.EXPECTED.WAIT_DAYS * DAY
-    local back = {} -- units that came back unsold: { n, first, t, sent, inv }
-    -- posts that may still run, oldest first: { post, t, ends, deposit = a unit's while the end is ahead, segs, sold = units a
-    -- sale took, with sent and the sale's mail inv (paid: the sale settled this post's deposit) }
-    local out = {}
-    local nextCancel = 1
-    -- The units back since then, without those whose sale's mail came before the post made at t: no later one listed them
-    local function Waiting(list, since, t)
-        local keep = {}
-        for _, s in ipairs(list) do
-            if s.t >= since and not (t and s.sent and s.sent < t) then keep[#keep + 1] = s end
-        end
-        table_sort(keep, function(a, b)
-            if a.first ~= b.first then return a.first < b.first end
-            return a.t < b.t
-        end)
-        return keep
-    end
-    -- Whether a sale whose mail came after an auction's end was a later post's. An item's mail goes out within MAIL_LATE of
-    -- the end; before that, and for a commodity, whose mail has the minute you read it, the prices tell: a post made
-    -- before the mail has the sale's price (and this one, for an item, does not)
-    local function OfLater(post, s, over)
-        local here, there = AtPrice(post, s.inv), false
-        for _, other in ipairs(posts) do
-            there = there or other.t > post.t and other.t <= s.sent and AtPrice(other, s.inv)
-        end
-        if post.kind == "c" then return there or not here end
-        return s.sent > over + MAIL_LATE or there and not here
-    end
-    -- n units of a post are back at t: its unsold ones, then those sold only later. An auction that ran out (over) keeps the
-    -- sales that were its own
-    local function Return(post, n, t, over)
-        local function Back(first, u, s)
-            back[#back + 1] = { n = u, first = first, t = t, sent = s.sent, inv = s.inv }
-            if post.deposit and not s.paid then Add(first, post.ends, -post.deposit * u, true) end
-        end
-        local later, rest = {}, {}
-        for _, s in ipairs(post.sold) do
-            local on = s.sent > t + MINUTE and (not over or OfLater(post.post, s, t))
-            local list = on and later or rest
-            list[#list + 1] = s
-        end
-        n = TakeSegments(later, TakeSegments(post.segs, n, Back), Back)
-        for _, s in ipairs(later) do rest[#rest + 1] = s end
-        post.sold = rest
-        return n
-    end
-    -- what came back by t: a cancel's units (of the oldest auctions: you cancel what was undercut), then auctions over
-    local function Until(t)
-        local c = cancels and cancels[nextCancel]
-        while c and c.t <= t do
-            local left = c.qty
-            for _, p in ipairs(out) do
-                if p.t <= c.t + MINUTE and p.ends > c.t then left = Return(p, left, c.t) end
-            end
-            nextCancel = nextCancel + 1
-            c = cancels[nextCancel]
-        end
-        local running = {}
-        for _, p in ipairs(out) do
-            if p.ends <= t then Return(p, math_huge, p.ends, true) else running[#running + 1] = p end
-        end
-        out = running
-    end
+    local back, sold = Match(posts, sales, cancels)
+    local coming = {} -- units that come back unsold: { n, first, t = when, ends, deposit = of an auction that still runs }
     for _, post in ipairs(posts) do
-        Until(post.t + MINUTE)
         -- its units: those that came back before it, the first put up first, the rest is put up for the first time
-        back = Waiting(back, post.t - wait, post.t)
-        local segs, sold = {}, {}
-        local fresh = TakeSegments(back, post.qty, function(first, u, s)
-            local list = s.sent and sold or segs
-            list[#list + 1] = { n = u, first = first, sent = s.sent, inv = s.inv }
-        end)
+        local ready, later = {}, {}
+        for _, s in ipairs(coming) do
+            if s.t > post.t + MINUTE then later[#later + 1] = s elseif s.t >= post.t - wait then ready[#ready + 1] = s end
+        end
+        if ready[2] then
+            table_sort(ready, function(a, b)
+                if a.first ~= b.first then return a.first < b.first end
+                return a.t < b.t
+            end)
+        end
+        local segs = {}
+        local fresh = TakeSegments(ready, post.qty, function(first, u) segs[#segs + 1] = { n = u, first = first } end)
         if fresh > TINY then segs[#segs + 1] = { n = fresh, first = post.t } end
+        for _, s in ipairs(ready) do later[#later + 1] = s end
+        coming = later
+        -- when the logs' book takes the post's deposits off: at the mails of the sales it gave to it, the rest at its end
         local deposit = (post.deposit or 0) / math_max(post.qty, 1)
-        local taken = {}
-        -- held: a unit's deposit the logs still held when the mail was read; ended: they had taken it off at that moment
-        local function Sales(takes, held, ended)
-            for _, take in ipairs(takes or {}) do
-                local inv = take.inv
-                local cost = (book.cost[inv] or 0) + (book.vendorCost and book.vendorCost[inv] or 0)
-                local each = (inv.money - inv.cut + inv.deposit - cost) / math_max(inv.qty, 1) - held
-                local function Sold(first, u)
-                    Add(first, inv.t, u * each)
-                    -- the logs took the deposit off at the auction's end, the mail brings it back
-                    if ended then Add(first, post.ends, -deposit * u) end
-                    taken[#taken + 1] = { n = u, first = first, sent = ended or inv.sent or inv.t, inv = inv, paid = true }
-                end
-                TakeSegments(sold, TakeSegments(segs, take.n, Sold), Sold)
-            end
+        local off, rest = {}, post.qty
+        for _, take in ipairs(post.takes or {}) do
+            off[#off + 1] = { n = take.n, first = take.inv.t }
+            rest = rest - take.n
         end
-        Sales(post.takes, deposit) -- (the logs held the post's deposit until the sale's mail brought the mail's back)
-        Sales(late[post], 0, post.ends)
-        local open = post.ends > now -- its deposits are settled below, or when a cancel returns the units
-        for _, list in ipairs(open and {} or { segs, sold }) do
-            for _, s in ipairs(list) do Add(s.first, post.ends, -deposit * s.n) end
+        off[#off + 1] = { n = rest, first = post.ends }
+        local function Deposit(first, n, lost)
+            TakeSegments(off, n, function(settled, u) Add(first, settled, -deposit * u, lost) end)
         end
-        for _, s in ipairs(taken) do sold[#sold + 1] = s end
-        out[#out + 1] = { post = post, t = post.t, ends = post.ends, deposit = open and deposit or nil, segs = segs,
-            sold = sold }
-    end
-    Until(now)
-    for _, p in ipairs(out) do
-        for _, s in ipairs(p.segs) do
-            Add(s.first, p.ends, -p.deposit * s.n)
-            Left(s.first, s.n, p.ends, p.deposit)
+        for _, sale in ipairs(sold[post] or {}) do
+            local inv = sale.inv
+            local cost = (book.cost[inv] or 0) + (book.vendorCost and book.vendorCost[inv] or 0)
+            local each = (inv.money - inv.cut + inv.deposit - cost) / math_max(inv.qty, 1)
+            TakeSegments(segs, sale.n, function(first, u)
+                Add(first, inv.t, u * each)
+                Deposit(first, u, true)
+            end)
         end
-        for _, s in ipairs(p.sold) do
-            if not s.paid then Add(s.first, p.ends, -p.deposit * s.n, true) end
+        for _, c in ipairs(back[post] or {}) do
+            TakeSegments(segs, c.n, function(first, u)
+                Deposit(first, u, true)
+                coming[#coming + 1] = { n = u, first = first, t = c.t }
+            end)
+        end
+        local runs = post.ends > now
+        for _, s in ipairs(segs) do
+            Deposit(s.first, s.n)
+            coming[#coming + 1] = { n = s.n, first = s.first, t = post.ends, ends = runs and post.ends or nil,
+                deposit = runs and deposit or nil }
         end
     end
-    for _, s in ipairs(Waiting(back, now - wait)) do
-        if not s.sent then Left(s.first, s.n, nil) end
+    for _, s in ipairs(coming) do
+        if s.t >= now - wait then Left(s.first, s.n, s.ends, s.deposit) end
     end
 end
 
@@ -399,7 +367,7 @@ function FM.ExpectedRead(r, char, series, intake, book, owned, now)
         local list = (lost or settled <= now) and results or line.later
         list[#list + 1] = { first, settled, copper }
     end
-    local cancels, late = Cancels(r, char, intake.cover), LateSales(intake)
+    local cancels, sales = Cancels(r, char, intake.cover), SalesOf(intake)
     for who, byKey in pairs(intake.posts) do
         for key, posts in pairs(byKey) do
             local order = {}
@@ -411,9 +379,10 @@ function FM.ExpectedRead(r, char, series, intake, book, owned, now)
             end)
             for i, e in ipairs(order) do order[i] = e.post end
             local list = line.left[key] or {}
-            Chain(order, cancels[who] and cancels[who][key], late, book, now, Add, function(first, n, ends, deposit)
+            local function Left(first, n, ends, deposit)
                 list[#list + 1] = { n = n, first = first, ends = ends, deposit = deposit }
-            end)
+            end
+            Chain(order, sales[who] and sales[who][key], cancels[who] and cancels[who][key], book, now, Add, Left)
             if list[1] then line.left[key] = list end
         end
     end

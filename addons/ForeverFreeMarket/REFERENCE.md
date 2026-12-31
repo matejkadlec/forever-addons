@@ -6982,7 +6982,7 @@ AH (below): loot, quests, trainers, repairs and flights never move it.
   result of the goods you had put up for sale by each day, whenever they sell: what sold counts with what it really
   brought, what is still for sale with what it should bring (an estimate). The line falls only when something is really
   lost: sold under cost, a deposit, goods used up."
-  * **A dot of the past** (1.273, FRV-1128; `trade/ExpectedLine.lua`) = the result of the goods put up for sale by the
+  * **A dot of the past** (1.274, FRV-1128; `trade/ExpectedLine.lua`) = the result of the goods put up for sale by the
     end of its period, worked out anew from the logs at every draw, for one character or all, with or without "Ignore
     non-profit purchases":
     * Sold by then: the AH's money and what the logs say you held at that moment, at cost. Not from the readings of what
@@ -6991,7 +6991,11 @@ AH (below): loot, quests, trainers, repairs and flights never move it.
       deposits lost on the way
     * Still for sale, expected: what was put up by then and is for sale now, with today's estimate (below)
     * A unit counts from its **first** post: one that comes back unsold (or cancelled) and is posted again within 7 days
-      keeps that day. Sales and new posts take the units put up first
+      keeps that day. New posts take the units put up first. Which post a sale was of (`Match`): the oldest at its price
+      that could still run when the mail went out; for a commodity, whose mail has the minute you read it, else the
+      newest at its price that had ended; else (a bid) the oldest that could still run. A cancel: the auction of its ID,
+      else one at its price. Two posts of an item at one price can still be taken for each other: the result then
+      counts on the other one's day, the last dot and the Realized result do not change
     * What left without a sale (used up, lost) is lost once, spread evenly from its arrival (or the first reading of what
       you held) to the moment it was found gone, at the latest the next arrival of the item; a recipe, a bag or gear at
       once. Units are gone only when every reading of 24 hours missed them (`R.missing`); without a record yet, what the
@@ -8688,7 +8692,7 @@ Picks skip).
   bags, 173 in the bank; `list` (1.132, FRV-470) = `t:full:asked:rows:zero` of the list of your auctions read for it:
   its minute, `full` as saved, the seconds between its query and its read (`n` no query this session, empty before
   1.132), the running auctions and how many of them had no time left)
-* `missing[char]` and `missing["*"]` (1.273, FRV-1128) `t|key=units@found.units@found:least:since;...`: the units of
+* `missing[char]` and `missing["*"]` (1.274, FRV-1128) `t|key=units@found.units@found:least:since;...`: the units of
   your lots the readings no longer find, of the character and of all of them, for the Expected line: the units counted as
   gone, each batch with the moment it was `found` gone, `least` the fewest units more that every reading since `since` missed (gone after
   24 hours; units that are there again count no longer). Starts again with a new `heldRule`; `/ffm forget` drops a
