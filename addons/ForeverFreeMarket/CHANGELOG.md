@@ -1,5 +1,13 @@
 # Changelog: Forever Free Market
 
+## 1.270.0
+
+- **Learn, Level up:** Ctrl+click adds the row to Forever Craft Queue, as on Picks. A Level up row goes in with its crafts. A row of Recipes asks how many items to make first. The bars, bolts and other materials you craft for it go before it
+  - Also a recipe you have not learned yet, whatever your skill. The queue shows it in red and passes over it until you learn it. That needs Forever Craft Queue 1.12.0
+  - A second click on a row sets its number, it adds nothing on top. A recipe in two stretches of the route gets the crafts of both, and the chat says so
+  - The recipe's profession window is now "Open recipe" in the row's menu there. You can also give it a click of its own in Settings > General > Keybinds. Without Forever Craft Queue, Ctrl+click opens the recipe as before
+- **Picks:** a pick whose recipe you still have to learn can go into the craft queue too
+
 ## 1.269.2
 
 - **Learn, Level up, Craft, Items:** what you ask for yourself is no longer stopped by your skill, character level or reputation. Shift+click with "Items to make", "Snipe materials..." and "Add item to Picks..." now take a recipe you cannot learn yet, so you can buy the materials of a leveling route ahead. "You can't learn its recipe now" is gone

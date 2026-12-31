@@ -17,7 +17,7 @@ The AddOn's folder is `ForeverFreeMarket` and its command is `/ffm` (also `/fore
 | [Forever Drop Tables](https://github.com/valcheffnet/DropTables) (its part "Forever Drop Tables Data") | The Farm tab: what mobs you have not killed often give, measured by other players, in place of an estimate. Learn: how likely a pattern that only drops is on which mob, and about how long one takes. Items: which mobs drop an item and how often (Settings > Marketplace > Farm switches all of it off) |
 | [TomTom](https://www.curseforge.com/wow/addons/tomtom) | Arrows to farm spots, dungeon entrances and vendors or trainers ("Track" in a row's menu) |
 | Forever Free Market [Market Data] (from the same author, not out yet) | The last week of prices for your Auction House, so you do not start with nothing ([Market Data](#market-data)) |
-| [Forever Craft Queue](https://www.curseforge.com/wow/addons/forever-craft-queue) | Ctrl+click a craft pick on Picks (or "Add plan to queue" in its menu) and its crafts go into the crafting queue, the materials its steps craft first |
+| [Forever Craft Queue](https://www.curseforge.com/wow/addons/forever-craft-queue) | Ctrl+click a craft pick on Picks (or "Add plan to queue" in its menu) and its crafts go into the crafting queue, the materials its steps craft first. On Learn, Ctrl+click adds a Level up row's crafts, or a recipe with the number you type, also one you have not learned yet |
 
 ## Shared market data
 
@@ -116,7 +116,7 @@ A row is a button. Its tooltip adds what the columns do not show; hold **Shift**
 
 - **LMB** (click): search what the row buys at the Auction House
 - **Shift+LMB:** snipe what it buys, at the Auction House or not (see The sniper); a craft asks how many items to make first; a pick on Picks: its plan goes to the sniper. Any other row with nothing to snipe, and every row while you are typing in the chat: link the item in the chat
-- **Ctrl+LMB:** open the profession window on its recipe; a craft pick on Picks: add its crafts to Forever Craft Queue (its recipe opens with a plain click, away from the Auction House)
+- **Ctrl+LMB:** open the profession window on its recipe; a craft pick on Picks: add its crafts to Forever Craft Queue (its recipe opens with a plain click, away from the Auction House); a row on Learn: add it to Forever Craft Queue too, when you have that AddOn (its recipe is "Open recipe" in the row's menu)
 - **Alt+LMB** on a pick: freeze its plan, or unfreeze it
 - **Ctrl+Alt+LMB:** keep the tooltip open as a window of its own; its **All** checkbox shows the full tooltip there, and **Ctrl+Alt+Shift+LMB** opens it full
 - **MMB** (middle click): its price history

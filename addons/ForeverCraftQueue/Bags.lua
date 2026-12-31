@@ -217,8 +217,29 @@ local function MakersOf(itemID)
     return found
 end
 
--- Keep the learned recipes the open profession window lists (your own window only), and drop the saved ones of its
--- profession that the game says you do not know
+-- The game says you learned a recipe (NEW_RECIPE_LEARNED, or its open profession): a row that waited for it is a normal
+-- one from now on (FRV-1306). Returns true for such a row; the window's reading keeps every other recipe
+function ns.RecipeLearned(recipeID)
+    if ns.IsSecret(recipeID) then
+        return false
+    end
+    local index = ns.FindRow(ns.Queue(), recipeID)
+    local row = index and ns.Queue()[index]
+    if not (row and row.unlearned) then
+        return false
+    end
+    row.unlearned = nil
+    local known = ns.KnownRecipes()
+    local profession = known[row.skillLine] or { name = row.profession, recipes = {} }
+    known[row.skillLine] = profession
+    profession.recipes[recipeID] = true
+    makers = nil
+    ns.RequestRefresh()
+    return true
+end
+
+-- Keep the learned recipes the open profession window lists (your own window only) and those your rows wait for, which
+-- the window's search can hide, and drop the saved ones of its profession that the game says you do not know
 local function ReadWindow()
     local api = C_TradeSkillUI
     local skillLine = ns.OpenSkillLine()
@@ -229,6 +250,11 @@ local function ReadWindow()
     local ok, ids = pcall(api.GetFilteredRecipeIDs)
     if not ok or type(ids) ~= "table" then
         return
+    end
+    for _, row in ipairs(ns.Queue()) do
+        if row.unlearned and row.skillLine == skillLine and ns.LearnedOf(row.recipeID) then
+            ns.RecipeLearned(row.recipeID)
+        end
     end
     local known = ns.KnownRecipes()
     local profession = known[skillLine]
@@ -361,12 +387,14 @@ local changed = true
 -- GetTime() until which the last answer stays after a craft
 local holdUntil = 0
 
--- The queue as one string: a new one asks for a new answer (c: on cooldown, o: one craft, then its cooldown)
+-- The queue as one string: a new one asks for a new answer (u: not learned, c: on cooldown, o: one craft, then
+-- its cooldown)
 local function QueueKey(queue)
     local parts = {}
     for index, row in ipairs(queue) do
         parts[index] = string_format("%d:%d%s", row.recipeID, row.count,
-            ns.CooldownOf(row.recipeID, row.skillLine) and "c" or ns.CastsOf(row.recipeID) and "o" or "")
+            ns.NotLearned(row) and "u" or ns.CooldownOf(row.recipeID, row.skillLine) and "c"
+                or ns.CastsOf(row.recipeID) and "o" or "")
     end
     return table_concat(parts, ",")
 end
@@ -388,7 +416,7 @@ function ns.Space()
         if bags then
             answer = ns.CheckSpace(queue, bags, {
                 countOf = ns.CountOf, maxStack = MaxStack, productOf = ProductOf, cooldownOf = ns.CooldownOf,
-                castsOf = ns.CastsOf
+                castsOf = ns.CastsOf, notLearned = ns.NotLearned
             })
         else
             answer = nil
@@ -449,6 +477,7 @@ local MATERIALS_GAME = {
     countOf = ns.CountOf,
     cooldownOf = ns.CooldownOf,
     castsOf = ns.CastsOf,
+    notLearned = ns.NotLearned,
     makersOf = MakersOf,
     productOf = function(recipeID)
         local itemID, _, least = ProductOf(recipeID)

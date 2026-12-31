@@ -1,5 +1,11 @@
 # Changelog: Forever Craft Queue
 
+## 1.12.0
+
+- New: with Forever Free Market 1.270.0, the queue can hold recipes you have not learned yet, for example the next steps of a leveling route. Such a row says "Alchemy: recipe not learned" in red, and its tooltip names the skill it needs and where to get the recipe
+- Process queue passes over such a row and crafts the next one it can. When nothing else is left, it says "Stopped: learn Swiftness Potion first."
+- Once you learn the recipe, the row is a normal one at its place. You do not have to add it again
+
 ## 1.11.0
 
 - New: drag a row of the queue to another place with the left mouse button, so the last row gets to the top in one move. A line shows where it will land, and a long queue scrolls while you hold the row near its upper or lower edge. The arrows work as before

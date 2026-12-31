@@ -1400,7 +1400,10 @@ local function TabHints(tab, row)
         FM.HintLine(GameTooltip, hint, HINT_R, HINT_G, HINT_B)
         FreezeHint(row)
     else
-        FM.HintLine(GameTooltip, FM.CraftHint and FM.CraftHint(use, src, tab), HINT_R, HINT_G, HINT_B)
+        -- on Learn into the craft queue (FRV-1306), with Forever Craft Queue
+        local queue = (tab.learn or tab.levelUp) and FM.QueueRowHint and FM.QueueRowHint(row, tab)
+        FM.HintLine(GameTooltip, queue, HINT_R, HINT_G, HINT_B)
+        FM.HintLine(GameTooltip, FM.CraftHint and FM.CraftHint(use, src, tab, row), HINT_R, HINT_G, HINT_B)
     end
     FM.RowCommonHints(GameTooltip, row, HINT_R, HINT_G, HINT_B, tab)
     FM.HintLine(GameTooltip, FM.GuideHint("row.menu", nil, nil, tab), HINT_R, HINT_G, HINT_B)

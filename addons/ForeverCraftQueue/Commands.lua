@@ -108,7 +108,8 @@ local function PrintDebug()
         local material = materials.rows[row.recipeID]
         lines[#lines + 1] = string_format("%d. %s x%d (recipe %d, %s %d), materials for %d (%s)%s", index, row.name,
             row.count, row.recipeID, row.profession, row.skillLine, material.craftable, material.status,
-            cooldown and (", cooldown " .. ns.FormatDuration(cooldown)) or "")
+            (row.unlearned and (ns.NotLearned(row) and ", not learned" or ", learned since") or "")
+                .. (cooldown and (", cooldown " .. ns.FormatDuration(cooldown)) or ""))
         local station = stations.rows[row.recipeID]
         if station then
             lines[#lines + 1] = string_format("   station %s: %s (near %s, skill %s of %d, bags %d, bank %d, cooldown %s)",

@@ -56,6 +56,7 @@ H.test("clicks: the defaults, as the maintainer set them, share no click on the 
         ["pick.snipe"] = "Shift+LMB", ["row.snipe"] = "Shift+LMB", ["row.snipeRestart"] = "Shift+RMB",
         ["pick.freeze"] = "Alt+LMB", ["row.sticky"] = "Ctrl+Alt+LMB", ["row.stickyFull"] = "Ctrl+Alt+Shift+LMB",
         ["row.watch"] = "Not bound", ["row.history"] = "MMB", ["row.recipe"] = "Ctrl+LMB",
+        ["row.queue"] = "Ctrl+LMB",
         ["pick.recipe"] = "LMB", ["pick.queue"] = "Ctrl+LMB", ["upgrade.buy"] = "Shift+LMB", ["upgrade.tryOn"] = "Ctrl+LMB",
         ["item.find"] = "Ctrl+LMB", ["item.snipe"] = "Not bound", ["item.history"] = "MMB", ["item.watch"] = "Not bound",
     }, "the defaults")
@@ -105,6 +106,23 @@ H.test("clicks: a click taken from another action of the same rows; a tab's and 
     ok, lost = FM.SetClickBinding("row.recipe", "NONE")
     H.same({ ok, Ids(lost), FM.ClickText("row.recipe") }, { true, "", "Not bound" }, "two can be without a click")
     H.eq(FM.ClickText("row.snipe"), "Not bound", "(it takes nothing from the others that have none)")
+end)
+
+H.test("clicks: Add row to craft queue goes before Open recipe on Learn and shares its click (FRV-1306)", function()
+    local FM = Registry()
+    H.eq(Ids(FM.ClickActions("CTRL-BUTTON1", "market", "learn")), "row.queue row.recipe", "Recipes")
+    H.eq(Ids(FM.ClickActions("CTRL-BUTTON1", "market", "levelup")), "row.queue row.recipe", "Level up")
+    H.eq(Ids(FM.ClickActions("CTRL-BUTTON1", "market", "latest")), "row.recipe", "Craft as before")
+    H.eq(Ids(FM.ClickSharedWith("row.queue")), "row.recipe", "the settings say so")
+    H.eq(Ids(FM.ClickSharedWith("row.recipe")), "row.queue", "for both")
+    -- another click for the recipe and back: the queue keeps its own
+    FM.SetClickBinding("row.recipe", "ALT-BUTTON1")
+    H.eq(Ids(FM.ClickActions("ALT-BUTTON1", "market", "levelup")), "row.recipe", "a click of its own on Learn")
+    local ok, lost = FM.SetClickBinding("row.recipe", "CTRL-BUTTON1")
+    H.same({ ok, Ids(lost), FM.ClickText("row.queue") }, { true, "", "Ctrl+LMB" }, "and back")
+    -- another action of Learn's rows takes it from both
+    ok, lost = FM.SetClickBinding("row.snipe", "CTRL-BUTTON1")
+    H.same({ ok, Ids(lost) }, { true, "row.queue row.recipe" }, "as from any other")
 end)
 
 H.test("clicks: what is refused, and a broken saved value", function()

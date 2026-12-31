@@ -2332,7 +2332,7 @@ end)
 H.test("the API for other AddOns: sets a count, places a material first, reads the queue, says nothing (FRV-647)", function()
     local ns, env, seen = Load()
     local api = env.ForeverCraftQueueAPI
-    H.same({ api.version, api.IsEnabled() }, { 1, true }, "its version, on")
+    H.same({ api.version, api.IsEnabled() }, { 2, true }, "its version, on")
     local function Info(id)
         local r = RECIPES[id]
         return { recipeID = id, name = r.name, skillLine = r.skillLine, profession = PROFESSION_NAMES[r.skillLine],
@@ -2362,6 +2362,191 @@ H.test("the API for other AddOns: sets a count, places a material first, reads t
     env.ForeverCraftQueueSettings.enabled = false
     H.same({ api.IsEnabled(), api.SetRecipe(Info(BOOTS), 9) }, { false, false, "off" }, "off: nothing changes")
     H.eq(ns.Queue()[3].count, 4, "the queue as it was")
+end)
+
+--------------------------------------------------------------------------------
+-- A recipe not learned yet (FRV-1306)
+--------------------------------------------------------------------------------
+
+-- What another AddOn says of a recipe; more: the fields of version 2
+local function ApiInfo(id, more)
+    local r = RECIPES[id]
+    local info = { recipeID = id, name = r.name, skillLine = r.skillLine, profession = PROFESSION_NAMES[r.skillLine], reagents = {} }
+    for index, reagent in ipairs(r.reagents) do
+        info.reagents[index] = { itemID = reagent[1], need = reagent[2] }
+    end
+    for key, value in pairs(more or {}) do info[key] = value end
+    return info
+end
+
+local UNLEARNED = { learned = false, needSkill = 120, where = "Pattern on the AH" }
+
+H.test("a recipe not learned yet: its row says so in red, with the skill it needs and where to get it", function()
+    local ns, env = Load()
+    LoadProfessionWindow(env)
+    local Sub, Tip = ShowRows(ns, env)
+    env.bags = { [LIGHT_LEATHER] = 100, [THREAD] = 100 }
+    local api = env.ForeverCraftQueueAPI
+    H.same({ api.SetRecipe(ApiInfo(BOOTS, UNLEARNED), 5) }, { true, 5 }, "taken")
+    ns.Refresh()
+    H.eq(Sub(1), "Leatherworking: recipe not learned", "with all its materials in the bags")
+    Has(Tip(1), "Process queue passes over it until you learn it")
+    Has(Tip(1), "Needs Leatherworking 120. Pattern on the AH")
+    env.GetProfessions = function() return 5 end
+    env.GetProfessionInfo = function() return "Leatherworking", 1, 58, 75, 1, 1, LEATHERWORKING end
+    Has(Tip(1), "Needs Leatherworking 120, you have 58. Pattern on the AH")
+    env.GetProfessionInfo = function() return "Cooking", 1, 58, 75, 1, 1, COOKING end
+    Has(Tip(1), "Needs Leatherworking 120, you do not have the profession. Pattern on the AH")
+    -- a caller that knows no more
+    api.SetRecipe(ApiInfo(BOOTS, { learned = false }), 5)
+    ns.Refresh()
+    H.eq(Sub(1), "Leatherworking: recipe not learned", "as well")
+    H.eq(table.concat({ Tip(1) }):find("Needs", 1, true), nil, "nothing made up")
+    -- it is a row as any other
+    api.SetRecipe(ApiInfo(CLOAK), 2)
+    ns.MoveQueueRow(1, 1)
+    ns.SetQueueCount(2, 9)
+    H.eq(Rows(ns), "Hillman's Cloak x2, Dusky Boots x9", "moved and changed")
+    ns.RemoveQueueRow(2)
+    H.eq(Rows(ns), "Hillman's Cloak x2", "removed")
+end)
+
+H.test("a call of the API's version 1, and Add to Queue, make a normal row, also of one that waited", function()
+    local ns, env = Load()
+    LoadProfessionWindow(env)
+    local Sub = ShowRows(ns, env)
+    env.bags = { [LIGHT_LEATHER] = 100, [THREAD] = 100 }
+    env.ForeverCraftQueueAPI.SetRecipe(ApiInfo(BOOTS), 5)
+    ns.Refresh()
+    H.eq(Sub(1), "Leatherworking", "version 1's fields")
+    env.ForeverCraftQueueAPI.SetRecipe(ApiInfo(CLOAK, UNLEARNED), 5)
+    ns.Refresh()
+    H.eq(Sub(2), "Leatherworking: recipe not learned", "waits")
+    env.learnedOpenOnly = true
+    Queue(ns, env, CLOAK, 3)
+    H.eq(Sub(2), "Leatherworking", "queued from the window that knows it")
+end)
+
+H.test("a run passes over a recipe not learned, stops when only such rows are left and says which to learn", function()
+    local ns, env, seen = Load()
+    LoadProfessionWindow(env)
+    env.bags = { [LIGHT_LEATHER] = 100, [THREAD] = 100, [BEAR_FLANK] = 10 }
+    env.unlearned = BOOTS
+    local api = env.ForeverCraftQueueAPI
+    api.SetRecipe(ApiInfo(BOOTS, UNLEARNED), 5)
+    api.SetRecipe(ApiInfo(CLOAK), 2)
+    H.eq(select(2, ns.ProcessState()), "Next: Hillman's Cloak. Opens Leatherworking first.", "the status names the row below")
+    Press(ns, env)
+    H.same(seen.crafted, { { CLOAK, 2 } }, "the row below, not the boots")
+    Make(env)
+    Wait(env, 1)
+    H.eq(Rows(ns), "Dusky Boots x5", "it stays queued")
+    H.eq(#Printed(env, "learn Dusky Boots first"), 1, "the chat says why")
+    H.eq(select(2, ns.ProcessState()), "Stopped: learn Dusky Boots first. Process queue goes on from here.", "and the panel")
+    H.eq(#seen.crafted, 1, "nothing more crafted")
+    -- a row that lacks materials is named before one to learn
+    env.bags = {}
+    api.SetRecipe(ApiInfo(MEAT), 2)
+    Press(ns, env)
+    H.eq(#Printed(env, "missing 2 Bear Meat for Smoked Bear Meat"), 1, "what you can do something about")
+    ns.RemoveQueueRow(2)
+    H.eq(select(2, ns.ProcessState()), "Learn Dusky Boots first. Hover its row to see how.", "before a press")
+end)
+
+H.test("a recipe learned makes its row a normal one at its place, by the game's event or its window", function()
+    local ns, env = Load()
+    LoadProfessionWindow(env)
+    local Sub = ShowRows(ns, env)
+    env.bags = { [LIGHT_LEATHER] = 100, [THREAD] = 100 }
+    env.learnedOpenOnly = true
+    env.unlearned = BOOTS
+    CloseWindow(env)
+    local api = env.ForeverCraftQueueAPI
+    api.SetRecipe(ApiInfo(BOOTS, UNLEARNED), 5)
+    api.SetRecipe(ApiInfo(CLOAK, UNLEARNED), 2)
+    ns.Refresh()
+    Press(ns, env)
+    H.eq(select(2, ns.ProcessState()):find("Stopped: learn Dusky Boots first", 1, true), 1, "both wait")
+    -- a pattern read or a trainer visited, no window open
+    env.FireEvent("NEW_RECIPE_LEARNED", MEAT)
+    H.eq(Sub(1), "Leatherworking: recipe not learned", "another recipe")
+    env.unlearned = nil
+    env.FireEvent("NEW_RECIPE_LEARNED", BOOTS)
+    env.FlushTimers()
+    H.eq(Sub(1), "Leatherworking", "learned")
+    H.eq(Sub(2), "Leatherworking: recipe not learned", "the other one not")
+    H.eq(Rows(ns), "Dusky Boots x5, Hillman's Cloak x2", "at its place")
+    H.eq(select(2, ns.ProcessState()), "Next: Dusky Boots. Opens Leatherworking first.", "no old reason left")
+    H.eq(ns.KnownRecipes()[LEATHERWORKING].recipes[BOOTS], true, "kept as known")
+    -- the caller that has not heard of it yet
+    api.SetRecipe(ApiInfo(BOOTS, UNLEARNED), 6)
+    ns.Refresh()
+    H.eq(Sub(1), "Leatherworking", "what is known counts")
+    -- without the event: its open window answers at once, and after its closing it stays, also when the window's search
+    -- hid the recipe
+    OpenWindow(env, LEATHERWORKING)
+    env.listed = {}
+    ns.Refresh()
+    H.eq(Sub(2), "Leatherworking", "the window knows it")
+    ReadList(ns, env)
+    CloseWindow(env)
+    ns.Refresh()
+    H.eq(Sub(2), "Leatherworking", "closed again")
+end)
+
+H.test("a saved recipe the open window says you do not know waits, and is no longer known", function()
+    local ns, env, seen = Load({ saved = Known(BOOTS) })
+    LoadProfessionWindow(env)
+    local Sub = ShowRows(ns, env)
+    env.bags = { [LIGHT_LEATHER] = 100, [THREAD] = 100 }
+    env.unlearned = BOOTS
+    env.ForeverCraftQueueAPI.SetRecipe(ApiInfo(BOOTS, UNLEARNED), 5)
+    ns.Refresh()
+    H.eq(Sub(1), "Leatherworking", "known as saved")
+    Press(ns, env)
+    H.same({ #seen.opened, #seen.crafted }, { 1, 0 }, "its window opened, nothing crafted")
+    ns.Refresh()
+    H.eq(Sub(1), "Leatherworking: recipe not learned", "the game's word")
+    ReadList(ns, env)
+    CloseWindow(env)
+    ns.Refresh()
+    H.eq(Sub(1), "Leatherworking: recipe not learned", "and after it")
+end)
+
+H.test("a recipe not learned is saved with the queue", function()
+    local ns, env = Load()
+    env.ForeverCraftQueueAPI.SetRecipe(ApiInfo(BOOTS, UNLEARNED), 5)
+    env.ForeverCraftQueueAPI.SetRecipe(ApiInfo(CLOAK), 2)
+    local again, client = Load({ saved = env.ForeverCraftQueueDB })
+    H.same(again.Queue()[1].unlearned, { skill = 120, where = "Pattern on the AH" }, "after a reload")
+    H.same({ again.NotLearned(again.Queue()[1]), again.NotLearned(again.Queue()[2]) }, { true, false }, "only that one")
+    client.bags = { [LIGHT_LEATHER] = 100, [THREAD] = 100 }
+    H.eq(again.Step().row.name, "Hillman's Cloak", "still passed over")
+end)
+
+H.test("a recipe not learned neither uses nor makes anything for the other rows and the bag space", function()
+    local ns, env = Load()
+    LoadProfessionWindow(env)
+    local Sub, Tip = ShowRows(ns, env)
+    local api = env.ForeverCraftQueueAPI
+    env.bags = { [LIGHT_LEATHER] = 20, [THREAD] = 4, [THICK_HIDE] = 9, [SALT] = 9 }
+    api.SetRecipe(ApiInfo(BOOTS, UNLEARNED), 2)
+    api.SetRecipe(ApiInfo(CLOAK), 5)
+    ns.Refresh()
+    H.eq(Sub(2), "Leatherworking", "all 20 leather are the cloaks'")
+    api.SetRecipe(ApiInfo(HIDE, UNLEARNED), 9)
+    api.SetRecipe(ApiInfo(HELMET), 3)
+    ns.Refresh()
+    H.eq(Sub(4), "Leatherworking: missing materials", "no hides from the row above")
+    Has(Tip(4), "Cured Thick Hide   0 / 3")
+    -- the bag space: 2 free slots and the one the third craft frees take 3 boots
+    ns, env = Load()
+    FakeBags(env, { [0] = { 6, 0, nil, nil, { { LIGHT_LEATHER, 20 }, { THREAD, 20 }, { LIGHT_LEATHER, 20 }, { THREAD, 20 } } } })
+    api = env.ForeverCraftQueueAPI
+    api.SetRecipe(ApiInfo(BOOTS, UNLEARNED), 4)
+    H.eq(ns.Space(), nil, "nothing made, nothing missing")
+    api.SetRecipe(ApiInfo(BOOTS), 4)
+    H.eq(ns.Space() ~= nil, true, "learned: its 4 boots do not fit")
 end)
 
 --------------------------------------------------------------------------------

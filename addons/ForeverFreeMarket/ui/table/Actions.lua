@@ -301,6 +301,17 @@ local function AddFavoriteIgnore(add, key, row, tab)
     end
 end
 
+-- The row's recipe in its profession window (FRV-132, ui/OpenRecipe.lua); a row without a craft you know says why
+local function OpenRowRecipe(row, tab)
+    local target, why = FM.CraftTarget(RowSource(row.stepsOf or row, tab))
+    if target then
+        FM.OpenRecipe(target)
+    else
+        local key = (row.stepsOf or row).key
+        FM.PrintError("Failed to open a recipe" .. (type(key) == "string" and (" for " .. Name(key)) or "") .. ": " .. tostring(why) .. ".")
+    end
+end
+
 -- Right-click menu of a pick (FRV-627), the maintainer's order, two dividers:
 --   * Mark as completed (green while the pick is done; FM.CompletePick: it leaves the plan shown, FRV-626), Hide plan
 --     from Picks (for "Hide plan for", FM.HidePick; every kind of pick), Show on Buy tab (none while that tab is hidden)
@@ -440,7 +451,8 @@ end
 --     (ui/AddPick.lua). Then "Snipe at <price>" for an item with a Drops to watch (FRV-149) and the price watch (FRV-145)
 --   * Add to Favorites or Remove from Favorites, Add to list (FRV-500; on a row of a named list on Buy also Remove from
 --     list), Ignore or Stop ignoring, Forget: answered within minutes (only while the item is marked, FRV-1023)
---   * Track <NPC> (AddTrack), Show price history (FRV-76's price graph, FRV-52's history) and Link item to chat (FRV-627)
+--   * Open recipe (Learn, a recipe you know: Ctrl+click adds it to the craft queue there, FRV-1306), Track <NPC> (AddTrack),
+--     Show price history (FRV-76's price graph, FRV-52's history) and Link item to chat (FRV-627)
 -- A set bundle has its own menu (ShowBundleMenu)
 local function ShowRowMenu(button, row)
     if not (MenuUtil and MenuUtil.CreateContextMenu) then return end
@@ -512,6 +524,9 @@ local function ShowRowMenu(button, row)
         Group()
         AddFavoriteIgnore(Add, key, row, tab)
         Group()
+        if (tab.learn or tab.levelUp) and FM.CraftTarget and FM.CraftTarget(RowSource(row, tab)) then
+            Add("Open recipe", function() OpenRowRecipe(row, tab) end)
+        end
         -- a Vendor flip goes to its own vendor; gear from the AH has no vendor or trainer to walk to
         if not gear then AddTrack(root, Add, key, row.offer) end
         if FM.ShowPriceGraph then
@@ -588,17 +603,6 @@ local function BuyListing(row)
     FM.UpgradeBuyOpen(listing)
 end
 
--- The row's recipe in its profession window (FRV-132, ui/OpenRecipe.lua); a row without a craft you know says why
-local function OpenRowRecipe(row, tab)
-    local target, why = FM.CraftTarget(RowSource(row.stepsOf or row, tab))
-    if target then
-        FM.OpenRecipe(target)
-    else
-        local key = (row.stepsOf or row).key
-        FM.PrintError("Failed to open a recipe" .. (type(key) == "string" and (" for " .. Name(key)) or "") .. ": " .. tostring(why) .. ".")
-    end
-end
-
 -- What each action of core/Clicks.lua FM.CLICK_ACTIONS does on a row (of the tab) it applies to (FRV-709)
 local RUN = {
     -- a pick's plan to the sniper, and the pick accepted, with the AH open or not (FRV-626); a completed one is hidden
@@ -637,6 +641,11 @@ local RUN = {
         GameTooltip:Hide()
         FM.ShowPriceGraph(ItemOf(row))
     end,
+    -- a Learn row's recipe into the craft queue (FRV-1306, ui/CraftQueue.lua)
+    ["row.queue"] = function(row, tab) -- guide: row.queue
+        GameTooltip:Hide()
+        FM.QueueRow(row, tab)
+    end,
     ["row.recipe"] = OpenRowRecipe, -- guide: row.recipe
     ["pick.recipe"] = OpenRowRecipe, -- guide: pick.recipe
     -- a pick's crafts into the craft queue (FRV-647, ui/CraftQueue.lua); a pick without a craft says why
@@ -667,6 +676,10 @@ local APPLIES = {
     end,
     ["row.watch"] = function(row) return ItemOf(row) ~= nil and FM.WatchOpen ~= nil end,
     ["row.history"] = function(row) return ItemOf(row) ~= nil and FM.ShowPriceGraph ~= nil end,
+    -- without Forever Craft Queue its click opens the recipe, a click of its own says what is missing
+    ["row.queue"] = function()
+        return FM.QueueRow ~= nil and (FM.CraftQueueLoaded() or FM.ClickBinding("row.queue") ~= FM.ClickBinding("row.recipe"))
+    end,
     ["row.recipe"] = function() return FM.CraftTarget ~= nil end,
     -- a craft pick away from the Auction House (FRV-647); one that has no recipe to open (a flip, another character's,
     -- not learned yet) as any row
@@ -682,13 +695,15 @@ local APPLIES = {
 -- The action a click runs on a row of a tab (the marketplace's when nil), nil for none:
 -- the tab's own before those of every row, one with
 -- nothing to do on the row passed over. The click (OnRowClick) and the tooltips' hints (core/Guide.lua FM.GuideHint)
--- both ask here. A Level up stretch without a recipe (FRV-539) has its sticky tooltip and nothing else
+-- both ask here. A Level up stretch without a recipe (FRV-539) has its sticky tooltip, and the click of the craft queue
+-- says that it has none
 function FM.RowClickAction(click, row, tab)
     tab = tab or CurrentTab()
     local gap = tab.levelUp and not row.key
     for _, action in ipairs(FM.ClickActions(click, "market", FM.ClickTab(tab))) do
         if gap then
-            if action.id == "row.sticky" or action.id == "row.stickyFull" then return action end
+            local queue = action.id == "row.queue" and APPLIES["row.queue"]()
+            if queue or action.id == "row.sticky" or action.id == "row.stickyFull" then return action end
         elseif not APPLIES[action.id] or APPLIES[action.id](row, tab) then
             return action
         end
@@ -746,7 +761,7 @@ end
 --   3. the action of the row's tab that has this click, 4. the action of every row that has it (core/Clicks.lua)
 --   5. the game's click for a chat link: the link
 --   6. a plain click: the row's main action; a right-click with modifiers that nothing took: the row's menu
--- A Level up stretch without a recipe (FRV-539) has its sticky tooltip and nothing else
+-- A Level up stretch without a recipe (FRV-539) has its sticky tooltip and the craft queue's line that it has none
 local function OnRowClick(button, mouseButton)
     local click = FM.ClickOf(mouseButton, ClickKeys(button, mouseButton))
     button.pressed = nil

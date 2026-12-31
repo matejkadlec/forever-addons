@@ -142,6 +142,13 @@ local function ShowRowTooltip(rowFrame)
     GameTooltip:SetOwner(rowFrame, "ANCHOR_RIGHT")
     GameTooltip:SetText(string_format("%s x%d", row.name, row.count), 1, 1, 1)
     GameTooltip:AddLine(row.profession, GREY[1], GREY[2], GREY[3])
+    if ns.NotLearned(row) then
+        GameTooltip:AddLine(L.ROW_TOOLTIP_UNLEARNED, RED[1], RED[2], RED[3], true)
+        local learn = ns.LearnText(row, ns.SkillOf(row.skillLine))
+        if learn then
+            GameTooltip:AddLine(learn, 1, 1, 1, true)
+        end
+    end
     local cooldown = ns.CooldownOf(row.recipeID, row.skillLine)
     if cooldown then
         GameTooltip:AddLine(string_format(L.ROW_TOOLTIP_COOLDOWN, ns.FormatDuration(cooldown)), RED[1], RED[2], RED[3],
@@ -322,7 +329,10 @@ local function FillRow(rowFrame)
     local material = MaterialOf(row)
     local craftable = material.craftable
     local cooldown = ns.CooldownOf(row.recipeID, row.skillLine)
-    if cooldown then
+    if ns.NotLearned(row) then
+        rowFrame.sub:SetText(string_format(L.ROW_UNLEARNED, row.profession))
+        rowFrame.sub:SetTextColor(RED[1], RED[2], RED[3])
+    elseif cooldown then
         rowFrame.sub:SetText(string_format(L.ROW_COOLDOWN, row.profession, ns.FormatDuration(cooldown)))
         rowFrame.sub:SetTextColor(RED[1], RED[2], RED[3])
     elseif craftable >= row.count then
@@ -674,6 +684,7 @@ local function PanelWidth(text)
         Measure(L.ROW_STATION, station.profession, station.name)
         Measure(L.ROW_NONE, station.profession)
         Measure(L.ROW_CRAFT_FIRST, station.profession)
+        Measure(L.ROW_UNLEARNED, station.profession)
         Measure(L.ROW_CAN_MAKE, station.profession, ns.MAX_COUNT, ns.MAX_COUNT)
         Measure(L.ROW_COOLDOWN, station.profession, string_format(L.DURATION_HOURS, 23, 59))
     end

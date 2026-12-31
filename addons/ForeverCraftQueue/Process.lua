@@ -109,6 +109,8 @@ local function HaltText(action)
         return string_format(L.WHY_REQUIRES, name, text or "?")
     elseif reason == "unknown" then
         return string_format(L.WHY_UNKNOWN, name)
+    elseif reason == "unlearned" then
+        return string_format(L.WHY_UNLEARNED, name)
     elseif reason == "blocked" then
         return string_format(L.WHY_BLOCKED, action.what == "open" and (row and row.profession or "?") or name)
     end

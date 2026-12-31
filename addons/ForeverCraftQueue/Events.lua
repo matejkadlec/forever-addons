@@ -77,6 +77,7 @@ FCQ:RegisterEvent("TRADE_SKILL_SHOW")
 FCQ:RegisterEvent("TRADE_SKILL_CLOSE")
 FCQ:RegisterEvent("TRADE_SKILL_DATA_SOURCE_CHANGED")
 FCQ:RegisterEvent("TRADE_SKILL_LIST_UPDATE")
+FCQ:RegisterEvent("NEW_RECIPE_LEARNED")
 FCQ:RegisterEvent("UPDATE_TRADESKILL_CAST_STOPPED")
 FCQ:RegisterEvent("BAG_UPDATE_DELAYED")
 FCQ:RegisterEvent("SKILL_LINES_CHANGED")
@@ -176,6 +177,11 @@ FCQ:SetScript("OnEvent", function(self, event, ...)
         if P.runner.active and type(message) == "string" and not IsSecret(message) then
             ns.RunnerError(P.runner, message, GetTime())
             Trace("game error: " .. message)
+        end
+    elseif event == "NEW_RECIPE_LEARNED" then
+        if ns.RecipeLearned((...)) and not P.runner.active then
+            -- a run that ended for it no longer says so
+            P.note = nil
         end
     elseif event == "ITEM_DATA_LOAD_RESULT" then
         -- many come for other AddOns' items: only one the bag space check waits for redraws the panel

@@ -20,7 +20,7 @@ Type a new count into a row and press Enter, or remove it with the X. To move a 
 | Color | What it means |
 | --- | --- |
 | Grey | Ready to craft |
-| Red | Materials are missing for all or some of the crafts, or the recipe is on cooldown. Or you cannot place the crafting station it needs now: your skill is too low, or camp features are on cooldown |
+| Red | Materials are missing for all or some of the crafts, or the recipe is on cooldown. Or you have not learned the recipe yet ("Alchemy: recipe not learned"): the tooltip says what it needs, and the row is a normal one as soon as you learn it. Or you cannot place the crafting station it needs now: your skill is too low, or camp features are on cooldown |
 | Orange | You can craft the missing materials from your bags: click the row to queue them above it. Or the row needs a crafting station, and you have none in your bags |
 | Yellow | The row needs a crafting station, and you have one in your bags |
 
@@ -30,7 +30,7 @@ A row counts what your bags hold, without what the rows above it use, plus what 
 
 - The button reads **Stop**: the current batch is finished, then the queue stops. Process queue goes on from there later
 - A row in another profession may take two presses: one opens the profession, the next one crafts
-- A row without materials or on cooldown is passed over
+- A row without materials, on cooldown or with a recipe you have not learned yet is passed over
 - The queue stops by itself and says why when nothing can be crafted, when you move or get into a fight, or when you close the profession window. The rest stays queued
 
 ## Commands
@@ -55,7 +55,7 @@ A row counts what your bags hold, without what the rows above it use, plus what 
 - The AddOn knows the recipes of a profession, to offer them for missing materials, once you have opened its window
 - The bank is not counted for bag space
 - Each character has a queue of its own, and it is still there after you log out
-- With [Forever Free Market](https://www.curseforge.com/wow/addons/forever-free-market), Ctrl+click on a craft on its Picks tab adds it to the queue. Neither AddOn needs the other
+- With [Forever Free Market](https://www.curseforge.com/wow/addons/forever-free-market), Ctrl+click on a craft on its Picks tab or on a recipe on its Learn tab adds it to the queue, on Learn also one you have not learned yet. Neither AddOn needs the other
 - The AddOn shares a small piece of code with the other Jim's Forever AddOns: one minimap button "Jim's Forever AddOns" (an orange J; click: their overview page, right-click: a menu of their settings), one line at login, and `/jfa`, the list of them with their versions. `Show minimap button` on the overview page hides the button
 
 ## Bugs and ideas
