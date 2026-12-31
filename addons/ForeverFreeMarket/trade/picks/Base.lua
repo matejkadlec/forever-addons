@@ -40,9 +40,10 @@ local _, FM = ...
 --     Dip's own count, FRV-344). The gold is tied up longer: the score counts 8 / (8 + the hours it takes)
 --   * a pick only as a wait (FRV-748, measured in FRV-724): a craft or a recipe to learn that earns too little now waits
 --     from 95% of its usual price down, judged on the wait alone: the price at least 70% of its weighted week's
---     (FM.RecipeWeek; under it a new level, no dip), the week in profit on 80% and earning your minimum at the cost now,
+--     (FM.ListedWeek; under it a new level, no dip), the week in profit on 80% and earning your minimum at the cost now,
 --     and chance x target + (1 - chance) x the price now earning it too. An item of 10g and more comes back less often
---   * the weighted week (FRV-750, measured in FRV-724): a recipe to learn in profit on under 80% of it is no pick (one you
+--   * the weighted week (FRV-750, measured in FRV-724; FM.RecipeWeek, since FRV-1291 by what buyers paid, as Learn shows
+--     it): a recipe to learn in profit on under 80% of it is no pick (one you
 --     set stays, its status warns)
 --   * one plan for a budget: "Picks [Y] Invest [X] % [ ] | [g] [s] [c] [ ] Profit [P] % [ ] | [g] [s] [c] [ ]" (1.20;
 --     1.35, FRV-95: Y = its picks at most, default 3; the budget X % of your gold, default 90 and at most 100 (90 until

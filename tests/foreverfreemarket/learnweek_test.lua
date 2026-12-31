@@ -7,6 +7,10 @@
 --   * the tooltip has the price now beside the week, and says when it is 5% or more under the week's sale price: up to
 --     30% "make now, list later", beyond "it may have fallen for good"; Craft's tooltip of the same row stays as it was
 --   * Profitable: a PPG of at least 1c by the shown numbers, and a week in profit on 80% of its weighted days
+--   * the week's price is what buyers paid (FRV-1291, tests/fixtures/week_paid_cases.txt, shared with tools/fm_analyze.py):
+--     a day at the lower of its listing and its sales' average, a day without a sale at the week's; sales over 1.3 x the
+--     week's median sale left out, those under it by as much held there; under 5 sold in the 7 days the listings alone.
+--     FM.ListedWeek stays on the listings (Picks' wait for a price to come back)
 --   * your own pace: of the gear you craft and posted 3+ times in 14 days, the units you sold over those the rule counts
 --     (0.375 x buyers a day) from each one's first post to now; nil under 5 such items or 50 units; 0.1 to 1; the days of
 --     Pays back and "Adds per day" follow it, the crafts do not
@@ -178,6 +182,155 @@ H.test("learn pace: the days and Adds per day at your own pace, the crafts as th
         .. M(always) .. ")", "both in the tooltip")
     row.buyersDay = nil
     H.eq(Tip(FM, row, "learn"):Find("Adds per day"), nil, "no buyers known: no line")
+end)
+
+---------------------------------------------------------------- what buyers paid (FRV-1291)
+
+-- An item listed at listed[n] n days ago (false: not) with sales = { { days ago, units, copper a unit }, ... }: 1 and 2 days
+-- ago in the scans' records, one per sale, before that in the daily rollups
+local function Sold(listed, sales)
+    local rolls, records = {}, {}
+    for ago = 7, 1, -1 do
+        local price, mine, n, value = listed[ago], {}, 0, 0
+        for _, s in ipairs(sales) do
+            if s[1] == ago then
+                mine[#mine + 1] = s
+                n, value = n + s[2], value + s[2] * s[3]
+            end
+        end
+        if ago > 2 then
+            rolls[#rolls + 1] = table.concat({ "D" .. B(math.floor(NOW_MINUTES / 1440) - ago), B(4), B(price and 4 or 0),
+                B(price or 0), B((price or 0) * 4), B(40), n > 0 and B(n) or "", n > 0 and B(value) or "", "", "" }, ",")
+        else
+            for i = 1, math.max(1, #mine) do
+                local f = {}
+                for k = 1, 21 do f[k] = "" end
+                f[1], f[2], f[3] = "r" .. B(NOW_MINUTES - ago * 1440 - 60 + i * 5), price and B(price) or "", B(5)
+                if mine[i] then f[10], f[11], f[12] = B(mine[i][2]), B(1), B(mine[i][2] * mine[i][3]) end
+                records[#records + 1] = table.concat(f, ",")
+            end
+        end
+    end
+    return { r = table.concat(rolls, ";"), d = table.concat(records, ";") }
+end
+
+local function Flat(price) return { price, price, price, price, price, price, price } end
+
+-- The week of item 1, made of one of item 2 (listed at cost), as a pass reads it now
+local function PaidWeek(FM, listed, sales, cost)
+    local r = FM.R()
+    r.items["1"], r.items["2"] = Sold(listed, sales), Sold(Flat(cost or 100), {})
+    FM.sources = { me = "Tester", byKey = {}, byChar = { Tester = {} }, vendors = {}, crafts = {} }
+    FM.ResetWeeks(FM.Now())
+    local row = { key = "1", craft = { learned = false, makes = 1, reagents = { { key = "2", n = 1 } } } }
+    return FM.RecipeWeek(row), row
+end
+
+-- { name, listed, sales, units, counted (nil: none), sell } of each case of the shared fixture
+local function PaidCases()
+    local out = {}
+    local function Days(text)
+        local list, ago = {}, 0
+        for price in text:gmatch("[^,]+") do
+            ago = ago + 1
+            list[ago] = tonumber(price) or false
+        end
+        return list
+    end
+    for line in io.lines("tests/fixtures/week_paid_cases.txt") do
+        local name = line:match("^case%s+(%S+)")
+        if name then
+            local case = { name = name, sales = {} }
+            local got = {}
+            for k, v in line:gmatch("(%w+)=(%S+)") do got[k] = v end
+            for ago, n, unit in got.sales:gmatch("(%d+):(%d+)@(%d+)") do
+                case.sales[#case.sales + 1] = { tonumber(ago), tonumber(n), tonumber(unit) }
+            end
+            case.listed, case.units, case.sell = Days(got.listed), tonumber(got.units), tonumber(got.sell)
+            case.counted = got.counted ~= "none" and Days(got.counted) or nil
+            out[#out + 1] = case
+        end
+    end
+    return out
+end
+
+local function Near(got, want, what)
+    H.eq(type(got) == "number" and math.abs(got - want) < 1e-5, true, what .. ": " .. tostring(got) .. " for " .. tostring(want))
+end
+
+H.test("learn week: what buyers paid, the cases shared with tools/fm_analyze.py (FRV-1291)", function()
+    local FM = Load()
+    local cases = PaidCases()
+    H.eq(#cases >= 13, true, "the cases are read")
+    for _, c in ipairs(cases) do
+        local week, row = PaidWeek(FM, c.listed, c.sales)
+        H.same({ week.sold, week.paid }, { c.units, c.counted ~= nil }, c.name .. ": the units sold, and whether they count")
+        for _, d in ipairs(week.perDay) do
+            local ago = FM.UsualDay(FM.Now()) - d.day
+            Near(d.sell, (c.counted or c.listed)[ago], c.name .. ", " .. ago .. " days ago")
+        end
+        Near(week.sell, c.sell, c.name .. ": the week")
+        local listed = FM.ListedWeek(row)
+        H.same({ listed.sell, listed.cost, listed.paid }, { week.listed, week.cost, false }, c.name .. ": the week of the listings alone")
+    end
+end)
+
+H.test("learn week: one odd sale moves the week by a quarter at most, too few sales not at all (FRV-1291)", function()
+    local FM = Load()
+    local sales = { { 1, 1, 1000 }, { 2, 1, 1000 }, { 4, 1, 1000 }, { 6, 2, 1000 } }
+    H.eq(PaidWeek(FM, Flat(1100), sales).sell, 1000, "five sales at 1000")
+    for _, odd in ipairs({ 1, 100, 700, 1290, 1310, 90000 }) do
+        for ago = 1, 7 do
+            local with = { { ago, 1, odd } }
+            for i, s in ipairs(sales) do with[i + 1] = s end
+            local sell = PaidWeek(FM, Flat(1100), with).sell
+            H.eq(sell >= 750 and sell <= 1100, true, "one at " .. odd .. ", " .. ago .. " days ago: " .. sell)
+        end
+    end
+    local week = PaidWeek(FM, Flat(1100), { { 1, 4, 1 } })
+    H.same({ week.sell, week.paid, week.sold }, { 1100, false, 4 }, "4 sales: the listed price")
+end)
+
+H.test("learn week: a day's sales folding into its rollup do not move the week (FRV-1291)", function()
+    local FM = Load()
+    local records = {}
+    for i = 1, 12 do
+        local f = {}
+        for k = 1, 21 do f[k] = "" end
+        f[1], f[2], f[3], f[9] = "r" .. B(NOW_MINUTES - 3 * 1440 - 260 + i * 20), B(1000), B(5), B(20)
+        f[10], f[11], f[12] = B(1), B(1), B(700 + i * 10)
+        records[i] = table.concat(f, ",")
+    end
+    PaidWeek(FM, Flat(1000), {})
+    local item, now = FM.R().items["1"], FM.Now()
+    item.d = table.concat(records, ";") .. ";" .. item.d
+    -- (without the rollup of that day the fixture wrote)
+    local rolls = {}
+    for roll in item.r:gmatch("[^;]+") do
+        if roll:match("^D([^,]*)") ~= B(math.floor(NOW_MINUTES / 1440) - 3) then rolls[#rolls + 1] = roll end
+    end
+    item.r = table.concat(rolls, ";")
+    local want = FM.DaySales("1", now)
+    H.same(want, { FM.UsualDay(now) - 3, 12, 12 * 700 + 780 }, "the day's sales as one sum")
+    for hours = 1, 3 do
+        FM.PruneDetail(item, NOW_MINUTES - 240 + hours * 60, "1")
+        H.same(FM.DaySales("1", now), want, "after " .. hours .. " hours")
+    end
+    H.eq(item.r:find("D" .. B(math.floor(NOW_MINUTES / 1440) - 3), 1, true) ~= nil, true, "(folded)")
+end)
+
+H.test("learn week: a recipe that pays at the listings and not at what buyers paid is not Profitable (FRV-1291)", function()
+    local FM = Load()
+    local function Row(sales)
+        local week, row = PaidWeek(FM, Flat(1000), sales, 900)
+        row.week, row.profit, row.p1g = week, 40, 444
+        return row
+    end
+    H.eq(FM.LearnPays(Row({})), true, "nothing sold: 950 for 900 of materials")
+    local row = Row({ { 1, 3, 800 }, { 5, 3, 800 } })
+    H.same({ FM.LearnPays(row), row.week.share, FM.ListedWeek(row).share }, { false, 0, 1 }, "buyers paid 800")
+    -- far under the listings a day still counts at half the usual price at least
+    H.eq(PaidWeek(FM, Flat(1000), { { 1, 6, 300 } }).sell, 500, "held at 50% of the usual price")
 end)
 
 ---------------------------------------------------------------- FM.OwnPace

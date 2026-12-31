@@ -150,7 +150,7 @@ FM.ROW_TIP_TABS = {
         { id = "sell", label = "Sell", default = true, tip = TIP_SELL },
         { id = "market", label = "Market", default = true, tip = TIP_MARKET },
         { id = "week", label = "Last 7 days", default = true,
-            tip = "What a piece sold for, cost and earned on the last 7 days, the last 3 counting double, and on how many of them it made a profit." },
+            tip = "What buyers paid for a piece (a day's cheapest listing where that was lower), what it was listed from, cost and earned on the last 7 days, the last 3 counting double, and on how many of them it made a profit." },
         { id = "picks", label = "Picks", default = true,
             tip = "Whether the recipe is in the picks or one of the best to level for, and why not." },
     } },
@@ -830,6 +830,31 @@ function FM.TipResult(tt, row, pick, learn)
         end
     end
     if row.approx then Note(tt, "* some material prices are estimates (short or stored ladders).") end
+end
+
+-- Learn's Last 7 days: its weighted week (FRV-746). The numbers alone (FRV-551): the section's tip in Settings > Tooltips
+-- says what they are. "Buyers paid" is the price the profit counts, by what buyers paid (FRV-1291); with too few sales the
+-- listed price, and it says so
+function FM.TipWeek(tt, row)
+    local week = row.week
+    FM.TipSection(tt, "week")
+    Header(tt, "Last 7 days")
+    if not week or not row.p1g7 then
+        Note(tt, "Not enough price history yet (3 days of the product and every AH material).")
+        return
+    end
+    if week.paid then
+        local perDay = week.sold / FM.WEEK.DAYS
+        Line(tt, "Buyers paid", Money(row.sell7) .. string_format("%s  (%s sold, %s a day)|r", GREY, Count(week.sold),
+            perDay < 9.95 and string_format("%.1f", perDay) or Count(perDay)))
+        Line(tt, "Listed from", Money(week.listed))
+    else
+        Line(tt, "Sells for", Money(row.sell7) .. GREY .. "  few sales: at the listed price|r")
+    end
+    Line(tt, "Materials", Money(row.cost7))
+    Line(tt, "Profit", P1g(row.profit7))
+    Line(tt, "PPG", P1g(row.p1g7))
+    Note(tt, FM.WeekShareText(week))
 end
 
 -- Sell: the price to list at and how it was worked out (listText: a tooltip's own, else the row's), the range of the

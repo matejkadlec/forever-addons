@@ -289,7 +289,8 @@ end
 -- more by how far it fell (WAIT_TABLE.DEAR, FRV-748). gain = what listing later at T (95% of U) earns over listing now,
 -- less the risk that the price does not come back.
 -- alone (FRV-748): the cost per unit now of a craft or a recipe to learn that earns too little now, so there is no
--- listing now to weigh the wait against. With a weighted week it may wait from 95% of U down, while p is at least 70% of
+-- listing now to weigh the wait against. With a weighted week (of the listings,
+-- FM.ListedWeek, FRV-1291: p and U are listings too) it may wait from 95% of U down, while p is at least 70% of
 -- the week's price, the week is in profit on 80% and its price earns your minimum at that cost; a miss then sells at p
 -- (miss 1, w.alone), and EvaluateCraft asks the minimum of the two outcomes. Without a week a learned craft keeps the
 -- rule above, a recipe to learn never waits
@@ -302,7 +303,7 @@ local function WaitInfo(row, d, alone)
     if not U or U <= 0 or not FM.UsualFullWeek(row) or not ladder[1] then return nil end
     local p = ladder[1][1]
     local w = { U = U, p = p, T = math_floor(TARGET * U), miss = MISS_PRICE }
-    local week = alone and FM.RecipeWeek and FM.RecipeWeek(row) or nil
+    local week = alone and FM.ListedWeek and FM.ListedWeek(row) or nil
     if alone and not week and not row.learned then return w end
     if p > (week and WAIT_TABLE.SHALLOW or DIP) * U then return w end
     if week and p < WAIT_TABLE.FLOOR * week.sell then

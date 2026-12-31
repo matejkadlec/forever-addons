@@ -5515,6 +5515,22 @@ H.test("wait alone: the piece you crafted for it waits on, judged as the pick wa
         "a miss sells at the price now")
 end)
 
+H.test("wait alone: the wait asks the week of the listings, buying the recipe the one buyers paid (FRV-1291)", function()
+    local function Weeks(paid, listed)
+        return function(FM)
+            FM.RecipeWeek = function() return paid end
+            FM.ListedWeek = function() return listed end
+        end
+    end
+    local good, low = { sell = 1064500, share = 1, days = 7 }, { sell = 700000, share = 1, days = 7 }
+    local pick, why = Helm({ learned = true, change = Weeks(low, good) })
+    H.eq(pick ~= nil and pick.wait ~= nil and pick.wait.week, good, "a learned craft waits by its listings, not " .. tostring(why))
+    pick, why = Helm({ learned = true, change = Weeks(good, low) })
+    H.eq(pick, nil, "and is refused by them")
+    pick, why = Helm({ change = Weeks({ sell = 1064500, share = 0.6, days = 7 }, good) })
+    H.same({ pick, why }, { nil, "in profit on only 60% of the last week: no recipe to buy" }, "a recipe to learn: what buyers paid")
+end)
+
 H.test("wait alone: units you hold keep their wait when the week refuses to make more (FRV-748)", function()
     local function Pants(held, week)
         local FM, env = Setup({ ["820"] = 30 }, nil, 100000)
