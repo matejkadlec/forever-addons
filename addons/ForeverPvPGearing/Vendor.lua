@@ -69,10 +69,8 @@ local function ReadCost(index)
     return entries
 end
 
--- The rank an offer's tooltip asks for ("Requires Knight-Captain / Legionnaire (Rank 8)"): its number, 0 without such a
--- line, nil while the tooltip cannot be read or the item is not loaded (its tooltip then lacks lines). Whether the line
--- goes once the rank is reached is not known yet
-local function RankLine(index, id)
+-- The texts of an offer's tooltip, nil while it cannot be read or the item is not loaded (its tooltip then lacks lines)
+local function OfferTexts(index, id)
     if ns.Ask(C_Item and C_Item.IsItemDataCachedByID, id) ~= true then
         ns.Ask(C_Item and C_Item.RequestLoadItemDataByID, id)
         return nil
@@ -81,16 +79,48 @@ local function RankLine(index, id)
     if type(data) ~= "table" or IsSecret(data.lines) or type(data.lines) ~= "table" then
         return nil
     end
+    local texts = {}
     for _, line in ipairs(data.lines) do
         local text = not IsSecret(line) and type(line) == "table" and line.leftText
         if not IsSecret(text) and type(text) == "string" then
-            local rank = tonumber(text:match("%(%D+(%d+)%)%s*$"))
-            if rank and rank >= 1 and rank <= 14 then
-                return rank
+            texts[#texts + 1] = text
+        end
+    end
+    return texts
+end
+
+-- The rank an offer's tooltip asks for ("Requires Knight-Captain / Legionnaire (Rank 8)"): its number, 0 without such a
+-- line, nil while it is not told (OfferTexts). Whether the line goes once the rank is reached is not known yet
+local function RankLine(index, id)
+    local texts = OfferTexts(index, id)
+    for _, text in ipairs(texts or {}) do
+        local rank = tonumber(text:match("%(%D+(%d+)%)%s*$"))
+        if rank and rank >= 1 and rank <= 14 then
+            return rank
+        end
+    end
+    return texts and 0
+end
+
+-- The standing an offer's tooltip asks for ("Requires Stormpike Guard - Exalted"): 5 (Friendly) to 8, false without such
+-- a line, nil while it is not told
+local function StandingLine(index, id)
+    local texts, format = OfferTexts(index, id), _G.ITEM_REQ_REPUTATION
+    if type(format) ~= "string" then
+        return texts and false
+    end
+    -- the client's own text as a pattern, its two names captured
+    local pattern = "^" .. format:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0"):gsub("%%%%s", "(.+)") .. "$"
+    for _, text in ipairs(texts or {}) do
+        local _, name = text:match(pattern)
+        for standing in pairs(name and ns.STANDING_STARTS or {}) do
+            if name == _G["FACTION_STANDING_LABEL" .. standing]
+                or name == _G["FACTION_STANDING_LABEL" .. standing .. "_FEMALE"] then
+                return standing
             end
         end
     end
-    return 0
+    return texts and false
 end
 
 -- The NPC ID of the open merchant or quest giver, nil when it cannot be read
@@ -123,7 +153,27 @@ local function ReadPrice(index)
     return price
 end
 
--- Read every offer that is a reward or a seal and save its price. Returns how many prices were read and how many
+-- A pick sold for a standing with a battleground's faction (FRV-1256): its price at Neutral and the standing its tooltip asks
+-- for are saved in the account's picks and win over the list. Returns whether all of it was told
+local function ReadPick(index, id, char)
+    local store, reputation = ns.GetStore(), ns.REPUTATIONS[ns.PICKS[id].reputation][char.faction or ""]
+    local mine = reputation and (char.standings or {})[reputation.id]
+    local price = mine and ReadPrice(index)
+    if not price or price.honor ~= 0 or price.marks then
+        -- without the player's standing the price at Neutral is not known, and one in another currency is no such offer
+        return mine == nil or price ~= nil
+    end
+    store.picks = type(store.picks) == "table" and store.picks or {}
+    local old, standing = store.picks[id] or {}, StandingLine(index, id)
+    local new = { gold = ns.NeutralGold(price.gold, mine), standing = standing or old.standing, time = ns.Now() }
+    store.picks[id] = new
+    if new.gold ~= old.gold or new.standing ~= old.standing then
+        ns.PlanChanged()
+    end
+    return standing ~= nil
+end
+
+-- Read every offer that is a reward or a seal and save its price, and those of the picks for a standing. Returns how many prices were read and how many
 -- offers could not be read yet, or not their rank line
 function ns.ReadMerchant()
     local store, char = ns.GetStore(), ns.GetCharacter()
@@ -161,6 +211,8 @@ function ns.ReadMerchant()
             else
                 unread = unread + 1
             end
+        elseif char and ns.PICKS[id] and ns.PICKS[id].source == "reputation" and not ReadPick(index, id, char) then
+            unread = unread + 1
         end
     end
     return read, unread

@@ -83,7 +83,7 @@ function FM.SnipeStart()
     S.waiting = nil
     S.lastSent = 0
     S.watchSent = 0
-    S.roundStart, S.roundTime = nil, nil
+    S.roundStart, S.roundTime, S.watchAgain = nil, nil, nil
     Budget(true)
     SetBindings(true)
     ShowCatcher(true)

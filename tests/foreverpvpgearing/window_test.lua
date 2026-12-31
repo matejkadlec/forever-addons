@@ -163,11 +163,12 @@ H.test("the list: the aim with its line, the next steps, what is owned", functio
     H.eq(rows[3], "Insignia of the Alliance: you can buy it now: Master Sergeant Biggins, Champion's Hall, Stormwind "
         .. "(75.2, 67.3)")
     -- FRV-690, FRV-1254: 28 marks, which the games until a later step bring back
-    H.eq(rows[4], "Now: hand in 27 Arathi Basin marks for 900 Honor at Alliance Brigadier General (Stormwind). Do it before "
+    H.eq(rows[4]:match("^Also worth getting: .+ and %d+ more$") ~= nil, true, "the picks, told below the aim (FRV-1256)")
+    H.eq(rows[5], "Now: hand in 27 Arathi Basin marks for 900 Honor at Alliance Brigadier General (Stormwind). Do it before "
         .. "more are lost")
-    H.eq(rows[5], "Now: hand in 12 Warsong Gulch marks for 400 Honor at Alliance Brigadier General (Stormwind)")
-    H.eq(rows[6], "# Next")
-    H.eq(rows[7]:match("^%d+%."), "2.", "numbered as /fpg plan does")
+    H.eq(rows[6], "Now: hand in 12 Warsong Gulch marks for 400 Honor at Alliance Brigadier General (Stormwind)")
+    H.eq(rows[7], "# Next")
+    H.eq(rows[8]:match("^%d+%."), "2.", "numbered as /fpg plan does")
     H.same({ rows[#rows - 1], rows[#rows] }, { "# Done", "Item 272772 | Hands" }, "owned")
     Row(env, TRINKET).scripts.OnEnter(Row(env, TRINKET))
     H.same(env.tip, { "item 274445", " ", "Why now: the PvP trinket comes first" }, "its reason")

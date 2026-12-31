@@ -83,7 +83,7 @@ local function World(items)
     local Send = FM.SearchSend
     FM.SearchSend = function(key, who, kind, form, variantKey)
         local suffix = variantKey and variantKey.itemSuffix
-        if w.deaf[suffix] or w.deaf[tonumber(key)] then w.nextMute.search = true end
+        if w.deaf[suffix] or w.deaf[tonumber(key)] then w.nextSilent.search = true end
         if w.slow[suffix] and form == "variant" then w.nextLate.search = table.remove(w.slow[suffix], 1) end
         return Send(key, who, kind, form, variantKey)
     end
@@ -261,7 +261,7 @@ H.test("an item of unknown kind the item search does not find: the plain search 
     w = World()
     w.unloaded[CLOTH], w.unnamed = true, true
     w.List(CLOTH, { { 90, 40 } })
-    w.nextMute.search = true
+    w.nextSilent.search = true
     w.Send({ key = tostring(CLOTH), need = 20 })
     w.Wait(8)
     w.unnamed = nil
@@ -282,15 +282,15 @@ H.test("a known kind with nothing listed: one search, then \"none listed\"", fun
 end)
 
 H.test("no answer: once more by itself, then the bar says so, Refresh is on, the item is not checked; Refresh checks again", function()
-    -- the client takes the search and does nothing, or the AH never answers it: then its throttle is busy for 5 s
-    for _, how in ipairs({ "mute", "lost" }) do
+    -- the AH never answers the search: its throttle is free at once, or busy for 5 s
+    for _, how in ipairs({ "silent", "lost" }) do
         local w = World()
         w.o[how].browse = 1
         w.Send(Gear(w, GORILLA))
         w.Wait(2)
         H.same({ w.Sent(), w.Line(), w.Refresh().enabled },
             { "browse Gladius", "Checking the price at the AH...", true }, how .. ": the first search is on its way")
-        w.Wait(how == "mute" and 2.5 or 4.5)
+        w.Wait(how == "silent" and 2.5 or 4.5)
         H.same({ w.Sent(), w.Line() },
             { "browse Gladius, browse Gladius", "Checking the price at the AH..." }, how .. ": the second one")
         w.Wait(3)
@@ -823,6 +823,22 @@ H.test("no answer to a variant's key: once more, then the bar says so; Refresh a
     H.eq(w.Row().live, true, "answered")
 end)
 
+H.test("a variant's key the client ignores: three times at once, then the bar says so; the item as a whole ends the same way (FRV-1267)", function()
+    local w = World()
+    w.o.mute.search = 1
+    w.Send(Gear(w, GORILLA))
+    w.Wait(3)
+    H.same({ w.Sent(), w.Line() }, { "browse Gladius, plain 2488:60, plain 2488:60, plain 2488:60", NOT_ANSWERED }, "one variant")
+    H.eq(w.FM.SearchRequestEnded(tostring(SWORD), "buy", Gear(w, GORILLA).bonus).how, "ignored", "its end")
+    w = World()
+    w.FM.MarkVariants(tostring(SWORD))
+    w.o.mute.search = 1
+    w.Send(Gear(w))
+    w.Wait(5)
+    H.same({ w.Row().live, w.Line() }, { false, NOT_ANSWERED }, "all of them: " .. w.Sent())
+    H.eq(w.FM.SearchRequestEnded(tostring(SWORD), "buy").how, "ignored", "its end")
+end)
+
 H.test("the item as a whole: its variants' answers together; the cheapest three tell the listings up to the fourth", function()
     local w = World()
     local key = tostring(SWORD)
@@ -914,8 +930,8 @@ end)
 ---------------------------------------------------------------- a watched item with variants, the sniper window open (FRV-778)
 
 -- The world with the sniper window open and a watch on the sword (spec), the marketplace's Buy tab without a check of its own
-local function WatchWorld(spec)
-    local w = World()
+local function WatchWorld(spec, items)
+    local w = World(items)
     local FM, env = w.FM, w.env
     FM.MarkVariants(tostring(SWORD))
     H.eq(FM.WatchSave(tostring(SWORD), spec, env.clock), true, "the watch is saved")
@@ -1001,6 +1017,109 @@ H.test("a watched item checked on the Buy tab meanwhile: that check is an ordina
         w.Wait(10)
         H.same({ w.Row().live, w.Row().cheapest, w.Watch().pr }, { true, 5100, 5100 }, wait .. ": live, the watch knows it: " .. w.Sent())
     end
+end)
+
+H.test("a watched item: a search the client ignores goes out again at once, three in a row are no answer (FRV-1267)", function()
+    local w = WatchWorld({ d = 5150 })
+    w.Search(CLOTH) -- (the AH's throttle was heard of: before that nothing can be told of a call, FM.AHCallTaken)
+    w.Settle()
+    w.from = #w.calls
+    w.nextMute.browse = true
+    w.Start()
+    H.eq(w.Until(function() return w.Sent() == "browse Gladius, browse Gladius" end, 3), true, "once more: " .. w.Sent())
+    w.nextMute.search = true
+    w.Wait(8)
+    H.eq(w.Sent(), "browse Gladius, browse Gladius, plain 2488:61, plain 2488:61, plain 2488:60", "and the variant's key")
+    H.same({ w.Watch().pr, w.Watch().m.d ~= nil }, { 5100, true }, "Drops to 51s 50c is met")
+    H.eq(w.Ends(), "browse again, browse rows, variant again, variant rows, variant rows", "the trace")
+    w = WatchWorld({ d = 5150 })
+    w.Search(CLOTH)
+    w.Settle()
+    w.from = #w.calls
+    w.o.mute.browse = 1
+    w.Start()
+    w.Wait(20)
+    H.same({ w.Sent(), w.Watch().pr }, { "browse Gladius, browse Gladius, browse Gladius", nil }, "then it rests")
+    H.eq(w.FM.SearchRequestEnded(tostring(SWORD), "watch").how, "ignored", "its end")
+    w.o.mute.browse = 0
+    w.Wait(120)
+    H.eq(w.Watch().pr, 5100, "checked again 2 minutes later")
+end)
+
+H.test("a watched item among ten sniped ones: what the client ignores goes again in the next free turn, not a round later (FRV-1267)", function()
+    local items = {}
+    for i = 1, 10 do items[7100 + i] = { name = "Snipe " .. i, stack = 20, vendor = 10, class = 7 } end
+    local w = WatchWorld({ d = 5150 }, items)
+    for id in pairs(items) do
+        w.List(id, { { 500, 5 } })
+        w.FM.SnipeSet(tostring(id), 100)
+    end
+    w.Search(CLOTH)
+    w.Settle()
+    w.from = #w.calls
+    w.nextMute.browse = true
+    w.Start()
+    -- The sniped items searched between the first two searches of the watched one that match
+    local function Between(pattern)
+        local first
+        for i, sent in ipairs(w.Asked()) do
+            if sent:find(pattern) then
+                if first then return i - first - 1 end
+                first = i
+            end
+        end
+    end
+    w.Until(function() return Between("^browse") ~= nil end, 20)
+    H.eq((Between("^browse") or 99) <= 1, true, "the browse search: " .. w.Sent())
+    w.Until(function() return w.Watch().pr ~= nil end, 40)
+    H.eq(w.Watch().pr, 5100, "its check gets through")
+    local row, most = 0, 0
+    for _, sent in ipairs(w.Asked()) do
+        row = sent:find("^plain 71") and 0 or row + 1
+        most = math.max(most, row)
+    end
+    H.eq(most, 1, "never two searches of the watch in a row: " .. w.Sent())
+end)
+
+H.test("a watched item whose search was ignored and whose watch is paused then: the sniped items are searched as before (FRV-1267)", function()
+    local w = WatchWorld({ d = 5150 })
+    for id = 7001, 7003 do
+        w.List(id, { { 500, 5 } })
+        w.FM.SnipeSet(tostring(id), 100)
+    end
+    w.List(CLOTH, { { 500, 5 } })
+    w.Search(CLOTH)
+    w.Settle()
+    H.eq(w.FM.WatchSave(tostring(CLOTH), { d = 100 }, w.env.clock), true, "a watched commodity too")
+    w.from = #w.calls
+    w.nextMute.browse = true
+    w.Start()
+    H.eq(w.Until(function() return w.FM.snipeState.watchAgain == tostring(SWORD) end, 20), true, "ignored: " .. w.Sent())
+    w.FM.WatchSetPaused(tostring(SWORD), true)
+    w.Wait(15)
+    local row, most = 0, 0
+    for _, sent in ipairs(w.Asked()) do
+        row = sent:find("^plain 70") and 0 or row + 1
+        most = math.max(most, row)
+    end
+    H.eq(most <= 2, true, "a watched item once in a while: " .. w.Sent())
+end)
+
+H.test("a watched item whose name the client drops after an ignored search: no search of the bare item ID (FRV-1267)", function()
+    local w = WatchWorld({ d = 5150 })
+    w.Search(CLOTH)
+    w.Settle()
+    w.from = #w.calls
+    w.nextMute.browse = true
+    w.Start()
+    H.eq(w.Until(function() return w.Sent() == "browse Gladius" end, 5), true, "ignored")
+    local Name, back = w.FM.ItemBaseName, w.env.clock + 1
+    w.FM.ItemBaseName = function(...)
+        if w.env.clock < back then return nil end
+        return Name(...)
+    end
+    w.Wait(10)
+    H.eq(w.Sent(), "browse Gladius, browse Gladius, plain 2488:61, plain 2488:60", "again once the name is back")
 end)
 
 H.test("a watched item: an answer that is not complete never says that nothing is listed", function()

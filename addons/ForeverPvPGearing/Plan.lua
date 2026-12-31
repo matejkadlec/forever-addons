@@ -893,7 +893,8 @@ end
 -- reward, and not one that makes the gear there is now worse, since it breaks a set's bonus (FRV-1105). Returns the list
 -- for ns.MakePlan's picks, and beaten = { { id = a reward, pick = the entry that beats it } }
 local function AddPicks(plan, state)
-    local entries, beaten, unique, worn = {}, {}, {}, {}
+    -- have = { [unique] = the pick of those that exclude each other that the character has }
+    local entries, beaten, unique, worn, have = {}, {}, {}, {}, {}
     if not state.picks then
         return entries, beaten
     end
@@ -902,30 +903,41 @@ local function AddPicks(plan, state)
     end
     plan.only = {}
     if plan.trinket and (state.owned[plan.trinket] or (plan.trinketFirst and not plan.skip[plan.trinket])) then
+        plan.keeps = true
         AddPick(plan, { slot = "trinket", value = KEPT })
     end
     for _, pick in ipairs(state.picks) do
-        AddSlot(plan, pick.slot)
+        -- one that no weights value competes for no slot
+        if not pick.effect then
+            AddSlot(plan, pick.slot)
+        end
         local entry = { id = pick.id, slot = pick.slot, value = pick.value, unique = pick.unique,
-            progress = pick.progress }
+            progress = pick.progress, effect = pick.effect, unfit = pick.unfit }
         entry.state = pick.owned and "owned" or pick.progress.done and "done" or plan.skip[pick.id] and "skipped" or "get"
         entries[#entries + 1] = entry
         if worn[pick.id] and pick.unique then
-            plan.only[pick.unique] = worn[pick.id]
+            plan.only[pick.unique], have[pick.unique] = worn[pick.id], pick.id
         end
     end
     -- a pick in the bags is as good as one worn
     TakePicks(plan, state.owned, entries, function(entry)
-        return entry.state == "owned" and not worn[entry.id]
+        return entry.state == "owned" and not worn[entry.id] and not entry.effect
     end, function(entry)
         if entry.unique then
-            plan.only[entry.unique] = entry.value
+            plan.only[entry.unique], have[entry.unique] = entry.value, entry.id
         end
     end)
-    local now, loses = GearValue(plan, state.owned), {}
+    local now = GearValue(plan, state.owned)
     for _, entry in ipairs(entries) do
-        local gain = entry.state == "get" and PickGain(plan, state.owned, entry, now) or 0
-        loses[entry], entry.gain = gain <= -LEAST_GAIN, math_max(0, gain)
+        local weighed = entry.state == "get" and not entry.effect
+        local gain = weighed and PickGain(plan, state.owned, entry, now) or 0
+        entry.breaks, entry.gain = gain <= -LEAST_GAIN or nil, math_max(0, gain)
+        entry.only = entry.unique and have[entry.unique] ~= entry.id and have[entry.unique] or nil
+        if weighed and not HANDS[entry.slot] then
+            local kept = entry.slot == "trinket" and plan.keeps
+            entry.rivals = ns.PickRivals(state, entries, entry.slot, TWO_OF[entry.slot] and not kept and 2 or 1,
+                kept and plan.trinket)
+        end
     end
     local all = {}
     for _, id in ipairs(plan.rewards) do
@@ -935,7 +947,7 @@ local function AddPicks(plan, state)
     local pinned = plan.pin and ns.ITEMS[plan.pin] and ns.ITEMS[plan.pin].slot
     pinned = HANDS[pinned] and HELD or pinned
     TakePicks(plan, all, entries, function(entry)
-        return entry.state == "get" and not loses[entry] and not (entry.unique and unique[entry.unique])
+        return entry.state == "get" and not entry.effect and not entry.breaks and not (entry.unique and unique[entry.unique])
             and (HANDS[entry.slot] and HELD or entry.slot) ~= pinned
     end, function(entry, gear)
         if entry.unique then
@@ -952,7 +964,7 @@ end
 
 -- The picks in the order they are listed: the ones better than the rewards, then the others that are a gain (a few for
 -- each slot, and the best of those that exclude each other), by their gain; the rest of the list are those owned, done and left out. Of those for Reals one is bought
--- at a time, the others come after it
+-- at a time, the others come after it. Second: the picks to get that are not listed, each with why = ns.PickWhy
 local function ListPicks(entries)
     table_sort(entries, function(a, b)
         if (a.wanted or false) ~= (b.wanted or false) then
@@ -962,24 +974,30 @@ local function ListPicks(entries)
         end
         return a.id < b.id
     end)
-    local list, count, unique, real = {}, {}, {}, nil
+    local list, others, count, unique, best, real = {}, {}, {}, {}, {}, nil
     for _, entry in ipairs(entries) do
         local get = entry.state == "get"
         local other = get and entry.unique and unique[entry.unique]
-        if get and not entry.wanted and not other then
+        if get and not entry.wanted and not other and not entry.effect then
             count[entry.slot] = (count[entry.slot] or 0) + 1
         end
         if not get or entry.wanted or (not other and entry.gain >= LEAST_GAIN and count[entry.slot] <= LISTED) then
             if get and entry.unique then
-                unique[entry.unique] = true
+                unique[entry.unique] = entry.id
+            end
+            if get then
+                best[entry.slot] = best[entry.slot] or entry.id
             end
             if get and entry.progress.source == "real" then
                 entry.after, real = real, real or entry.id
             end
             list[#list + 1] = entry
+        else
+            entry.why = ns.PickWhy(entry, best[entry.slot], other)
+            others[#others + 1] = entry
         end
     end
-    return list
+    return list, others
 end
 
 -- The bonus steps an option completes: { { set, pieces }, ... }, and whether one of them takes every piece of the option
@@ -1009,12 +1027,13 @@ end
 --   rank = { level, total, weekLevel }, rankTotals, weekLeft, pace, weekHours (ns.RankHours); play (ns.PlayRates)
 --   noEpics = the epic pieces made with a seal are no aim, but for one that is pinned;
 --   prices; trinketFirst, trinketValue, pin = a reward, skip = { [reward or pick] = true }, dual = two weapons can be held
---   picks = { { id, slot, value, owned, unique = only one of these can be had, progress (ns.PickProgress) }, ... } (nil:
---   the plan goes without them)
--- Returns { aim, steps, total = { hours, honor, gold, marks, gain }, picks, beaten }. picks = { {
+--   picks = { { id, slot, value, owned, unique = only one of these can be had, effect = as in Data/Picks.lua, unfit = it
+--   is not for the ranged weapon worn, progress (ns.PickProgress) }, ... } (nil: the plan goes without them)
+-- Returns { aim, steps, total = { hours, honor, gold, marks, gain }, picks, others, beaten }. picks = { {
 -- id, slot, progress, state = "get", "owned", "done" (its quest is) or "skipped", gain = over the gear there is now,
 -- wanted = it is better than the rewards of its slot, after = the pick that the Reals are saved for before it }, ... }
--- (ListPicks), beaten = { { id = a reward that left the plan, pick = the entry that is better }, ... }. The steps are in the order
+-- (ListPicks), rivals = what it is compared with (ns.PickRivals), others = the picks to get
+-- that are not listed, the same with why (ns.PickWhy), beaten = { { id = a reward that left the plan, pick = the entry that is better }, ... }. The steps are in the order
 -- to buy them. A step (the aim is one too): items = the rewards in the order to buy them (an epic one: its seal), gain,
 -- price and missing = { honor, marks, gold = in copper (missing: nil for none) }, each = { { price, rank }, ... } = what
 -- each item takes of them by itself (an epic one: its seal, an empty price for one held), rank = the one needed (0: none), wait
@@ -1042,7 +1061,8 @@ local function MakeOnce(state)
         return have
     end
     local have = Start(state.honor, state.marks)
-    local result = { play = plan.play, steps = {}, picks = ListPicks(picks), beaten = {},
+    local list, others = ListPicks(picks)
+    local result = { play = plan.play, steps = {}, picks = list, others = others, beaten = {},
         total = { hours = 0, honor = 0, gold = 0, marks = {}, gain = 0 } }
     local total = result.total
     local function Step(option)

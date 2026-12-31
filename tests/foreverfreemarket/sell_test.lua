@@ -400,13 +400,13 @@ H.test("sell tab: checked once, Post stays on: no age, no other search and no la
     H.eq(w.Calls("PostCommodity")[1].args[4], 204, "posted at the price shown")
 end)
 
--- What `ask` searches is not answered in time: its first message gets no answer at all, the second try is taken by the client
--- and nothing is heard of it (the throttle is free then), or only `late` seconds after that try, about 5 s after the first
+-- What `ask` searches is not answered in time: its first message gets no answer at all, nor does the second try
+-- (the throttle is free then), or only `late` seconds after that try, about 5 s after the first
 local function Unanswered(w, ask, late)
     H.eq(w.Ready(), true, "the throttle is free")
     w.nextLost.search = true
     ask()
-    w.nextMute.search = late or true
+    w.nextSilent.search = late or true
 end
 
 H.test("sell tab: a check without an answer: after 8 s Post goes on with the last price known, a late answer still counts (FRV-933)", function()
@@ -808,9 +808,10 @@ H.test("sell tab: the bar names its own check and what it waits for, never anoth
     Lists(w, LEATHER, { { 205, 100 } })
     Searched(w, LEATHER)
     FM.SellSelect(key)
-    w.nextMute.search = true -- (no answer yet, and the throttle is free)
+    w.nextSilent.search = true -- (no answer yet, and the throttle is free)
     FM.SearchRequest(key, "c", "undercut")
     FM.SearchRequest(key, "c", "buy", true)
+    w.Run(0.1) -- (the throttle is free)
     H.same({ FM.SellPostState() }, { "post", "Post" }, "the checks of Undercut scan and Buying are not Selling's: Post stays on")
     FM.SearchRequestDrop("undercut")
     FM.SearchRequestDrop("buy")
@@ -1081,8 +1082,9 @@ H.test("sell tab: a short answer without a variant nobody's scan saw: no price u
         Write = function() end, Boxes = function() return {} end }
     FM.sellState.bar.IsVisible = function() return true end
     FM.SellShowBar()
-    w.nextMute.search = true -- (its own search: the answers are handed in here)
+    w.nextSilent.search = true -- (its own search: the answers are handed in here)
     FM.SellSelect(E_ID)
+    w.Run(0.1) -- (the throttle is free)
     Listed(FM, { { WHALE, 800 }, { MONKEY, 1500 } }, false)
     local row = RowsById(FM)[E_ID]
     H.same({ row.listAt, row.src, row.p.short }, { 4700, "est", true }, "the scan's four others, not the two cheapest")

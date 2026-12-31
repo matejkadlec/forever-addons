@@ -64,7 +64,7 @@ end
 -- and everything that reads or writes at the AH ask it; the keys of gear's variants (scan/VariantKeys.lua, FRV-759) follow
 -- the store, and the AH searches' files read them; which search fits an item (scan/SearchForms.lua, FRV-1040) follows those,
 -- and the search queue takes its rules from it; when a search went out (scan/SearchSent.lua, FRV-1040) follows it, and every
--- list and purchase asks it; the live check of flip picks (scan/FlipCheck.lua, FRV-1223) follows the searches' file, out of
+-- list and purchase asks it; Blizzard's pages as the search queue reads them (scan/SearchPages.lua) and its rules for a search the client ignores (scan/SearchTaken.lua, FRV-1267) follow that; the live check of flip picks (scan/FlipCheck.lua, FRV-1223) follows the searches' file, out of
 -- which it came; when you posted (scan/PostTimes.lua, FRV-893) follows the ledger, which tells it of each
 -- post; the list of your auctions (scan/OwnedList.lua, FRV-1040) follows that and writes the ledger's log; what became of the
 -- units you posted (trade/Units.lua, FRV-1010) follows your pools, and the item tooltip's cost section reads it; the
@@ -96,6 +96,8 @@ local FOLLOWS = { ["addons/ForeverFreeMarket"] = { ["core/Core.lua"] = "core/Def
     ["core/Logs.lua"] = "scan/VariantKeys.lua",
     ["scan/VariantKeys.lua"] = "scan/SearchForms.lua",
     ["scan/SearchForms.lua"] = "scan/SearchSent.lua",
+    ["scan/SearchSent.lua"] = "scan/SearchPages.lua",
+    ["scan/SearchPages.lua"] = "scan/SearchTaken.lua",
     ["scan/Search.lua"] = "scan/FlipCheck.lua",
     ["scan/SearchQueue.lua"] = "scan/SniperQuote.lua",
     ["scan/Ledger.lua"] = "scan/GoldLog.lua",

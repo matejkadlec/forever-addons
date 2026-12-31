@@ -3,7 +3,10 @@ local _, ns = ...
 -- The PvP items that Honor does not buy (FRV-683), written by hand from what PvP guides name (FRV-663) and checked by
 -- their names in the client's tables and on Wowhead: from Pix Xizzix for Tarnished Undermine Reals, from quests, and
 -- for the standing with a battleground's faction (for hunters also two of Mount Hyjal). How they enter the plan:
--- Plan.lua; what is left for one and its line: Picks.lua.
+-- Plan.lua; what is left for one and its line: Picks.lua. Of the battleground vendors' stock (FRV-1256: the maintainer's own
+-- records of two of them, ForeverDB for the others) every piece of gear is here in its highest version. Left out, with the
+-- table on FRV-1256: the versions for lower levels, ammo, food, potions and bandages (used up), tabards, mounts, battle
+-- standards and quest starters.
 
 local pairs = pairs
 
@@ -13,6 +16,11 @@ local FRIENDLY, HONORED, REVERED, EXALTED = 5, 6, 7, 8
 -- What an effect without a stat is worth, in the built-in weights' points (ns.FLAT_BONUS has the same scale): a
 -- trinket's use, run speed as the enchant of it, a relic for who plays that way ({ [profile] = points })
 local USED, FASTER = { flat = 15 }, { flat = 4.5 }
+-- 5 mana every 5 seconds; what the item adds in some areas only is not counted
+local MANA = { flat = { caster = 3.5, healer = 10 } }
+-- What holds a hunter's ammo: for bows and crossbows, for guns
+local QUIVER = { effect = "ranged_speed", weapons = { [2] = true, [18] = true } }
+local POUCH = { effect = "ranged_speed", weapons = { [3] = true } }
 local CASTER_RELIC, HEALER_RELIC, MELEE_RELIC = { caster = 10 }, { healer = 10 }, { agility = 10, strength = 10 }
 
 -- The classes that use an item: by what it gives, by its armor, by the weapon
@@ -32,6 +40,8 @@ local PLATE = { WARRIOR = true, PALADIN = true }
 local SHADOW_USERS = { PRIEST = true, WARLOCK = true }
 local BOW_USERS = { WARRIOR = true, HUNTER = true, ROGUE = true }
 local CLOTH = { PRIEST = true, MAGE = true, WARLOCK = true }
+local STRONG_AXE = { WARRIOR = true, PALADIN = true, SHAMAN = true }
+local STRONG_MACE = { WARRIOR = true, PALADIN = true, ROGUE = true, SHAMAN = true }
 local ONE_HAND_MACE = { WARRIOR = true, ROGUE = true, SHAMAN = true }
 local SHIELD_USERS = { WARRIOR = true, PALADIN = true, SHAMAN = true }
 local HEALING = { PALADIN = true, SHAMAN = true, DRUID = true, PRIEST = true }
@@ -55,6 +65,8 @@ ns.REPUTATIONS = {
     watchers = { Alliance = { id = 2819, name = "the Watchers" }, Horde = { id = 2819, name = "the Watchers" } },
     barkskin = { Alliance = { id = 2747, name = "Barkskin Burrow" }, Horde = { id = 2747, name = "Barkskin Burrow" } }
 }
+-- [battleground] = the faction whose reputation its games give
+ns.BATTLEGROUND_REPUTATION = { [1] = "valley", [2] = "gulch", [3] = "basin", [1157] = "islands" }
 
 -- [quest] = its name, where it is done, and the items it asks for when it counts some
 ns.QUESTS = {
@@ -65,7 +77,9 @@ ns.QUESTS = {
 }
 
 -- A pick: { slot and faction (nil: both) as in Data/Items.lua, classes = { [class] = true }, source, what it needs }.
--- extra: flat = what it gives besides its stats, unique = only one of these can be worn, relic = true
+-- extra: flat = what it gives besides its stats, unique = only one of these can be worn, relic = true, effect = a key of
+-- ns.L.PICK_EFFECTS: no weights tell what this one is worth, so it is only listed, weapons = { [weapon subclass] = true }
+-- of the ranged weapons it is for
 local function Pick(source, slot, classes, extra)
     local pick = { source = source, slot = slot, classes = classes }
     for key, value in pairs(extra or {}) do
@@ -160,6 +174,14 @@ ns.PICKS = {
     [19089] = Standing("waist", LEATHER, "valley", HONORED, 59304, "Horde"), -- Frostwolf Leather Belt
     [19094] = Standing("waist", CLOTH, "valley", HONORED, 47443, "Alliance"), -- Stormpike Cloth Girdle
     [19090] = Standing("waist", CLOTH, "valley", HONORED, 51428, "Horde"), -- Frostwolf Cloth Belt
+    [19100] = Standing("onehand", DAGGER_USERS, "valley", REVERED, 316503, "Alliance"), -- Electrified Dagger
+    [19099] = Standing("onehand", DAGGER_USERS, "valley", REVERED, 315329, "Horde"), -- Glacial Blade
+    [19102] = Standing("twohand", STAFF_USERS, "valley", REVERED, 398525, "Alliance"), -- Crackling Staff
+    [19101] = Standing("twohand", STAFF_USERS, "valley", REVERED, 397057, "Horde"), -- Whiteout Staff
+    [19104] = Standing("onehand", STRONG_MACE, "valley", REVERED, 321137, "Alliance"), -- Stormstrike Hammer
+    [19103] = Standing("onehand", STRONG_AXE, "valley", REVERED, 319995, "Horde"), -- Frostbite
+    [19319] = Standing("quiver", HUNTER, "valley", REVERED, 350000, nil, QUIVER), -- Harpy Hide Quiver
+    [19320] = Standing("pouch", HUNTER, "valley", REVERED, 350000, nil, POUCH), -- Gnoll Skin Bandolier
     [19325] = Standing("finger", PHYSICAL, "valley", EXALTED, 755555, nil, { unique = "don" }), -- Don Julio's Band
     [21563] = Standing("finger", MAGIC, "valley", EXALTED, 755555, nil, { unique = "don" }), -- Don Rodrigo's Band
     [19323] = Standing("twohand", MACE_USERS, "valley", EXALTED, 1564900), -- The Unstoppable Force
@@ -172,6 +194,8 @@ ns.PICKS = {
     [19312] = Standing("held", HEALING, "valley", EXALTED, 500000), -- Lei of the Lifegiver
     [19315] = Standing("held", MAGIC, "valley", EXALTED, 500000), -- Therazane's Touch
     -- Warsong Gulch
+    [21565] = Standing("trinket", MAGIC, "gulch", FRIENDLY, 40000), -- Rune of Perfection
+    [21567] = Standing("trinket", ALL, "gulch", FRIENDLY, 40000), -- Rune of Duty
     [19514] = Standing("finger", PHYSICAL, "gulch", HONORED, 75000, "Alliance"), -- Protector's Band
     [19510] = Standing("finger", PHYSICAL, "gulch", HONORED, 75000, "Horde"), -- Legionnaire's Band
     [19522] = Standing("finger", MAGIC, "gulch", HONORED, 75000, "Alliance"), -- Lorekeeper's Ring
@@ -216,22 +240,16 @@ ns.PICKS = {
     [20057] = Standing("shoulder", WARRIOR, "basin", EXALTED, 123274, "Alliance"), -- Highlander's Plate Spaulders
     [20212] = Standing("shoulder", WARRIOR, "basin", EXALTED, 127540, "Horde"), -- Defiler's Plate Spaulders
     [20042] = Standing("waist", PALADIN, "basin", HONORED, 56972, "Alliance"), -- Highlander's Lamellar Girdle
-    [20177] = Standing("waist", PALADIN, "basin", HONORED, 58918, "Horde"), -- Defiler's Lamellar Girdle
     [20049] = Standing("feet", PALADIN, "basin", REVERED, 89975, "Alliance", FASTER), -- Highlander's Lamellar Greaves
-    [20181] = Standing("feet", PALADIN, "basin", REVERED, 89638, "Horde", FASTER), -- Defiler's Lamellar Greaves
     [20058] = Standing("shoulder", PALADIN, "basin", EXALTED, 123744, "Alliance"), -- Highlander's Lamellar Spaulders
-    [20184] = Standing("shoulder", PALADIN, "basin", EXALTED, 133178, "Horde"), -- Defiler's Lamellar Spaulders
     [20043] = Standing("waist", HUNTER, "basin", HONORED, 88066, "Alliance"), -- Highlander's Chain Girdle
     [20150] = Standing("waist", HUNTER, "basin", HONORED, 83877, "Horde"), -- Defiler's Chain Girdle
     [20050] = Standing("feet", HUNTER, "basin", REVERED, 136031, "Alliance", FASTER), -- Highlander's Chain Greaves
     [20154] = Standing("feet", HUNTER, "basin", REVERED, 128288, "Horde", FASTER), -- Defiler's Chain Greaves
     [20055] = Standing("shoulder", HUNTER, "basin", EXALTED, 184337, "Alliance"), -- Highlander's Chain Pauldrons
     [20158] = Standing("shoulder", HUNTER, "basin", EXALTED, 196466, "Horde"), -- Defiler's Chain Pauldrons
-    [20044] = Standing("waist", SHAMAN, "basin", HONORED, 88386, "Alliance"), -- Highlander's Mail Girdle
     [20195] = Standing("waist", SHAMAN, "basin", HONORED, 87729, "Horde"), -- Defiler's Mail Girdle
-    [20051] = Standing("feet", SHAMAN, "basin", REVERED, 136513, "Alliance", FASTER), -- Highlander's Mail Greaves
     [20199] = Standing("feet", SHAMAN, "basin", REVERED, 134092, "Horde", FASTER), -- Defiler's Mail Greaves
-    [20056] = Standing("shoulder", SHAMAN, "basin", EXALTED, 185045, "Alliance"), -- Highlander's Mail Pauldrons
     [20203] = Standing("shoulder", SHAMAN, "basin", EXALTED, 199928, "Horde"), -- Defiler's Mail Pauldrons
     [20045] = Standing("waist", ROGUE, "basin", HONORED, 73921, "Alliance"), -- Highlander's Leather Girdle
     [20190] = Standing("waist", ROGUE, "basin", HONORED, 71783, "Horde"), -- Defiler's Leather Girdle
@@ -256,14 +274,18 @@ ns.PICKS = {
     [20070] = Standing("mainhand", STAFF_USERS, "basin", EXALTED, 442362, "Alliance"), -- Sageclaw
     [20214] = Standing("mainhand", STAFF_USERS, "basin", EXALTED, 428268, "Horde"), -- Mindfang
     -- Darkspear Islands
+    [271903] = Standing("trinket", MAGIC, "islands", FRIENDLY, 69357, "Alliance", MANA), -- Enriched Seal
+    [272061] = Standing("trinket", MAGIC, "islands", FRIENDLY, 70578, "Horde", MANA), -- Darkspear Voodoo Seal
+    [271906] = Standing("trinket", ALL, "islands", FRIENDLY, 70106, "Alliance"), -- Volunteer's Lucky Seal
+    [272060] = Standing("trinket", ALL, "islands", FRIENDLY, 70335, "Horde"), -- Relentless Raider's Seal
     [271908] = Standing("finger", PHYSICAL, "islands", HONORED, 120578, "Alliance"), -- Theramore Signet
-    [272064] = Standing("finger", PHYSICAL, "islands", HONORED, 120578, "Horde"), -- Insurgent's Band
+    [272064] = Standing("finger", PHYSICAL, "islands", HONORED, 113345, "Horde"), -- Insurgent's Band
     [271913] = Standing("finger", MAGIC, "islands", HONORED, 111169, "Alliance"), -- Militant's Band
-    [272068] = Standing("finger", MAGIC, "islands", HONORED, 111169, "Horde"), -- Darkspear Signet
+    [272068] = Standing("finger", MAGIC, "islands", HONORED, 115038, "Horde"), -- Darkspear Signet
     [271917] = Standing("neck", MAGIC, "islands", HONORED, 112862, "Alliance"), -- Seal of the Expedition
-    [272072] = Standing("neck", MAGIC, "islands", HONORED, 112862, "Horde"), -- Darkspear Warding Pendant
+    [272072] = Standing("neck", MAGIC, "islands", HONORED, 116720, "Horde"), -- Darkspear Warding Pendant
     [271907] = Standing("back", MAGIC, "islands", HONORED, 90110, "Alliance"), -- Expeditionary's Cape
-    [272063] = Standing("back", MAGIC, "islands", HONORED, 84685, "Horde"), -- Darkspear Raider's Cloak
+    [272063] = Standing("back", MAGIC, "islands", HONORED, 84689, "Horde"), -- Darkspear Raider's Cloak
     [271924] = Standing("twohand", SHIELD_USERS, "islands", REVERED, 371475, "Alliance"), -- Rebels' Rugged Reaper
     [272079] = Standing("twohand", SHIELD_USERS, "islands", REVERED, 347545, "Horde"), -- Darkspear Raider's Reaper
     [271928] = Standing("mainhand", STAFF_USERS, "islands", REVERED, 301415, "Alliance"), -- Clever Expeditionary's Spellblade
@@ -276,8 +298,8 @@ ns.PICKS = {
     [272103] = Standing("shoulder", CLOTH, "islands", EXALTED, 124455, "Horde"), -- Darkspear Shoulderpads
     [271954] = Standing("shoulder", DRUID, "islands", EXALTED, 158370, "Alliance"), -- Theramore Shoulders
     [272104] = Standing("shoulder", DRUID, "islands", EXALTED, 156570, "Horde"), -- Darkspear Shoulders
-    [271955] = Standing("shoulder", LEATHER, "islands", EXALTED, 119219, "Alliance"), -- Theramore Pauldrons
-    [272105] = Standing("shoulder", LEATHER, "islands", EXALTED, 119219, "Horde"), -- Darkspear Pauldrons
+    [271955] = Standing("shoulder", LEATHER, "islands", EXALTED, 158959, "Alliance"), -- Theramore Pauldrons
+    [272105] = Standing("shoulder", LEATHER, "islands", EXALTED, 157161, "Horde"), -- Darkspear Pauldrons
     [271956] = Standing("shoulder", MAIL, "islands", EXALTED, 191775, "Alliance"), -- Theramore Epaulets
     [272106] = Standing("shoulder", MAIL, "islands", EXALTED, 189615, "Horde"), -- Darkspear Epaulets
     [271957] = Standing("shoulder", PALADIN, "islands", EXALTED, 223145, "Alliance"), -- Theramore Mantle
@@ -285,9 +307,9 @@ ns.PICKS = {
     [271959] = Standing("shoulder", PLATE, "islands", EXALTED, 224765, "Alliance"), -- Theramore Spaulders
     [272108] = Standing("shoulder", PLATE, "islands", EXALTED, 221460, "Horde"), -- Darkspear Spaulders
     [271940] = Standing("hands", PLATE, "islands", EXALTED, 151569, "Alliance"), -- Theramore Gauntlets
-    [272095] = Standing("hands", PLATE, "islands", EXALTED, 151569, "Horde"), -- Raider Gauntlets
-    [271945] = Standing("hands", CLOTH, "islands", EXALTED, 65750, "Alliance"), -- Theramore Handwraps
-    [272097] = Standing("hands", CLOTH, "islands", EXALTED, 65750, "Horde"), -- Raider Handwraps
+    [272095] = Standing("hands", PLATE, "islands", EXALTED, 141647, "Horde"), -- Raider Gauntlets
+    [271945] = Standing("hands", CLOTH, "islands", EXALTED, 87667, "Alliance"), -- Theramore Handwraps
+    [272097] = Standing("hands", CLOTH, "islands", EXALTED, 81107, "Horde"), -- Raider Handwraps
     [271948] = Standing("hands", LEATHER, "islands", EXALTED, 111630, "Alliance"), -- Theramore Gloves
     [272099] = Standing("hands", LEATHER, "islands", EXALTED, 102970, "Horde"), -- Raider Gloves
     [271950] = Standing("hands", SHAMAN, "islands", EXALTED, 121125, "Alliance"), -- Theramore Handguards

@@ -371,6 +371,7 @@ local S = {
     roundTime = nil,  -- seconds the last full round over the searchable items took (the banner's "a round takes")
     watchNext = 1,    -- round robin position in the watched items (FRV-151)
     watchSent = 0,    -- GetTime() of the last search of a watched item
+    watchAgain = nil, -- the watched item whose turn sent nothing: it gets the next one, in the middle of a round (FRV-1267)
     watchAsked = {},  -- [itemID] = GetTime() of the sniper's last search of it as a watched item (its log, below)
     fails = {},       -- [key] = { qty, expected, said } its last failure, whose chat line was said (FRV-373)
     soundAt = { Offer = {}, Purchase = {} }, -- [kind][key] = GetTime() of its last sound of that kind (FRV-560)

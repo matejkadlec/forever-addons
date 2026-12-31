@@ -298,7 +298,7 @@ H.test("a completed quest, a reached standing and an owned pick are shown as don
     Has(ns.PickLine(Entry(plan, BEADS), Name), "quest Falrin's Vendetta in Dire Maul is done")
     H.eq(Entry(plan, PENDANT).progress.ready, true)
     Has(ns.PickLine(Entry(plan, PENDANT), Name),
-        "Honored with the Stormpike Guard: reached, you can buy it for about 7g 16s")
+        "Honored with the Stormpike Guard: reached, you can buy it for about 6g 44s")
     H.eq(plan.beaten[1].pick.id, PENDANT, "a done quest beats nothing")
     H.eq(Entry(plan, FURS).state, "owned")
     H.eq(InPlan(plan, CLOAK), false, "the better cloak is in the bags")
@@ -467,7 +467,8 @@ H.test("the window: listed with the Reals, selected, left out by the row's menu 
             if frame.line and frame:IsShown() then
                 local line = frame.line
                 lines[#lines + 1] = line.header and "# " .. line.header or line.text
-                    or frame.name:GetText() .. " | " .. frame.note:GetText()
+                    or frame.name:GetText() .. (frame.gain:GetText() ~= "" and " " .. frame.gain:GetText() or "")
+                        .. " | " .. frame.note:GetText()
                 if line.id and not rows[line.id] then rows[line.id] = frame end
             end
         end
@@ -491,9 +492,12 @@ H.test("the window: listed with the Reals, selected, left out by the row's menu 
         end
     end
     local text, rows = List()
-    Has(text, "# Also worth getting (you have 32 of 165 Reals)")
-    Has(text, "Howler's Furs | Back, +")
-    Has(text, "43 Reals to go")
+    Has(text, "Also worth getting: Howler's Furs and 2 more", "below the aim")
+    Has(text, "# Also worth getting: for reputation\nStormpike Soldier's Pendant +16.0 | Neck, Honored with the Stormpike "
+        .. "Guard: 2,150 reputation to go")
+    Has(text, "# Also worth getting: for Reals (you have 32 of 165)\nHowler's Furs +")
+    Has(text, " | Back, 43 Reals to go")
+    Has(text, "# Also worth getting: from quests\nBeads of Ogre Might +")
     Has(text, "# Left out")
     Has(text, "Howler's Furs is better: 43 Reals to go")
     rows[FURS].scripts.OnEnter(rows[FURS])
@@ -504,6 +508,28 @@ H.test("the window: listed with the Reals, selected, left out by the row's menu 
     Has(text, "so that left the plan")
     Has(text, "Reals 32 of 75")
     Has(text, "Pix Xizzix")
+    -- a pick for a standing (FRV-1256): its vendor in the row and beside it, the price then, the games and the marks
+    H.eq(rows[PENDANT].place:GetText(), "Thanthaldis Snowgleam, Alterac Mountains, about 6g 44s")
+    rows[PENDANT].scripts.OnClick(rows[PENDANT], "LeftButton")
+    text = Detail()
+    Has(text, "Neck, Reputation reward")
+    Has(text, "How many Alterac Valley games that takes is shown after 3 games of yours")
+    Has(text, "Handing in 3 Alterac Valley marks gives 100 reputation too, and so do its quests (Quests tab)")
+    Has(text, "Costs about 6g 44s")
+    Has(text, "Reputation 6,850 of 9,000")
+    Has(text, "Thanthaldis Snowgleam, Alterac Mountains (39.5, 81.8)")
+    -- the line below the aim goes to them
+    local top
+    for _, frame in ipairs(made) do top = frame.line and frame.line.toPicks and frame or top end
+    top.scripts.OnEnter(top)
+    Has(table.concat(env.tip, "\n"), "Stormpike Soldier's Pendant: 2,150 reputation to go")
+    local scrolled
+    local tab = env.ForeverPvPGearingFrame.pages[1]
+    function tab.scroll:SetVerticalScroll(to) scrolled = to end
+    function tab.scroll:GetVerticalScrollRange() return 1000 end
+    top.scripts.OnClick(top, "LeftButton")
+    H.eq(scrolled, tab.picksAt)
+    H.eq(scrolled > 0, true, "below the aim")
     rows[CLOAK].scripts.OnClick(rows[CLOAK], "LeftButton")
     Has(Detail(), "It left the plan: Howler's Furs is better")
     rows[FURS].scripts.OnClick(rows[FURS], "RightButton")
@@ -524,4 +550,216 @@ H.test("the window: listed with the Reals, selected, left out by the row's menu 
     ns.SetOption("includePicks", false)
     env.Advance(2)
     H.eq((List()):find("Also worth getting", 1, true), nil)
+end)
+
+--------------------------------------------------------------------------------
+-- The battlegrounds' own vendors (FRV-1256)
+--------------------------------------------------------------------------------
+
+local RODRIGO, BAND, QUIVER, POUCH = 21563, 19514, 19319, 19320
+
+local function Other(plan, id)
+    for _, entry in ipairs(plan.others) do
+        if entry.id == id then return entry end
+    end
+    return nil
+end
+
+-- A hunter who wears the maintainer's two rings
+local function Rings(ns, picks, over)
+    local state = Hunter(ns, picks, over)
+    state.worn[3] = { slot = "finger", item = 272408, value = 35.4 }
+    state.worn[4] = { slot = "finger", item = 17713, value = 27 }
+    return state
+end
+
+H.test("every pick for a battleground's standing has a vendor of the player's faction, with its place", function()
+    local ns = Load()
+    for _, faction in ipairs({ "Alliance", "Horde" }) do
+        for _, key in pairs(ns.BATTLEGROUND_REPUTATION) do
+            local vendor, npc = ns.VendorOf(key, faction)
+            Truthy(vendor and vendor.faction == faction and ns.VENDORS[npc] == vendor, key .. " " .. faction)
+            Has(ns.VendorPlace(vendor), vendor.name .. ", " .. ns.L.PLACES[vendor.place or vendor.map])
+            H.eq(vendor.unverified ~= true, npc == 13217 or npc == 15127, vendor.name .. ": seen in the game or not")
+        end
+    end
+    H.eq(ns.VendorOf("real").name, "Pix Xizzix", "no other vendor for Reals")
+    for id, pick in pairs(ns.PICKS) do
+        Truthy(not pick.effect or (ns.L.PICK_EFFECTS[pick.effect] and ns.L.PICK_WHY[pick.slot]), "the effect of " .. id)
+    end
+end)
+
+H.test("a ring against the two worn, and why a pick is not listed", function()
+    local ns = Load()
+    ns.PICKS[RODRIGO].classes = { HUNTER = true }
+    NAMES[17713], NAMES[RODRIGO] = "Blackstone Ring", "Don Rodrigo's Band"
+    local plan = ns.MakePlan(Rings(ns, { Pick(ns, JULIO, 38), Pick(ns, RODRIGO, 37), Pick(ns, BAND, 22.9),
+        Pick(ns, STALWART, 15), Pick(ns, PENDANT, 9) }))
+    H.eq(string.format("%.1f", Entry(plan, JULIO).gain), "11.0")
+    H.eq(ns.AgainstText(Entry(plan, JULIO), Name), "+11.0 against your Blackstone Ring, +2.6 against your Cutthroat's Signet")
+    H.eq(Entry(plan, RODRIGO), nil, "the two bands exclude each other")
+    H.eq(ns.PickWhyText(Other(plan, RODRIGO), Name), "you can have only one of it and Don Julio's Band, which is better for you")
+    H.eq(ns.PickWhyText(Other(plan, BAND), Name), "4.1 less than your Blackstone Ring")
+    H.eq(ns.PickWhyText(Other(plan, STALWART), Name), "no better than your item 1")
+    H.eq(ns.PickWhyText(Other(plan, PENDANT), Name), "1.0 less than your item 2")
+    -- one band owned: the other one is compared with it
+    plan = ns.MakePlan(Rings(ns, { Pick(ns, JULIO, 38, nil, { owned = true }), Pick(ns, RODRIGO, 37) }))
+    H.eq(ns.PickWhyText(Other(plan, RODRIGO), Name), "you can have only one of it and Don Julio's Band, which is better for you")
+end)
+
+H.test("more than two gains for a slot, a set's bonus and the hands have their own reasons", function()
+    local ns = Load()
+    local function Why(over)
+        local entry = { slot = "finger", value = 5, gain = 0 }
+        for key, value in pairs(over) do entry[key] = value end
+        entry.why = ns.PickWhy(entry, JULIO)
+        return ns.PickWhyText(entry, Name)
+    end
+    H.eq(Why({ gain = 2.1 }), "+2.1, but Don Julio's Band is better for you")
+    H.eq(Why({ breaks = true, rivals = { { item = 1, value = 9 } } }), "it would break a set bonus you wear")
+    H.eq(Why({}), "no better than what you hold now")
+end)
+
+H.test("the PvP trinket is not what another trinket is compared with", function()
+    local ns = Load()
+    local state = Hunter(ns, { Pick(ns, ASSISTANT, 4) }, { trinketFirst = true, skip = {} })
+    state.worn[3] = { slot = "trinket", item = TRINKET, value = 0 }
+    state.worn[4] = { slot = "trinket", item = 5, value = 10 }
+    H.eq(ns.PickWhyText(Other(ns.MakePlan(state), ASSISTANT), Name), "6.0 less than your item 5")
+end)
+
+H.test("a quiver has no worth: listed for its weapon, and the plan's purchases stay as they are", function()
+    local ns = Load()
+    local before = ns.MakePlan(Hunter(ns, nil))
+    local plan = ns.MakePlan(Hunter(ns, { Pick(ns, QUIVER, 0, nil, { effect = "ranged_speed", unfit = false }),
+        Pick(ns, POUCH, 0, nil, { effect = "ranged_speed", unfit = true }), Pick(ns, JULIO, 0.01) }))
+    H.eq(#plan.picks, 0)
+    H.eq(#plan.steps, #before.steps)
+    for i, step in ipairs(plan.steps) do H.same(step.items, before.steps[i].items, "step " .. i) end
+    local groups = ns.PickGroups(plan)
+    H.eq(#groups, 1, "for reputation")
+    H.eq(#groups[1].entries .. " " .. groups[1].entries[1].id, "1 " .. QUIVER, "the one for his weapon")
+    H.eq(ns.PickWhyText(Other(plan, POUCH), Name), "it is for guns, not for your weapon")
+end)
+
+H.test("the groups: reputation, Reals, quests, each the best gain first; the line below the aim", function()
+    local ns = Load()
+    local plan = ns.MakePlan(Rings(ns, { Pick(ns, BEADS, 14), Pick(ns, FURS, 26.3), Pick(ns, SIGNET, 36), Pick(ns, PENDANT, 12),
+        Pick(ns, JULIO, 38) }, { skip = { [TRINKET] = true, [CLOAK] = true, [NECK] = true } }))
+    local text = {}
+    for _, group in ipairs(ns.PickGroups(plan)) do
+        for _, entry in ipairs(group.entries) do text[#text + 1] = group.source .. " " .. Name(entry.id) end
+    end
+    H.same(text, { "reputation Don Julio's Band", "reputation Stormpike Soldier's Pendant", "real Howler's Furs",
+        "real Cutthroat's Signet", "quest Beads of Ogre Might" })
+    local top, tip = ns.PicksTop(plan, Name)
+    H.eq(top, "Also worth getting: Howler's Furs and 4 more")
+    H.eq(#tip, 7, "a heading, the picks and what a click does")
+    H.eq(ns.PicksTop({ picks = {}, others = {} }, Name), nil, "nothing to tell")
+    H.eq((ns.PicksTop({ picks = { Entry(plan, JULIO) } }, Name)), "Also worth getting: Don Julio's Band")
+end)
+
+H.test("the games to go go by the player's own reputation a game", function()
+    local ns = Load()
+    local function Ways(have, games)
+        return ns.StandingWays({ id = JULIO, progress = ns.PickProgress(JULIO, "Alliance", { standings = { [STORMPIKE] = have } }, {}) },
+            "Alliance", games)
+    end
+    local games = {}
+    for i = 1, 2 do games[i] = { battleground = 1, result = "win", reputation = 500 } end
+    Has(Ways(10440, games)[1], "is shown after 3 games of yours")
+    games[3] = { battleground = 1, result = "loss", reputation = 560 }
+    games[4] = { battleground = 1, result = "left", reputation = 10 }
+    games[5] = { battleground = 2, result = "win", reputation = 35 }
+    games[6] = { battleground = 1, result = "win" }
+    H.eq(Ways(10440, games)[1], "About 61 Alterac Valley games, at the 520 reputation a game gives you")
+    H.eq(Ways(41900, games)[1], "About 1 Alterac Valley game, at the 520 reputation a game gives you")
+    H.same(Ways(42000, games), {}, "reached")
+    H.same(ns.StandingWays({ id = FURS, progress = ns.PickProgress(FURS, "Alliance", {}, {}) }, "Alliance", games), {})
+end)
+
+H.test("a long faction's name leaves the line before the reputation does", function()
+    local ns = Load()
+    local notes, places = ns.StandingLines({ id = JULIO, progress = ns.PickProgress(JULIO, "Alliance", {}, {}) }, "Alliance")
+    H.same(notes, { "Finger, Exalted with the Stormpike Guard: 42,000 reputation to go",
+        "Finger, Exalted with the Stormpike Guard: 42,000 to go", "Finger, Exalted: 42,000 reputation to go" })
+    H.same(places, { "Thanthaldis Snowgleam, Alterac Mountains, about 68g", "Thanthaldis Snowgleam, about 68g" })
+end)
+
+H.test("a vendor's offer corrects the list: the price at Neutral and the standing its tooltip asks for", function()
+    local ns, env = Load(nil, nil, Client)
+    env.FireEvent("PLAYER_ENTERING_WORLD")
+    env.Advance(4)
+    env.standing = 10440
+    env.FireEvent("UPDATE_FACTION")
+    env.Advance(1)
+    env.ITEM_REQ_REPUTATION, env.FACTION_STANDING_LABEL7 = "Requires %s - %s", "Revered"
+    env.GetMerchantNumItems = function() return 1 end
+    env.GetMerchantItemID = function() return JULIO end
+    env.GetMerchantItemLink = function() return nil end
+    env.C_MerchantFrame = { GetItemInfo = function()
+        return { price = 900000, hasExtendedCost = false, isPurchasable = true }
+    end }
+    env.C_Item.IsItemDataCachedByID = function() return env.cached end
+    env.C_TooltipInfo = { GetMerchantItem = function()
+        return { lines = { { leftText = "Don Julio's Band" }, { leftText = "Requires Stormpike Guard - Revered" } } }
+    end }
+    local _, unread = ns.ReadMerchant()
+    H.eq(unread, 1, "its tooltip has not loaded")
+    H.eq(ns.GetStore().picks[JULIO].gold, 1000000, "10% off at Honored")
+    env.cached = true
+    _, unread = ns.ReadMerchant()
+    H.eq(unread, 0)
+    H.eq(ns.GetStore().picks[JULIO].standing, 7)
+    H.eq(next(ns.GetStore().prices), nil, "no price of a reward")
+    local progress = ns.PickProgress(JULIO, "Alliance", ns.GetCharacter(), {}, ns.GetStore().picks)
+    H.eq(progress.standing .. " " .. progress.left .. " " .. progress.gold, "7 10560 900000")
+end)
+
+H.test("a quiver in use counts as owned", function()
+    local ns, env = Load(nil, nil, function(new)
+        Client(new)
+        new.C_Container.ContainerIDToInventoryID = function(bag) return 30 + bag end
+        new.GetInventoryItemID = function(_, slot) return slot == 34 and QUIVER or nil end
+    end)
+    env.FireEvent("PLAYER_ENTERING_WORLD")
+    env.Advance(4)
+    H.eq(ns.GetCharacter().bags[QUIVER], 1)
+end)
+
+H.test("the picks not worth it are folded at the end, each with its reason", function()
+    local made = {}
+    local ns, env = Load(nil, nil, function(new)
+        Client(new)
+        new.GetInventoryItemID = function(_, slot) return slot == 2 and BEADS or nil end
+        local create = new.CreateFrame
+        new.CreateFrame = function(...)
+            made[#made + 1] = create(...)
+            return made[#made]
+        end
+    end)
+    env.FireEvent("PLAYER_ENTERING_WORLD")
+    env.Advance(4)
+    FailLoads(env)
+    env.SlashCmdList.FPG("")
+    local function Row(what)
+        for _, frame in ipairs(made) do
+            if frame.line and frame:IsShown() and (frame.line.id == what or frame.line[what]) then return frame end
+        end
+        return nil
+    end
+    H.eq(Row(PENDANT), nil, "folded")
+    Has(Row("fold").text:GetText(), "+ Other gear not bought with Honor (1)")
+    Row("fold").scripts.OnClick(Row("fold"), "LeftButton")
+    local row = Row(PENDANT)
+    Has(row.note:GetText(), "less than your Beads of Ogre Might")
+    row.scripts.OnClick(row, "LeftButton")
+    local found
+    for _, frame in ipairs(made) do
+        if frame.needs and frame.lines then found = frame.lines[1]:GetText() end
+    end
+    Has(found, "Not worth it for you now: ")
+    ns.ToggleWindow()
+    ns.ToggleWindow()
+    H.eq(Row(PENDANT), nil, "closed with the window")
 end)

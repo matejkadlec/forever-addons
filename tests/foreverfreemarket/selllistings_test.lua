@@ -39,7 +39,7 @@ local ITEMS = { [SWORD] = { name = "Gladius", stack = 1, vendor = 300, class = 2
     [GORILLA] = { name = "Gladius of the Gorilla", bonus = 6660 }, [BOAR] = { name = "Gladius of the Boar", bonus = 6661 } } } }
 
 -- The whole AddOn at the test AH, with 20 cloth, a bag, a sword of each variant and 5 soulbound leather (slots 1 to 5).
--- w.ah = the test AH's world; w.List puts listings there; w.Mute(true): the client takes searches and sends none
+-- w.ah = the test AH's world; w.List puts listings there; w.Silent(true): no search is answered, the throttle stays free
 local function World(options)
     -- (no Undercut scan of your own auctions when the AH opens: that is Cancelling's)
     local o = { seed = 734, frame = 0.1, money = 10000000, strict = true, items = ITEMS, settings = { undercutOnOpen = false } }
@@ -77,7 +77,7 @@ local function World(options)
         end
         ah.List(id, others)
     end
-    function w.Mute(on) ah.o.mute.search = on and 1 or nil end
+    function w.Silent(on) ah.o.silent.search = on and 1 or nil end
     -- the searches that were asked for: "page 2589" by Blizzard's own page, "tab 2589" by the AddOn
     function w.Sent()
         local out = {}
@@ -286,13 +286,13 @@ H.test("sell listings: a variant's row lists that variant, before a check its sn
     for _, row in ipairs(w.FM.TableRowsOf("sell", nil, w.FM.AHPageView("sell"))) do
         if row.link == gorilla then id = row.id elseif row.link == boar then other = row.id end
     end
-    w.Mute(true)
+    w.Silent(true)
     w.Select(id)
     H.same({ w.Lines(), w.Info() }, { "old4800x0", "Snapshot of 2m ago  ·  not checked live" }, "the snapshot's cheapest of it")
     w.Typed(4900)
     H.eq(w.Foot(), "Others list cheaper than your price", "(it has no count)")
     w.Wait(10)
-    w.Mute(false)
+    w.Silent(false)
     w.FM.sellState.form.priceSet = nil
     w.List(SWORD, { { 5100, 1, variant = BOAR }, { 5200, 1, variant = GORILLA }, { 5300, 1, variant = GORILLA },
         { 5400, 1, true, variant = GORILLA } })
@@ -311,7 +311,7 @@ H.test("sell listings: until a check the snapshot's levels, dimmed; a click sets
     w.Snapshot(CLOTH, { { 100, 30 }, { 130, 10, true }, { 150, 8 } })
     w.OpenAH()
     w.Open()
-    w.Mute(true)
+    w.Silent(true)
     w.Select(C)
     H.same({ w.Lines(), w.Info() }, { "old100x30 own130x10* old150x8", "Snapshot of 2m ago  ·  not checked live" }, "the snapshot's")
     H.same({ w.Panel().box.rows[1].alpha, w.Panel().refresh.enabled }, { 0.5, true }, "dimmed, Refresh checks them")
@@ -393,12 +393,12 @@ H.test("sell listings: Refresh of a long list keeps its price until the new answ
     w.Select(C)
     w.Wait(10)
     H.same({ w.Button(), w.Box() }, { "Post", 99 }, "priced from its first batch")
-    w.Mute(true)
+    w.Silent(true)
     w.Refresh()
     w.Wait(0.2)
     H.same({ #w.Sent(), w.Button(), w.Box(), w.Lines() }, { 2, "Post (off)", 99, "level100x30" }, "not back to the snapshot")
     w.Wait(20)
-    w.Mute(false)
+    w.Silent(false)
     w.List(CLOTH, { { 90, 30 }, { 200, 50 } })
     w.Refresh()
     w.Wait(3)

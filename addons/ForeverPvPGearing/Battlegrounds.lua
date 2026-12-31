@@ -2,7 +2,7 @@ local _, ns = ...
 
 -- The battleground log (FRV-679): every game from the moment the player enters to the one they leave, with what it
 -- gave, read from the Honor, marks and Rank Points before and after it. No event tells an AddOn what a game paid in a
--- form it may read, and chat is never read for it. The records and the rates made of them are in Core.lua; here are
+-- form it may read, and chat is never read for it. The records and the rates made of them are in Games.lua; here are
 -- the events, the queue's wait, the result, the player's scoreboard row, the chat line after a game, /fpg games and
 -- /fpg rates. The calls are in docs/forever-api-notes.md, PvP: no one of them is restricted, every answer can be
 -- hidden (the scoreboard is while a match runs).
