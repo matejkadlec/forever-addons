@@ -68,8 +68,7 @@ end
 -- The client loads the item's data (its stack size tells the kind)
 function FM.SearchLoadItem(key)
     local itemID = FM.ItemIDFromKey(key)
-    local load = C_Item and C_Item.RequestLoadItemDataByID
-    if itemID and load then pcall(load, itemID) end
+    if itemID then FM.LoadItemData(itemID) end
 end
 
 ---------------------------------------------------------------- the searches

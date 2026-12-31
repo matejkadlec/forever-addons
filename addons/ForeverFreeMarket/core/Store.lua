@@ -687,7 +687,7 @@ local function PumpNames()
     while sent < NAME_REQUESTS_PER_TICK and #nameQueue > 0 do
         local itemID = table.remove(nameQueue)
         namePending[itemID] = true
-        pcall(C_Item.RequestLoadItemDataByID, itemID)
+        FM.LoadItemData(itemID)
         sent = sent + 1
     end
     if #nameQueue > 0 then

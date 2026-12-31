@@ -824,7 +824,7 @@ H.test("search queue: a late answer is credited to the search it answers, one af
     H.eq(FM.SearchRequestState("19043"), "sent", "(before the answer)")
     w.After(1, 7)
     local log = FM.R().searchLog
-    H.eq(log[1], "10,19043,sell,i,,key,no answer,,,search:1 s0,,", "what else went on at the AH")
+    H.eq(log[1], "10,19043,sell,i,,key,no answer,,,search:1 s0,,,,,", "what else went on at the AH")
     H.eq(w.Keys()[2], "sell 19043 0", "(another form)")
     H.same({ FM.Split(log[2], ",")[6], FM.Split(log[2], ",")[7] }, { "key", "rows" }, "the answer is the first search's")
     w.Quiet()

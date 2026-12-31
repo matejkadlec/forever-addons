@@ -13,7 +13,9 @@
 --     AH does not find twice is left out. A click the client dropped: Buy on at once
 --   * the client sells only from its last item search (FRV-1123): another item searched, the row is looked up again before
 --     Buy is on, by itself until a minute after the last click here, then by the button ("Check"); a click the client did not
---     take is looked up again too, after two in a row the window opens the item in the AH's own window
+--     take is looked up again too where the client does not say whether it knows the auction, after two in a row the window opens
+--     the item in the AH's own window; one ignored on an auction it knows needs one more click and nothing else, and an auction
+--     it does not know is not clicked but looked up again (FRV-1265)
 --   * while a purchase of another listing is on its way Buy is off and the window says why; it follows within a second when
 --     that one begins or ends, without a click or a new search (FRV-1045)
 --   * the game blocking PlaceBid turns Buy off for the session and offers the item on the Buy tab (FRV-503)
@@ -444,8 +446,9 @@ H.test("upgrade buy: an unclear click on another variant of the item: that varia
     end
 end)
 
-H.test("upgrade buy: a click the client did not take is looked up again, after two the AH's own window; one it dropped: Buy on at once (FRV-1034, FRV-1123)", function()
+H.test("upgrade buy: a click the client did not take, which does not say what it knows, is looked up again, after two the AH's own window; one it dropped: Buy on at once (FRV-1034, FRV-1123)", function()
     local FM, env, ah, w = Load()
+    w.Lacks("GetAuctionInfoByID")
     local row = Row(FM)
     ah.List(Auction(3, "12733", 8800))
     FM.UpgradeBuyOpen(row)
@@ -637,4 +640,40 @@ H.test("upgrade buy: the item's tooltip keeps Pawn's lines when the item's data 
     env.GameTooltip:RefreshData()
     env.GameTooltip:RefreshData()
     H.same(w.tip.lines, { "(the item's data)", "Pawn: SetHyperlink " .. Plain(row.link) }, "once again under the new lines")
+end)
+
+H.test("upgrade buy: a click the game ignored on an auction it knows needs one more, no search and no lock (FRV-1265)", function()
+    local FM, env, ah, w = Load()
+    ah.List(Auction(3, "12733", 8800))
+    FM.UpgradeBuyOpen(Row(FM))
+    Answer(FM, env, ah)
+    for i = 1, 4 do
+        w.nextMute.bid = true
+        ah.Buy()
+        w.Run(0.1)
+        local state = FM.UpgradeBuyState()
+        H.same({ state.state, state.buy, #ah.sent, #ah.Bids(), Plain(state.line2):find("The game ignored the click: click Buy again", 1, true) ~= nil },
+            { "found", true, 1, i, true }, "click " .. i .. ": " .. Plain(state.line2))
+    end
+    ah.Buy()
+    ah.Till("AUCTION_HOUSE_PURCHASE_COMPLETED")
+    H.eq(w.server.bought[1].id, 3, "the next one buys")
+end)
+
+H.test("upgrade buy: an auction the game does not know is not clicked but looked up again (FRV-1265)", function()
+    local FM, env, ah, w = Load()
+    ah.List(Auction(3, "12733", 8800))
+    FM.UpgradeBuyOpen(Row(FM))
+    Answer(FM, env, ah)
+    w.unknown[3] = true
+    ah.Buy()
+    w.Run(0.1)
+    local state = FM.UpgradeBuyState()
+    H.same({ #ah.Bids(), #ah.sent, state.buy, Plain(state.line2 or ""):find("did not take", 1, true) }, { 0, 2, false, nil }, "searched, not clicked")
+    w.unknown[3] = nil
+    Answer(FM, env, ah)
+    H.eq(FM.UpgradeBuyState().buy, true, "then Buy is on")
+    ah.Buy()
+    ah.Till("AUCTION_HOUSE_PURCHASE_COMPLETED")
+    H.eq(w.server.bought[1].id, 3, "and buys")
 end)

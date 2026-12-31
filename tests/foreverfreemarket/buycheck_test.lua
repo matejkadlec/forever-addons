@@ -226,7 +226,9 @@ H.test("an item of unknown kind: its data first, then the item search, no plain 
     H.same({ w.Sent(), w.loaded, w.Line() }, { "", BAG, "Loading the item's data..." }, "the client is asked for its data first")
     w.Wait(3)
     H.eq(w.Sent(), "item 4499", "still unknown: the item search")
-    H.same({ w.Row().live, w.Row().cheapest, w.Button() }, { true, 9000, "Buy 1" }, "live")
+    H.same({ w.Row().live, w.Row().cheapest, w.Line() }, { true, 9000, "Loading the item..." }, "live; Buy waits for the item (FRV-1265)")
+    w.Wait(3)
+    H.eq(w.Button(), "Buy 1", "on without it after 3 s")
     H.eq(w.Ends(), "item rows", "the trace")
 end)
 
@@ -237,7 +239,7 @@ H.test("an item of unknown kind whose data comes in time: the search that fits i
     w.Send({ key = tostring(CLOTH), need = 20 })
     w.Wait(1)
     H.eq(w.Sent(), "", "it waits")
-    w.unloaded[CLOTH] = nil
+    w.unloaded[CLOTH], w.unnamed = nil, nil
     w.Wait(3)
     H.same({ w.Sent(), w.Row().live, w.Button() }, { "plain 2589", true, "Buy 20" }, "a stackable good: the plain search")
 end)
@@ -262,6 +264,8 @@ H.test("an item of unknown kind the item search does not find: the plain search 
     w.nextMute.search = true
     w.Send({ key = tostring(CLOTH), need = 20 })
     w.Wait(8)
+    w.unnamed = nil
+    w.Wait(1)
     H.same({ w.Sent(), w.Row().live, w.Row().cheapest, w.Button() }, { "item 2589, plain 2589", true, 90, "Buy 20" },
         "found the second time")
 end)
@@ -1222,8 +1226,10 @@ H.test("an item listed with and without a suffix: Buy only on the list of the au
         w.Wait(20)
         H.eq(#w.Asked() - n <= 4, true, case .. ": and no search without end")
     end
-    -- one ignored click on the one without a suffix: its own key alone is searched again, then Buy
+    -- one click not taken on the one without a suffix, by a client that does not say whether it knows the auction: its own
+    -- key alone is searched again, then Buy
     local w = Client({ { 5000, PLAIN }, { 5100, GORILLA }, { 5200, BOAR } })
+    w.Lacks("GetAuctionInfoByID")
     w.FM.MarkVariants(tostring(SWORD)) -- (a scan saw its variants)
     w.Send(Gear(w))
     w.Wait(8)

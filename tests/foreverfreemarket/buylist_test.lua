@@ -6,9 +6,16 @@
 --     until 60 s after the last click on the tab, the tab hidden or a stackable item selected; your own click on Check all goes
 --   * another item searched by anyone: Buy and Bid go off, the row is searched again without a click and the next click buys;
 --     after the 60 s the button reads "Check" and one click brings Buy back
---   * a click the client did not take: the item is searched again without a click, then the bar asks for the next one; after
---     two in a row the button is "Open in the AH" until Refresh, a click on the row or another item
---   * Need 1 never buys two, also when the answer to such a click comes late after all
+--   * a click the game ignored although it knows the auction (FRV-1265): Buy stays on, no search, no lock; the bar asks for one
+--     more click and from the fifth in a row on shows "Open in the AH" beside Buy
+--   * an auction the game does not know is not clicked: the item is searched again without a word of anything wrong
+--   * a client that does not say what it knows: the item is searched again after such a click, then the bar asks for the next one;
+--     after two in a row the button is "Open in the AH" until Refresh, a click on the row or another item
+--   * Buy waits for an item the client has not loaded, 3 s at most, and asks for it twice a second at most
+--   * the bar says while the deep scan's list still loads
+--   * Need 1 never buys two single auctions, also when the answer to such a click comes late after all; nor two of one row where
+--     the client does not say what it knows. (Where it does, a second click takes the row's next one: in the live client's log
+--     none of 21 calls without a throttle event was answered later or cost gold, FRV-1264)
 --   * several auctions in a row: one click each, none waits for a search
 --   * R.buyLog has what the client's list was at the click
 -- Whether the live client works like the test AH is the in-game test's job.
@@ -217,8 +224,15 @@ H.test("another item searched by anyone: Buy and Bid go off, the row is searched
     H.same(w.Bought(), { 11 }, "and Buy buys")
 end)
 
-H.test("a click the client did not take: the item is searched again without a click, the second one buys", function()
-    local w = World()
+-- A client that does not say whether it knows an auction
+local function Silent(options)
+    local w = World(options)
+    w.ah.Lacks("GetAuctionInfoByID")
+    return w
+end
+
+H.test("a click not taken by a client that does not say what it knows: the item is searched again without a click, the second one buys", function()
+    local w = Silent()
     w.Show(Sword())
     w.ah.nextMute.bid = true
     w.ah.nextLate.search = 0.4
@@ -234,8 +248,8 @@ H.test("a click the client did not take: the item is searched again without a cl
     H.eq(w.Said("click again"), 0, "it never asks for the same click")
 end)
 
-H.test("a client that takes no click: after two the button opens the item in the AH; Refresh or another item brings Buy back", function()
-    local w = World()
+H.test("such a client that takes no click: after two the button opens the item in the AH; Refresh or another item brings Buy back", function()
+    local w = Silent()
     w.Show(Sword(), { key = tostring(BELT), need = 1, upTo = 600 })
     w.ah.o.mute.bid = 1
     for _ = 1, 2 do
@@ -268,7 +282,7 @@ H.test("a client that takes no click: after two the button opens the item in the
     w.Wait(2)
     H.eq(w.Button(), "Buy 1", "another item")
     -- one that was taken in between: the count starts anew
-    w = World()
+    w = Silent()
     w.Show(Sword(3))
     for _, ignored in ipairs({ true, false, true }) do
         w.ah.nextMute.bid = ignored
@@ -281,7 +295,7 @@ end)
 H.test("Need 1 buys one, also when a click the client seemed not to take is answered late", function()
     for _, late in ipairs({ 0.2, 0.5, 0.9, 1.5, 3 }) do
         for _, auctions in ipairs({ { { 11, 500 }, { 12, 520 } }, { { 11, 500, 2 }, { 12, 520 } } }) do
-            local w = World({ swords = auctions })
+            local w = (auctions[1][3] and Silent or World)({ swords = auctions })
             w.Show(Sword())
             w.ah.nextMute.bid = late
             w.Press()
@@ -357,4 +371,216 @@ H.test("the list by variant: another \"of the ...\" of the item is another list,
     api.SendSearchQuery(Key(61))
     w.ah.Settle()
     H.same({ FM.ListShows(tostring(SWORD), ""), FM.ListBonus(tostring(SWORD), "") }, { false, "s0" }, "shown: a request of it alone")
+end)
+
+---------------------------------------------------------------- a click the game ignores (FRV-1265)
+
+local IGNORED = "The game ignored the click: click Buy again."
+
+H.test("a click the game ignored on an auction it knows: Buy stays on, no search, no lock; one more click is all", function()
+    local w = World()
+    w.Show(Sword())
+    w.ah.o.mute.bid = 1
+    local searched = w.Count(SWORD)
+    for i = 1, 7 do
+        w.Press()
+        w.Wait(0.2)
+        H.same({ #w.Bids(), w.Button(), w.Count(SWORD) - searched, (w.Line():find(IGNORED, 1, true)) }, { i, "Buy 1", 0, 1 }, "click " .. i .. ": " .. w.Line())
+        H.same({ w.Bar().openAH:IsShown(), w.Line():find("\"Open in the AH\" lists it on the Auction House's own Buy page.", 1, true) ~= nil }, { i >= 5, i >= 5 },
+            "click " .. i .. ": the AH's own window from the fifth on")
+        H.eq(w.FM.buyState.lines[1].state, "buy", "its line stays as it was")
+    end
+    H.eq(w.Said("Checking the listing"), 0, "nothing is checked")
+    w.ah.Click(w.Bar().openAH, "Open in the AH")
+    H.eq(w.ah.Calls("SearchForItemKeys")[1].args[1].itemID, SWORD, "the button beside Buy opens it")
+    -- the game takes them again
+    w = World()
+    w.Show(Sword(2))
+    w.ah.o.mute.bid = 1
+    for _ = 1, 5 do
+        w.Press()
+        w.Wait(0.2)
+    end
+    w.ah.o.mute.bid = nil
+    w.Press()
+    w.Answered()
+    H.same({ w.Bought(), w.Bar().openAH:IsShown(), w.Button() }, { { 11 }, false, "Buy 1" }, "bought: the count is over")
+    w.ah.nextMute.bid = true
+    w.Press()
+    w.Wait(0.2)
+    H.eq(w.Bar().openAH:IsShown(), false, "it starts anew")
+end)
+
+H.test("a bid the game ignored: the bar asks for Bid again, no search", function()
+    local w = World({ swords = { { 11, 500, 1, 400 }, { 12, 520 } } })
+    w.Show(Sword())
+    H.eq(w.FM.BuyLineClick(w.FM.buyState.lines[1]), true, "(the auction selected)")
+    w.Wait(0.6)
+    local searched = w.Count(SWORD)
+    w.ah.nextMute.bid = true
+    w.ah.Click(w.Bar().bid, "Bid")
+    w.Wait(0.2)
+    H.same({ w.Line():find("The game ignored the click: click Bid again.", 1, true), w.Bar().bid.enabled, w.Count(SWORD) - searched }, { 1, true, 0 }, w.Line())
+    w.ah.Click(w.Bar().bid, "Bid")
+    w.Answered()
+    H.eq(#w.ah.server.bids, 1, "the next one is taken")
+end)
+
+H.test("a row of equal auctions: two clicks within a second buy two, nothing wrong is said", function()
+    local w = World({ swords = { { 11, 500, 3 }, { 12, 520 } } })
+    w.Show(Sword(2))
+    local at = w.env.clock
+    w.Press()
+    w.Answered()
+    w.Press()
+    H.eq(w.env.clock - at <= 1, true, "(within a second)")
+    w.Answered()
+    w.Wait(3)
+    H.same(w.Bought(), { 11, 11 }, "two of the row")
+    H.same({ w.Said("ignored"), w.Said("did not"), w.Said("not listed"), w.Said("still listed") }, { 0, 0, 0, 0 }, "no word of a failure")
+end)
+
+H.test("a row whose rest gets another auction ID: no PlaceBid on one the game does not know, the item is searched, the next click buys", function()
+    local w = World({ restID = true, swords = { { 11, 500, 3 }, { 12, 520 } } })
+    w.Show(Sword(3))
+    for n = 1, 3 do
+        H.eq(w.Button(), "Buy 1", "click " .. n)
+        w.Press()
+        w.Answered()
+        H.eq(#w.Bought(), n, "bought")
+        if n < 3 then
+            local calls, searched = #w.Bids(), w.Count(SWORD)
+            w.Press()
+            H.same({ #w.Bids(), w.Button(), w.Line():find("Buy waits: the list is checked.", 1, true) ~= nil }, { calls, "Buy (off)", true }, "not clicked: " .. w.Line())
+            H.eq(w.ah.Until(function() return w.Bar().buy.enabled end, 2), true, "Buy is back: " .. w.Line())
+            H.eq(w.Count(SWORD) - searched >= 1, true, "searched")
+            w.Wait(0.6)
+        end
+    end
+    for _, b in ipairs(w.ah.server.bought) do H.eq(b.paid, 500, "each of the row") end
+    H.same({ w.Said("ignored"), w.Said("did not"), w.Said("not listed"), w.Said("still listed") }, { 0, 0, 0, 0 }, "no word of a failure")
+    local log = {}
+    for _, line in ipairs(w.FM.R().buyLog) do
+        local f = w.FM.Split(line, ",")
+        if f[2] == "i" then log[#log + 1] = f[7] .. " " .. f[13] end
+    end
+    H.same({ log[1], log[2] }, { "bought 1", "unknown 0" }, "the log has it")
+end)
+
+H.test("an auction the game never knows: after two searches in vain Buy opens the AH's own window", function()
+    local w = World()
+    w.Show(Sword())
+    w.ah.unknown[11] = true
+    for _ = 1, 2 do
+        H.eq(w.Button(), "Buy 1", "a click can try it")
+        w.Press()
+        w.Wait(3)
+    end
+    H.same({ #w.Bids(), w.Button() }, { 0, "Open in the AH" }, w.Line())
+end)
+
+---------------------------------------------------------------- an item the client has not loaded (FRV-1265)
+
+local LOADING = "Loading the item..."
+
+H.test("Buy waits for an item the client dropped, asks for it, and is on once it is there", function()
+    local w = World({ itemData = 1.2 })
+    w.Show(Sword())
+    H.eq(w.Button(), "Buy 1", "(loaded)")
+    w.ah.notLoaded[SWORD] = true
+    w.ah.Run(0.6) -- (its own look every half second)
+    H.same({ w.Button(), w.Line() }, { "Buy (off)", LOADING }, "off, and why")
+    w.Press()
+    H.eq(#w.Bids(), 0, "no click")
+    w.ah.Run(1.8)
+    H.eq(w.Button(), "Buy 1", "back")
+    H.eq(#w.ah.Calls("RequestLoadItemDataByID") <= 4, true, "asked for at most twice a second")
+    w.Press()
+    w.Answered()
+    H.same(w.Bought(), { 11 }, "bought")
+    -- the mouse on Buy looks at once
+    w = World({ itemData = 1.2 })
+    w.Show(Sword())
+    w.ah.notLoaded[SWORD] = true
+    local n = #w.ah.Calls("RequestLoadItemDataByID")
+    UI.Fire(w.Bar().buy, "OnEnter")
+    H.same({ #w.ah.Calls("RequestLoadItemDataByID") - n, w.Button() }, { 1, "Buy (off)" }, "as the mouse comes")
+end)
+
+H.test("an item that does not load: Buy is on after 3 s all the same, and stays on", function()
+    local w = World({ itemData = 1 })
+    w.Show(Sword())
+    w.ah.notLoaded[SWORD] = "never"
+    local from = w.env.clock
+    H.eq(w.ah.Until(function() return not w.Bar().buy.enabled end, 1), true, "off")
+    H.eq(w.ah.Until(function() return w.Bar().buy.enabled end, 5), true, "on")
+    H.eq(w.env.clock - from <= 4.2, true, "after 3 s: " .. w.env.clock - from)
+    w.ah.o.mute.bid = 1
+    w.Press()
+    w.Wait(0.2)
+    H.same({ w.Button(), (w.Line():find(IGNORED, 1, true)) }, { "Buy 1", 1 }, "an ignored click: on at once")
+    w.ah.o.mute.bid = nil
+    w.Press()
+    w.Answered()
+    H.same(w.Bought(), { 11 }, "bought")
+end)
+
+H.test("Buy and Bid for two auctions wait for the item each by itself", function()
+    local w = World({ swords = { { 11, 500 }, { 12, 520, 1, 400 } } })
+    w.Show(Sword())
+    H.eq(w.FM.BuyLineClick(w.FM.buyState.lines[2]), true, "(the second one selected)")
+    w.Wait(0.6)
+    -- only the second one's link has no name, and none comes
+    local Ready = w.FM.AuctionReady
+    w.FM.AuctionReady = function(key, id, bonus) return id ~= 12 and Ready(key, id, bonus) end
+    w.Wait(0.6)
+    H.eq(w.Bar().bid.enabled, false, "Bid waits")
+    w.Wait(3)
+    H.eq(w.Bar().bid.enabled, true, "3 s at most")
+end)
+
+H.test("while the deep scan's list still loads the bar says that a click may need a second try, and Buy is not held", function()
+    local w = World()
+    w.Show(Sword())
+    local text = "The game is still loading the scan's list (3 to 6 minutes after a scan): a click on Buy may need a second try."
+    H.eq(w.Line():find("^Next: ") ~= nil, true, "(quiet)")
+    w.ah.Fire("REPLICATE_ITEM_LIST_UPDATE")
+    w.Wait(0.2)
+    H.same({ w.Line(), w.Button() }, { text, "Buy 1" }, "said")
+    w.Wait(3)
+    H.eq(w.Line(), text, "for 5 s after the last update")
+    w.Wait(3)
+    H.eq(w.Line():find("^Next: ") ~= nil, true, "then gone")
+    -- it stays while the scan waits for its list, reads and saves it
+    for _, state in ipairs({ "waiting", "walking", "saving", "idle" }) do
+        for _ = 1, 8 do
+            w.FM.deep.state = state
+            w.ah.Fire("REPLICATE_ITEM_LIST_UPDATE")
+            w.Wait(1)
+            H.eq(w.Line(), text, state)
+        end
+    end
+end)
+
+H.test("a stackable item while the scan's list loads: what the bar warns of stays beside the line", function()
+    local w = World()
+    w.Show({ key = tostring(CLOTH), need = 60, upTo = 100 })
+    H.eq(w.Line():find("Only 40 at or under Up to", 1, true), 1, "(short) " .. w.Line())
+    w.ah.Fire("REPLICATE_ITEM_LIST_UPDATE")
+    w.FM.BuyUpdateBar()
+    H.same({ w.Line():find("Only 40 at or under Up to", 1, true) ~= nil, w.Line():find("still loading the scan's list", 1, true) ~= nil }, { true, true }, w.Line())
+end)
+
+H.test("several auctions of an item that does not load: Buy waits 3 s once, not for each", function()
+    local w = World({ itemData = 1 })
+    w.Show(Sword(3))
+    w.ah.notLoaded[SWORD] = "never"
+    w.Wait(4)
+    for n = 1, 3 do
+        H.eq(w.Button(), "Buy 1", "click " .. n)
+        w.Press()
+        w.Answered()
+        w.Wait(0.1)
+    end
+    H.same(w.Bought(), { 11, 12, 13 }, "one after another")
 end)

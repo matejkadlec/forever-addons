@@ -728,3 +728,25 @@ H.test("test AH: a lost request for the full scan starts no 15 minutes; an item'
     H.same({ (w.api.GetReplicateItemInfo(0)), w.api.GetReplicateItemLink(0), item.IsItemDataCachedByID(SACK) },
         { "Gladius of the Boar", w.Link(GLADIUS, BOAR), false }, "its name and link")
 end)
+
+H.test("test AH: options.restID: the rest of a row has another ID, known after the next search", function()
+    local w = Gear({ seed = 34, restID = true })
+    local id = w.OtherPosts(SACK, 900, 2, "Someone", { together = true }).id
+    w.Run(5)
+    w.Search(SACK)
+    H.eq(w.api.GetAuctionInfoByID(id) ~= nil, true, "listed: known")
+    w.api.PlaceBid(id, 900)
+    w.Run(3)
+    H.eq(#w.server.bought, 1, "one bought")
+    H.eq(w.api.GetAuctionInfoByID(id), nil, "its ID is gone")
+    w.api.PlaceBid(id, 900)
+    w.Run(3)
+    H.eq(#w.server.bought, 1, "a PlaceBid on it does nothing")
+    w.Search(SACK)
+    local rest
+    for _, a in ipairs(w.server.Truth(SACK)) do rest = a.id end
+    H.same({ rest ~= id, w.api.GetAuctionInfoByID(rest) ~= nil }, { true, true }, "the rest after a search")
+    w.api.PlaceBid(rest, 900)
+    w.Run(3)
+    H.eq(#w.server.bought, 2, "and it can be bought")
+end)

@@ -5859,7 +5859,7 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
       more", and Buy takes no click for half a second
   * **The client sells only from its last item search** (1.229.17, FRV-1123; `scan/ItemList.lua`, measured in
     [`docs/forever-api-notes.md`](../../docs/forever-api-notes.md)): once another item was searched, a click on Buy or Bid
-    does nothing at all. So:
+    does nothing at all. That is needed, not enough (1.263, "The game ignored the click" below). So:
     * **The tab keeps the list.** While an item sold per auction is selected, Check all, Undercut scan and the check of flips
       wait and the sniper rests ("Paused while you buy an item sold per auction, ..."), until 60 s after your last click on the
       tab (a row, a line of the listings, Refresh, Buy, Bid), the tab is hidden or a stackable item is selected. Your own
@@ -5870,11 +5870,22 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
     * **Gear with "of the ..." variants** has a list per variant and one for the item without a suffix, and the check of the
       whole item searches them one after another: Buy waits for the list of its own auction, which is searched once more
       when another one came last (the queue's request of the item without a suffix alone: bonus "s0", `FM.ListBonus`)
-  * **The client did not take the click** (it shows in the same frame; until 1.229.15 the bar only asked for the same click
-    again): "The AH did not take the click. Checking the listing...", the item is searched again at once, then "Checked
-    again: click Buy.". An auction gone from that list counts as gone only from a search sent 1 s after the click, and
-    nothing else of the item is bought before it is decided. **After two such clicks in a row** for an item the button is
-    "Open in the AH" and the bar says why; Refresh, a click on the row or another item brings Buy back
+  * **The game ignored the click** (1.263, FRV-1265; it shows in the same frame): for 3 to 6 minutes after a deep scan the game
+    goes on loading the scan's list and ignores many clicks on an auction it knows
+    ([`docs/forever-api-notes.md`](../../docs/forever-api-notes.md)). Nothing was asked, so Buy and Bid stay on, no search goes
+    out, the auction gets no mark and nothing is locked: "The game ignored the click: click Buy again." (or Bid). After five
+    in a row on one item the bar adds "Open in the AH" and shows that button beside Buy, which goes on trying
+    * **The item is kept loaded** while Buy or Bid is on: every half second, and as the mouse comes to the button, the client is
+      asked whether it has the item's data, its item key's and the auction's name. If not, they are asked for again, twice a
+      second at most, and Buy waits ("Loading the item..."), 3 seconds at most: then it is on without them
+    * **An auction the game does not know** (what is left of a row of equal ones after a purchase can get a new ID) is not
+      clicked at all: "Buy waits: the list is checked." while the item is searched again, then Buy is on. When that did not help
+      twice in a row the button itself is "Open in the AH"; Refresh, a click on the row or another item brings Buy back
+    * **While the list is loading** (it changed within the last 5 s) the bar says so: "The game is still loading the scan's list (3
+      to 6 minutes after a scan): a click on Buy may need a second try." Buy is not held back
+    * Where the client does not say whether it knows the auction the rule of 1.229.17 holds: "The AH did not take the click.
+      Checking the listing...", the item is searched again at once, then "Checked again: click Buy."; an auction counts as gone
+      only from a search sent 1 s after the click, and after two such clicks in a row the button is "Open in the AH"
   * **The AH dropped the call** (1.226.16, FRV-1034; "The AH dropped it, click again."): Buy is on again at once for the
     same auction, without a mark
   * **Afterwards** the list stays: Need, Cheapest and Listed follow at once (`FM.PurchaseView` takes what you bought off
@@ -6782,8 +6793,10 @@ auction of the row's suffix with a buyout that is not yours:
   same way while such a click was on another "of the ..." variant of the item, and asks for that variant first
 * The client sells only from its last item search (1.229.17, FRV-1123; Buying, above): while the window shows a listing no
   background search goes out and the sniper rests, until 60 s after your last click there. Another item searched since: the
-  listing is looked up again by itself, after the 60 s by the button, which reads "Check" then. After two clicks in a row the
-  client did not take, Buy is off and "Open in the AH" lists the item on the Auction House's own Buy page
+  listing is looked up again by itself, after the 60 s by the button, which reads "Check" then. A click the
+  game ignored although it knows the auction needs one more and nothing else ("The game ignored the click: click Buy again.",
+  1.263, FRV-1265); an auction it does not know is not clicked but looked up again. When that did not help twice in a row Buy is off
+  and "Open in the AH" lists the item on the Auction House's own Buy page
 * While a purchase of another listing is on its way, from this window or the Buying tab, Buy is off and the second line says
   "Buy waits: another purchase waits for its answer". Within a second after that one ended Buy is on again by itself
   (1.245.18, FRV-1045: until then it stayed grey without a reason)
@@ -8217,7 +8230,10 @@ Picks skip).
   not read completely, `one` one update only, `nolist`, `inwin` a call inside the 15 minutes, `auc`, `error`, `wait`
   not finished, `old` no new full scan), `next` the next try (seconds); since 1.137.4 (FRV-484) `was` the auctions of
   the list the client held before and `gap` the seconds since its last update, `old` (a number) the updates of that
-  list a waiting request passed over, and for an `old` line `of` when that list was read or first seen (seconds)
+  list a waiting request passed over, and for an `old` line `of` when that list was read or first seen (seconds);
+  since 1.263 (FRV-1266), for a list that was read, how long it went on loading, each in seconds from the request: `ups` its
+  updates per 30 s ("310/295/12", for 15 minutes at most), `quiet` its last update before the first 5 s without one (none while
+  it had no such pause), `shut` when the AH closed meanwhile. `/ffm scanlog` does not print these three
 * `posts` `t,char,key,qty,unit,duration(1=2h 2=8h 3=24h),kind[,auctionID[,paid,calc[,second]]]`: `paid` and `calc` (1.70,
   FRV-226) are the post's deposit, the gold that left you after it (empty when that could not be told) and what the
   client's calculator said (a commodity at least 1c; at least 1s in lines of 1.70 to 1.75, FRV-242). A line only
@@ -8763,11 +8779,19 @@ Picks skip).
   `t,b,key,auctionID,bid,lowestBid,buyout,result,error,ms` (`buyout` empty without one, `placed` = taken), the results as `trade/Purchase.lua` lists them (`bought`, `dearer`, `gone`, ...), and
   the item's next search answer after an auction's purchase ended `t,l,key,auctionID:buyout:auctions/...` (the 12 cheapest of
   others: whether a refused auction stays listed, and which ID the rest of a row gets). Since 1.226.16 (FRV-1034) an auction
-  or bid that ended `gone`, `refused`, `noanswer` or (since 1.229.17) `nottaken` gets a second line once it is decided: `bought`, `placed`, `again` (still
+  or bid that ended `gone`, `refused`, `noanswer`, (since 1.229.17) `nottaken` on an auction the client did not say it knows or (since 1.263) `unknown` gets a second line once it is decided: `bought`, `placed`, `again` (still
   listed) or `lost` (not listed any more), its `ms` from the click until then; `dropped` and `nottaken` are clicks the AH never got.
   Since 1.229.17 (FRV-1123) an `i` and a `b` line end with four more fields, `ownS,last,scanS,known`, all as they were at the
   click: seconds since the item's own last search, the item searched last (`itemID`, or `itemID:suffix` of one variant),
-  seconds since the last deep scan, and whether the client knew the auction (`C_AuctionHouse.GetAuctionInfoByID`: 1, else 0)
+  seconds since the last deep scan, and whether the client knew the auction (`C_AuctionHouse.GetAuctionInfoByID`: 1, else 0). Since 1.263 (FRV-1266) every
+  `c`, `i` and `b` line ends with five more, `cached,keyinfo,named,updates,asked`, read right before the call: whether the client had
+  the item's data, its item key's (`GetItemKeyInfo`) and a name in the auction's link (1, else 0, empty when it does not tell; `named`
+  is empty for a commodity), the updates of the deep scan's list in the last second and the item data requests of this AddOn in
+  the last 10 s. A new result, `unknown`: the client did not know the auction, so nothing was asked (its second line as above)
+* `clickLog` (1.263, FRV-1266, optional, per realm and faction; `scan/AHClicks.lua`): the last 100 clicks `buyLog` does not have,
+  oldest first, read by nothing in the AddOn: `t,kind,key,auctionID,taken,cached,keyinfo,named,updates,asked`; `kind` `p` a post (no
+  auction ID), `x` a cancel, `o` a `PlaceBid` another window made (its `key` empty when the client does not know the auction; read
+  right after the call, the others right before it); `taken` 1 when the client took the call, else 0; the rest as in `buyLog`
 * `searchLog` (1.182.2, FRV-726, optional, per realm and faction; `scan/SearchQueue.lua`): the last 100 searches the Buy
   tab, the Sell tab, Undercut scan, (since 1.186) the live check of flips and (since 1.201) the Upgrades buy window asked for, (since 1.206.1) the first check of a watched item by its variants per AH visit, and since 1.199 (FRV-762) the one a click sends to
   Blizzard's own window (`FM.SearchAH`, `ui/AHButton.lua`), oldest first, a line each when its answer was read or its time was up;
@@ -8784,7 +8808,8 @@ Picks skip).
   requests of anybody by kind (`search:2` = somebody else searched too), then the throttle events with their ms, as in
   the sniper's timing log. Since 1.257 (FRV-1223) two more: `events`, how many results events the search brought (one that
   comes after its line was written is added to it), and `whole`, `1` when the client called the answer complete at the first of them, `0`
-  when not, empty when it did not say; both are empty without an answer, and in the line of a browse search. A `click`'s `kind` is `b` (a browse search), its `call` `name` (one item, by its name) or `keys`
+  when not, empty when it did not say; both are empty without an answer, and in the line of a browse search. Since 1.263 (FRV-1266)
+  three more, `cached,keyinfo,updates`, as in `buyLog`, read as the search went out. A `click`'s `kind` is `b` (a browse search), its `call` `name` (one item, by its name) or `keys`
   (several, or one without a known name, by item ID; `key` is the first one), its `end` also `dropped` (the AH's throttle
   refused it); two lines with one key in a row are the search and its one repeat
 

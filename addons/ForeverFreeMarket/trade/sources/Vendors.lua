@@ -392,7 +392,7 @@ local function PatternReq(key, profName)
     if not (id and C_TooltipInfo and C_TooltipInfo.GetItemByID) or FM.Answered(id, SkillCame, profName) then return nil end
     if SkillCame(id, profName) then return reqCache[id] end
     FM.AwaitAnswer(id, SkillCame, profName)
-    if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+    FM.LoadItemData(id)
     return nil
 end
 

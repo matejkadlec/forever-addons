@@ -7,6 +7,8 @@ local _, FM = ...
 --     FM.Answered says it is not to be asked again this session
 --   * FM.itemsVersion rises when an answer told something the marketplace's rows did not have: a new plan computes them
 --     again (FM.RowsSignature, FRV-565)
+--   * FM.LoadItemData: every request for an item's data goes out here (C_Item.RequestLoadItemDataByID), so the Auction House
+--     logs can say how many there were (FM.ItemsAsked, FRV-1266)
 --   * FM.ItemFacts: an item's vendor price and stack size, kept in the saved data (R.facts), so an item is asked for once
 --     per build of the client
 --
@@ -16,15 +18,58 @@ local _, FM = ...
 -- R.factsOld   { [key] = true } the facts told by an earlier build: each stands until the client is asked once more
 
 local type = type
+local ipairs = ipairs
 local pairs = pairs
 local next = next
 local pcall = pcall
 local tonumber = tonumber
 local tostring = tostring
+local table_remove = table.remove
 
 local TRIES = 3 -- events that said an item is there while the client still did not have it: then it has no answer
 
 FM.itemsVersion = 0
+
+---------------------------------------------------------------- asking for an item
+
+-- How often something happened in the last seconds: Add() each time, Count() tells
+function FM.RecentCounter(seconds)
+    local list = {} -- { at = GetTime(), n = how often in that frame }, oldest first
+    local function Drop(now)
+        while list[1] and now - list[1].at >= seconds do table_remove(list, 1) end
+    end
+    return {
+        Add = function()
+            local now = GetTime()
+            Drop(now)
+            local last = list[#list]
+            if last and last.at == now then last.n = last.n + 1 else list[#list + 1] = { at = now, n = 1 } end
+        end,
+        Count = function()
+            Drop(GetTime())
+            local n = 0
+            for _, e in ipairs(list) do n = n + e.n end
+            return n
+        end,
+    }
+end
+
+local asked = FM.RecentCounter(10)
+
+-- Asks the client to load an item's data; false when it cannot be asked
+function FM.LoadItemData(itemID)
+    local load = C_Item and C_Item.RequestLoadItemDataByID
+    if not (load and itemID) then return false end
+    asked.Add()
+    return (pcall(load, itemID))
+end
+
+-- How many items were asked for in the last 10 s
+function FM.ItemsAsked()
+    return asked.Count()
+end
+
+---------------------------------------------------------------- the answers
 
 local waiting = {}  -- [itemID] = { [read] = { [arg] = { tries, had } } }
 local answered = {} -- [itemID] = { [read] = { [arg] = true } }, this session

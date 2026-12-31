@@ -842,3 +842,45 @@ H.test("deep scan: /ffm scanlog prints the last 10, /ffm scanlog n the last n (F
     H.eq(Has(lines[2], "saved, 12 auctions"), true, "the newest last")
     H.eq(Printed(env, "the Auction House is closed"), true, "and what it does now")
 end)
+
+H.test("deep scan: the log has how long the list of an attempt went on loading, and when the AH closed (FRV-1266)", function()
+    local FM, _, w = Load()
+    Auctions(w, 40)
+    FM.GetSettings().autoDeepScan = false
+    FM.ahOpen = true
+    FM.StartDeepScan(true)
+    Arrive(w)
+    local asked = FM.deep.requestedAt
+    Settle(w)
+    local a = LastAttempt(FM)
+    H.same({ a.out, a.quiet, a.shut }, { "ok", nil, nil }, "read; not settled yet")
+    local first = tonumber(a.ups:match("^%d+"))
+    H.eq(first >= 1, true, "the updates so far: " .. a.ups)
+    -- 100 s of updates, one a second, then none
+    local n = 0
+    for _, count in ipairs(FM.Split(a.ups, "/")) do n = n + tonumber(count) end
+    w.FullAgain(100, 1)
+    w.Run(100)
+    local last = w.env.clock - asked
+    H.eq(a.quiet, nil, "it goes on")
+    w.Run(8)
+    H.eq(math.abs(a.quiet - last) <= 1, true, "quiet since " .. a.quiet .. " s, the last update " .. last)
+    local sum, steps = 0, FM.Split(a.ups, "/")
+    for _, count in ipairs(steps) do sum = sum + tonumber(count) end
+    H.same({ sum - n, #steps }, { 100, math.floor(last / 30) + 1 }, "counted per 30 s: " .. a.ups)
+    H.eq(tonumber(steps[2]), 30, "a whole step")
+    -- the first silence counts; the AH closed
+    local quiet = a.quiet
+    w.FullAgain(1)
+    w.Run(10)
+    H.eq(a.quiet, quiet, "a later update does not move it")
+    local at = w.env.clock
+    w.Fire("AUCTION_HOUSE_CLOSED")
+    H.eq(math.abs(a.shut - (at - asked)) <= 1, true, "closed after " .. tostring(a.shut) .. " s")
+    H.eq(FM.deep.loading, nil, "counted no more")
+    -- an entry of before has none of it, and /ffm scanlog prints both
+    table.insert(FM.R().scanLog, 1, { t = w.env.clock - 9000, how = "manual", out = "ok", n = 5 })
+    FM.RegisterSlashCommands()
+    w.env.SlashCmdList.FOREVERFREEMARKET("scanlog")
+    H.eq(Printed(w.env, "saved, "), true, "printed")
+end)

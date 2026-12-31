@@ -156,7 +156,7 @@ local function Id(key, bonus)
 end
 
 -- One line of R.searchLog per search of a request: "<minute>,<key>,<asker>,<kind>,<told>,<call>,<end>,<rows>,<ms>,
--- <traffic>,<events>,<whole>" (<traffic>: scan/AHTraffic.lua, what anybody asked since; the last two: FM.SearchLogLine)
+-- <traffic>,<events>,<whole>,<cached>,<keyinfo>,<updates>" (<traffic>: scan/AHTraffic.lua, what anybody asked since; the last five: FM.SearchLogLine)
 local function Log(r, how, rows, full)
     if r.turn and not r.log then return end -- (a watched item's first check of the visit only: it is checked all the time)
     local data = FM.R and FM.R()
@@ -501,7 +501,7 @@ function FM.SearchSend(key, who, kind, form, variantKey)
     local ah = C_AuctionHouse
     if not (itemID and ah and ah.MakeItemKey and ah.SendSearchQuery) then return nil end
     local ok, itemKey = pcall(ah.MakeItemKey, itemID)
-    local now = GetTime()
+    local now = FM.SearchGoes(key, variantKey) -- (GetTime)
     Q.lastSent, Q.by = now, who
     if not ok or type(itemKey) ~= "table" then return nil end
     form = kind == "i" and (form or ItemForms(itemID, itemKey, key)[1]) or "plain"
