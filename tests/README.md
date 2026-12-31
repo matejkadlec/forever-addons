@@ -596,6 +596,7 @@ ForeverFreeMarket. A failure of a random test names its seed and step. For the t
 - `savedplan_test.lua`: FRV-633: the plan kept over a /reload, and everything that makes a new one
 - `scarce_test.lua`: FRV-413: the nine Scarce items, "(Scarce)" in the Farm tooltip's skin items and the Bountiful Harvest line only with the perk, and whose average the other loot and skins are (FRV-664)
 - `searchqueue_test.lua`: FRV-50: the search queue the sniper and the Sell tab share (one search at a time, 0.65 s apart, the sniper first and a request in its slot after 2 s or when it is idle, the pauses, SendSellSearchQuery for an item; FRV-726: which search fits an item, source by source, the second search of one without an answer, the search log; FRV-1223: when an answer is read, whole, in two batches, empty, with one to three results events, and a late event of an older search)
+- `searchtaken_test.lua`: FRV-1267: a search of the queue the client ignores (sent again after 0.3 s, for every asker and on the tabs, `ignored` after three, not in the count of searches a minute, under 100 calls a minute) and one that waits for its item, at most 1 s
 - `seedlog_test.lua`: the seed log (FRV-526): which casts plant or combine, a plant's result by time and place, a combine's by the bags, the log's limits, `FM.SeedResults`
 - `seeds_test.lua`: a herb seed's worth (FRV-528): Sell, Plant, Combine 2 and Best, its tooltip lines, Farm's herb nodes valuing a seed at its Best
 - `sell_test.lua`
@@ -1051,6 +1052,7 @@ The defaults (`AH.DEFAULTS`) are the measured AH on a good hour, without a fault
 | `dropChance`, `w.nextDrop` | A call on a busy throttle is dropped | 0 | measured: never in 595 events of purchases (FRV-617); seen for cancels |
 | `mute`, `w.nextMute[kind]` | The client takes a call and does nothing: no event, nothing sent (`w.nextMute[kind] = seconds`: it only seems so, the server answers after that time: assumed) | 0 | measured: 61 of 513 searches, 4 of 18 buyouts (FRV-1035). Other kinds: assumed |
 | `lost`, `w.nextLost[kind]` | A message that went out is never answered, and nothing happens | 0 | measured: 12 of 513 searches (FRV-1035). Other kinds: assumed, also that a lost full scan request (`replicate`) starts no 15 minutes |
+| `silent`, `w.nextSilent[kind]` | A message that went out is never answered, and the throttle is free again at once (`w.nextSilent[kind] = seconds`: the answer comes after that time) | 0 | assumed |
 | `w.nextUnheard[kind]` | The server does it and no word of it ever comes (a post, a cancel, a bid, a confirm) | never | assumed |
 | `w.Hold(true)` | Someone else's message is on its way: the throttle stays busy until `w.Hold(false)` | | source (`IsThrottledMessageSystemReady`) |
 | `late`, `w.nextLate[kind]` | The server handles the message only after that many seconds | 0 | assumed: no answer later than 1.2 s was seen |

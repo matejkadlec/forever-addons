@@ -5946,6 +5946,17 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
   * **At least half of the time is yours** (1.244, FRV-1041): after each background search the next one waits as long as that one
     kept the AH busy, from its send to the throttle's "ready". Asked ones do not wait for it. A search the game did nothing
     with (no answer, the throttle free) starts no rest (1.245.9, FRV-1202)
+  * **A search the game ignores** (1.264.4, FRV-1267, `scan/SearchTaken.lua`): for minutes after a deep scan the game does nothing
+    with one search in four, and tells so in the same instant (none of the throttle's events comes). Until 1.264.1 the queue waited
+    3 s for an answer to it, twice. Now:
+    * a search waits until the game has the item loaded, at most 1 s ("Loading the item's data..."); others of the list go meanwhile
+    * an ignored one goes out again after 0.3 s, up to three times in all, and keeps its place in the list. It counts neither for the
+      searches a minute nor as the request's try
+    * the third in a row ends the request (`ignored`): the tabs say what they say without an answer. Background work then rests
+      1.5 s, so that also a game that ignores everything gets fewer than 100 calls a minute
+    * for everyone who asks through the list, also a watched item's check by its variants, whose turn in the sniper's round then
+      does not count: it gets the next free one, with a sniped item in between; not the sniper's own searches, which
+      follow each other anyway
   * While the sniper snipes, the list
   goes in the sniper's slot once the sniper has nothing to search or the request has waited 2 s since it was asked and
   since the last request went out: the sniper and the list take turns (since 1.168 each request waits up to 30 s while a
@@ -8802,7 +8813,8 @@ Picks skip).
   own key, `level` (1.196.5) = that of a key with the item's own item level, `variant` (1.201, FRV-759) = that of one "of the ..."
   variant's key, `browse` (1.201) = the browse search of the item's name that shows its variants' keys; `end` `rows`, `empty`, `unread` (an answer
   whose rows could not be read), `no answer` in 3 s, `late` (1.196.5: one that came after the request had ended, 30 s at
-  most after it went out), or `refused` by the client; `call` is `other` (1.196.5) when the answer read was that of
+  most after it went out), `refused` by the client, or (1.264.4, FRV-1267) one the client ignored: `again` when it went out once
+  more, `ignored` when it was the third in a row and ended the request; `call` is `other` (1.196.5) when the answer read was that of
   somebody else's search, under an item level ours did not ask for; `rows` the listings read, with `+` while the AH has more; `ms`
   from the call to the answer), and since 1.196.5 a tenth field, what went on at the AH since the search went out: the
   requests of anybody by kind (`search:2` = somebody else searched too), then the throttle events with their ms, as in

@@ -158,13 +158,17 @@ function FM.SearchRepeats(itemKey, rows)
     return before ~= nil and before == c.rows
 end
 
--- The client dropped the last message it was given: when that was a search, no answer of it comes
-FM.On("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", function()
-    local kind = FM.AHTrafficLast and FM.AHTrafficLast()
-    if kind ~= "search" or not newest then return end
+-- No answer of the last search that went out comes: the client ignored it (scan/SearchTaken.lua) or dropped it
+function FM.SearchNotSent()
+    if not newest then return end
     local list = newest.list
     if list[#list] == newest.ask then list[#list] = nil end
     newest = nil
+end
+
+-- The client dropped the last message it was given: was that a search?
+FM.On("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", function()
+    if FM.AHTrafficLast and FM.AHTrafficLast() == "search" then FM.SearchNotSent() end
 end)
 
 local function Forget() stamps, asks, newest, came, reads = {}, {}, nil, {}, {} end

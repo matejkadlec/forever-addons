@@ -15,7 +15,7 @@
 --                                         units cost that; w.Search(item): anyone's search of it, answered
 --   w.server                              the truth: auctions, bought, posted, cancelled, sales; w.server.Truth(item)
 --   w.Click(button, what)                 a click as the client delivers it: none for a hidden or disabled button
---   faults, once: w.nextLate[kind] = seconds, w.nextLost[kind], w.nextMute[kind], w.nextUnheard[kind],
+--   faults, once: w.nextLate[kind] = seconds, w.nextLost[kind], w.nextSilent[kind], w.nextMute[kind], w.nextUnheard[kind],
 --                 w.nextRefuse[kind] = error code,
 --                 w.nextDrop, w.ForeignError(code), w.postNeedsConfirm (until it is set to nil),
 --                 w.nextBlocked[function name] = "BLOCKED" or "FORBIDDEN" (a commodity's two calls and PlaceBid),
@@ -23,7 +23,7 @@
 --   until undone: w.Hold(true) (the throttle stays busy), w.o.ownedPart = rows, w.notLoaded[item], w.cannotCancel[id],
 --                 w.unknown[id] = true (GetAuctionInfoByID says nothing of that auction),
 --                 w.cancelCosts[id], w.Lacks(function name)
---   faults, by chance: late, lost, mute, dropChance, foreignError, ghost, lag (AH.DEFAULTS)
+--   faults, by chance: late, lost, silent, mute, dropChance, foreignError, ghost, lag (AH.DEFAULTS)
 --   w.trace (w.Tail(n))                   calls, answers, clicks and faults with their times
 --   w.errors, w.outside                   Lua errors; restricted calls made outside a click, which the client blocks
 -- kind = "search", "browse", "owned", "quote", "confirm", "bid", "post", "cancel" or "replicate".
@@ -72,6 +72,7 @@ T.DEFAULTS = {
     throttleWait = { 0.32, 0.52 },    -- after an answer until the next message may go (measured, FRV-617: by the hour)
     dropChance = 0,                   -- a call made while the throttle is busy is dropped with this chance (measured: 0 of
                                       -- 595 events of purchases; why the client would is not known)
+    silent = {},                      -- [kind] = chance that a message is sent and never answered, the throttle free again at once (assumed)
     mute = {},                        -- [kind] = chance that the client takes a call and does nothing: no throttle event,
                                       -- nothing sent (measured, FRV-1035: 61 of 513 searches, 4 of 18 buyouts)
     silentFree = 5,                   -- the throttle frees itself this long after a message nobody answered (assumed)
@@ -166,7 +167,7 @@ local function Merge(options)
     for k, v in pairs(options and options.delay or {}) do delay[k] = v end
     o.delay = delay
     -- (a test may change these while the world runs: each world has its own)
-    for _, name in ipairs({ "mute", "late", "lost", "batch" }) do
+    for _, name in ipairs({ "mute", "silent", "late", "lost", "batch" }) do
         local own = {}
         for k, v in pairs(o[name]) do own[k] = v end
         o[name] = own
@@ -634,12 +635,14 @@ local function World(env, options, strict)
                                             -- which lists every variant)
     w.client = C
     -- w.nextLate[kind] = seconds: the next answer of that kind takes this long; w.nextLost[kind] = true: it never comes;
+    -- w.nextSilent[kind] = true: it is sent and never answered, but the throttle is free again at once (a number: the answer
+    -- comes after that many seconds)
     -- w.nextDrop = true: the next call made while the throttle is busy is dropped (one shot each, for a scripted scene)
     -- w.nextMute[kind] = true: the next call of that kind is taken and nothing happens (a number: it seems so, and the server
     -- answers it all the same after that many seconds); w.nextRefuse[kind] = an error's number: the server answers the next
     -- message of that kind with that error and does nothing
     -- w.nextUnheard[kind] = true: the server does it, but no word of it ever comes (for a post, a cancel, a bid or a confirm)
-    w.nextLate, w.nextLost, w.nextMute, w.nextRefuse, w.nextUnheard = {}, {}, {}, {}, {}
+    w.nextLate, w.nextLost, w.nextSilent, w.nextMute, w.nextRefuse, w.nextUnheard = {}, {}, {}, {}, {}, {}
     w.unknown = {}
     -- w.raises[name] = "once": the client refuses the next call of that function with a Lua error; true: every one
     w.raises = {}
@@ -697,6 +700,14 @@ local function World(env, options, strict)
             C.ready = false
             C.sent = C.sent + 1
             Fire("AUCTION_HOUSE_THROTTLED_MESSAGE_SENT")
+            local silent = w.nextSilent[kind]
+            w.nextSilent[kind] = nil
+            if silent or rng.chance(o.silent[kind] or 0) then
+                Trace("  (no answer to this " .. call .. " for now, the throttle is free)")
+                At(env.clock, Free, "throttle")
+                if type(silent) == "number" then At(env.clock + silent, function() answer(env.clock) end, "answer:" .. call) end
+                return
+            end
             local lost = w.nextLost[kind]
             w.nextLost[kind] = nil
             local unheard = w.nextUnheard[kind]

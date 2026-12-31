@@ -370,6 +370,7 @@ function Random.Run(profile, seed, steps)
     ------------------------------------------------------------ the end: a quiet AH, then every tab must work again
     local o = w.o
     o.late, o.lost, o.mute, o.dropChance, o.foreignError, o.ghost, o.lag = {}, {}, {}, 0, 0, 0, 0
+    w.o.silent, w.nextSilent = {}, {}
     w.nextDrop, w.nextLate, w.nextLost, w.nextMute, w.nextRefuse = nil, {}, {}, {}, {}
     w.Trace("(the faults stop: 45 quiet seconds)")
     w.Run(45)

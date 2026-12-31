@@ -1,5 +1,9 @@
 # Changelog: Forever Free Market
 
+## 1.264.4
+
+- **Buying, Selling, Cancelling, Upgrades and the check of flips:** a price check no longer hangs for seconds in the minutes after a deep scan. The game ignores one search in four then. Forever Free Market now notices it at once and searches again right away, and it first makes sure that the game has the item loaded ("Loading the item's data...", at most a second)
+
 ## 1.264.0
 
 - **Picks, Craft, Learn:** the profession dropdown now starts with "Any profession (this character)", the default, and "Any profession (all characters)", in place of "All professions". Each of them sets the character dropdown beside it too, and changing that one changes the entry shown, so the two always say the same

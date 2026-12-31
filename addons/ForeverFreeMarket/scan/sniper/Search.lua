@@ -306,6 +306,7 @@ local function NextWatch(b, waited)
     if not WatchChecksOn() or (next(S.hits) ~= nil and not waited) or WatchPageShown() then return nil end
     local going, ready = FM.SearchWatchGoing()
     if going and WatchCheckable(going, b) then return ready and going or nil end
+    S.watchAgain = nil -- (that check is over, or its watch paused or removed: no turn in the middle of a round any more)
     local keys = FM.WatchKeys()
     local n = #keys
     if n == 0 then return nil end
@@ -327,17 +328,22 @@ end
 -- The search of a watched item: a commodity's as the sniper's own, an item sold per auction's as the Sell tab's (its
 -- answer is an item search, which scan/Search.lua reads; the sniper only ends its wait). The AH leaves that one unanswered
 -- for gear with "of the ..." variants: the search queue checks those by their variants' own keys and waits for each answer
--- itself (FRV-778, FM.SearchBusy holds the sniper's next search meanwhile)
+-- itself (FRV-778, FM.SearchBusy holds the sniper's next search meanwhile). False when such a check sent nothing and goes on (it
+-- waits for its item, or the client ignored the search: scan/SearchTaken.lua): that turn counts as none, and the item takes
+-- the next free one (S.watchAgain)
 local function SendWatchSearch(key)
-    local now = GetTime()
-    S.lastSent, S.watchSent = now, now
+    local now, last, lastWatch = GetTime(), S.lastSent, S.watchSent
+    S.lastSent, S.watchSent, S.watchAgain = now, now, nil
     if Kind(key) == "item" and FM.SearchWatchVaried(key) then
         local itemID, sent = FM.SearchWatchSend(key)
         if itemID then
             PaceSent(sent)
             S.watchAsked[itemID] = now
+        elseif FM.SearchWatchGoing() == key then
+            S.lastSent, S.watchSent, S.watchAgain = last, lastWatch, key
+            return false
         end
-        return
+        return true
     end
     local itemID, sent = FM.SearchSend(key, "sniper", Kind(key) == "item" and "i" or nil)
     if itemID then
@@ -345,6 +351,7 @@ local function SendWatchSearch(key)
         PaceSent(sent)
         S.watchAsked[itemID] = now
     end
+    return true
 end
 
 -- The answer to the sniper's own search of a watched item is coming: its log is kept once per 10 minutes, as a sniped
@@ -424,7 +431,7 @@ local function Tick()
         S.held.request, S.lastKey = nil, nil
         return
     end
-    local key, watch
+    local key, watch, round
     if pageItem then
         -- the Buy page keeps its item's results: no watched item is searched there (FRV-151)
         local pageKey = tostring(pageItem)
@@ -437,17 +444,21 @@ local function Tick()
     else
         -- one watched item per round, once the round's sniped items are searched: the round grows by one search, the
         -- snipes keep their pace (FRV-151); a turn no watched item may take goes to the next snipe, and so does the one
-        -- of a round that had its watched item already (it went in the middle, held back for a hot item, FRV-615)
+        -- of a round that had its watched item already (it went in the middle, held back for a hot item, FRV-615, or because
+        -- its last turn sent nothing, FRV-1267)
         local watches = CountWatches(b) > 0
         local may = watches and MayGo("watch", hot)
         if not watches then S.held.watch = nil end
-        if may and (hot or (S.roundStart and S.roundDone == n and not S.roundSeen.watch)) then watch = NextWatch(b, hot ~= nil) end
-        if watch then S.held.watch = nil else key = NextSniped(b, hot) end
-        S.lastKey = key
-        if watch or key then CountRound(n + ((watch or S.roundSeen.watch) and 1 or 0), watch and "watch" or key) end
+        if may and (hot or S.watchAgain or (S.roundStart and S.roundDone == n and not S.roundSeen.watch)) then watch = NextWatch(b, hot ~= nil) end
+        if not watch then key = NextSniped(b, hot) end
+        S.lastKey, round = key, true
+        if key then CountRound(n + (S.roundSeen.watch and 1 or 0), key) end
     end
     if watch then
-        SendWatchSearch(watch)
+        if SendWatchSearch(watch) and round then
+            S.held.watch = nil
+            CountRound(n + 1, "watch")
+        end
     elseif key then
         SendSearch(key)
     end
