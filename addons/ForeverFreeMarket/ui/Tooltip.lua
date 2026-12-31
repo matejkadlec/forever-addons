@@ -98,16 +98,18 @@ local function Money(v, up)
     return FM.FormatMoney(v)
 end
 
--- Why the price rule names no price for a length (a line's why, FM.ConfidencePrices)
-FM.NO_PRICE = { fair = "no price with a fair chance", pays = "no price that pays" }
+-- Why the price rule names no price for a length (a line's why, FM.ConfidencePrices), and what it says where the market pays you
+-- but disenchanting gives more (FM.PriceShort, FRV-1313)
+FM.NO_PRICE = { fair = "no price with a fair chance", pays = "no price that pays", disenchant = "disenchanting gives more" }
 
 -- The price rule's lines in words, for the item tooltip and Selling's row tooltip: one for each length, { text = "8h: 1g 11s 95c
 -- (69% Conf.)", late = true where the longer listing brings less than a shorter one }, "8h: no price that pays" without a price
-function FM.PriceLineTexts(lines)
+-- (disenchant: what is wrong with the market's price is only that disenchanting gives more)
+function FM.PriceLineTexts(lines, disenchant)
     local out = {}
     for i, hours in ipairs(FM.LISTING_LENGTHS) do
         local line = lines[hours]
-        local text = FM.NO_PRICE[line.why]
+        local text = FM.NO_PRICE[disenchant and line.why == "pays" and "disenchant" or line.why]
         if not text then
             text = string_format("%s (%d%% Conf.)%s%s", Money(line.price), math_floor(line.chance * 100 + 0.5),
                 line.little and ", little data" or "", line.late and ", not worth its deposit" or "")
@@ -123,9 +125,12 @@ end
 -- cheapest auction by the last reads of them is not undercut, as on Selling (a variant's is not told here)
 local function PriceLines(key, info, Add)
     local own = FM.OwnCheapest and not (FM.openHouse or FM.HasVariants and FM.HasVariants(key)) and FM.OwnCheapest(key, nil, nil, 0) or nil
-    local lines = FM.ConfidencePrices(key, math_max(1, info.held), { cost = info.costUnit, floor = info.floor, own = own })
+    local market = FM.ConfidenceMarket(key, FM.Now())
+    local lines = FM.ConfidencePrices(key, math_max(1, info.held), { market = market, cost = info.costUnit, floor = info.floor, own = own })
     if not lines then return end -- nothing is known of its price
-    for _, line in ipairs(FM.PriceLineTexts(lines)) do Add("price", INDENT .. line.text, nil, line.late and NONE or WHITE) end
+    local disenchant = info.floorKind == "disenchant"
+        and FM.PriceShort(FM.StandInPrice(key, market, own), info.costUnit, info.vendorPays, info.disenchant) == "disenchant"
+    for _, line in ipairs(FM.PriceLineTexts(lines, disenchant)) do Add("price", INDENT .. line.text, nil, line.late and NONE or WHITE) end
     local why = FM.ConfidenceWhy(lines[8])
     if why then Add("note", INDENT .. INDENT .. why) end
 end

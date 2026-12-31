@@ -168,6 +168,35 @@ local function SourceOf(price, ladder, own, m)
     return price == cheapest and "ah" or "rule" -- (at the 1s an auction must ask nobody goes under it)
 end
 
+-- The price that stands in where the rule names none (FRV-1313): 1c under the cheapest auction of others; your own cheapest
+-- ("own") while nobody is cheaper; with none of others the usual price (a commodity's median), at most the last price a
+-- first part of the answer shows (m.upTo). Never under what an auction may ask. Its source as SourceOf's; nil: nothing is known
+function FM.StandInPrice(key, m, own)
+    local cheapest
+    for _, level in ipairs(m.known or {}) do
+        if not cheapest or level[1] < cheapest then cheapest = level[1] end
+    end
+    if own and not (cheapest and cheapest < own) then return own, "own" end
+    local least = FM.MinListPrice(key)
+    if cheapest then
+        local price = math_max(least, cheapest - 1)
+        return price, price <= cheapest and "ah" or nil
+    end
+    local usual = m.commodity and m.median or m.usual
+    if not usual then return nil end
+    if m.upTo and m.upTo < usual then return math_max(least, m.upTo), nil end
+    return math_max(least, math_floor(usual + 0.5)), m.commodity and "median" or "usual"
+end
+
+-- What a unit brings more by than a sale at a price, the first that is true: "cost" (it cost you more), "vendor" (one pays
+-- more) or "disenchant" (its materials bring more, an estimate); nil: none does
+function FM.PriceShort(price, cost, vendor, disenchant)
+    local net = price * (1 - AH_CUT)
+    if cost and net < cost - 1e-6 then return "cost" end
+    if vendor and net < vendor then return "vendor" end
+    return disenchant and net < disenchant - 1e-6 and "disenchant" or nil
+end
+
 local SELL_LENGTH = { ["2"] = 1, ["8"] = 2, ["24"] = 3 }
 
 -- What Selling lists units of an item at and how long (FRV-1024): the price rule (FM.ConfidencePrices, trade/Confidence.lua) with
@@ -181,22 +210,42 @@ local SELL_LENGTH = { ["2"] = 1, ["8"] = 2, ["24"] = 3 }
 --   less   units of them that this listing takes the place of (a repost)
 -- Returns { lines (the rule's, by hours; nil: nothing is known of its price), duration (the index of its length: the one that
 -- earns its deposit, FM.EarningLength, or "Selling tab length", then set = true; 8h without a price), listAt, src (SourceOf's;
--- without lines "own", "est" = the guess, "last" = the last price seen, "floor" = "Sell at least" where that is more), why =
--- "fair" or "pays" where the rule has no price (FM.NO_PRICE) }
+-- without lines "own", "est" = the guess, "last" = the last price seen, "floor" = "Sell at least" where that is more) }.
+-- Where the rule has no price for the length, listAt and src are the stand-in's (FM.StandInPrice, FRV-1313) and
+--   rule   why the rule has none: "fair" or "pays" (FM.NO_PRICE)
+--   why    what is true of the stand-in: "cost", "vendor", "disenchant" (FM.PriceShort), "mark", "fair" (FM.ConfidenceRefuses),
+--          else the rule's word ("pays": the lost deposits eat the gain)
+-- stand = { price, whys (by hours, of each length without a price), disenchant (that is why, in every length) }; cost, disenchant,
+-- mark: what a unit cost you, what disenchanting it gives and the item's mark, for the words
 function FM.SellListing(key, units, o)
     local held = FM.HeldCost(key) or {}
     local pays = FM.VendorPays and FM.VendorPays(key)
     local floor = held.floor or pays and pays > 0 and pays / (1 - AH_CUT) or nil
     local market = FM.ConfidenceMarket(key, FM.Now(), o.view)
     if o.usual ~= nil then market.usual = o.usual or nil end
-    local L = { duration = SELL_LENGTH[FM.GetSettings().tableSellLength], cost = held.costUnit }
+    local L = { duration = SELL_LENGTH[FM.GetSettings().tableSellLength], cost = held.costUnit, vendor = pays,
+        disenchant = held.disenchant, mark = market.mark }
     L.set = L.duration and true or nil
-    L.lines = FM.ConfidencePrices(key, units, { market = market, cost = held.costUnit, floor = floor, own = o.own,
-        listed = math_max(0, (o.listed or market.listed) - (o.less or 0)), deposits = FM.ListingDeposits(key, units, o.kind) })
+    local opts = { market = market, cost = held.costUnit, floor = floor, own = o.own,
+        listed = math_max(0, (o.listed or market.listed) - (o.less or 0)), deposits = FM.ListingDeposits(key, units, o.kind) }
+    L.lines = FM.ConfidencePrices(key, units, opts)
     if L.lines then
         L.duration = L.duration or FM.EarningLength(L.lines) or 2
+        local price, src, short
+        for _, hours in ipairs(FM.LISTING_LENGTHS) do
+            local line = L.lines[hours]
+            if not line.price then
+                if not L.stand then
+                    price, src = FM.StandInPrice(key, market, o.own)
+                    short = FM.PriceShort(price, held.costUnit, pays, held.disenchant)
+                    L.stand = { price = price, whys = {}, disenchant = short == "disenchant" or nil }
+                end
+                L.stand.whys[hours] = short or FM.ConfidenceRefuses(key, price, units, hours, opts) or line.why
+            end
+        end
         L.listAt, L.why = FM.SellPriceFor(L, L.duration)
-        L.src = L.listAt and SourceOf(L.listAt, market.known, o.own, market) or nil
+        L.rule = L.lines[FM.LISTING_LENGTHS[L.duration]].why
+        if L.why then L.src = src else L.src = SourceOf(L.listAt, market.known, o.own, market) end
         return L
     end
     L.duration = L.duration or 2
@@ -210,9 +259,11 @@ function FM.SellListing(key, units, o)
     return L
 end
 
--- The price of a listing (FM.SellListing's) for a length, nil and why where the rule has none
+-- The price of a listing (FM.SellListing's) for a length; where the rule has none the stand-in and why
 function FM.SellPriceFor(L, duration)
-    local line = L.lines and L.lines[FM.LISTING_LENGTHS[duration]]
-    if line then return line.price, line.why end
-    return L.listAt
+    local hours = FM.LISTING_LENGTHS[duration]
+    local line = L.lines and L.lines[hours]
+    if not line then return L.listAt end
+    if line.price then return line.price end
+    return L.stand.price, L.stand.whys[hours]
 end

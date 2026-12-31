@@ -5,7 +5,9 @@
 --     adds earns less than the deposit it adds, 24h only when it brings at least what 8h does; or the setting's one length
 --   * List at is the price of that length's line, so the setting's length can have another price than the rule's, or none
 --   * never under "Sell at least" and never one copper under an auction of yours, also with another seller at your price
---   * no price ("fair" or "pays") leaves List at empty, with 8h
+--   * where the rule names no price (rule "fair" or "pays"), a stand-in is the price (FRV-1313), the same for every length, with 8h:
+--     1c under the cheapest of others, your own while nobody is cheaper, the usual price while none of others is listed; never
+--     under what an auction may ask. why = the first that is true of it: "cost", "vendor", "disenchant", "mark", "fair"
 --   * a repost leaves the units it takes the place of out of those you have listed
 --   * nothing known of the price: your own auction's, else a variant's estimate, else the last price seen, "Sell at least" at
 --     the least
@@ -25,7 +27,10 @@ local function Load(o)
     FM.PlayerName = function() return "Tester" end
     FM.ItemStacks = function() return false end
     FM.VendorPays = function() return o.vendor end
-    FM.HeldCost = function() return { costUnit = o.cost, floor = o.cost and o.cost / 0.95 } end
+    FM.HeldCost = function()
+        local least = math.max(o.cost or 0, o.disenchant or 0)
+        return { costUnit = o.cost, disenchant = o.disenchant, floor = least > 0 and least / 0.95 or nil }
+    end
     FM.Deposit = function(_, units, length) return units * o.deposit * ({ 0.25, 1, 3 })[length] end
     FM.ConfidenceMarket = function(_, now, view)
         local m = { key = KEY, now = now, listed = 0, listings = {}, perDay = 12, bought = 12, answers = 3, usual = 20000 }
@@ -115,14 +120,117 @@ H.test("selling: never under Sell at least, never one copper under an auction of
     H.eq(Sell(FM, { { 14999, 30 } }, { own = 15000 }).listAt, 14998, "a copper cheaper than you is")
 end)
 
-H.test("selling: no price without a fair chance or a gain; a vendor's price is the least for what cost nothing", function()
-    local L = Sell(Load({ cost = 25000, deposit = 60 }), { { 20000, 30 } })
-    H.same({ L.listAt or "none", L.why, L.duration, L.src or "none" }, { "none", "pays", 2, "none" }, "the market is under its cost")
-    local slow = Load({ cost = 1000, deposit = 60, market = { perDay = 0.3, bought = 0.3, answers = 40 } })
-    L = Sell(slow, { { 20000, 1 } }, { units = 20 })
-    H.same({ L.listAt or "none", L.why }, { "none", "fair" }, "20 units, a buyer every three days")
-    L = Sell(Load({ vendor = 19500, deposit = 60 }), { { 20000, 30 } })
-    H.same({ L.listAt or "none", L.why }, { "none", "pays" }, "a vendor pays 1g 95s, the AH 1g 90s after its cut")
+H.test("selling: where the rule names no price, 1c under the cheapest of others with the reason that is true of it (FRV-1313)", function()
+    -- { price, where it comes from, why, the rule's own word, length }
+    local function At(o, ladder, more)
+        local L = Sell(Load(o), ladder, more)
+        return { L.listAt, L.src, L.why or "the rule's", L.rule or "none", L.duration }
+    end
+    local OTHERS = { { 20000, 30 } }
+    H.same(At({ cost = 25000, deposit = 60 }, OTHERS), { 19999, "ah", "cost", "pays", 2 }, "the market is under its cost")
+    H.same(At({ vendor = 19500, deposit = 60 }, OTHERS), { 19999, "ah", "vendor", "pays", 2 }, "a vendor pays 1g 95s, the AH 1g 90s after its cut")
+    H.same(At({ cost = 25000, vendor = 19500, disenchant = 30000, deposit = 60 }, OTHERS), { 19999, "ah", "cost", "pays", 2 }, "all three: the cost first")
+    H.same(At({ cost = 10000, vendor = 19500, disenchant = 30000, deposit = 60 }, OTHERS), { 19999, "ah", "vendor", "pays", 2 }, "then the vendor")
+    local slow = { perDay = 0.3, bought = 0.3, answers = 40 }
+    H.same(At({ cost = 1000, deposit = 60, market = slow }, { { 20000, 1 } }, { units = 20 }), { 19999, "ah", "fair", "fair", 2 }, "20 units, a buyer every three days")
+    -- Ironfeather Leggings, 31.12.2026: materials 43g 78s, disenchanting about 57g, 25 listed from 54g 62s
+    H.same(At({ cost = 437800, disenchant = 570000, deposit = 60, market = { usual = 560000 } }, { { 546200, 25 } }),
+        { 546199, "ah", "disenchant", "pays", 2 }, "it pays, disenchanting gives more")
+    H.eq(At({ cost = 437800, deposit = 60, market = { usual = 560000 } }, { { 546200, 25 } })[3], "the rule's", "without it the rule has a price")
+    -- every price has a gain, the lost deposits eat it
+    H.same(At({ cost = 18990, deposit = 5000 }, OTHERS), { 19999, "ah", "pays", "pays", 2 }, "1s of profit against a deposit of 50s")
+end)
+
+H.test("selling: a marked item with more units near the cheapest price than buyers come has the stand-in too (FRV-1313)", function()
+    -- 18 units within 2% of the cheapest and 9 buyers a day; it cost nothing
+    local mark = { hours = 2, weight = 1 }
+    local FM = Load({ deposit = 60, market = { perDay = 9, bought = 9, mark = mark } })
+    local L = Sell(FM, { { 20000, 10 }, { 20200, 8 }, { 26000, 5 } })
+    H.same({ L.listAt, L.src, L.why, L.mark }, { 19999, "ah", "mark", mark }, "said to be the mark")
+    H.eq(Sell(Load({ deposit = 60, market = { perDay = 9, bought = 9 } }), { { 20000, 10 }, { 20200, 8 } }).why, nil, "no mark: the rule's price")
+    -- with buyers for all of them the mark is no reason, the low chance is
+    L = Sell(Load({ deposit = 60, market = { perDay = 60, bought = 1, answers = 200, mark = mark } }), { { 20000, 18 } }, { units = 2000 })
+    H.same({ L.listAt, L.why }, { 19999, "fair" }, "under 15%")
+end)
+
+H.test("selling: the stand-in is your own price while nobody is cheaper, the usual one with none listed, never under the least (FRV-1313)", function()
+    local function At(ladder, own, market, stacks)
+        local FM = Load({ cost = 90000, deposit = 60, market = market })
+        FM.ItemStacks = function() return stacks or false end
+        local L = Sell(FM, ladder, { own = own })
+        return { L.listAt, L.src or "none", L.why }
+    end
+    H.same(At({ { 20000, 3 } }, 15000), { 15000, "own", "cost" }, "yours is the cheapest: its price")
+    H.same(At({ { 20000, 3 } }, 20000), { 20000, "own", "cost" }, "another seller at your price is not cheaper")
+    H.same(At({ { 20000, 3 } }, 20001), { 19999, "ah", "cost" }, "one a copper cheaper is")
+    H.same(At({}, nil, { usual = 23000.4 }), { 23000, "usual", "cost" }, "none listed: the usual price")
+    H.same(At({}, nil, { usual = 0, commodity = true, median = 700 }, true), { 700, "median", "cost" }, "a commodity's median")
+    H.same(At({ { 100, 3 } }), { 100, "ah", "cost" }, "the 1s an auction must ask")
+    H.same(At({ { 40, 3 } }), { 100, "none", "cost" }, "also over an older listing under it")
+    H.same(At({ { 1, 3 } }, nil, { commodity = true, median = 5 }, true), { 1, "ah", "cost" }, "1c for a commodity")
+    H.same(At({}, nil, { usual = 23000, upTo = 21000 }), { 21000, "none", "cost" }, "a first part without one: at most its last price")
+end)
+
+H.test("selling: whatever it cost, a vendor or disenchanting gives and the market asks, every length has a price (FRV-1313, random)", function()
+    math.randomseed(1313)
+    local R = math.random
+    local function Maybe(share, v) if R() < share then return v end end
+    local seen, stood = {}, 0
+    local base = Load({ deposit = 1 })
+    for n = 1, 1500 do
+        local scale = 10 ^ (2 + R() * 4)
+        local function Near(spread) return math.max(1, math.floor(scale * (1 + (R() * 2 - 1) * spread))) end
+        local FM, commodity, ladder = base, R() < 0.4, {}
+        for i = 1, R(0, 4) do ladder[i] = { Near(0.5), R(1, 40) } end
+        table.sort(ladder, function(a, b) return a[1] < b[1] end)
+        local cost, vendor, disenchant, own = Maybe(0.7, Near(0.9)), Maybe(0.6, Near(0.9)), Maybe(0.4, Near(0.9)), Maybe(0.3, Near(0.5))
+        local deposit, usual = R() * scale * 0.2, Maybe(0.7, Near(0.5))
+        FM.ItemStacks = function() return commodity end
+        FM.VendorPays = function() return vendor end
+        FM.HeldCost = function()
+            local gives = disenchant and disenchant > (vendor or 0) and disenchant or nil
+            local least = math.max(cost or 0, vendor or 0, gives or 0)
+            return { costUnit = cost, disenchant = gives, vendorPays = vendor, floor = least > 0 and least / 0.95 or nil }
+        end
+        FM.Deposit = function(_, units, length) return units * deposit * ({ 0.25, 1, 3 })[length] end
+        local market = { key = KEY, commodity = commodity, listed = R(0, 5), listings = {}, perDay = Maybe(0.9, R() * 60), bought = R() * 60,
+            answers = R() * 60, usual = not commodity and usual or nil, median = commodity and usual or nil,
+            mark = not commodity and Maybe(0.4, { hours = 2, weight = R() }) or nil }
+        FM.ConfidenceMarket = function(_, now, view)
+            market.now, market.known, market.ladder = now, view.ladder, view.ladder
+            return market
+        end
+        FM.GetSettings().tableSellLength = ({ "auto", "2", "8", "24" })[R(4)]
+        local L = Sell(FM, ladder, { units = R(1, 30), own = own })
+        local what = "case " .. n
+        if ladder[1] or usual then
+            local least, cheapest = commodity and 1 or 100, ladder[1] and ladder[1][1]
+            local short = {}
+            for d, hours in ipairs(FM.LISTING_LENGTHS) do
+                local price, why = FM.SellPriceFor(L, d)
+                local line = L.lines[hours]
+                H.eq(type(price), "number", what .. ": a price")
+                if line.price then
+                    H.same({ price, why }, { line.price, nil }, what .. ": the rule's as it is")
+                else
+                    H.eq(price >= math.min(least, own or least), true, what .. ": what an auction may ask")
+                    H.eq(own == nil or (cheapest and cheapest < own) or price == own, true, what .. ": yours is not undercut")
+                    if cheapest and not (own and own <= cheapest) then H.eq(price, math.max(least, cheapest - 1), what .. ": 1c under others") end
+                    short[#short + 1] = price
+                    H.eq(price, short[1], what .. ": the same for every length")
+                    local net = price * 0.95
+                    local want = cost and net < cost - 1e-6 and "cost" or vendor and net < vendor and "vendor"
+                        or disenchant and disenchant > (vendor or 0) and net < disenchant - 1e-6 and "disenchant"
+                    if want then H.eq(why, want, what .. ": the first that is true") end
+                    seen[why], stood = true, stood + 1
+                end
+            end
+            H.same({ L.listAt, L.why }, { FM.SellPriceFor(L, L.duration) }, what .. ": List at is its Length's")
+            H.eq((L.why == nil) == (L.rule == nil), true, what .. ": the rule's word stays beside it")
+        end
+    end
+    H.eq(stood > 300, true, "(" .. stood .. " lengths without a price of the rule)")
+    H.same(seen, { cost = true, vendor = true, disenchant = true, mark = true, fair = true, pays = true }, "every reason came up")
 end)
 
 H.test("selling: a repost counts without the units it takes the place of", function()

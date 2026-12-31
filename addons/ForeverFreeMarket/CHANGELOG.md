@@ -1,5 +1,13 @@
 # Changelog: Forever Free Market
 
+## 1.274.4
+
+- **Selling:** the price boxes fill themselves for every item again. Where no price has a fair chance and pays, they were empty and the row said "no price that pays". Now it is 1c under the cheapest listing of others (your own price while nobody is cheaper, the usual price while none is listed), with You get and Profit
+  - The line under the bar and the row's tooltip say why: "Disenchanting gives ~57g 00s (an estimate), this price 51g 88s after the cut.", "Under what it cost you", "A vendor pays more", "Others answer your price within minutes" or "Under 15% to sell within 8h at this price."
+  - Post posts it. A price under what the item cost you still reads Check price, and one a vendor beats is not posted
+  - After a post, such a row is still not the next one by itself
+- **Item tooltip:** a length says "disenchanting gives more" where that is the reason, in place of "no price that pays"
+
 ## 1.274.3
 
 - **Buying, a click right after a purchase:** when the list changed just before your click on Buy or Bid, the bar now says that nothing was bought or bid and that the list was checked again. Until now such a click could do nothing without a word

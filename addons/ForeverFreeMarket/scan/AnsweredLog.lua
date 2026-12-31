@@ -149,10 +149,15 @@ function FM.AnsweredMark(key, now)
         till = FM.EPOCH + (t + MARK_GONE * 60) * 60 }
 end
 
--- "others answer your price within minutes, seen 2h ago (counted until 12/26 14:00)"
+-- "others answer your price within minutes, seen 2h ago"
+function FM.AnsweredSeen(mark)
+    return string_format("others answer your price within minutes, seen %s ago",
+        mark.hours < 1 and "under 1h" or FM.FormatAge(mark.hours * 3600))
+end
+
+-- The same with how long it counts: "... seen 2h ago (counted until 12/26 14:00)"
 function FM.AnsweredText(mark)
-    return string_format("others answer your price within minutes, seen %s ago (counted until %s %s)",
-        mark.hours < 1 and "under 1h" or FM.FormatAge(mark.hours * 3600), FM.FormatDate(mark.till, true), date("%H:%M", mark.till))
+    return string_format("%s (counted until %s %s)", FM.AnsweredSeen(mark), FM.FormatDate(mark.till, true), date("%H:%M", mark.till))
 end
 
 -- A complete answer of an item came (the live entries of scan/Search.lua): was = the one before it, nil without one

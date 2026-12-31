@@ -23,7 +23,7 @@ local function LengthWhy(row)
     local L = row.listing
     if L.set then return "Settings > Marketplace > Selling tab length" end
     if not L.lines then return "nothing is known of its price yet" end
-    if L.why then return "no length has a price" end
+    if L.why then return "the price rule has none for any length" end
     return row.duration == 3 and "the longer listing earns its deposit" or "a longer one is not worth its deposit"
 end
 
@@ -37,12 +37,10 @@ FM.SELL_COLUMNS = {
         sort = function(r) return r.name or Name(r.key) end },
     { title = "Units", tip = "Units: what you hold of it in your bags (the bank's in the row tooltip: they can't be posted from there).",
         width = 45, text = function(r) return FM.FormatCount(r.units) end, sort = function(r) return r.units end },
-    { title = "List at", tip = "List at: the price per unit that brings the most for its Confidence, the chance that it sells in the row's Length (the row tooltip has both for 2, 8 and 24 hours). Never under the item's \"Sell at least\", and never under your own auction while nobody is cheaper. An \"of the ...\" variant: by its own listings. Orange: the cheapest listing is under 80% of the usual price, the market is low today, or an estimate from the other variants (the row tooltip tells which). A row that says it has no price has none with a fair chance (15%) or none that pays: after a post it is not selected as the next one, but you can post it at a price you type. Selecting a row at the AH checks its price.",
+    { title = "List at", tip = "List at: the price per unit that brings the most for its Confidence, the chance that it sells in the row's Length (the row tooltip has both for 2, 8 and 24 hours). Never under the item's \"Sell at least\", and never under your own auction while nobody is cheaper. An \"of the ...\" variant: by its own listings. Orange: the cheapest listing is under 80% of the usual price, the market is low today, an estimate from the other variants, or no price with a fair chance (15%) that also pays is known: then it is 1c under the cheapest listing of others, and after a post the row is not selected as the next one (the row tooltip tells which). Selecting a row at the AH checks its price.",
         width = 85, text = function(r)
-            return Money(r.listAt, (r.low or r.estimate) and ORANGE or nil)
-        end, sort = function(r) return r.listAt end,
-        -- (in place of the row's numbers)
-        over = function(r) return r.why and GREY .. FM.NO_PRICE[r.why] .. "|r" end },
+            return Money(r.listAt, (r.low or r.estimate or r.why) and ORANGE or nil)
+        end, sort = function(r) return r.listAt end },
     { title = "Length", tip = "Length: the longest of 2, 8 and 24 hours that is not expected to bring less than a shorter one: a longer auction costs a higher deposit, lost when it does not sell. Or the one length of Settings > Marketplace > Selling tab length. The bar below can change it for one post.", width = 50,
         text = function(r) return Hours(r.duration) end, sort = function(r) return HOURS[r.duration] end },
     { title = "You get", tip = "You get: all units at List at, after the AH's 5% cut.", width = 85, default = true,
@@ -78,6 +76,25 @@ local function EstimateWhy(row)
     if row.p and row.p.short then return "The AH sent only the cheapest part of a long list, without this variant" end
     if row.p and (row.p.unread or 0) > 0 then return "No listing is known to be of this variant" end
     return "Nobody lists this variant"
+end
+
+-- Why the price rule names no price where the stand-in is listed at (FM.SellListing's L and its why, FRV-1313): of that price, for a
+-- listing of that length; under the bar and in the row tooltip
+local function WhyLine(L, why, price, duration)
+    local Short = FM.MoneyShort or FM.FormatMoney
+    if why == "cost" then
+        return (price >= L.cost and "After the 5% cut under" or "Under") .. " what it cost you (" .. FM.FormatMoney(math_floor(L.cost + 0.5)) .. " each)."
+    elseif why == "vendor" then
+        return "A vendor pays more: " .. FM.FormatMoney(L.vendor) .. " per unit after the 5% cut."
+    elseif why == "disenchant" then
+        return string_format("Disenchanting gives ~%s (an estimate), this price %s after the cut.", Short(math_floor(L.disenchant + 0.5)),
+            Short(math_floor(price * (1 - SP.CUT) + 0.5)))
+    elseif why == "mark" then
+        return FM.AnsweredSeen(L.mark):gsub("^o", "O") .. "."
+    elseif why == "fair" then
+        return "Under 15% to sell within " .. Hours(duration) .. " at this price."
+    end
+    return "The deposits of what does not sell would eat the profit at this price."
 end
 
 -- The row tooltip's lines (also a sticky window's); its sections Market and Listing follow Settings > Tooltips (FRV-546,
@@ -126,18 +143,16 @@ function FM.SellTooltipLines(tip, row, above)
         or "Prices of the latest snapshot; selecting the row at the AH checks them.") .. "|r", 1, 1, 1, true)
     if FM.TipSection then FM.TipSection(tip, "listing") end
     Header(tip, "Listing")
-    if row.why then
-        Line(tip, "List at", ORANGE .. FM.NO_PRICE[row.why] .. "|r" .. GREY .. "  you can still post it at a price you type|r")
-    else
-        Line(tip, "List at", Money(row.listAt, (row.low or row.estimate) and ORANGE or nil) .. (row.src and (GREY .. "  " .. SRC_TEXT[row.src] .. "|r") or ""))
-    end
+    Line(tip, "List at", Money(row.listAt, (row.low or row.estimate or row.why) and ORANGE or nil)
+        .. (row.src and (GREY .. "  " .. SRC_TEXT[row.src] .. "|r") or ""))
+    if row.why then tip:AddLine(ORANGE .. WhyLine(row.listing, row.why, row.listAt, row.duration) .. "|r", 1, 1, 1, true) end
     if row.low then tip:AddLine(ORANGE .. "The cheapest listing is under 80% of the usual price: the market is low today.|r", 1, 1, 1, true) end
     if row.estimate then
         tip:AddLine(ORANGE .. EstimateWhy(row) .. ": the price is an estimate from the other variants, look at it before you post.|r", 1, 1, 1, true)
     end
     Line(tip, "Length", Hours(row.duration) .. GREY .. "  " .. LengthWhy(row) .. "|r")
     -- the item tooltip's lines: the price for each length with its Confidence, and what lowers that of the row's Length
-    for _, line in ipairs(row.lines and FM.PriceLineTexts(row.lines) or {}) do
+    for _, line in ipairs(row.lines and FM.PriceLineTexts(row.lines, row.listing.stand and row.listing.stand.disenchant) or {}) do
         tip:AddLine((line.late and GREY or WHITE) .. "    " .. line.text .. "|r")
     end
     local reason = row.lines and FM.ConfidenceWhy(row.lines[HOURS[row.duration]])
@@ -173,4 +188,4 @@ function FM.SellEmptyText()
 end
 
 -- Handed on to the files after this one
-SP.EstimateWhy, SP.Hours, SP.LengthWhy = EstimateWhy, Hours, LengthWhy
+SP.EstimateWhy, SP.Hours, SP.LengthWhy, SP.WhyLine = EstimateWhy, Hours, LengthWhy, WhyLine

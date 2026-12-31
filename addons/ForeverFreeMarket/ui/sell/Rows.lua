@@ -16,8 +16,9 @@ local _, FM = ...
 --     cheapest auction is never undercut (FRV-912). A variant's: the same on the listings of that variant alone
 --     (FM.VariantPrice) and its usual price; without either an estimate from the other variants (orange, the tooltip says
 --     so). Orange too: the cheapest listing is under 80% of the usual price (the market is low today)
---   * A row the rule has no price for (row.why: no fair chance, or none that pays) says so in place of its numbers. No post
---     selects it as the next row (SelectNext); selected by hand it goes out at the price you type
+--   * A row the rule has no price for (row.why) lists at a stand-in: 1c under the cheapest of others (FM.StandInPrice,
+--     FRV-1313), orange, with the true reason in its tooltip and under the bar (SP.WhyLine). No post selects it as the next
+--     row (SelectNext); selected by hand it goes out as any other, one under what it cost you by Check price only
 --   * The bar's price and length follow the row's (a check of the price can move them) until you choose one, and its price the
 --     length you choose; Deposit: the AH's calculator at the AH,
 --     trade/Cost.lua's estimate away from it; You get: all units after the 5% cut; Profit: You get less the gold the
