@@ -117,8 +117,8 @@ FM.ROW_TIP_TABS = {
     } },
     { id = "flips", label = "Flip", group = "market", sections = {
         { id = "flip", label = "The flip", default = true,
-            tip = "The break-even price, a Dip's chances to be back and what lowers the Confidence the most; a Vendor flip's vendor, its price and the profit per unit." },
-        { id = "sell", label = "Sell", default = true, tip = TIP_SELL },
+            tip = "The break-even price and a Dip's chances to be back; a Vendor flip's vendor, its price and the profit per unit." },
+        { id = "sell", label = "Sell", default = true, tip = TIP_SELL .. " For a flip listed now also what lowers its Confidence the most." },
         { id = "why", label = "Why", default = true,
             tip = "Why it is a flip: the usual price against the price now, the buyers and what is listed." },
         { id = "backtest", label = "Backtest", default = false,
