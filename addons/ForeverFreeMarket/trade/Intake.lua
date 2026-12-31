@@ -45,7 +45,7 @@ local function Purchases(r, char, from, pause)
 end
 
 -- Your posts since from, of char or without one of all your characters, by character and item:
--- who -> key -> { { t, qty, duration, kind }, ... } (an expired mail belongs to a post of its own character)
+-- who -> key -> { { t, qty, unit = the price, duration, kind }, ... } (an expired mail belongs to a post of its own character)
 local function PostsOf(r, char, from, byChar, pause)
     for index, line in ipairs(type(r.posts) == "table" and r.posts or {}) do
         if pause and pause() then return end
@@ -58,7 +58,7 @@ local function PostsOf(r, char, from, byChar, pause)
                 byKey[f[3]] = byKey[f[3]] or {}
                 local list = byKey[f[3]]
                 -- known: what the post or your sale mails say its deposit was (FRV-226, trade/Cost.lua)
-                list[#list + 1] = { t = t, qty = Dec(f[4]) or 1, duration = tonumber(f[6]), kind = f[7],
+                list[#list + 1] = { t = t, qty = Dec(f[4]) or 1, unit = Dec(f[5]), duration = tonumber(f[6]), kind = f[7],
                     known = FM.PostDepositKnown and FM.PostDepositKnown(r, index) or nil }
             end
         end

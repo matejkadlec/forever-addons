@@ -3,8 +3,9 @@ local _, FM = ...
 -- The Profit tab of the market table: your Realized result as a line from 0 with one dot per day, week or month
 -- (trade/Performance.lua). Hover a dot for that period: the Realized result so far, the change, what sold, what you
 -- bought and the real losses. Left of the character dropdown Realized / Expected (1.134, FRV-474, saved per character
--- like it, Realized on a fresh install): the Expected result adds to each dot what your items for sale should still
--- bring at the period's end (trade/Expected.lua), the last dot live, with the Realized line thin and grey under it.
+-- like it, Realized on a fresh install): a dot of the Expected result counts the goods put up for sale by then, whenever they
+-- sell (trade/ExpectedLine.lua, FRV-1128), the last dot what you have right now and what it should still bring
+-- (trade/Expected.lua), with the Realized line thin and grey under it.
 -- Until 1.134 the tab's numbers were called "AH result". Daily / Weekly / Monthly sit in the filter row, and at its right end, under the
 -- Upgrades tab, the character dropdown (1.69, FRV-231): "All characters" (the default) and every known character of
 -- this realm and faction, the logged-in one or not; until 1.68 two buttons, "This character" / "All characters", shown
@@ -123,17 +124,26 @@ local function ShowPeriod(owner, p, mode, i)
     local c = ChangeColor(change)
     tip:AddLine(Signed(change) .. Percent(pct), c[1], c[2], c[3])
     if expected then
-        -- what the dot is made of: the Realized result so far and what was still for sale, each with its change
-        local since = " on the " .. (PERIOD_WORD[mode] or "day") .. " before)"
-        tip:AddLine("Realized " .. Signed(before + p.value) .. GREY .. " (" .. Signed(p.change, true) .. since .. "|r", 1, 1, 1)
-        tip:AddLine("Still for sale, expected " .. Signed(expected.gains[i]) .. GREY .. " ("
-            .. Signed(expected.gainChanges[i], true) .. since .. "|r", 1, 1, 1)
+        -- what the dot is made of, each part with its change: what sold by then, what the goods put up by then brought
+        -- later, and what those still for sale should bring (FRV-1128)
+        local word = PERIOD_WORD[mode] or "day"
+        local function Part(label, copper, by)
+            tip:AddLine(label .. " " .. Signed(copper) .. GREY .. " (" .. Signed(by, true) .. " on the " .. word .. " before)|r",
+                1, 1, 1)
+        end
+        Part("Expected result so far", before + value, change)
+        Part("Sold by then", expected.sold[i], expected.soldChanges[i])
+        Part("Sold later", expected.later[i], expected.laterChanges[i])
+        Part("Still for sale, expected", expected.gains[i], expected.gainChanges[i])
         -- the last dot (live): the items with the largest gain or loss, up to 5
         if i == #series.periods then
             for _, e in ipairs(expected.items) do tip:AddLine("  " .. ExpectedItem(e), 1, 1, 1) end
         end
-        if expected.estimated[i] then
-            tip:AddLine("Estimated from your posts: the market of that day is not saved.", GREY_RGB[1], GREY_RGB[2], GREY_RGB[3], true)
+        -- a past dot moves with them until they are sold
+        local units = i < #series.periods and expected.units[i] or 0
+        if units > 0 then
+            tip:AddLine(string_format("%s %s of this %s %s still for sale: the dot can still move a little", FM.FormatCount(units),
+                units == 1 and "item" or "items", word, units == 1 and "is" or "are"), 0.62, 0.62, 0.62)
         end
     end
     List("Sold", p.sold, Item)
@@ -176,7 +186,7 @@ local OWN_RULE_TIP = "A purchase counts once any of your characters lists its un
 local VIEW_W, VIEW_GAP = 84, 4
 local VIEW_TIP = {
     realized = "Gold your sales actually brought in, after the cut, costs and lost deposits.",
-    expected = "Realized result plus what the items you have for sale should still bring: each by the share of a listing that sells, over its next three listings, less the deposits it would lose. An estimate.",
+    expected = "The result of the goods you had put up for sale by each day, whenever they sell: what sold counts with what it really brought, what is still for sale with what it should bring (an estimate). The line falls only when something is really lost: sold under cost, a deposit, goods used up.",
 }
 local VIEW_LABEL = { realized = "Realized", expected = "Expected" }
 
@@ -353,9 +363,9 @@ function FM.PerfEmptyText(series)
     end
     local text = none .. "\n\nProfit shows your Realized result at the Auction House" .. since
         .. ": the money of your sales there after its cut, less what you paid for purchases and deposits, plus what you still hold from it at what it cost you. The graph starts with your first purchase, post or sale at the Auction House."
-    -- the Expected view (FRV-474) adds what the items for sale should still bring
+    -- the Expected view (FRV-474) counts what the items for sale should still bring too
     if FM.PerfView and FM.PerfView() == "expected" then
-        text = text .. " Expected adds what the items you have for sale should still bring."
+        text = text .. " Expected counts your goods from the day you put them up for sale, with what they bring or should still bring."
     end
     return text
 end
@@ -376,7 +386,7 @@ local function Render()
     FM.ChartShowMode(p.views, view)
     series = FM.PerfSeries(mode, nil, who)
     local periods = series.periods
-    -- the Expected view (FRV-474): its values from the series already built, each dot plus what was for sale
+    -- the Expected view (FRV-474): its values from the series already built
     expected = view == "expected" and FM.PerfExpectedValues(series, who, series.ignoreOwn) or nil
     local total = expected and expected.change or series.change
 
@@ -481,10 +491,10 @@ function FM.PerfFooter()
         parts[#parts + 1] = series.ignoreOwn and "purchases for your own use left out" or "every purchase, your own use too"
     end
     parts[#parts + 1] = "AH sales, and vendor sales of what you bought there, after the cut, less what the sold units cost you (a vendor's price for what you bought from one) and lost deposits; buying, crafting and posting move gold into items"
-    -- the Expected view (FRV-474): what it adds, an estimate; the grey line is the Realized result
+    -- the Expected view (FRV-474, FRV-1128): what a dot counts; the grey line is the Realized result
     local view = FM.PerfView and FM.PerfView() or "realized"
     if view == "expected" then
-        parts[#parts + 1] = "Expected adds what your items for sale should still bring (an estimate); the grey line is the Realized result"
+        parts[#parts + 1] = "Expected counts goods from the day you first put them up, with what they brought or should still bring (an estimate); the grey line is the Realized result"
     end
     -- no dots without any AH purchase, post or sale logged (FRV-425): nothing to hover
     local quiet = series and not series.activity

@@ -286,8 +286,8 @@ H.test("characters: /ffm forget leaves no key of the character but its Profit hi
     r.charInfo.Alt = { guid = "Player-1-C", full = "Alt Family" }
     local perChar = { "bags", "bank", "gearBank", "bankBagSlots", "windowRecipes", "windowCrafts", "mailbox", "mailboxFull", "owned",
         "goldLast", "sent", "pool", "settings", "settingsScope", "legacy", "vendorRep", "standings", "cooldowns", "stationPlaced", "snipeHeld", "heldBase", "heldLog",
-        "mailVisit", "setPicks", "frozenPicks", "savedPlans", "planLast", "worth", "expected", "mailed" }
-    local six = { "heldBase", "heldLog", "mailVisit", "setPicks", "frozenPicks" }
+        "missing", "mailVisit", "setPicks", "frozenPicks", "savedPlans", "planLast", "worth", "expected", "mailed" }
+    local six = { "heldBase", "heldLog", "missing", "mailVisit", "setPicks", "frozenPicks" }
     for _, field in ipairs(perChar) do
         r[field] = type(r[field]) == "table" and r[field] or {}
         r[field].Alt = { 1 }

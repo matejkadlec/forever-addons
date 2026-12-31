@@ -688,7 +688,7 @@ local TAB_TIPS = {
     end,
     perf = function()
         return { "A graph of your Realized result at the AH: sales after the cut, less what the sold units cost you and lost deposits.",
-            "Expected adds what the items you have for sale should still bring (an estimate)." }
+            "Expected counts goods from the day you first put them up, with what they brought or should still bring (an estimate)." }
     end,
 }
 

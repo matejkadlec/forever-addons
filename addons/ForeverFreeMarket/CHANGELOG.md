@@ -1,5 +1,12 @@
 # Changelog: Forever Free Market
 
+## 1.273.0
+
+- **Profit, Expected:** the line no longer falls because your goods are at the Auction House and not sold yet. A day now counts the goods you put up for sale by then, whenever they sell: with what they really brought, or with what they should still bring. It falls only when something is really lost: sold under cost, a lost deposit, goods used up
+  - The past days are drawn anew from your logs, so they differ from before. The last dot and the Realized result are the same
+  - An item listed several times counts on the day you first put it up, its lost deposits with it
+  - A dot's tooltip shows "Sold by then", "Sold later" and "Still for sale, expected", and how many items of that day are still for sale
+
 ## 1.272.0
 
 - **All tabs:** smoother while the numbers are computed. A click on Refresh, a saved deep scan and an import no longer hold the game for a moment at their start, and the recipes, vendors and Learn are worked out in small steps like the rest. The rows and picks are the same
