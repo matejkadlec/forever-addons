@@ -5614,7 +5614,14 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
   kind keeps its own last records (`KEEP`: 200 light passes, 50 of each other kind), so an evening of light passes pushes
   no whole one out. `lightsession_test.lua` plays such an evening with the default triggers and checks counts, never times:
   no pass computes a row, a light pass judges the picks shown and the rows whose units moved alone, at most two of its
-  17 events make a new plan. One you cancelled (`z`, 1.252, FRV-1208) is listed as such and not counted. **`/ffm perf on`** / **`off`**, or "Chat line after each computing" in
+  17 events make a new plan. Since 1.267 (FRV-866) a record also says **why it computed more than it was asked for**: "everything
+  computed: the rows had changed (item data)" names the first part of what rows are made of (`FM.RowsSignature`) that differed,
+  "the plan shown couldn't be kept (...)" the check of `FM.LightStands` that said no; **how long it was held** (a fight, a
+  deep scan, a feed import, the Items tab's wait for another pass, Questie's data) apart from the time it worked, the frame
+  rate as it started, the time the marketplace drew beside the pass's own work (`FM.RefreshTable`, the loader; not what a
+  scroll or a tooltip draws) and the tab shown at its end; and of a scoring run what started it, how many rows had a score
+  before in the session, what had dropped the scores (gear, level, Pawn's scales) and for how many scales a row is scored.
+  One you cancelled (`z`, 1.252, FRV-1208) is listed as such and not counted. **`/ffm perf on`** / **`off`**, or "Chat line after each computing" in
   Settings > General > Chat (1.205.2, FRV-637; account-wide `timingChat`, off by default), adds a chat line after each of them. Work is read with
   `debugprofilestop()`, wall time with `GetTime()`, twice per frame of work; without `debugprofilestop` nothing is timed.
   Nothing else reads the records (`timings`, below). Not yet verified in game
@@ -8604,7 +8611,7 @@ Picks skip).
   `/ffm perf`, oldest first, about 100 to 230 characters each: since 1.213 (FRV-772) the last 200 light passes (`l` in the
   flags) and the last 50 of each other kind (new plans on the rows shown, `k`, with the old `plan`; whole passes; `save`;
   `items`; `upgrades`), at most 450 lines, until 1.212 the last 50 of all together:
-  `kind,at,version,why,flags,frames,work,wall,longest,counts,steps[,again,took]`. `kind` = `pass`, `plan` (made again after an edit, until 1.174),
+  `kind,at,version,why,flags,frames,work,wall,longest,counts,steps[,again,took[,words]]`. `kind` = `pass`, `plan` (made again after an edit, until 1.174),
   `save` (a deep scan saved), `items` (the Items tab's pass), `upgrades` (a scoring run); `at` in seconds; `version` the
   AddOn's; `why` = what asked for it (the words of `FM.TIMING_WHY`, several joined by `+`); `flags` `w` the window was
   shown, `b` right behind another one, `q` asked for while another ran, `k` the rows were kept (a plan alone), `e`
@@ -8613,10 +8620,15 @@ Picks skip).
   read again, in records of before 1.213 also that it gave way, of 1.210 any reason; `/ffm perf` counts them all as "couldn't
   be read again") or `o` (1.213): it gave way to another pass, since 1.252 `z` you cancelled it; `work` and `longest` (one frame) in ms, `wall` in seconds; `counts` `name=value` separated by
   spaces (`plans`, `evals`; a scoring run `rows`, `inside`, `asked`, `loaded`, `varies` (1.176), `nodata`, `scored`,
-  `info`, `infoms`, `pawn`, `pawnms`); `steps` `step:frames:ms:longest` separated by spaces (no `longest` when it is the step's `ms`, no
+  `info`, `infoms`, `pawn`, `pawnms`; since 1.267, FRV-866: `fps` the frame rate at its start, `held` the seconds it was held,
+  `own` the ms drawn beside its work, a scoring run `rescored` and `scales`; none that is 0 or unknown); `steps` `step:frames:ms:longest` separated by spaces (no `longest` when it is the step's `ms`, no
   step under 0.05 ms; 0 frames since 1.170: done in the frames of the steps around it), step 15 = the table drawn and what
   follows a pass; `again`, `took` (1.170, FRV-568, only on a record that has one) = the requests that came while it ran,
-  words as in `why`: it started again for the first and took the second along. No migration: a file without it starts one, a line that does not read as a record is left out and
+  words as in `why`: it started again for the first and took the second along; `words` (1.267, FRV-866, only on a record that has one; `again` and
+  `took` are then there too, empty for none) = `name=word+word` separated by spaces: `moved` the names of `FM.RowsSignature`
+  that had changed, or `none`, `error`, `later` (`FM.TIMING_MOVED`), `light` why the plan shown was not kept (`FM.TIMING_LIGHT`), `tab` the id
+  of the tab shown at a pass's end (none: the window was closed), `dropped` what had dropped a scoring run's scores (`gear`, `level`,
+  `scales`). No migration: a file without it starts one, a line that does not read as a record is left out and
   goes with the next record
 * `ForeverMarketDB.gearInfo` (1.176, FRV-571; account-wide, next to `timings`) `{ build = "<version>.<build>", items = {
   [itemID] = value } }`: what the client said of the gear it loaded, value = required level * 10 + rarity, or -1 when

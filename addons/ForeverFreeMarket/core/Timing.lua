@@ -16,6 +16,9 @@ local _, FM = ...
 --     ones of each kind (KEEP; the passes are three kinds, FRV-772), so many light passes push no whole one out; /ffm perf
 --     prints the last pass, the last new plan and the last scoring run from there, then the passes counted, also after a
 --     /reload. Nothing else reads them: no row, price, plan or score depends on the timing
+--   * Beside its work a record says what it needs to be judged (FRV-866): the frame rate at its start, the seconds the run was
+--     held (FM.TimingHold), why a pass computed more than it was asked for, the tab shown at its end, and of a scoring run what
+--     had dropped the scores and how many rows it scored again
 --   * Without debugprofilestop nothing is timed: FM.TimingStart returns nil, and every other function takes nil
 
 local type = type
@@ -56,9 +59,31 @@ FM.TIMING_WHY = { open = "the marketplace opened", late = "item data that came l
 -- were made of (what the plan before kept is in neither, FRV-770); the scoring run's rows,
 -- those inside its filter, the rows whose item was asked for, loaded and left out without data, the rows scored, then the
 -- calls and milliseconds of C_Item.GetItemInfo and of Pawn's functions; varies = the rows loaded of items whose "of the
--- ..." variants differ in required level or rarity (FRV-571)
+-- ..." variants differ in required level or rarity (FRV-571). Since 1.267 (FRV-866): fps = the frame rate as the run started, held =
+-- the seconds it was held (FM.TimingHold), own = the milliseconds the marketplace drew outside a pass's slices while it ran
+-- (FM.TimingOwnIn), rescored = the rows scored that had a score before in this session, scales = the scales a row is scored for
 local COUNTS = { "plans", "evals", "cands", "rows", "inside", "asked", "loaded", "nodata", "scored", "info", "infoms", "pawn", "pawnms",
-    "varies" }
+    "varies", "fps", "held", "own", "rescored", "scales" }
+
+-- The words of a record in their order (FRV-866), each one or several joined by "+": moved = the first part of what the rows are
+-- made of that had changed, so a pass asked to keep them computed everything, or one that ran started again (TIMING_MOVED);
+-- light = why the plan shown could not be kept for a change of what you hold (TIMING_LIGHT); tab = the tab shown as a pass ended,
+-- none with the window closed; dropped = what had dropped the scores since the scoring run before
+local WORDS = { "moved", "light", "tab", "dropped" }
+
+-- moved: the names of FM.RowsSignature, any other is a setting; none, error and later: FM.RowsStand looked no further
+FM.TIMING_MOVED = { realm = "another realm", char = "another character", last = "a newer snapshot", t = "a newer snapshot",
+    data = "the market's data", recipes = "your recipes", spec = "your specialization", reputation = "your reputation",
+    visits = "a vendor or trainer you visited", items = "item data", listings = "your auctions", posts = "your posts",
+    sales = "your sales", step = "the hours the prices are counted over", sources = "the recipes and vendors were read again",
+    held = "units of yours a turn-in needs", none = "there were none", error = "they had an error", later = "they were of a later moment" }
+
+-- light: the checks of FM.LightStands; owed = another trigger is owed a new plan, again = the plan shown changed each time
+FM.TIMING_LIGHT = { plan = "there was none", rows = "it was made on other rows", waits = "something waits for the next plan",
+    market = "the market's data had changed", setting = "a setting of the rows had changed", later = "it was of a later moment",
+    pick = "one of its picks had changed", owed = "another change needs a new one", again = "it kept changing" }
+
+local DROPPED = { gear = "your gear", level = "your level", scales = "Pawn's scales" }
 
 local function Clock()
     return GetTime and GetTime() or 0
@@ -108,7 +133,10 @@ function FM.NextFrame(fn, run, alive)
     if not alive then return C_Timer.After(0, FM.TimingFrame(run, fn)) end
     local function Go()
         local go = alive()
-        if type(go) == "number" then return C_Timer.After(go, Go) end
+        if type(go) == "number" then
+            FM.TimingHold(run)
+            return C_Timer.After(go, Go)
+        end
         if go then FM.TimingFrame(run, fn)() end
     end
     C_Timer.After(0, Go)
@@ -174,23 +202,81 @@ FM.On("PLAYER_REGEN_ENABLED", RunAfterFight)
 
 ---------------------------------------------------------------- a run
 
+local passRun            -- the pass that runs, for what the marketplace draws beside it (FM.TimingOwnIn)
+local ownAt              -- GetTime() of the drawing that is being timed: one inside it counts once
+local dropped = {}       -- what dropped the scores of Upgrades since the last scoring run that was done
+local scoredBefore = {}  -- [row id] = true: scored in this session
+
+-- The frame rate now, nil when the client does not tell
+local function Framerate()
+    local rate = type(GetFramerate) == "function" and GetFramerate()
+    if FM.IsSecret(rate) or type(rate) ~= "number" then return nil end
+    return rate
+end
+
+local function AddWord(list, word)
+    for _, there in ipairs(list) do
+        if there == word then return end
+    end
+    list[#list + 1] = word
+end
+
 -- Starts a run: kind "pass", "plan", "save", "items" or "upgrades", why = what asked for it (a word of FM.TIMING_WHY,
 -- several joined by "+"), flags as FM.TimingRecords documents them. nil without debugprofilestop
 function FM.TimingStart(kind, why, flags)
     if type(debugprofilestop) ~= "function" then return nil end
-    return { kind = kind, why = why or "", flags = flags or "", at = FM.Now(), since = Clock(), frames = 0, work = 0,
-        longest = 0, slice = 0, part = 0, step = 0, stepFrames = {}, stepWork = {}, stepLongest = {}, count = {},
-        again = {}, took = {} }
+    local run = { kind = kind, why = why or "", flags = flags or "", at = FM.Now(), since = Clock(), frames = 0, work = 0,
+        longest = 0, slice = 0, part = 0, step = 0, stepFrames = {}, stepWork = {}, stepLongest = {},
+        count = { fps = Framerate() }, again = {}, took = {}, moved = {}, light = {}, tab = {}, dropped = {} }
+    if kind == "pass" then passRun = run end
+    return run
 end
 
 -- A request that came while a pass ran (FRV-568), a word of FM.TIMING_WHY: field "again" = the pass started again for it,
--- "took" = it took the request along
+-- "took" = it took the request along; "moved", "light": a word of FM.TIMING_MOVED or FM.TIMING_LIGHT (WORDS)
 function FM.TimingNote(run, field, why)
     if not run or run.done or not why then return end
-    for _, word in ipairs(run[field]) do
-        if word == why then return end
-    end
-    run[field][#run[field] + 1] = why
+    AddWord(run[field], why)
+end
+
+-- The run waits for something else from now on, until its next slice (FRV-866): a fight, a deep scan or a feed import its work
+-- stays out of the way of (FM.BackgroundHeld), another pass (the Items tab's), Questie's data
+function FM.TimingHold(run)
+    if run and not run.done then run.heldAt = run.heldAt or Clock() end
+end
+
+local function HoldOver(run)
+    if not run.heldAt then return end
+    run.count.held = (run.count.held or 0) + Clock() - run.heldAt
+    run.heldAt = nil
+end
+
+-- Around what the marketplace draws by itself, a table or the loader (FRV-866): outside a slice of the pass that runs its time
+-- is that pass's count "own", inside one it is the pass's work already. Without a pass nothing is read
+function FM.TimingOwnIn()
+    if not passRun or passRun.mark or ownAt == Clock() then return nil end
+    ownAt = Clock()
+    return debugprofilestop()
+end
+function FM.TimingOwnOut(started)
+    if not started then return end
+    ownAt = nil
+    local ms = debugprofilestop() - started
+    if passRun and ms > 0 then passRun.count.own = (passRun.count.own or 0) + ms end
+end
+
+-- The scores of Upgrades go (trade/Upgrades.lua): why = "gear", "level" or nil, scales = how often Pawn's scales changed
+function FM.ScoresDropped(why, scales)
+    if why then AddWord(dropped, why) end
+    if (scales or 0) > 0 then AddWord(dropped, "scales") end
+end
+
+-- A scoring run scored a row (its id) for so many scales
+function FM.TimingScored(run, id, scales)
+    if not run then return end
+    FM.TimingCount(run, "scored")
+    if scoredBefore[id] then FM.TimingCount(run, "rescored") end
+    scoredBefore[id], run.count.scales = true, scales
 end
 
 -- The work since the last look at the clock goes to the step of now
@@ -209,6 +295,7 @@ end
 -- then leaves it alone)
 function FM.TimingIn(run)
     if not run or run.done or run.mark then return false end
+    HoldOver(run)
     run.mark = debugprofilestop()
     run.slice, run.part = 0, 0
     return true
@@ -283,9 +370,14 @@ local function Line(run)
             steps[#steps + 1] = s .. ":" .. (run.stepFrames[s] or 0) .. ":" .. took .. (longest ~= took and ":" .. longest or "")
         end
     end
+    local words = {}
+    for _, name in ipairs(WORDS) do
+        if run[name][1] then words[#words + 1] = name .. "=" .. table_concat(run[name], "+") end
+    end
     return table_concat({ run.kind, tostring(run.at), FM.GetVersion(), run.why, run.flags, tostring(run.frames),
         Ms(run.work), string_format("%.2f", run.wall), Ms(run.longest), table_concat(counts, " "), table_concat(steps, " ") }, ",")
-        .. ((run.again[1] or run.took[1]) and "," .. table_concat(run.again, "+") .. "," .. table_concat(run.took, "+") or "")
+        .. ((run.again[1] or run.took[1] or words[1]) and "," .. table_concat(run.again, "+") .. "," .. table_concat(run.took, "+") or "")
+        .. (words[1] and "," .. table_concat(words, " ") or "")
 end
 
 -- A line of the saved data as a record, nil for anything else: kind ("pass", "plan", "save", "items", "upgrades"),
@@ -299,7 +391,8 @@ end
 -- frames, work (ms), wall (seconds), longest (ms), count = { [name] = n },
 -- steps = { { step, frames, work, longest }, ... }, again and took = the requests that came while it ran (FM.TimingNote;
 -- words as why has them, "" for none): it started again for those of again and took those of took along (FRV-568). The
--- frames and the work are those of all its starts
+-- frames and the work are those of all its starts. moved, light, tab, dropped = WORDS (since 1.267, FRV-866), "" for none and in
+-- records of before
 local function Record(line)
     if type(line) ~= "string" then return nil end
     local f = {}
@@ -308,6 +401,10 @@ local function Record(line)
     local record = { kind = f[1], at = tonumber(f[2]) or 0, version = f[3], why = f[4], flags = f[5],
         frames = tonumber(f[6]) or 0, work = tonumber(f[7]) or 0, wall = tonumber(f[8]) or 0, longest = tonumber(f[9]) or 0,
         count = {}, steps = {}, again = f[12] or "", took = f[13] or "" }
+    for _, name in ipairs(WORDS) do record[name] = "" end
+    for name, words in string_gmatch(f[14] or "", "(%a+)=(%S+)") do
+        if record[name] == "" then record[name] = words end
+    end
     for name, n in string_gmatch(f[10], "(%a+)=([%d%.]+)") do record.count[name] = tonumber(n) end
     for step, frames, work, longest in string_gmatch(f[11], "(%d+):(%d+):([%d%.]+):?([%d%.]*)") do
         record.steps[#record.steps + 1] = { tonumber(step), tonumber(frames), tonumber(work), tonumber(longest) or tonumber(work) }
@@ -350,8 +447,16 @@ end
 function FM.TimingDone(run, flags)
     if not run or run.done then return end
     FM.TimingOut(run)
+    HoldOver(run)
     run.done, run.wall = true, Clock() - run.since
     if flags then run.flags = run.flags .. flags end
+    if run == passRun then passRun = nil end
+    if run.kind == "pass" then
+        run.tab[1] = FM.TableTabShown and FM.TableTabShown() or nil
+    elseif run.kind == "upgrades" then
+        run.dropped = dropped
+        if not run.flags:find("z", 1, true) then dropped = {} end -- (one you cancelled has rows left to score for the same reason)
+    end
     if not FM.db then return end
     if type(FM.db.timings) ~= "table" then FM.db.timings = {} end
     local log, line = FM.db.timings, Line(run)
@@ -380,17 +485,38 @@ local function Has(record, flag)
     return record.flags:find(flag, 1, true) ~= nil
 end
 
--- "started again for Questie's data", "took along a changed filter": the requests that came while a pass ran, added to list
+-- The words of a field as texts, "item data and your recipes"; other: what stands before a word without one
+local function WordsText(words, texts, other)
+    local parts = {}
+    for word in string_gmatch(words, "[^+]+") do parts[#parts + 1] = texts[word] or other .. word end
+    return table_concat(parts, " and ")
+end
+
+-- "started again for Questie's data", "took along a changed filter": the requests that came while a pass ran, and why it
+-- computed more than it was asked for (FRV-866), "everything computed: the rows had changed (item data)", added to list
 local function Requests(record, list)
+    if record.light ~= "" then
+        list[#list + 1] = "the plan shown couldn't be kept (" .. WordsText(record.light, FM.TIMING_LIGHT, "") .. ")"
+    end
     if record.again ~= "" then list[#list + 1] = "started again for " .. WhyText(record.again) end
     if record.took ~= "" then list[#list + 1] = "took along " .. WhyText(record.took) end
+    if record.moved ~= "" then -- (one that started again had not been asked to keep its rows)
+        local none = record.moved == "none" or record.moved == "error" or record.moved == "later"
+        list[#list + 1] = (record.again == "" and "everything computed: " or "") .. "the rows "
+            .. (none and "couldn't be kept" or "had changed") .. " (" .. WordsText(record.moved, FM.TIMING_MOVED, "the setting ") .. ")"
+    end
     return list
 end
 
--- "220 frames, 4458 ms of work in 5.2 s, longest frame 80 ms"
+-- "220 frames, 4458 ms of work in 5.2 s, longest frame 80 ms"; of a run that was held also the time it worked, "in 24.0 s (6.2 s
+-- without the 17.8 s it was held)", and what else a record since 1.267 has
 local function Totals(record)
-    return string_format("%s %s, %s ms of work in %.1f s, longest frame %s ms", Count(record.frames),
-        record.frames == 1 and "frame" or "frames", Ms(record.work), record.wall, Ms(record.longest))
+    local c = record.count
+    local held = c.held and string_format(" (%.1f s without the %.1f s it was held)", math.max(0, record.wall - c.held), c.held) or ""
+    return string_format("%s %s, %s ms of work in %.1f s%s, longest frame %s ms%s%s", Count(record.frames),
+        record.frames == 1 and "frame" or "frames", Ms(record.work), record.wall, held, Ms(record.longest),
+        c.own and string_format(", %s ms of drawing beside it", Ms(c.own)) or "",
+        c.fps and string_format(", %s frames a second as it started", Ms(c.fps)) or "")
 end
 
 -- One record in one line, the chat's after a pass or a scoring run
@@ -566,6 +692,7 @@ function FM.TimingLines()
         if Has(whole, "b") then said[#said + 1] = "right behind another one" end
         Requests(whole, said)
         if not Has(whole, "w") then said[#said + 1] = "the window was closed" end
+        if whole.tab ~= "" then said[#said + 1] = "tab at its end: " .. whole.tab end
         if Has(whole, "e") then said[#said + 1] = "stopped by an error" end
         Add("Last pass, %s (version %s): everything computed%s%s", date("%H:%M", whole.at), whole.version,
             whole.why ~= "" and " for " .. WhyText(whole.why) or "", said[1] and " (" .. table_concat(said, ", ") .. ")" or "")
@@ -603,6 +730,11 @@ function FM.TimingLines()
         if c.varies then Add("  %s loaded of items whose variants differ in level or rarity", Count(c.varies)) end
         Add("  Pawn: %s rows scored, %s calls in %s ms%s", Count(c.scored or 0), Count(c.pawn or 0), Ms(c.pawnms or 0),
             (c.scored or 0) > 0 and string_format(", %s ms a row", Ms((c.pawnms or 0) / c.scored)) or "")
+        if c.scales then -- (since 1.267, FRV-866)
+            Add("  Started by: %s; %s of the rows had a score before%s; %s %s a row", WhyText(scoring.why), Count(c.rescored or 0),
+                scoring.dropped ~= "" and ", dropped by " .. WordsText(scoring.dropped, DROPPED, "") or "", Count(c.scales),
+                c.scales == 1 and "scale" or "scales")
+        end
         Add("  In all: %s", Totals(scoring))
     else
         Add("No scoring run of Upgrades timed yet: open the Upgrades tab (it needs Pawn).")

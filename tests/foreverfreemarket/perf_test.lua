@@ -16,6 +16,10 @@
 --     run
 --   * the same rows and plan with and without it; without debugprofilestop nothing is timed and nothing fails
 
+--   * since 1.267 (FRV-866) a record also has the frame rate at its start, the seconds the run was held, the drawing beside a
+--     pass's work, and in words why a pass computed more than it was asked for (planrows_test.lua, lightplan_test.lua), the tab
+--     shown at its end and what had dropped the scores of a scoring run (upgrades_test.lua); an older line has none of them
+
 local H = require("harness")
 local M = require("passmarket")
 
@@ -227,6 +231,65 @@ H.test("perf: each kind keeps its own last records, light passes push no other o
         at = r.at
     end
     H.eq(#env.ForeverMarketDB.timings, 450, "never more than this in the saved data")
+end)
+
+H.test("perf: a record has the frame rate, the seconds held, the drawing beside its work and its words (FRV-866)", function()
+    local FM, env = Records()
+    local ms = 0
+    env.debugprofilestop = function() return ms end
+    env.GetFramerate = function() return 59.7 end
+    FM.TableTabShown = function() return "database" end
+    H.eq(FM.TimingOwnIn(), nil, "no pass runs: no look at the clock")
+    local run = FM.TimingStart("pass", "inputs", "wa")
+    FM.TimingFrame(run, function()
+        ms = ms + 20
+        H.eq(FM.TimingOwnIn(), nil, "drawn inside a slice: its work already")
+    end)()
+    FM.TimingHold(run)
+    env.clock = env.clock + 2
+    FM.TimingHold(run) -- still held
+    env.clock = env.clock + 1.5
+    local own = FM.TimingOwnIn()
+    H.eq(FM.TimingOwnIn(), nil, "one inside another counts once")
+    ms = ms + 7
+    FM.TimingOwnOut(own)
+    FM.TimingFrame(run, function() ms = ms + 10 end)()
+    env.clock = env.clock + 1
+    FM.TimingNote(run, "again", "buy")
+    FM.TimingNote(run, "moved", "items")
+    FM.TimingNote(run, "moved", "items")
+    FM.TimingNote(run, "moved", "tableTimePct")
+    FM.TimingNote(run, "light", "market")
+    FM.TimingDone(run, "p")
+    local line = env.ForeverMarketDB.timings[1]
+    H.eq(line, "pass,1000000,0.0.0-test,inputs,wap,2,30,4.50,20,fps=60 held=3.5 own=7,,buy,,moved=items+tableTimePct light=market tab=database",
+        "the line saved")
+    local record = FM.TimingLast("pass")
+    H.same({ record.wall, record.count, record.moved, record.light, record.tab, record.dropped, record.again, record.took },
+        { 4.5, { fps = 60, held = 3.5, own = 7 }, "items+tableTimePct", "market", "database", "", "buy", "" }, "read back")
+    H.eq(FM.TimingSummary(record), "Everything computed for a changed filter (the plan shown couldn't be kept (the market's data had changed), "
+        .. "started again for a purchase, the rows had changed (item data and the setting tableTimePct)): "
+        .. "2 frames, 30 ms of work in 4.5 s (1.0 s without the 3.5 s it was held), longest frame 20 ms, 7 ms of drawing beside it, "
+        .. "60 frames a second as it started", "in words")
+    H.eq(table.concat(FM.TimingLines(), "\n"):find("tab at its end: database", 1, true) ~= nil, true, "/ffm perf names the tab")
+    record.again = ""
+    H.eq(FM.TimingSummary(record):find(", everything computed: the rows had changed (item data", 1, true) ~= nil, true, "one that ran once")
+    -- held to its end; the window closed; a frame rate the client hides
+    FM.TableTabShown = function() return nil end
+    FM.IsSecret = function(value) return value == 59.7 end
+    run = FM.TimingStart("items", "")
+    FM.TimingHold(run)
+    env.clock = env.clock + 4
+    FM.TimingDone(run)
+    record = FM.TimingLast("items")
+    H.same({ record.count, record.tab }, { { held = 4 }, "" }, "all of it held, no tab, no frame rate")
+    -- a line of before
+    env.ForeverMarketDB.timings = { "pass,1,1.266.0,buy,wap,2,30,4.50,20,plans=1,1:2:30:20,mail," }
+    record = FM.TimingLast("pass")
+    H.same({ record.moved, record.light, record.tab, record.dropped, record.again, record.count },
+        { "", "", "", "", "mail", { plans = 1 } }, "an old line has none of them")
+    H.eq(FM.TimingSummary(record), "Everything computed for a purchase (started again for your mail): 2 frames, 30 ms of work in 4.5 s, longest frame 20 ms",
+        "and prints as before")
 end)
 
 -- A saved line: a pass (or another kind) with what /ffm perf counts of it

@@ -335,6 +335,7 @@ Slice = function(token, direct)
     if token ~= worker.token then return end
     -- waiting: looked at again a moment later (the rows on screen are still worked out at once, FM.DatabaseFresh)
     if not direct and Held() then
+        FM.TimingHold(worker.timing)
         C_Timer.After(HOLD_SECONDS, function() Slice(token) end)
         return
     end
@@ -391,7 +392,7 @@ local function Ensure(now)
     worker.token = worker.token + 1
     worker.running, worker.sig, worker.index, worker.done = true, sig, 1, #D.rows
     worker.refreshAt = (GetTime and GetTime() or 0) + REFRESH_SECONDS
-    worker.timing = FM.TimingStart("items", "") -- /ffm perf's record of the pass (FRV-564); its wall time holds the waits
+    worker.timing = FM.TimingStart("items", "") -- /ffm perf's record of the pass (FRV-564); its wall time holds the waits (FM.TimingHold)
     local token = worker.token
     if C_Timer and C_Timer.After then
         C_Timer.After(0, function() Slice(token) end)

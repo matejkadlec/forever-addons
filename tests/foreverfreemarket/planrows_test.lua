@@ -223,9 +223,13 @@ H.test("plan on kept rows: any part of what the rows are made of changed compute
         FM.RequestPass("inputs")
         M.Settle(FM, env)
         Whole(FM, name)
+        -- its record names the part (FRV-866); the realm's own change brings the counter of its data along
+        H.eq(FM.TimingLast("pass").moved, name, "/ffm perf's record names what had changed")
+        H.eq(FM.TIMING_MOVED[name] ~= nil or name:find("^%l+%u") ~= nil, true, name .. ": in words, or a setting by its name")
         FM.RequestPass("inputs")
         M.Settle(FM, env)
         Kept(FM, name .. " as it is now")
+        H.eq(FM.TimingLast("pass").moved, "", "rows kept: nothing to name")
     end
 end)
 
@@ -277,6 +281,16 @@ H.test("plan on kept rows: rows of a failed pass, of none or of an empty one do 
     H.eq(FM.RowsStand(FM.trade, env.clock), false, "a pass that failed")
     H.eq(FM.RowsStand({ empty = true }, env.clock), false, "no numbers")
     H.eq(FM.RowsStand(nil, env.clock), false, "none yet")
+    -- the record of a pass that asks says which (FRV-866)
+    local function Why(trade, now)
+        local run = FM.TimingStart("pass", "inputs")
+        FM.RowsStand(trade, now, nil, run)
+        FM.TimingDone(run)
+        return FM.TimingLast("pass").moved
+    end
+    H.same({ Why(FM.trade, env.clock), Why({ empty = true }, env.clock), Why(nil, env.clock) }, { "error", "none", "none" }, "why not")
+    FM.trade.err = nil
+    H.same({ Why(FM.trade, env.clock), Why(FM.trade, FM.trade.rowsAt - 1) }, { "", "later" }, "they stand; a clock set back")
 end)
 
 H.test("plan on kept rows: Refresh, a new snapshot and a game event's pass compute everything", function()

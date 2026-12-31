@@ -139,6 +139,7 @@ H.test("plan after a trigger: rows that do not stand and the other triggers comp
     w.FM.recipesVersion = (w.FM.recipesVersion or 0) + 1
     W.Loot(w, M.CLOTH, 1)
     Whole(w, "stock", "a recipe learned with it")
+    H.eq(W.LastPass(w).record.moved, "recipes", "its record names what had changed (FRV-866)")
 end)
 
 H.test("plan after the last craft of a pick from held materials: its finished units are still listed (FRV-792)", function()

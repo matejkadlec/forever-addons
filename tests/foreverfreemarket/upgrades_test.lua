@@ -363,12 +363,43 @@ H.test("upgrades: a scoring run leaves its record: rows, item data, what Pawn an
     local lines = table.concat(FM.TimingLines(), "\n")
     H.eq(lines:find("Last scoring run of Upgrades, %d%d:%d%d %(version 0.0.0%-test%): 4 rows, 2 inside the filters") ~= nil, true, lines)
     H.eq(lines:find("  Pawn: 2 rows scored, " .. c.pawn .. " calls in 6 ms, 3 ms a row", 1, true) ~= nil, true, lines)
+    H.same({ record.why, record.dropped, c.rescored, c.scales }, { "tab", "", nil, 1 }, "the tab opened, no row had a score before (FRV-866)")
+    H.eq(lines:find("  Started by: the tab opened; 0 of the rows had a score before; 1 scale a row", 1, true) ~= nil, true, lines)
+    -- your gear and Pawn's scales changed: the scores are dropped at the next Refresh, each row is scored again
+    H.AutoRefresh(FM, false)
+    env.FireEvent("PLAYER_LOGIN") -- (Pawn's reset is hooked)
+    env.FireEvent("PLAYER_EQUIPMENT_CHANGED", 3, true)
+    env.PawnResetTooltips()
+    H.eq(#FM.TimingRecords(), 1, "(both wait for Refresh)")
+    FM.RefreshUpgrades()
+    FM.EnsureUpgrades({ maxLevel = 44 })
+    for _ = 1, 400 do
+        env.Run()
+        if not FM.UpgradesBusy() then break end
+        env.clock = env.clock + 1
+    end
+    record = FM.TimingLast("upgrades")
+    H.same({ #FM.TimingRecords(), record.why, record.dropped, record.count.scored, record.count.rescored },
+        { 2, "refresh", "gear+scales", 2, 2 }, "what dropped them and the rows scored again")
+    lines = table.concat(FM.TimingLines(), "\n")
+    H.eq(lines:find("Started by: Refresh; 2 of the rows had a score before, dropped by your gear and Pawn's scales; 1 scale a row", 1, true) ~= nil, true, lines)
+    -- a wider filter: only the rows it takes in
+    FM.RefreshUpgrades("inputs")
+    FM.EnsureUpgrades({})
+    for _ = 1, 400 do
+        env.Run()
+        if not FM.UpgradesBusy() then break end
+        env.clock = env.clock + 1
+    end
+    record = FM.TimingLast("upgrades")
+    H.same({ record.why, record.dropped, record.count.rescored }, { "inputs", "", nil }, "a changed filter, nothing scored again")
+    local kept = #FM.TimingRecords()
     -- a run given up (the rows reset) leaves none
     FM.ResetUpgrades()
     FM.EnsureUpgrades({})
     FM.ResetUpgrades()
     env.Run()
-    H.eq(#FM.TimingRecords(), 1, "a run given up: no record")
+    H.eq(#FM.TimingRecords(), kept, "a run given up: no record")
 end)
 
 H.test("upgrades: candidates, wearable rows and the time a listing can still run", function()

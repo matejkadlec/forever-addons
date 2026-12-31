@@ -745,27 +745,29 @@ H.test("light pass: no plan to hold, a change that waits or other rows: a new pl
     local w = Load()
     local FM = w.FM
     local at
-    local function Event(what)
+    local function Event(what, light)
         at = FM.trade.pickAt
         w.env.clock = w.env.clock + 60
         W.Loot(w, M.CLOTH, 1)
         New(w, at, what)
+        H.eq(W.LastPass(w).record.light, light, what .. ": its record says why (FRV-866)")
+        H.eq(FM.TIMING_LIGHT[light] ~= nil, true, light .. ": in words")
         W.Loot(w, M.CLOTH, 1)
         H.eq(Flag(w, "l"), true, what .. ": then that one is held")
     end
     FM.GetSettings().tableProfitPct = 12 -- ("Filters changed" would plan with it at once)
-    Event("a setting changed since the plan")
+    Event("a setting changed since the plan", "waits")
     H.eq(FM.PlanWaits(), nil, "which has it now")
     w.env.clock = w.env.clock + 60
     FM.RequestPass("open")
     W.Settle(w)
-    Event("rows made since the plan")
+    Event("rows made since the plan", "rows")
     FM.dataVersion = FM.dataVersion + 1
-    Event("newer data of the market")
+    Event("newer data of the market", "market")
     FM.GetSettings().tableCircPct = 40
-    Event("a setting the rows are made with")
+    Event("a setting the rows are made with", "waits") -- (the plan has to read it too: that is asked first)
     for _, p in ipairs(FM.trade.picks) do p.extra = true end
-    Event("a plan without a pick")
+    Event("a plan without a pick", "plan")
 end)
 
 H.test("light pass: Auto-refresh off or its trigger not ticked: nothing is read", function()
