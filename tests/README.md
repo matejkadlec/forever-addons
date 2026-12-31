@@ -947,7 +947,7 @@ The scripts of the GitHub workflows (`.github/scripts/`):
 - `test_release_market_data.py`
   - The data AddOn "Forever Free Market [Market Data]" (`.github/scripts/release_market_data.py`, the `Market Data` workflow, FRV-818, [`docs/releasing.md`](../docs/releasing.md#market-data)), with the feed server and CurseForge faked: the zip's folders (the index, one per region), their `.toc` files, the packs loaded by lua5.1 and passing the format's check again, a house that is gone or new left out with a line
   - every failure ending the run before the upload: the server or one pack not answering, a missing or refused token, a broken pack or one older than 30 days, a house or a region without new packs, too few houses, too much text, a zip that does not load; no token in any output
-  - a dry run uploading nothing, the type and the zip reaching the project, and the workflow (only its button starts it, an upload only when ticked and from `master`, each token only in its steps)
+  - a dry run uploading nothing, the type and the zip reaching the project, and the workflow (only its schedule and its button start it, the schedule 2 to 4 times a day as a Release (FRV-1172), the button uploading only when ticked and from `master`, each token only in its steps)
 
 ### `jimsforeveraddons/`
 

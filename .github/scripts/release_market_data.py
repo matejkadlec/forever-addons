@@ -47,8 +47,8 @@ RELEASE_TYPES = ("alpha", "beta", "release")
 FRESH_SECONDS = 24 * 3600
 # A server that has just begun again knows few houses; 36 had auctions in December 2026
 MIN_HOUSES = 20
-# All packs of a full week are estimated at 17 MB of text (the feed's README, Budget): far over it, one AddOn for every
-# region is the wrong shape, and what to do instead is the maintainer's choice
+# All packs of a full week are 21 MB of text (measured on 31 December 2026; the feed's README, Budget): over this limit,
+# one AddOn for every region is the wrong shape, and what to do instead is the maintainer's choice
 MAX_TEXT = 25_000_000
 ATTEMPTS = 3
 
@@ -262,7 +262,7 @@ def changelog_of(info):
                 utc(info["newest"])),
              "", "Source: %s. Nothing of any player is in it." % feed.PACK_SOURCE]
     if info["release_type"] == "alpha":
-        lines += ["", "This is an Alpha: no released version of Forever Free Market reads this data yet."]
+        lines += ["", "This is an Alpha, a test: the CurseForge app gives it to nobody."]
     return "\n".join(lines)
 
 

@@ -249,8 +249,9 @@ configured house, one of the largest, with 7 full days and today:
 | whole pack | 862,769 (7,795 items; 486 KB deflated) | 1,110,000 |
 
 All 36 packs together, on their first day (one snapshot each, measured): 4.2 MB of text; the 12 US packs are 1.7 MB, the
-largest 0.2 MB, the smallest 13 KB. With 7 full days at most about 17 MB of text, 10 MB deflated: estimated from the
-configured house, whose pack grew to 4 times its first day's; `/v1/packs` shows the real sizes once a week is collected.
+largest 0.2 MB, the smallest 13 KB. With 7 full days (measured on 31 December 2026, all 36 houses): 21.1 MB
+of text, 10.8 MB as a zip; US 8.2, EU 7.8, KR 2.6 and TW 2.5 MB, the largest house 0.9 MB, the smallest 0.1 MB. The
+release stops over 25 MB (`MAX_TEXT` in `release_market_data.py`).
 
 The budget of the days grows with `FEED_PACK_DAYS`, so the setting alone changes the number of days: it catches a house
 that grew, not a larger setting. What more days cost is decided before they are set: one day of a large house is about
