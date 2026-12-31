@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.273.0
+## 1.273.1
 
 - **Deep scan:** the game runs smoothly while the Auction House's list is read, until now each frame stood still for a moment. In return a deep scan can take some seconds longer
 - Login and `/reload` no longer wait for the Data Feed's import or the Market Data. Both are read in small steps right after it, and a marketplace you open in that first second waits until the Market Data's prices are there

@@ -409,7 +409,7 @@ ForeverFreeMarket. A failure of a random test names its seed and step. For the t
   - what the rules get from it (the week, the flip rule's 72 hours, a material's 8 hours, buyers, the Items tab, the item history) and that your own days, hours and rates win
   - your own auctions off the pack's prices: at the cheapest price, above it, under it, posted after it; none in doubt (over by then, sold in part, without a buyout, the several auctions of a later post); your auctions in the Data Feed's listings at the feed's time
   - "of the ..." gear from your own snapshot behind it, with its own age, also gear not checked for variants yet (the Upgrades tab's and the Buying panel's part in the tests of those tabs)
-  - when it is read (FRV-1225): nothing in the login's frame, no price of it before its house is known, no comparing with the house saved, a pass that waits for it, a scan and a feed import meanwhile, an error
+  - when it is read (FRV-1225): nothing in the login's frame, no price of it before its house is known, no comparing with the house saved, a pass that waits for it, a scan, a feed import and a logout meanwhile, an error
   - the stand-in for the latest snapshot in memory alone: the logout, a scan compared with your own last one, a feed import and all that is saved the same as without a pack
   - a whole pass of a character without any data: crafts with their week, picks, no flips
 - `masterchef_test.lua`

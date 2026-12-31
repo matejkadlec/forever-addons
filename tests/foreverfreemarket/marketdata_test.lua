@@ -364,20 +364,40 @@ H.test("market data: a login with the house saved compares no prices", function(
     H.same({ Compared(nil) }, { "eu-110", 2 }, "else against each house")
 end)
 
-H.test("market data: a pass asked for meanwhile waits for it, also with the marketplace open", function()
-    local FM, env = M.Load((function()
-        local files = {}
-        for _, file in ipairs(M.FILES) do files[#files + 1] = file end
-        files[#files + 1] = "scan/PackReader.lua"
-        files[#files + 1] = "scan/MarketData.lua"
-        return files
-    end)())
+-- The marketplace with a pack of 401 items, its house saved
+local function Marketplace()
+    local files = {}
+    for _, file in ipairs(M.FILES) do files[#files + 1] = file end
+    files[#files + 1] = "scan/PackReader.lua"
+    files[#files + 1] = "scan/MarketData.lua"
+    local FM, env = M.Load(files)
     Frames(env, 0.5)
     local now, r = env.clock, FM.R()
     r.packHouse = "eu-110"
     local lines = { [M.BELT] = Line(2000, 30, 200) }
     for i = 1, 400 do lines[tostring(50000 + i)] = Line(2000 + i, 30, 20) end
     Install(env, { ["eu-110"] = PackText(lines, { t = now - 3600, day = math.floor((now - 3600 - FM.EPOCH) / 86400) }) })
+    return FM, env, r
+end
+
+H.test("market data: a logout while it is read keeps the saved plan of a character without a snapshot of its own", function()
+    local FM, env, r = Marketplace()
+    local me = FM.PlayerName()
+    r.last, r.savedPlans = nil, { [me] = { v = FM.GetVersion(), t = 1, hidden = {}, plan = { pickT = 1, picks = { { key = "a" } } } } }
+    env.FireEvent("PLAYER_LOGIN")
+    env.Frame()
+    H.same({ FM.PackReading(), r.last }, { true }, "(still being read, no prices yet)")
+    env.FireEvent("PLAYER_LOGOUT")
+    H.eq(r.savedPlans and r.savedPlans[me] and r.savedPlans[me].plan.picks[1].key, "a", "the plan is still saved")
+    -- read, and no prices at all: nothing the plan could stand on
+    env.AllFrames()
+    r.last = nil
+    env.FireEvent("PLAYER_LOGOUT")
+    H.eq(r.savedPlans, nil, "without any prices it goes, as before")
+end)
+
+H.test("market data: a pass asked for meanwhile waits for it, also with the marketplace open", function()
+    local FM, env = Marketplace()
     FM.TableAnyShown = function() return true end
     env.FireEvent("PLAYER_LOGIN")
     local item, early = FM.PackItem, 0
