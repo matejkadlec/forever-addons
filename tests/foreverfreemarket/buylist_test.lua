@@ -656,6 +656,38 @@ H.test("a whole item's listings without a name: Buy leaves them out until the cl
     w.NoBrackets("the bar")
 end)
 
+H.test("every listing's name still loading and another item searched: the row is looked up again, after a minute by \"Check\" (FRV-1303)", function()
+    for _, variant in ipairs({ false, true }) do
+        local w = Nameless()
+        w.FM.LearnVariantKey(w.Key(60), "6660")
+        w.FM.LearnVariantKey(w.Key(61), "6661")
+        w.Swords({ { 11, 500, 60 }, { 12, 520, 61 } })
+        w.ah.notLoaded[SWORD] = "never"
+        w.Show(variant and { key = tostring(SWORD), bonus = "6660", name = "Gladius of the Gorilla", need = 1, upTo = 600 } or Sword())
+        w.All()
+        w.Wait(62)
+        w.All()
+        H.eq(w.Line():find("^The names of these auctions are still loading") ~= nil, true, "(they load) " .. w.Line())
+        w.Other(BELT)
+        w.Wait(2)
+        H.same({ w.Button(), w.Line() }, { "Check", "Another item was searched at the AH since: Check looks this one up again, then Buy is on." },
+            "over a minute after your last click")
+        local searched = w.Count(SWORD)
+        w.ah.notLoaded[SWORD] = nil
+        w.Press()
+        w.Wait(6)
+        H.same({ w.Count(SWORD) > searched, w.Button(), #w.Bids() }, { true, "Buy 1", 0 }, "the click only looks it up, then Buy is on")
+        -- while the tab keeps the list, without a click
+        w.ah.notLoaded[SWORD] = "never"
+        w.All()
+        searched = w.Count(SWORD)
+        w.Other(BELT)
+        w.Wait(4)
+        H.eq(w.Count(SWORD) > searched, true, "searched again by itself")
+        H.eq(#w.Bids(), 0, "nothing bought")
+    end
+end)
+
 H.test("a click on a listing whose name is loading buys it, under the row's name", function()
     local w = Nameless()
     w.Swords({ { 11, 500, 60 }, { 12, 520, 61 } })

@@ -1018,6 +1018,12 @@ function FM.AuctionLeft(e)
     return e.qty
 end
 
+-- The auctions left of the row you bought this one from, which the next list shows under another ID; nil when you bought none
+function FM.AuctionRest(auctionID)
+    local was = P.bought[auctionID]
+    return was and was.listed - was.n or nil
+end
+
 -- What became of the last PlaceBid on an auction that did not end with it: "gone", "refused", "noanswer", "nottaken" or "unknown"
 -- (undecided: Buy waits), "again" (a newer answer still lists it: it can be clicked), nil without one; second value whether it is a ghost,
 -- which the server did not find GHOST_FAILS times: Buy takes it only when you click it

@@ -1,5 +1,10 @@
 # Changelog: Forever Free Market
 
+## 1.273.2
+
+- **Buying, several units of one row:** when you select units of a row of equal auctions, the rest of the row stays selected after each purchase. Until now the selection was lost after the first one, and the next click bought an auction you did not select. If the rest is gone or cannot be told from another auction, Buy takes nothing until you choose again, and the bar says so
+- **Buying, names still loading:** the row is looked up again after another item was searched at the Auction House, until now it could stay stuck on "The names of these auctions are still loading"
+
 ## 1.273.1
 
 - **Deep scan:** the game runs smoothly while the Auction House's list is read, until now each frame stood still for a moment. In return a deep scan can take some seconds longer

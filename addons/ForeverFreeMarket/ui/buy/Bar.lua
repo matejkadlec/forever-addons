@@ -109,7 +109,8 @@ end
 
 -- The auctions selected in the panel (FRV-756): U.picked = { [auction ID] = { n = units of its line to buy (0: the units typed
 -- do not reach it), unit = its buyout, nil without one } }. nil: none by hand, so Buy takes the cheapest at or under Up to;
--- empty: you unselected every one, so Buy takes none. U.pickedTo = the max price you typed since you selected: the dearer
+-- empty: you unselected every one or the rest of a row was not found (U.ended), so Buy takes none. bonus, loads = its listing's
+-- variant and whether that is still loading (FollowPicked). U.pickedTo = the max price you typed since you selected: the dearer
 -- ones wait unbought (they are green again once the price allows them: every digit typed is a price of its own)
 
 -- The bar's max price: the form's, or the dearest auction selected when that is above it and you typed none since

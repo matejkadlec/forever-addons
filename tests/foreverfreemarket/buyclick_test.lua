@@ -18,6 +18,8 @@
 --     selected; an item sold per auction: one auction per click, the cheapest or the one clicked
 --   * an auction that failed (FRV-1034): its line grey and Buy off until a newer list tells; still listed, a click buys it
 --     again; the bar says what happened until the next click; not found twice, Buy goes on to the next one
+--   * several units selected of one row of equal auctions (FRV-1301): what is left of it has another ID after each purchase and
+--     stays selected; gone, or not to be told from another auction, Buy takes nothing until you choose, and the bar says so
 --   * a blocked call: the button opens the item on Blizzard's own Buy page instead
 --   * no file of the AddOn names Auctionator's search; only that search changes the page of Blizzard's AH window
 --   * the boxes take what you type also with the game's stack split window open, and while prices come in; a stack split
@@ -1420,6 +1422,122 @@ H.test("select: auctions that change or vanish with a new answer (FRV-756)", fun
     H.eq(Green(w), "15x1", "the rest came in")
 end)
 
+-- The Gladius row with this Need, its three units of a row of five at 5s 20c selected, a cheaper and a dearer auction beside it
+local function RowOfFive(need, units)
+    local w = World()
+    w.FM.BuyShowSelection("Gladius", { { key = "2488", need = need, upTo = 600 } })
+    w.Run()
+    w.LiveAuctions("2488", { 11, 500, 1 }, { 12, 520, 5 }, { 13, 540, 1 })
+    ClickLine(w, 12)
+    if units then
+        w.bar.units:SetText(tostring(units))
+        UI.Fire(w.bar.units, "OnTextChanged", true)
+        w.bar.units:ClearFocus()
+    end
+    -- what the server sold you: "price price ..."
+    function w.Paid()
+        local out = {}
+        for i, b in ipairs(w.server.bought) do out[i] = b.paid end
+        return table.concat(out, " ")
+    end
+    return w
+end
+local ENDED = "Selection ended: the rest of that row is gone or not clear. Click an auction."
+
+H.test("select: several units of one row: its rest has another ID after each purchase and stays selected (FRV-1301)", function()
+    for _, restID in ipairs({ true, false }) do
+        local w = RowOfFive(3)
+        w.o.restID = restID
+        H.eq(Green(w), "12x3", "(three of its five)")
+        for i = 1, 3 do
+            w.Press()
+            w.Run(4)
+            w.UpToChanged()
+            H.eq(w.Paid(), ("520 "):rep(i):sub(1, -2), "click " .. i .. ", 4 s apart: one of the row")
+        end
+        H.eq(w.FM.buyState.picked, nil, "all three bought: the selection is over")
+        H.same(Errors(w), {}, "no error in the chat")
+    end
+    -- clicks that come before the new list is there buy nothing else
+    local w = RowOfFive(3)
+    for _ = 1, 12 do
+        w.Press()
+        w.Run(0.7)
+        if not w.FM.buyState.picked then break end
+    end
+    H.eq(w.Paid(), "520 520 520", "0.7 s apart")
+    -- one of the same price and units the list showed before is not the rest
+    w = RowOfFive(3)
+    w.LiveAuctions("2488", { 11, 500, 1 }, { 12, 520, 5 }, { 13, 540, 1 }, { 14, 520, 4 })
+    w.Press()
+    w.Run(4)
+    H.same({ w.FM.buyState.picked[14], w.Button() }, { nil, "Buy 1", true }, "14 was there before: the rest is the other one")
+end)
+
+H.test("select: the rest of a row is gone or not sure: Buy takes nothing until you choose, and the bar says so (FRV-1301)", function()
+    local function Rest(w)
+        for _, a in ipairs(w.server.Truth(SWORD)) do if a.unit == 520 then return a.id end end
+    end
+    for _, case in ipairs({ "bought by others", "fewer left", "another one like it" }) do
+        for _, need in ipairs({ 3, 1 }) do
+            local w = RowOfFive(need, 3)
+            local where = case .. ", Need " .. need
+            w.Press()
+            w.Till("AUCTION_HOUSE_PURCHASE_COMPLETED")
+            local rest = Rest(w)
+            if case == "another one like it" then
+                w.OtherPosts(SWORD, 520, 4, nil, { together = true, bid = false })
+            else
+                w.OtherCancels(rest)
+                if case == "fewer left" then w.OtherPosts(SWORD, 520, 2, nil, { together = true, bid = false }) end
+            end
+            for _ = 1, 3 do
+                w.Run(4)
+                w.Press()
+            end
+            w.Run(1)
+            H.eq(w.Paid(), "520", where .. ": no click buys one you did not select")
+            H.same({ Green(w), w.Button() }, { "", "Buy", false }, where .. ": Buy is off")
+            H.eq(w.Line():find(ENDED, 1, true) ~= nil, true, where .. ": " .. w.Line())
+            ClickLine(w, 11)
+            w.Press()
+            w.Run(4)
+            H.eq(w.Paid(), "520 500", where .. ": the one you click")
+            H.same(Errors(w), {}, "no error in the chat")
+        end
+    end
+    -- units typed: the cheapest again
+    local w = RowOfFive(3)
+    w.Press()
+    w.Till("AUCTION_HOUSE_PURCHASE_COMPLETED")
+    w.OtherCancels(Rest(w))
+    w.Run(4)
+    w.bar.units:SetText("1")
+    UI.Fire(w.bar.units, "OnTextChanged", true)
+    H.eq(Green(w), "11x1", "units typed end it too")
+end)
+
+H.test("select: the rests of two rows alike both stay selected, one that is gone leaves the other (FRV-1301)", function()
+    local w = World()
+    w.FM.BuyShowSelection("Gladius", { { key = "2488", need = 4, upTo = 600 } })
+    w.Run()
+    w.LiveAuctions("2488", { 11, 500, 1 }, { 12, 520, 3 }, { 13, 520, 3 })
+    ClickLine(w, 12, false, SHIFT)
+    ClickLine(w, 11, RIGHT)
+    w.bar.units:SetText("4")
+    UI.Fire(w.bar.units, "OnTextChanged", true)
+    w.bar.units:ClearFocus()
+    H.eq(Green(w), "13x3 12x1", "(the two rows, not the cheaper one)")
+    for _ = 1, 20 do
+        w.Press()
+        w.Run(0.7)
+        if not w.FM.buyState.picked then break end
+    end
+    local paid = {}
+    for i, b in ipairs(w.server.bought) do paid[i] = b.paid end
+    H.same(paid, { 520, 520, 520, 520 }, "all four of the two rows, never the cheaper one")
+end)
+
 H.test("select: a stackable item's prices: down to the one clicked, a right-click takes it and the dearer ones off (FRV-756)", function()
     local w = World()
     local FM, env, ah = w.FM, w.env, w.ah
@@ -1467,11 +1585,14 @@ H.test("select: whatever is clicked, typed, answered and bought, only a green au
         w.Select("2488")
         local nextId = 10
         local model -- the auctions selected by hand, kept by the rules alone: { [auction ID] = its price }, nil: none yet
+        local shown = {} -- the auctions the lists showed so far, but for those that came while a selected one was not listed
+        local restGone = false -- the last answer had no sure rest of a row bought from
         local waiting = false -- a snapshot newer than the answer, or the first part of one
         -- fn brings an answer; an auction it shows a second time without the server finding it leaves the selection (FRV-1034)
         local Sold
         local function Ghosts(fn)
             local was, live = {}, FM.live["2488"]
+            restGone = false
             for id in pairs(model or {}) do was[id] = select(2, FM.AuctionTried(id)) end
             fn()
             if FM.live["2488"] ~= live then Sold(math.huge) end -- (also an answer to a search of the tab's own)
@@ -1482,14 +1603,33 @@ H.test("select: whatever is clicked, typed, answered and bought, only a green au
                 end
             end
         end
-        -- A row one was bought from: its rest has another number (FRV-1264), so the one selected is gone with an answer that reaches
-        -- past its price
+        -- A row one was bought from: its rest has another number (FRV-1264). With an answer that reaches past its price the rest takes
+        -- its place, told by its price, its units and a number no list showed before; with none, or more than rows like it, the selection
+        -- loses it, and with nothing else selected Buy takes nothing (FRV-1301)
         function Sold(reached)
             if not model or not next(model) then return end -- (none selected, or every one taken off by hand)
+            local rests, listed = {}, {}
+            for _, l in ipairs(FM.buyState.lines) do if l.auctionID then listed[l.auctionID] = true end end
             for id, unit in pairs(model) do
-                if w.server.auctions[id].died and unit < reached then model[id] = nil end
+                local a = w.server.auctions[id]
+                if a.died and unit < reached and not listed[id] then -- (an answer from before the purchase still lists it)
+                    model[id] = nil
+                    if a.sold and a.qty > 1 then rests[#rests + 1] = { unit = unit, qty = a.qty - 1 } end
+                end
             end
-            if not next(model) then model = nil end
+            while rests[1] do
+                local of, alike, fits, others = rests[1], 0, {}, {}
+                for _, r in ipairs(rests) do
+                    if r.unit == of.unit and r.qty == of.qty then alike = alike + 1 else others[#others + 1] = r end
+                end
+                for _, l in ipairs(FM.buyState.lines) do
+                    if l.state == "buy" and l.unit == of.unit and l.qty == of.qty and not shown[l.auctionID] then fits[#fits + 1] = l.auctionID end
+                end
+                if #fits <= alike then for _, id in ipairs(fits) do model[id] = of.unit end end
+                if #fits ~= alike then restGone = true end
+                rests = others
+            end
+            if not next(model) then model = restGone and {} or nil end
         end
         local function Part() -- the first half of a longer answer
             local rows = w.server.Truth(SWORD)
@@ -1513,7 +1653,7 @@ H.test("select: whatever is clicked, typed, answered and bought, only a green au
         local function Gone(there) -- auctions left the list
             if not model or not next(model) then return end
             for id in pairs(model) do if not there[id] then model[id] = nil end end
-            if not next(model) then model = nil end
+            if not next(model) then model = restGone and {} or nil end
         end
         local function Answer()
             local out = {}
@@ -1524,11 +1664,17 @@ H.test("select: whatever is clicked, typed, answered and bought, only a green au
             end
             table.sort(out, function(a, b) if a[2] ~= b[2] then return a[2] < b[2] end return a[1] < b[1] end)
             w.hasty = math.random(2) == 1
+            local undecided = FM.PurchaseUndecided("2488")
             Ghosts(function() w.LiveAuctions("2488", unpack(out)) end)
             waiting = false
             local there = {}
             for _, a in ipairs(out) do there[a[1]] = true end
             Gone(there)
+            -- (the click it decides ends the selection when only auctions above Up to are left)
+            if undecided and not FM.buyState.picked then
+                for _, unit in pairs(model or {}) do H.eq(unit > FM.MoneyInput.Read(w.bar.upTo), true, at .. ": only those that wait were left") end
+                model = nil
+            end
         end
         Answer()
         for step = 1, 60 do
@@ -1611,10 +1757,10 @@ H.test("select: whatever is clicked, typed, answered and bought, only a green au
                 if bid then
                     H.eq(green[bid[1]] ~= nil and price[bid[1]] == bid[2] and bid[2] == cheapest, true,
                         at .. " step " .. step .. ": bought " .. bid[1] .. " at " .. bid[2] .. ", green and the cheapest of the green")
+                    H.eq(not model or model[bid[1]] ~= nil, true, at .. " step " .. step .. ": one you selected")
                     Ghosts(function() w.Till(refused and "AUCTION_HOUSE_SHOW_ERROR" or "AUCTION_HOUSE_PURCHASE_COMPLETED") end)
                     w.Run()
                     w.UpToChanged()
-                    H.eq(not model or model[bid[1]] ~= nil, true, at .. " step " .. step .. ": one you selected")
                     if FM.PurchaseUndecided("2488") then
                         w.Press()
                         H.eq(#ah.bids, n + 1, at .. " step " .. step .. ": nothing is bought while the last click is not decided")
@@ -1627,6 +1773,10 @@ H.test("select: whatever is clicked, typed, answered and bought, only a green au
                 end
             end
             if w.Selected() and w.Selected():find("2488", 1, true) then Same(at .. " step " .. step .. " (" .. what .. ")") end
+            local listed, all = {}, true
+            for _, l in ipairs(FM.buyState.lines) do if l.auctionID then listed[l.auctionID] = true end end
+            for id in pairs(model or {}) do all = all and listed[id] end
+            for id in pairs(all and listed or {}) do shown[id] = true end
         end
     end
 end)
