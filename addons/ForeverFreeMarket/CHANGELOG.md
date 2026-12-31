@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.264.2
+## 1.264.3
 
 - **Buying, Selling, Cancelling, Upgrades and the check of flips:** a price check no longer hangs for seconds in the minutes after a deep scan. The game ignores one search in four then. Forever Free Market now notices it at once and searches again right away, and it first makes sure that the game has the item loaded ("Loading the item's data...", at most a second)
 

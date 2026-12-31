@@ -930,8 +930,8 @@ end)
 ---------------------------------------------------------------- a watched item with variants, the sniper window open (FRV-778)
 
 -- The world with the sniper window open and a watch on the sword (spec), the marketplace's Buy tab without a check of its own
-local function WatchWorld(spec)
-    local w = World()
+local function WatchWorld(spec, items)
+    local w = World(items)
     local FM, env = w.FM, w.env
     FM.MarkVariants(tostring(SWORD))
     H.eq(FM.WatchSave(tostring(SWORD), spec, env.clock), true, "the watch is saved")
@@ -1044,6 +1044,41 @@ H.test("a watched item: a search the client ignores goes out again at once, thre
     w.o.mute.browse = 0
     w.Wait(120)
     H.eq(w.Watch().pr, 5100, "checked again 2 minutes later")
+end)
+
+H.test("a watched item among ten sniped ones: what the client ignores goes again in the next free turn, not a round later (FRV-1267)", function()
+    local items = {}
+    for i = 1, 10 do items[7100 + i] = { name = "Snipe " .. i, stack = 20, vendor = 10, class = 7 } end
+    local w = WatchWorld({ d = 5150 }, items)
+    for id in pairs(items) do
+        w.List(id, { { 500, 5 } })
+        w.FM.SnipeSet(tostring(id), 100)
+    end
+    w.Search(CLOTH)
+    w.Settle()
+    w.from = #w.calls
+    w.nextMute.browse = true
+    w.Start()
+    -- The sniped items searched between the first two searches of the watched one that match
+    local function Between(pattern)
+        local first
+        for i, sent in ipairs(w.Asked()) do
+            if sent:find(pattern) then
+                if first then return i - first - 1 end
+                first = i
+            end
+        end
+    end
+    w.Until(function() return Between("^browse") ~= nil end, 20)
+    H.eq((Between("^browse") or 99) <= 1, true, "the browse search: " .. w.Sent())
+    w.Until(function() return w.Watch().pr ~= nil end, 40)
+    H.eq(w.Watch().pr, 5100, "its check gets through")
+    local row, most = 0, 0
+    for _, sent in ipairs(w.Asked()) do
+        row = sent:find("^plain 71") and 0 or row + 1
+        most = math.max(most, row)
+    end
+    H.eq(most, 1, "never two searches of the watch in a row: " .. w.Sent())
 end)
 
 H.test("a watched item: an answer that is not complete never says that nothing is listed", function()

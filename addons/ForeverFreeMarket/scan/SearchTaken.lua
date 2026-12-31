@@ -28,14 +28,23 @@ local EPS = 1e-6     -- (the sums of GetTime differences are not exact)
 local T = { CHECK = CHECK, AGAIN = AGAIN }
 FM.searchTaken = T
 
+local asked = {} -- [itemID] = true: its data was asked for with a request (T.Load) and did not come yet
+
+-- A request's item is asked for as the request enters the list, before its turn
+function T.Load(key)
+    local itemID = FM.ItemIDFromKey(key)
+    if itemID then asked[itemID] = true end
+    FM.SearchLoadItem(key)
+end
+
 -- The request waits for its item now
 function T.Waits(r)
     return r.awaits ~= nil and GetTime() - r.awaitsAt < ITEM_WAIT - EPS
 end
 
 -- Whether the request's next search may go out for its item (itemKey: the key it asks for, nil the plain one): the client has
--- it, or it was waited for long enough, also since its data was asked for with the request (loadAt). An ignored search waited
--- already
+-- it, or it was waited for long enough, also since its data was asked for with the request (loadAt) when it has not come since
+-- (what came and is gone again is asked for and waited for anew). An ignored search waited already
 function T.ItemHere(r, itemKey)
     local itemID = FM.ItemIDFromKey(r.key)
     if r.ignored or not FM.ItemReady or FM.ItemReady(itemID, itemKey) then
@@ -43,7 +52,7 @@ function T.ItemHere(r, itemKey)
         return true
     end
     if not r.awaits then
-        r.awaits, r.awaitsAt = itemID, r.tries == 0 and r.loadAt or GetTime()
+        r.awaits, r.awaitsAt = itemID, r.tries == 0 and asked[itemID] and r.loadAt or GetTime()
         FM.LoadItemData(itemID)
     end
     return not T.Waits(r)
@@ -100,19 +109,25 @@ function T.Ignored(Q, r, was, log)
 end
 
 -- The queue's list (Q.requests) is looked at by tick: after a moment (T.Soon), before its own next tick, and when the client
--- loaded an item a search waits for (its events come by the hundred a frame while a deep scan's list loads)
+-- loaded an item a search waits for (its events come by the hundred a frame while a deep scan's list loads). Never inside the
+-- event itself: the client can fire it in the very call that asks for the item, in the middle of a look at the list
 function T.Wake(Q, tick)
     local at -- when the next look is due
     function T.Soon(seconds)
         local now = GetTime()
-        if not (C_Timer and C_Timer.After) or at and at > now and at <= now + seconds then return end
+        if not (C_Timer and C_Timer.After) or at and at >= now and at <= now + seconds then return end
         at = now + seconds
-        C_Timer.After(seconds, tick)
+        C_Timer.After(seconds, function()
+            at = nil
+            tick()
+        end)
     end
     for _, event in ipairs({ "ITEM_KEY_ITEM_INFO_RECEIVED", "GET_ITEM_INFO_RECEIVED", "ITEM_DATA_LOAD_RESULT" }) do
         FM.On(event, function(itemID)
+            if itemID == nil or FM.IsSecret(itemID) then return end
+            asked[itemID] = nil
             for _, r in ipairs(Q.requests) do
-                if r.awaits and not FM.IsSecret(itemID) and r.awaits == itemID then return tick() end
+                if r.awaits == itemID then return T.Soon(0) end
             end
         end)
     end

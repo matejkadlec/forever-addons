@@ -12,18 +12,20 @@ local H = require("harness")
 local AH = require("test_ah")
 local Sc = require("ah_scene")
 
-local SWORD, CLOTH, LEATHER = 2488, 2589, 2318
+local SWORD, CLOTH, LEATHER, SILK = 2488, 2589, 2318, 4306
 local NOT_ANSWERED = "The AH did not answer the check of this item. Refresh tries again."
 
 -- At the AH, quiet: nothing of the AddOn's own asks. items: more goods; options: the test AH's
 local function World(options, items)
-    local o = { seed = 1267, frame = 0.05, itemData = 1, settings = { undercutOnOpen = false } }
+    local o = { seed = 1267, frame = 0.05, itemData = 1, settings = { undercutOnOpen = false }, items = {} }
     for k, v in pairs(options or {}) do o[k] = v end
+    o.items[SILK] = AH.Goods({ [1] = "Silk Cloth" })[1]
     local w = AH.New(o)
     w.env.IsShiftKeyDown = function() return false end
     w.List(SWORD, { { 500, 1 }, { 520, 1 } })
     w.List(CLOTH, { { 90, 40 } })
     w.List(LEATHER, { { 205, 100 } })
+    w.List(SILK, { { 300, 10 } })
     function w.Start(page)
         w.Open(page)
         w.Run(4)
@@ -171,7 +173,46 @@ H.test("the client's events of other items start nothing", function()
     for i = 1, 690 do w.Fire("GET_ITEM_INFO_RECEIVED", 100000 + i, true) end
     H.eq(ticks, 0, "a frame of a deep scan's items")
     w.Fire("GET_ITEM_INFO_RECEIVED", CLOTH, true)
-    H.eq(ticks, 1, "its own item is looked at")
+    H.eq(ticks, 0, "never inside the event")
+    w.Run(0.05)
+    H.eq(ticks, 1, "its own item is looked at right after it")
+end)
+
+H.test("the client loads the item in the very call that asks for it: one search at a time, and every request ends", function()
+    for _, noKey in ipairs({ false, true }) do -- (noKey: what the AH shows of the item does not come with its data)
+        local w = World()
+        w.Start()
+        local FM, items = w.FM, { CLOTH, SWORD, SILK }
+        w.env.C_Item.RequestLoadItemDataByID = function(id)
+            w.notLoaded[id] = nil
+            w.Fire("ITEM_DATA_LOAD_RESULT", id, true)
+        end
+        FM.SearchRequest(tostring(LEATHER), "c", "buy")
+        w.unnamed = noKey
+        for _, id in ipairs(items) do
+            w.notLoaded[id] = true
+            FM.SearchRequest(tostring(id), id == SWORD and "i" or "c", "buy")
+        end
+        w.Run(20)
+        local sent = w.Sent()
+        for i = 2, #sent do H.eq(Between(sent, i - 1, i) > 0.1, true, "one at a time: " .. i) end
+        H.eq(#sent, 4, "each searched once")
+        for _, id in ipairs(items) do H.eq(w.Ended(id, "buy"), "answered", id .. ": over") end
+    end
+end)
+
+H.test("an item that came while its request stood in the list and is gone again at its turn is waited for", function()
+    local w = World({ itemData = 0.4 })
+    w.Start()
+    w.nextLost.search = true
+    w.FM.SearchRequest(tostring(LEATHER), "c", "buy", true) -- (no answer: 3 s)
+    w.notLoaded[CLOTH] = true
+    w.FM.SearchRequest(tostring(CLOTH), nil, "buy")
+    w.Run(1.5)
+    H.eq(w.notLoaded[CLOTH], nil, "(it came)")
+    w.notLoaded[CLOTH] = true
+    H.eq(w.Until(function() local sent = w.Sent() return sent[#sent].item == CLOTH end, 12), true, "searched")
+    H.eq(w.notLoaded[CLOTH], nil, "with the item")
 end)
 
 H.test("the tabs: Buying and Selling show the answer of the second search, and say what they say without an answer after three", function()

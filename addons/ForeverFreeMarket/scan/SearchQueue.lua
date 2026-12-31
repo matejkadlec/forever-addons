@@ -698,7 +698,7 @@ local function CallKnown(r)
     if r.call == "i" and not r.unsure and r.tries == 0 and not r.bonus and NeedsLevel(r.key) then
         if not r.loadAt then -- (a kind told only now)
             r.loadAt = GetTime()
-            FM.SearchLoadItem(r.key)
+            T.Load(r.key)
         end
         if GetTime() - r.loadAt < KIND_WAIT then
             r.loading = true
@@ -1014,7 +1014,7 @@ function FM.SearchRequest(key, kind, who, asked, told, anew, bonus)
     else
         -- asked for now, not at its turn: the time in the list loads it (review round 2 of PR 285)
         local load = not kind or kind == "i" and not bonus and NeedsLevel(key)
-        if load then FM.SearchLoadItem(key) end
+        if load then T.Load(key) end
         local r = { key = key, bonus = bonus, id = id, call = kind, told = told, askers = was and was.askers or {}, asked = asked, who = who,
             at = was and was.at or GetTime(), anew = anew or was and was.anew, tries = 0, loadAt = load and GetTime() or nil }
         r.askers[who] = asked
