@@ -6365,7 +6365,8 @@ def cmd_levels(m, args):
 # stands over its usual price) as commands, so the constants of FM.WEEK can be measured again on more days. Both read
 # those constants from the AddOn's trade/Week.lua.
 
-WEEK_CONSTANTS = ('DAYS', 'RECENT_DAYS', 'RECENT', 'OLDER', 'MIN_DAYS', 'SHARE', 'DAY_CLIP', 'DAY_FLOOR', 'NOW', 'CAP')
+WEEK_CONSTANTS = ('DAYS', 'RECENT_DAYS', 'RECENT', 'OLDER', 'MIN_DAYS', 'SHARE', 'DAY_CLIP', 'DAY_FLOOR', 'NOW', 'CAP',
+                  'PAID_MIN', 'PAID_ODD', 'PAID_OUT')
 
 
 def week_constants(addon):
@@ -6411,16 +6412,21 @@ FALL_HOURS = (8, 24, 48)       # back within; an item's falls count once in the 
 FALL_COVER_H, FALL_GAP_H = 40, 6   # ... with records for 40 of those 48 hours and no gap over 6 hours
 FALL_RECORDS = 50              # an item with fewer records is left out
 FALL_BANDS = (('90-95%', 0.90, 0.95), ('85-90%', 0.85, 0.90), ('70-85%', 0.70, 0.85), ('under 70%', 0, 0.70))
+WEEKS_SCANS = 2                # what buyers paid: scan by scan on the newest days before a day, the older ones by day
+WEEKS_UNITS = ((5, 20), (20, 50), (50, 200), (200, 1000), (1000, math.inf))   # the week's price against the next sales,
+WEEKS_COSTS = ((0, 1), (1, 5), (5, 10), (10, 30), (30, math.inf))   # ... by the units sold in the week and by cost, gold
 PACE_SHARE = 0.375             # Learn's pace: this share of an item's buyers a day buy from you
 PACE_POSTS, PACE_DAYS = 3, 3   # items posted 3+ times over 3+ days
 
 
 class CraftDays:
-    """What an item cost on a day, from the daily rollups: days = {key: {day: (average cheapest listing, sold)}}, the
-    vendor prices {key: copper} and the recipes of _recipes"""
+    """What an item cost on a day, from the daily rollups: days = {key: {day: (average cheapest listing, sold[, what they
+    paid in all])}}, the vendor prices {key: copper}, the recipes of _recipes and the sales by scan of the products,
+    scans = {key: {day: [(units, copper)]}}"""
 
-    def __init__(self, days, vendor, recipes):
+    def __init__(self, days, vendor, recipes, scans=None):
         self.days, self.vendor, self.recipes, self._material = days, vendor, recipes, {}
+        self.scans = scans or {}
 
     def price(self, key, day):
         got = self.days.get(key, {}).get(day)
@@ -6429,6 +6435,29 @@ class CraftDays:
     def sold(self, key, day):
         got = self.days.get(key, {}).get(day)
         return got[1] if got else 0
+
+    def sales(self, key, day, by_scan):
+        """what buyers took on a day, [(units, copper)]: scan by scan where every sale of the day is known so, else its sum"""
+        got = self.days.get(key, {}).get(day) or (None, 0, 0)
+        units, copper = got[1] or 0, (got[2] if len(got) > 2 else 0) or 0
+        scans = self.scans.get(key, {}).get(day) or []
+        if by_scan and scans and sum(n for n, _ in scans) >= units:
+            return scans
+        return [(units, copper)] if units > 0 and copper > 0 else []
+
+    def week_prices(self, key, day, week):
+        """what a product counts at on each of the days before a day, as Learn's week reads them: ({day: copper} by what
+        buyers paid, None with too few sales, the units sold, {day: copper} by the listings)"""
+        before = range(day - week['DAYS'], day)
+        listed = {d: self.price(key, d) for d in before if self.price(key, d) is not None}
+        sales = [(d, n, copper) for d in before for n, copper in self.sales(key, d, day - d <= WEEKS_SCANS)]
+        prices, units = paid_prices(listed, sales, week)
+        return prices, units, listed
+
+    def next_sales(self, key, day):
+        """the median sale of the WEEKS_AHEAD days after a day, by units; None without one"""
+        return units_median([(copper / n, n) for d in range(day + 1, day + 1 + WEEKS_AHEAD)
+                             for n, copper in self.sales(key, d, True)])
 
     def buy(self, key, day):
         """a unit bought: the cheaper of the vendor and the day's average cheapest listing"""
@@ -6457,6 +6486,36 @@ class CraftDays:
         return self._craft(key, day, self.material)
 
 
+def units_median(pairs):
+    """the median of [(price, units)] by units, the lower of two; None without any"""
+    total, seen = sum(n for _, n in pairs), 0
+    for price, n in sorted(pairs):
+        seen += n
+        if seen >= total / 2:
+            return price
+    return None
+
+
+def paid_prices(listed, sales, week):
+    """FM.PaidPrices of trade/Week.lua (FRV-1291): listed = {day: average cheapest listing}, sales = [(day, units,
+    copper)] -> ({day: what it counts at}, None with under PAID_MIN units sold, the units sold)"""
+    units = sum(n for _, n, _ in sales)
+    if units < week['PAID_MIN']:
+        return None, units
+    median, odd = units_median([(copper / n, n) for _, n, copper in sales]), week['PAID_ODD']
+    most = median * odd
+    hold = sum(n for _, n, copper in sales if copper / n > most) > week['PAID_OUT'] * units
+    by, total, count = {}, 0.0, 0
+    for day, n, copper in sales:
+        if hold or copper / n <= most:
+            value = n * max(min(copper / n, most), median / odd)
+            was = by.get(day, (0.0, 0))
+            by[day] = (was[0] + value, was[1] + n)
+            total, count = total + value, count + n
+    return {day: min(price, by[day][0] / by[day][1] if day in by else total / count)
+            for day, price in listed.items()}, units
+
+
 def weighted_week(days, week):
     """the weighted week of a recipe: days = [(days ago, price, cost)] of the days that count -> (the sale price, the
     profit after the cut, the share of the weight in profit); None under MIN_DAYS of them"""
@@ -6476,8 +6535,10 @@ def recipe_days(book, week, min_profit=WEEKS_MIN_PROFIT):
     """one row per recipe and day with a price now, MIN_DAYS of the week before it, 3+ prices of the WEEKS_WAIT days
     after it and WEEKS_SALES sales seen in the week before: the verdicts today (the profit at the day's price reaches
     the minimum and the lower of the day's and the usual price covers the cost) and week (SHARE of the weighted days in
-    profit, their average profit and the week's sale price over the day's cost both reaching the minimum), and what a
-    piece earned: ahead (sold at the mean of the next days' prices) and wait (listed at the week's price)"""
+    profit, their average profit and the week's sale price over the day's cost both reaching the minimum; its prices are
+    what buyers paid, FRV-1291), and what a piece earned: ahead (sold at the mean of the next days' prices) and wait
+    (listed at the week's price). For the week against the next sales: units (sold in the week), listedSell (the week by
+    its listings alone) and next (the median sale of the next days, None without one)"""
     every = [d for v in book.days.values() for d in v]
     if not every:
         return []
@@ -6493,7 +6554,11 @@ def recipe_days(book, week, min_profit=WEEKS_MIN_PROFIT):
             if price[day] is None or cost[day] is None:
                 continue
             before = range(1, week['DAYS'] + 1)
-            wk = weighted_week([(b, price[day - b], cost[day - b]) for b in before if cost[day - b] is not None], week)
+            paid, units, listed = book.week_prices(key, day, week)
+
+            def week_of(prices):
+                return weighted_week([(b, prices[day - b], cost[day - b]) for b in before if cost[day - b] is not None], week)
+            wk = week_of(paid or listed)
             usual = [price[day - b] for b in before if price[day - b] is not None]
             after = [price[day + f] for f in range(1, WEEKS_WAIT + 1) if price.get(day + f) is not None]
             if not wk or len(usual) < USUAL_MIN_DAYS or len(after) < 3 \
@@ -6505,6 +6570,7 @@ def recipe_days(book, week, min_profit=WEEKS_MIN_PROFIT):
             back = next((x for x in after if x >= WEEKS_WAIT_SOLD * sell), None)
             rows.append({'key': key, 'day': day, 'price': p, 'cost': c, 'usual': usual, 'weekSell': sell,
                          'weekProfit': profit, 'weekShare': share,
+                         'units': units, 'listedSell': week_of(listed)[0], 'next': book.next_sales(key, day),
                          'today': p * cut - c >= min_profit and min(p, usual) * cut - c > 0,
                          'week': share >= week['SHARE'] - 1e-9 and profit >= min_profit and sell * cut - c >= min_profit,
                          'ahead': statistics.mean(after[:WEEKS_AHEAD]) * cut - c,
@@ -6544,6 +6610,27 @@ def week_tables(rows):
             _week_line('  in profit on part of it', [x for x in adds if x['weekShare'] < 1 - 1e-9]),
             _week_line('today no, week no', [x for x in rs if not x['today'] and not x['week']])]))
     return out
+
+
+def paid_tables(rows, least):
+    """[(title, lines)]: how far the week by its listings and by what buyers paid stood from the median sale of the next
+    days, by the units sold in the week and by cost; least = PAID_MIN, under it both are the listings"""
+    def line(name, rs):
+        if not rs:
+            return [name, 0, 0] + ['-'] * 5
+        off = [[x[k] / x['next'] - 1 for x in rs] for k in ('listedSell', 'weekSell')]
+        moved = [x for x in rs if abs(x['weekSell'] - x['listedSell']) > 0.005 * x['next']]
+        nearer = sum(1 for x in moved if abs(x['weekSell'] - x['next']) < abs(x['listedSell'] - x['next']))
+        return [name, len(rs), len({x['key'] for x in rs})] + ['%.1f%%' % (100 * statistics.median(map(abs, e))) for e in off] \
+            + ['%+.1f%%' % (100 * statistics.median(e)) for e in off] \
+            + ['%.0f%% of %d' % (100 * nearer / len(moved), len(moved)) if moved else '-']
+
+    def span(lo, hi, unit=''):
+        return '%g%s and more' % (lo, unit) if hi == math.inf else '%g to %g%s' % (lo, hi, unit)
+    known = [x for x in rows if x['next'] and x['units'] >= least]
+    return [('sold in the week', [line(span(lo, hi), [x for x in known if lo <= x['units'] < hi]) for lo, hi in WEEKS_UNITS]),
+            ('cost of a piece', [line(span(lo, hi, 'g'), [x for x in known if lo * 10000 <= x['cost'] < hi * 10000])
+                                 for lo, hi in WEEKS_COSTS])]
 
 
 def price_falls(s):
@@ -6601,12 +6688,13 @@ def craft_pace(rows):
 
 class WeekData:
     """what weeks reads of the file and its older copies, joined as waits joins them (a day or a record of a newer copy
-    wins): the daily rollups of the recipes' products and materials, the products' cheapest prices, and the whole
+    wins): the daily rollups of the recipes' products and materials, the products' cheapest prices and sales, and the whole
     records of the items you posted with their materials (the market at a post)"""
 
     def __init__(self, m, older=()):
         self.recipes = _recipes(m)
         self.days, self.prices, self.stacks, self.posted, self.copies = {}, {}, set(), {}, 0
+        sales = {}
         wanted = set(self.recipes) | {k for e in self.recipes.values() for k, _ in e['mats']}
         posts = {f[2] for f in (str(line).split(',') for line in as_list(m.r.get('posts'))) if len(f) > 6 and f[6] == 'i'}
         posts |= {k for p in posts if p in self.recipes for k, _ in self.recipes[p]['mats']}
@@ -6615,8 +6703,8 @@ class WeekData:
             for key in wanted:
                 days = self.days.setdefault(key, {})
                 for roll in c.rollups(key):
-                    if roll['avgMin'] and roll['day'] not in days:
-                        days[roll['day']] = (roll['avgMin'], roll['sold'])
+                    if (roll['avgMin'] or roll['sold']) and roll['day'] not in days:
+                        days[roll['day']] = (roll['avgMin'] or None, roll['sold'], roll['soldVal'])
             for key in set(self.recipes) | posts:
                 for rec in c.records(key):
                     if rec['kind'] != 'r' or not rec['t']:
@@ -6629,8 +6717,14 @@ class WeekData:
                         price = rec.get('minOther') or rec.get('min')
                         if price:
                             self.prices.setdefault(key, {}).setdefault(rec['t'], (price, 0, 0))
+                        if (rec.get('sold') or 0) > 0 and (rec.get('soldVal') or 0) > 0:
+                            sales.setdefault(key, {}).setdefault(rec['t'], (rec['sold'], rec['soldVal']))
             del c   # before the next copy is read
         self.days = {k: v for k, v in self.days.items() if v}
+        self.scans = {}   # {key: {day: [(units, copper)]}}, for CraftDays
+        for key, by in sales.items():
+            for t in sorted(by):
+                self.scans.setdefault(key, {}).setdefault(int((t - EPOCH) // 86400), []).append(by[t])
 
     def records(self, key):
         """as Market.records: _listing_rows reads the joined records as those of one older copy"""
@@ -6641,7 +6735,7 @@ class WeekData:
         """the WaitSeries of each crafted item that is no stack and has FALL_RECORDS records"""
         for key in sorted(self.prices, key=_key_order):
             if key not in self.stacks and len(self.prices[key]) >= FALL_RECORDS:
-                yield WaitSeries(key, self.prices[key], {d: v[0] for d, v in self.days.get(key, {}).items()}, False)
+                yield WaitSeries(key, self.prices[key], {d: v[0] for d, v in self.days.get(key, {}).items() if v[0]}, False)
 
 
 def cmd_weeks(m, args):
@@ -6650,6 +6744,8 @@ def cmd_weeks(m, args):
         week['RECENT'], week['OLDER'] = args.weights
     if args.share is not None:
         week['SHARE'] = args.share
+    if args.listed:
+        week['PAID_MIN'] = math.inf
     if min(week['RECENT'], week['OLDER']) < 0 or week['RECENT'] + week['OLDER'] <= 0 or not 0 <= week['SHARE'] <= 1:
         sys.exit('--weights takes two weights of 0 or more, not both 0, and --share a share from 0 to 1')
     least = WEEKS_MIN_PROFIT
@@ -6660,7 +6756,7 @@ def cmd_weeks(m, args):
     data = WeekData(m, args.older)
     if not data.recipes:
         sys.exit('No recipes found: ForeverArtisan_*.lua must lie next to %s.' % m.sv_path)
-    rows = recipe_days(CraftDays(data.days, _vendor_prices(m.r), data.recipes), week, least)
+    rows = recipe_days(CraftDays(data.days, _vendor_prices(m.r), data.recipes, data.scans), week, least)
     print('%d saved cop%s, %d recipes' % (data.copies, 'y' if data.copies == 1 else 'ies', len(data.recipes)))
 
     def day(d):
@@ -6672,7 +6768,7 @@ def cmd_weeks(m, args):
          'each material the cheapest of the vendor, that price and crafting it one level down. Today: %s a piece at the '
          'day\'s price, and no loss at the lower of it and the usual price. Week: the %d days before, the last %d '
          'weighing %g and the others %g, in profit on %.0f%% of the weight, %s a piece on average and at the week\'s '
-         'sale price against the day\'s cost.'
+         'sale price against the day\'s cost; its price of the product is what buyers paid where it was lower.'
          % (WEEKS_SALES, week['DAYS'], money(least), week['DAYS'], week['RECENT_DAYS'], week['RECENT'], week['OLDER'],
             100 * week['SHARE'], money(least)))
     for title, lines in week_tables(rows):
@@ -6683,6 +6779,17 @@ def cmd_weeks(m, args):
     _say('Under cost, median: sold at the mean price of the next %d days with one. At the week\'s price: listed there '
          'for %d days, sold on the first day at %.0f%% of it or more, else at the last day\'s price.'
          % (WEEKS_AHEAD, WEEKS_WAIT, 100 * WEEKS_WAIT_SOLD))
+
+    if not args.listed:
+        print('\n== What buyers paid: the week\'s sale price against the median sale of the next %d days' % WEEKS_AHEAD)
+        _say('Listed: the week of the day\'s average cheapest listings. Paid: each day at the lower of its listing and what '
+             'its buyers paid, a day without a sale at what the week\'s paid; sales over %g x the week\'s median sale left out, '
+             'with %g+ units sold. Off: the median distance; high or low: the median difference; nearer: of those the two '
+             'weeks put apart, how many the paid one was nearer to.' % (week['PAID_ODD'], week['PAID_MIN']))
+        for title, lines in paid_tables(rows, week['PAID_MIN']):
+            print()
+            table(lines, [title, 'recipe-days', 'recipes', 'listed: off', 'paid: off', 'listed: high or low',
+                          'paid: high or low', 'paid nearer'])
 
     items = falls = 0
     cells = {}
@@ -8149,6 +8256,8 @@ def main(argv=None):
                    help="the weights of the last 3 days and of the 4 before (default: FM.WEEK's, 100 50)")
     p.add_argument('--share', type=float, help="the share of the weighted days in profit (default: FM.WEEK's, 0.8)")
     p.add_argument('--min-profit', dest='min_profit', metavar='MONEY', help='the least profit of a piece (default 50s)')
+    p.add_argument('--listed', action='store_true',
+                   help='the week by its listings alone, as until 1.270 (default: by what buyers paid, FRV-1291)')
     p.add_argument('--rows', type=int, default=30, help='items in the pace table')
     p.add_argument('--older', action='extend', nargs='+', metavar='PATH', help=older_help)
     p = sub.add_parser('rises', help="a craft's price over its usual one (FRV-776, FRV-785): how long a rise lasts, "

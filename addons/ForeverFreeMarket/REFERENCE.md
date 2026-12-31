@@ -1934,14 +1934,34 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   their requirement red in Where to get; FRV-325), at the top level (the tab holds only recipes still to learn). **Rarities** right of Filters (1.80, FRV-290), as on
   Craft: by the quality of the item the recipe makes. Hover = the craft tooltip with every route (its skill, and the character level
   it needs, red above yours) and the 7 days; right-click = the menu below (Track leads to the teacher).
-  **Last 7 days** (1.204, FRV-746, measured in FRV-724: `trade/Week.lua`, `FM.RecipeWeek`), the tooltip's block: what a
-  piece sold for, its materials, the profit after the AH cut, the PPG, and "In profit on 6 of 7 days (weighted 90%)".
+  **Last 7 days** (1.204, FRV-746, measured in FRV-724: `trade/Week.lua`, `FM.RecipeWeek`), the tooltip's block (`FM.TipWeek`): what buyers paid for a
+  piece with the units they took ("Buyers paid: 78g 35s  (23 sold, 3.3 a day)", the price the profit counts), what it was
+  listed from, its materials, the profit after the AH cut, the PPG, and "In profit on 6 of 7 days (weighted 90%)".
   It is one **weighted week**, the averages of the 7 days before today in which the last 3 count double:
   * Each day is worked out with that day's own prices. The product's and a material's price of a day is the average of
     the cheapest price over that day's scans (until 1.210.2 the day three days ago, whose older scans are already in its
     daily rollup, counted only those: one odd night scan could be its price, FRV-786). A material counts at the cheapest
     of a vendor that always has it, the AH that day and crafting it with a recipe one of your characters has learned (from bought materials, one level, never
     an item with a cooldown such as the Salt Shaker). All per piece, at what one craft makes on average
+  * **What buyers paid** (1.271, FRV-1291: `FM.PaidPrices`, `FM.DaySales`): a day counts at the lower of that average listing
+    and the average its buyers paid that day, a day without a sale at the lower of its listing and the average they paid over
+    the whole week. The cheapest listing of a night nobody buys in is no price: Timbermaw Brawlers read 85g 67s where buyers
+    paid 77g 89s. Materials stay at the cheapest listing: that is what you pay
+    * Odd sales: the week's median sale (by units) tells them. One over 1.3 times it is left out (a dear listing taken down
+      reads as a sale), one under it by as much counts at that bound; when over 40% of the units are over it, the median is
+      the odd one and they count at the bound. One odd sale so moves the week by a quarter at most, mostly by a few percent
+    * Sales are known scan by scan for yesterday and the day before, for the days before as the day's sum: the day the 72
+      hours of the records end in counts as its sum from the start, so the week does not move while its scans fold
+    * Fewer than 5 units sold in the 7 days (`FM.WEEK.PAID_MIN`): the listings alone, as until 1.270, and the block has
+      "Sells for: 85g 89s  few sales: at the listed price" in place of the first two lines. So also where the days come from
+      the Market Data, which has no sales by day
+    * "Sold" is what the scans saw go, an estimate; what may have been taken down (`amb`) does not count
+    * Measured on 17,174 recipe-days of December, the week's price against what buyers paid in the next 3 days: 5 to 9 sold in
+      the week 28% off by the listings and 21% by this, 50 to 99 15% and 13%, 100 to 199 15% and 11%, 1,000 and more 15%
+      and 13%; by cost, from 30g up 16% and 13%. It was nearer in every group. `weeks` of `tools/fm_analyze.py` measures it again
+    * The price an item is judged at (`FM.JudgedPrice`, `FM.RisenListPrice`, Learn's price now, Picks' batches) keeps the history of
+      the listings (`FM.WeighDays`): with this one it came out further from the next sales for all but the best sellers
+      (5 to 19 sold a week: 17% off, against 19%)
   * One odd listing does not make a good day: a day's price of the product counts between 50% and 125% of its usual price
     (FRV-776: an item first listed at 40g whose buyers pay 5g). A material's AH price of a day counts at most twice its
     usual price (FRV-885, `FM.WEEK.COST_CLIP`: one scan with a single listing at 100g among 24 made its average 41 times
@@ -2007,9 +2027,10 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   `row.p1g` and `row.payback` stay it.
   * The tooltip's Result per craft has both: "Profit: 10g 07s (last 7 days) · now -5g 05s", so does PPD, and PPG
     with Extended Result tooltip
-  * The price now 5% or more under the week's sale price (`FM.LEARN_PRICE`), in green: "Price now is 19% under its week:
-    make now, list later"; more than 30% under, in orange: "...: it may have fallen for good" (FRV-724: such a price came
-    back within 5 days in 34% of the cases, one at 70 to 95% in 72 to 79%)
+  * The price now 5% or more under the week's listed price (`FM.LEARN_PRICE`; "Listed from", not what buyers paid: the
+    price now is a listing too), in green: "Price now is 19% under the week's listings: make now, list later"; more than
+    30% under, in orange: "...: it may have fallen for good" (FRV-724: such a price came back within 5 days in 34% of the
+    cases, one at 70 to 95% in 72 to 79%)
   * In profit on under 80% of the weighted days (`FM.WEEK.SHARE`), in orange: "In profit on 3 of 7 days (weighted 43%):
     under 80%, not counted as profitable"
   **Your own pace** (FRV-752): `FM.PAYBACK_PACE` is the pace of a seller who is always listed. `FM.OwnPace` measures which
@@ -2901,7 +2922,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     (78%, 19h).
   * **A pick only as a wait** (1.208, FRV-748, measured in FRV-724): a learned craft, and now also a **recipe to learn**,
     that earns too little at the price now waits already from 95% of the usual price down, and is judged on the wait
-    alone, by its weighted week (`FM.RecipeWeek`, "Last 7 days" of Learn):
+    alone, by its weighted week (`FM.ListedWeek`: that of its listings alone, since 1.271 not the one Learn shows, which
+    counts what buyers paid, FRV-1291; a price that comes back is a listing, and the 70% was measured on listings):
     * the price now is at least 70% of the week's price, else it is no dip: "the price fell to 65% of its week: no dip, a
       new level"
     * the week is in profit on 80% of its weighted days or more, and its price after the cut earns your minimum profit at
@@ -2960,7 +2982,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     resell: the buy and the listing fixed, the mails grow; Craft and sell, Craft and wait: the AH materials, 95 s and the
     listing fixed, the casts and the mails grow; Learn: as its craft, + 60 s.
   * **A week not in profit** (1.208, FRV-750): a recipe to learn that was in profit on under 80% of its weighted week is no pick
-    ("in profit on only 57% of the last week: no recipe to buy"), unless you set it yourself: then its status says so. Measured in
+    ("in profit on only 57% of the last week: no recipe to buy"), unless you set it yourself: then its status says so. Since
+    1.271 (FRV-1291) that week counts what buyers paid, as Learn shows it: the recipe-days of 10g and more it refuses and the
+    week of the listings took lost in 52% of the cases. Measured in
     FRV-724 on 16,584 recipe-days: of those Picks' rule took, 3% sold under cost when the week was in profit too (1,534
     days, +2.52g median), 18% when it was not (324 days, +0.41g); crafts that cost 10g or more: 5% against 34%. A learned craft
     of such a week was cut x 0.85 from 1.208 to 1.257; its Craft row still tells its week. Stock listed by others for over 7 days of
@@ -9199,6 +9223,11 @@ the `ForeverArtisan_*.lua` files next to the file, as `craft` does:
   of 10g, and what the week adds by the day's price against the week's and by its share. A material is the cheapest of
   the vendor, the day's average cheapest listing and crafting it one level down. The product's price of a day is not
   held to the usual price here, nor a material's (the AddOn's `DAY_CLIP` and `COST_CLIP`)
+- what buyers paid (1.271, FRV-1291): the week counts it as `FM.PaidPrices` does (`--listed`: the listings alone, as until
+  1.270); the table sets both weeks against the median sale of the next 3 days, by the units sold in the week and by cost:
+  how far off, too high or too low, and how often the paid one was nearer. The sales of a day are read scan by scan where the
+  file or an `--older` copy still has its scans, else as the day's sum, which one odd sale can bend: with copies a few days
+  apart the numbers are the better ones
 - the falls: a crafted item that is no stack under 95% of its usual price after it stood there within a day: back at 95%
   within 8, 24 and 48 hours and the median hours, by the depth and the usual price. The usual price is the median of the
   daily average lows of the 7 days before; since 1.212 (FRV-795) a day not rolled up yet (the newest 3 days exist only as

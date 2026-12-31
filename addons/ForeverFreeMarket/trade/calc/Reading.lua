@@ -116,7 +116,7 @@ end
 -- one item the flips parsed last, whose row asks for the rest
 
 -- The numbers of an item in the pass that runs: { ref (RefOf, false: none), last (NewestPrice, false), usual
--- (UsualPrice, false), usualDays (the days it comes from), days (DayAverages), history (HistoryOf), sold12, soldWide
+-- (UsualPrice, false), usualDays (the days it comes from), days (DayAverages), sales (DayLows'), history (HistoryOf), sold12, soldWide
 -- (SoldLatest), demand (DemandOf), flow (an item's sold one by one: its buyers and answers of 7 days, for its Confidence,
 -- trade/Confidence.lua) }, its flip signals kept with FlipSignalsOf; nil between passes. endT, hours: the snapshot's time and the window of the reference price asked for, nil too when they
 -- are not the pass's. An item whose records change while the pass runs is read again. "Past 3 days" after scans the pass
@@ -141,7 +141,7 @@ local function Reading(key, endT, hours)
         e.ref = RefOf(key, pr.view.t, pr.hours, records, then_) or false
     end
     e.usual, e.usualDays = usual or false, usualDays
-    e.days = DayAverages(lows)
+    e.days, e.sales = DayAverages(lows), lows.sales
     e.history = HistoryOf(e.days, usual, lows.today)
     local _
     e.sold12, e.soldWide, _, e.soldUntil = SoldLatest(key, pr.nowMinutes, records)
@@ -188,6 +188,13 @@ function FM.DayPrices(key, now)
     local e = TC.reader and TC.reader.now == now and Reading(key)
     if e then return e.days end
     return DayAverages(DayLows(key, now))
+end
+
+-- What buyers paid for an item on those days (DayLows' sales, FRV-1291: the weighted week of a recipe), nil without a sale
+function FM.DaySales(key, now)
+    local e = TC.reader and TC.reader.now == now and Reading(key)
+    if e then return e.sales end
+    return DayLows(key, now).sales
 end
 
 -- How a flip of an item is listed (FRV-1025), for the flip rule (st.list of FM.FlipRule): as Picks lists it (FM.PickLength) and

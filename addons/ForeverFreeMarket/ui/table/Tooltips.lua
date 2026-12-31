@@ -1235,18 +1235,7 @@ local function RowTooltipLines(tip, tab, row, view, watch, above)
         FM.TipCraft(TT, src, "latest") -- the shared sections (ui/RowTips.lua, FRV-68)
     elseif use.id == "learn" then
         FM.TipCraft(TT, src, "learn")
-        Sec("week")
-        Header("Last 7 days")
-        if src.p1g7 then
-            -- the numbers alone (FRV-551): the section's tip in Settings > Tooltips says what they are
-            Line("Sells for", Money(src.sell7))
-            Line("Materials", Money(src.cost7))
-            Line("Profit", P1g(src.profit7))
-            Line("PPG", P1g(src.p1g7))
-            Note(FM.WeekShareText(src.week)) -- FRV-746
-        else
-            Note("Not enough price history yet (3 days of the product and every AH material).")
-        end
+        FM.TipWeek(TT, src)
     elseif use.id == "flips" then
         FlipTooltip(src, tab.favs or tab.watch) -- a Vendor flip's too (FRV-327)
     end

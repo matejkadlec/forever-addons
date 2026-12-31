@@ -83,6 +83,9 @@ end
 -- minimums and their number, of the rollup and the records alike } }, the days before today as far as the usual price
 -- reads. The day the 72 hours of the records end in has both: folding takes a record out of them (FM.PruneDetail), so no
 -- scan counts twice (FRV-786). A day without a price of yours has the Market Data's average, as a folded day (PackFill).
+-- sales (FRV-1291): what buyers paid on those days, { day, units, copper, day, units, copper, ... }, nil without a sale:
+-- one entry per scan that saw units sold while a day's scans are all in the records, else the day's sum, folded or not, so
+-- folding moves nothing here either
 -- records: FM.DetailRecords(item) when the caller has it already
 local function DayLows(key, now, records)
     local today, foldDay = DayOf(now), FoldDay()
@@ -92,15 +95,30 @@ local function DayLows(key, now, records)
     local function Add(day, sum, count)
         sums[day], counts[day] = (sums[day] or 0) + sum, (counts[day] or 0) + count
     end
+    local sales, units, copper -- (most items have no sale: no tables for them)
+    local function Sale(day, foldsTo, n, value)
+        n, value = Dec(n), Dec(value)
+        if not n or n <= 0 or not value or value <= 0 then return end
+        sales, units, copper = sales or {}, units or {}, copper or {}
+        if foldsTo then
+            units[day], copper[day] = (units[day] or 0) + n, (copper[day] or 0) + value
+        else
+            local at = #sales
+            sales[at + 1], sales[at + 2], sales[at + 3] = day, n, value
+        end
+    end
     local item = FM.R().items[key]
     for _, f in ipairs(records or FM.DetailRecords(item)) do
         local minutes = Dec(string_sub(f[1], 2))
         local minPrice = Dec(f[2])
-        if minutes and minPrice then
+        local sold = f[10] and f[10] ~= "" -- (also in a scan that found none left)
+        if minutes and (minPrice or sold) then
             local day, foldsTo = ScanDay(minutes, foldDay)
-            if day == today then todays[#todays + 1] = minPrice end
             local on = foldsTo or day
-            if on >= today - USUAL_DAYS and on < today then
+            local reads = on >= today - USUAL_DAYS and on < today
+            if sold and reads then Sale(on, foldsTo, f[10], f[12]) end
+            if minPrice and day == today then todays[#todays + 1] = minPrice end
+            if minPrice and reads then
                 -- a merged record counts once per scan it holds, as in the rollup (FRV-436)
                 local scans = FM.RecordScans(f)
                 Add(on, scans * minPrice, scans)
@@ -115,7 +133,7 @@ local function DayLows(key, now, records)
         end
     end
     for roll in string_gmatch(RollupsFrom(item and item.r or "", today - USUAL_DAYS), "[^;]+") do
-        local stamp, count, sum = string_match(roll, "^D([^,]*),[^,]*,([^,]*),[^,]*,([^,]*)")
+        local stamp, count, sum, sold, value = string_match(roll, "^D([^,]*),[^,]*,([^,]*),[^,]*,([^,]*),?[^,]*,?([^,]*),?([^,]*)")
         local utcDay = Dec(stamp)
         local day = utcDay and RollupDay(utcDay)
         if day and day >= today then break end
@@ -125,13 +143,20 @@ local function DayLows(key, now, records)
                 Add(day, sumMin, nMin)
                 folded[day] = true
             end
+            if sold ~= "" then Sale(day, true, sold, value) end
+        end
+    end
+    for day = today - USUAL_DAYS, today - 1 do
+        if units and units[day] then
+            local at = #sales
+            sales[at + 1], sales[at + 2], sales[at + 3] = day, units[day], copper[day]
         end
     end
     PackFill(key, today, counts, function(day, average)
         Add(day, average, 1)
         folded[day] = true
     end)
-    return { today = today, ours = ours, folded = folded, todays = todays, sums = sums, counts = counts }
+    return { today = today, ours = ours, folded = folded, todays = todays, sums = sums, counts = counts, sales = sales }
 end
 
 -- The average cheapest price of each of those days that has one over all its scans, folded into its rollup or not,

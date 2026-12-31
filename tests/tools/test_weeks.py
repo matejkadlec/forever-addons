@@ -24,7 +24,8 @@ fa = load_tool()
 
 HOUR = 3600
 G = 10000   # a gold in copper
-WEEK = {"DAYS": 7, "RECENT_DAYS": 3, "RECENT": 100, "OLDER": 50, "MIN_DAYS": 3, "SHARE": 0.8}
+WEEK = {"DAYS": 7, "RECENT_DAYS": 3, "RECENT": 100, "OLDER": 50, "MIN_DAYS": 3, "SHARE": 0.8, "PAID_MIN": 5, "PAID_ODD": 1.3, "PAID_OUT": 0.4}
+CASES = os.path.join(ROOT, "tests", "fixtures", "week_paid_cases.txt")
 
 
 class ConstantsTest(unittest.TestCase):
@@ -40,7 +41,8 @@ class ConstantsTest(unittest.TestCase):
     def test_comments_hold_no_constants_and_a_missing_one_reads_as_none(self):
         text = ("FM.WEEK = {\n    DAYS = 7, -- RECENT = 9\n    RECENT_DAYS = 3,\n    RECENT = 100,\n    OLDER = 50,\n"
                 "    MIN_DAYS = 3,\n    SHARE = 0.8,\n    DAY_CLIP = 1.25,\n    DAY_FLOOR = 0.5,\n    NOW = 0.5,\n"
-                "    CAP = 1.5,\n    GUARD = { { 30, 1 }, { 10, 0.7 } }, -- { 2, 0.2 }\n    -- the rest\n    OTHER = 4,\n}\n")
+                "    CAP = 1.5,\n    PAID_MIN = 5,\n    PAID_ODD = 1.3,\n"
+                "    PAID_OUT = 0.4,\n    GUARD = { { 30, 1 }, { 10, 0.7 } }, -- { 2, 0.2 }\n    -- the rest\n    OTHER = 4,\n}\n")
         with tempfile.TemporaryDirectory() as addon:
             self.assertIsNone(fa.week_constants(addon))   # no file
             os.mkdir(os.path.join(addon, "trade"))
@@ -75,6 +77,75 @@ class WeightedWeekTest(unittest.TestCase):
     def test_two_days_are_no_week(self):
         self.assertIsNone(fa.weighted_week([(1, G, 1), (2, G, 1)], WEEK))
         self.assertIsNotNone(fa.weighted_week([(1, G, 1), (2, G, 1), (7, G, 1)], WEEK))
+
+
+def paid_cases():
+    """the cases of week_paid_cases.txt: (name, {ago: listing}, [(ago, units, copper)], units, {ago: price} or None, sell)"""
+    out = []
+    with open(CASES, encoding="utf-8") as fh:
+        for text in fh:
+            if not text.startswith("case "):
+                continue
+            words = text.split()
+            got = dict(w.split("=", 1) for w in words[2:])
+
+            def days(field):
+                return {ago: float(p) for ago, p in enumerate(got[field].split(","), 1) if p != "-"}
+            sales = []
+            for sale in [] if got["sales"] == "none" else got["sales"].split(";"):
+                ago, rest = sale.split(":")
+                n, unit = rest.split("@")
+                sales.append((int(ago), int(n), int(n) * int(unit)))
+            out.append((words[1], days("listed"), sales, int(got["units"]),
+                        None if got["counted"] == "none" else days("counted"), float(got["sell"])))
+    return out
+
+
+class PaidWeekTest(unittest.TestCase):
+    def test_the_shared_cases(self):
+        week = fa.week_constants(ADDON)
+        cases = paid_cases()
+        self.assertGreaterEqual(len(cases), 13)
+        for name, listed, sales, units, counted, sell in cases:
+            days, scans = {}, {}
+            for ago in range(1, 8):
+                mine = [(n, copper) for a, n, copper in sales if a == ago]
+                days[7 - ago] = (listed.get(ago), sum(n for n, _ in mine), sum(c for _, c in mine))
+                if ago <= fa.WEEKS_SCANS:
+                    scans[7 - ago] = mine
+            got, sold, prices = fa.CraftDays({"1": days}, {}, {}, {"1": scans}).week_prices("1", 7, week)
+            self.assertEqual(sold, units, name)
+            if counted is None:
+                self.assertIsNone(got, name)
+            else:
+                self.assertEqual(sorted(got), sorted(7 - ago for ago in counted), name)
+                for ago, price in counted.items():
+                    self.assertAlmostEqual(got[7 - ago], price, places=5, msg="%s, %d days ago" % (name, ago))
+            used = got or prices
+            self.assertAlmostEqual(fa.weighted_week([(7 - d, p, 0) for d, p in used.items()], week)[0], sell, places=5, msg=name)
+
+    def test_a_day_whose_scans_miss_a_sale_counts_as_its_sum(self):
+        book = fa.CraftDays({"1": {0: (1000, 5, 5000)}}, {}, {}, {"1": {0: [(2, 1800)]}})
+        self.assertEqual(book.sales("1", 0, True), [(5, 5000)])
+        book.scans["1"][0].append((3, 3200))
+        self.assertEqual(book.sales("1", 0, True), [(2, 1800), (3, 3200)])
+        self.assertEqual(book.sales("1", 0, False), [(5, 5000)])
+        self.assertEqual(book.sales("1", 1, True), [])
+
+    def test_the_table_compares_both_weeks_with_the_next_sales(self):
+        # listed at 2g, bought at 1g 50s all along: the week by the listings a third too high, the paid one right
+        days = {"1": {d: (2 * G, 2, 3 * G) for d in range(13)}, "2": {d: (G, 0, 0) for d in range(13)}}
+        rows = fa.recipe_days(fa.CraftDays(days, {}, {"1": {"makes": 1, "mats": [("2", 1)]}}), WEEK, 1000)
+        self.assertEqual({(x["units"], x["listedSell"], x["weekSell"], x["next"]) for x in rows}, {(14, 2 * G, 1.5 * G, 1.5 * G)})
+        self.assertEqual({x["week"] for x in rows}, {True})   # 1g 50s after the cut over 1g of materials
+        (_, sold), (_, cost) = fa.paid_tables(rows, 5)
+        want = [2, 1, "33.3%", "0.0%", "+33.3%", "+0.0%", "100% of 2"]
+        self.assertEqual(sold[0], ["5 to 20"] + want)
+        self.assertEqual(cost[1], ["1 to 5g"] + want)
+        self.assertEqual(sold[1], ["20 to 50", 0, 0] + ["-"] * 5)
+        # --listed: the week by its listings alone
+        rows = fa.recipe_days(fa.CraftDays(days, {}, {"1": {"makes": 1, "mats": [("2", 1)]}}), dict(WEEK, PAID_MIN=fa.math.inf), 1000)
+        self.assertEqual({x["weekSell"] for x in rows}, {2 * G})
 
 
 class MaterialTest(unittest.TestCase):

@@ -4,9 +4,12 @@ local _, FM = ...
 -- of the 7 local days before today (the days FM.UsualPrice reads), the newest days weighing more. This hour's price says
 -- what a craft earns now; the week says whether it earns at all, which is what a recipe to learn is bought for.
 --
---   the product on a day    that day's average cheapest listing (its daily rollup; a day without one: the average of its
---                           scans' cheapest prices), held within DAY_FLOOR to DAY_CLIP of the item's usual price: a day's
---                           average is fooled by odd listings (FRV-776: gloves buyers paid 5g for, first listed at 40g)
+--   the product on a day    the lower of what its buyers paid that day (on a day without a sale: over the whole week;
+--                           FM.PaidPrices, FRV-1291: the cheapest listing of a night nobody buys in is no price) and that
+--                           day's average cheapest listing (its daily rollup; a day without one: the average of its scans'
+--                           cheapest prices), held within DAY_FLOOR to DAY_CLIP of the item's usual price: a day's
+--                           average is fooled by odd listings (FRV-776: gloves buyers paid 5g for, first listed at 40g).
+--                           Too few sales in the week: the listing alone
 --   a material on a day     the cheapest of its vendor price, its own price of that day (at most COST_CLIP of its usual
 --                           price: one far dearer snapshot lifts a day's average many times over, FRV-885) and crafting it
 --                           with a recipe one of your characters has learned, from materials bought that day (one level,
@@ -17,7 +20,8 @@ local _, FM = ...
 -- The same weights give an item's history, the weighted week of its price alone (FM.WeighDays), and with it the two
 -- prices of an item whose price now is over its last days (a risen market; FRV-780, measured in FRV-776): what a unit of
 -- it counts at (FM.JudgedPrice: the craft rows, trade/calc/Steps.lua JudgeSell, and Picks' batches, FM.CountAt) and what to
--- list it at (FM.RisenListPrice, FRV-783: those rows)
+-- list it at (FM.RisenListPrice, FRV-783: those rows). Both stay on the listings: a price now is a listing too, and
+-- against what buyers paid they came out further from the next sales (measured in FRV-1291)
 --
 -- The constants of the rule; SHARE: the part of the weighted days a good recipe earns on (Learn's Profitable,
 -- FM.LearnPays; in Picks a recipe to learn under it is no pick, a learned craft counts with CONF, and a pick that earns
@@ -33,6 +37,13 @@ FM.WEEK = {
     DAY_FLOOR = 0.5, -- and at least this much
     COST_CLIP = 2, -- a material's price of a day: at most this much of its usual price (FRV-885: on the maintainer's data
     -- each day over it was lifted by single listings, a day up to it could be a real rise); a low one stays
+    -- what buyers paid (FM.PaidPrices, measured in FRV-1291 on 17,174 recipe-days: nearer to the next 3 days' sales in
+    -- every group from 5 units a week up, the most where few sell)
+    PAID_MIN = 5, -- the units sold in the 7 days, at least; fewer: the listings, one odd sale would be the price
+    PAID_ODD = 1.3, -- a sale over this much of the week's median sale does not count, one under the median by as much
+    -- counts at that bound
+    PAID_OUT = 0.4, -- ... unless more than this part of the units is over it: then the median is the odd one (a folded
+    -- day's sum with one sale for 1c in it), and they count at the bound. So one odd sale moves the week by a quarter at most
     -- the price now over the history (FM.JudgedPrice, FM.RisenListPrice)
     NOW = 0.5, -- how much of the rise counts with buyers enough: the price now then weighs 50%, the last 3 days 30%,
     -- the 4 before 20%
@@ -49,15 +60,17 @@ local ipairs = ipairs
 local math_floor = math.floor
 local math_max = math.max
 local math_min = math.min
+local table_sort = table.sort
 local string_format = string.format
 
--- What a pass has read so far: each row's week (false: none), each item's prices by day, its vendor price and the most a
+-- What a pass has read so far: each row's week (false: none), by what buyers paid and by the listings alone, each item's
+-- prices by day, what its buyers paid (Paid), its vendor price and the most a
 -- day's price of it counts at as a material (false: none), the learned recipes by product, and the pass's time
 local cache
 
 -- A new pass reads everything anew, at its time (trade/calc/, where it drops its usual prices too)
 function FM.ResetWeeks(now)
-    cache = { now = now or FM.Now(), rows = {}, days = {}, vendor = {}, most = {} }
+    cache = { now = now or FM.Now(), rows = {}, listed = {}, days = {}, paid = {}, vendor = {}, most = {} }
     cache.today = FM.UsualDay(cache.now)
 end
 
@@ -76,6 +89,61 @@ local function DayPrices(key)
         cache.days[key] = days
     end
     return days
+end
+
+-- What an item counts at on each day, of what its buyers paid (FRV-1291). listed = { [day] = its average cheapest listing },
+-- sales = { day, units, copper, ... } of the same days (FM.DaySales, nil: none). The week's median sale (by units, the
+-- lower of two) says which sales are odd: one over PAID_ODD x it is left out (a dear listing taken down reads as one), one
+-- under it by as much counts at that bound, and so do those over it when they are more than PAID_OUT of the units. A day
+-- counts at the lower of its listing and its sales' average, a day without a sale at the lower of its listing and the
+-- week's average.
+-- Returns { [day] = copper } or nil with fewer than PAID_MIN units sold, and the units sold in all
+function FM.PaidPrices(listed, sales)
+    local list, units = {}, 0
+    for i = 1, sales and #sales or 0, 3 do
+        local n = sales[i + 1]
+        list[#list + 1] = { day = sales[i], n = n, unit = sales[i + 2] / n }
+        units = units + n
+    end
+    if units < WEEK.PAID_MIN then return nil, units end
+    table_sort(list, function(a, b) return a.unit < b.unit end)
+    local seen, median = 0, nil
+    for _, s in ipairs(list) do
+        seen = seen + s.n
+        if seen >= units / 2 then
+            median = s.unit
+            break
+        end
+    end
+    local most, over = median * WEEK.PAID_ODD, 0
+    for _, s in ipairs(list) do
+        if s.unit > most then over = over + s.n end
+    end
+    local hold = over > WEEK.PAID_OUT * units
+    local sums, counts, sum, count = {}, {}, 0, 0
+    for _, s in ipairs(list) do
+        if hold or s.unit <= most then
+            local value = s.n * math_max(math_min(s.unit, most), median / WEEK.PAID_ODD)
+            sums[s.day], counts[s.day] = (sums[s.day] or 0) + value, (counts[s.day] or 0) + s.n
+            sum, count = sum + value, count + s.n
+        end
+    end
+    local prices = {}
+    for day, price in pairs(listed) do
+        prices[day] = math_min(price, counts[day] and sums[day] / counts[day] or sum / count)
+    end
+    return prices, units
+end
+
+-- The same of an item of the pass: { prices (nil: too few sales), units }
+local function Paid(key)
+    local paid = cache.paid[key]
+    if not paid then
+        paid = {}
+        paid.prices, paid.units = FM.PaidPrices(DayPrices(key), FM.DaySales(key, cache.now))
+        cache.paid[key] = paid
+    end
+    return paid
 end
 
 -- The recipes your characters have learned, by product: { [key] = { craft, ... } }. One made by using an item is never
@@ -150,42 +218,62 @@ local function DayWeight(day, today)
     return day >= today - WEEK.RECENT_DAYS and WEEK.RECENT or WEEK.OLDER
 end
 
-local function Week(key, craft)
+-- paid: what its buyers paid by day (Paid), nil for the week of its listings alone
+local function Week(key, craft, paid)
     local prices, yield = DayPrices(key), FM.CraftYield(craft)
+    local counted = paid and paid.prices or prices
     local usual = FM.UsualNow(key, cache.now)
     local perDay = {}
-    local weights, sell, cost, won = 0, 0, 0, 0
+    local weights, sell, cost, won, listed = 0, 0, 0, 0, 0
     for day = cache.today - WEEK.DAYS, cache.today - 1 do
         local price = prices[day]
         local materials = price and MaterialsCost(craft, day, MaterialDay)
         if materials then
-            local d = { day = day, sell = Clipped(price, usual), cost = materials / yield, weight = DayWeight(day, cache.today) }
+            local d = { day = day, sell = Clipped(counted[day], usual), cost = materials / yield,
+                weight = DayWeight(day, cache.today) }
             d.profit = d.sell * (1 - FM.TRADE.AH_CUT) - d.cost
             perDay[#perDay + 1] = d
             weights, sell, cost = weights + d.weight, sell + d.weight * d.sell, cost + d.weight * d.cost
+            listed = listed + d.weight * Clipped(price, usual)
             if d.profit > 0 then won = won + d.weight end
         end
     end
     if #perDay < WEEK.MIN_DAYS then return nil end
     sell, cost = sell / weights, cost / weights
     return { sell = sell, cost = cost, profit = sell * (1 - FM.TRADE.AH_CUT) - cost, share = won / weights,
-        days = #perDay, perDay = perDay }
+        days = #perDay, perDay = perDay, listed = listed / weights, sold = paid and paid.units,
+        paid = counted ~= prices }
 end
 
 -- The weighted week of a craft row of the pass (FM.trade.crafts, FM.trade.learn and their variants), read once per pass
 -- and row: { sell, cost, profit (the weighted averages of a piece, in copper; profit after the AH cut), share (the weight
 -- of the days in profit over the weight of all that count), days (how many count), perDay = { { day, sell, cost, profit,
--- weight }, ... } oldest first }; nil with fewer than FM.WEEK.MIN_DAYS days that count
+-- weight }, ... } oldest first, paid (whether sell is by what buyers paid; false: too few sales, by the listings), sold
+-- (the units its buyers took in the 7 days), listed (the same average of its listings alone) }; nil with fewer than
+-- FM.WEEK.MIN_DAYS days that count
 function FM.RecipeWeek(row)
     local craft = type(row) == "table" and row.craft
     if type(craft) ~= "table" or type(craft.reagents) ~= "table" then return nil end
     if not cache then FM.ResetWeeks() end
     local week = cache.rows[row]
     if week == nil then
-        week = Week(row.key, craft) or false
+        week = Week(row.key, craft, Paid(row.key)) or false
         cache.rows[row] = week
     end
     return week or nil
+end
+
+-- The same week by the listings alone, for Picks' wait for a price to come back (FRV-748): that one asks how far a listing
+-- fell under the listings before it, and was measured on them
+function FM.ListedWeek(row)
+    local week = FM.RecipeWeek(row)
+    if not week or not week.paid then return week end
+    local listed = cache.listed[row]
+    if not listed then
+        listed = Week(row.key, row.craft)
+        cache.listed[row] = listed
+    end
+    return listed
 end
 
 -- Why a week is under SHARE, "in profit on only 57% of the last week" (rounded down, so 79.6% never reads as the 80% it

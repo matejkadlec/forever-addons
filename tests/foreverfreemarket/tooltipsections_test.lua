@@ -328,8 +328,15 @@ H.test("tooltip sections: Learn's Last 7 days shows the weighted week, or that t
     row.week = { sell = 1064400, cost = 910500, profit = 100700, share = 0.9, days = 7, perDay = days }
     row.sell7, row.cost7, row.profit7, row.p1g7 = 1064400, 910500, 100700, 1106
     local block = Block()
-    H.same({ block[1], block[2], block[3] }, { "Sells for:  106g 44s", "Materials:  91g 05s", "Profit:  +10g 07s" }, "Sell, Cost, Profit")
+    H.same({ block[1], block[2], block[3] }, { "Sells for:  106g 44s  few sales: at the listed price", "Materials:  91g 05s", "Profit:  +10g 07s" }, "Sell, Cost, Profit")
     H.same({ block[4]:match("^PPG:"), block[5], #block }, { "PPG:", "In profit on 6 of 7 days (weighted 90%)", 5 }, "PPG and the days")
+    -- by what buyers paid (FRV-1291)
+    row.week.paid, row.week.sold, row.week.listed = true, 23, 1158900
+    block = Block()
+    H.same({ block[1], block[2], block[3], #block }, { "Buyers paid:  106g 44s  (23 sold, 3.3 a day)", "Listed from:  115g 89s",
+        "Materials:  91g 05s", 6 }, "what buyers paid, how many they took, and the listings")
+    row.week.sold = 1400
+    H.eq(Block()[1], "Buyers paid:  106g 44s  (1,400 sold, 200 a day)", "a day's sales from 10 up without a decimal")
 end)
 
 H.test("tooltip sections: Extended Result off shows Cost, After the 5% AH cut, Profit and PPD; on the rest too", function()
