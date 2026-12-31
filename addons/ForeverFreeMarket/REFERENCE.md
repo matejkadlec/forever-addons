@@ -239,7 +239,8 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
   `FM.CostLines` in ui/Tooltip.lua from `FM.CostInfo` in trade/Cost.lua): what you have and what it cost, the least to
   sell one for, what making one costs now, in that order. Gold labels with their values right-aligned, the origins
   indented under "You have"; every money value names one unit ("each", or a label that names one), totals only with
-  Shift, in grey wrapped notes; cached per item and Shift state for 10 seconds. The item's AH price is the `Auction`
+  Shift, in grey wrapped notes; cached per item and Shift state for 10 seconds, the item's AH price with it, and dropped at
+  once by a new price, a purchase, a post or a change of your items (FRV-1226). The item's AH price is the `Auction`
   line above and is not repeated. Until 1.104 it was "Material cost (n pcs)" (for any item you can make, crafted by
   you or not) or "Cost (n pcs)" with "today's prices" (three meanings under one label: the materials of a craft, the
   AH ladder walked for n units, a vendor's price) and "you paid", and "Sell at least (n pcs, from what you paid)" with
@@ -3032,7 +3033,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       Shaker by its ID: one in your bags, bank or mail, no line; none, the plan buys one at the AH's price (Tools by
       their kind). When the cooldown ends is set by your own use at once, and read from the Salt Shaker you hold in
       your bags or bank (`C_Container.GetItemCooldown`) 5 s after login, 2 s after the use and whenever the client says
-      item cooldowns changed (`BAG_UPDATE_COOLDOWN`) or a plan or tooltip needs it: a running cooldown replaces the saved end, and since 1.171 (FRV-640)
+      item cooldowns changed (`BAG_UPDATE_COOLDOWN`; during a fight none of these reads, but one at its end, FRV-1227) or a
+      plan or tooltip needs it: a running cooldown replaces the saved end, and since 1.171 (FRV-640)
       nothing else does: "none" says nothing, as the client answers it too while it does not know the item's cooldown yet
       after a login (until then that cleared the end, and the salt was planned as ready). The saved end runs out by
       itself. It gives no skill-up, Ctrl+click says it is in no profession window, and the craft log has
@@ -9081,7 +9083,8 @@ at the caps above stays below that (the maintainer's file of 2026-12-26: 98,503,
 81,000. The numbers are in `FM.SAVED_LIMITS`.
 
 * **The count** (`FM.CountSaved`): every different string and number of `ForeverMarketDB` and `JimsForeverAddOnsDB`, keys
-  included, a list's positions left out. It walks the tables a few ms a frame, waits while a scan is saved or a pass runs
+  included, a list's positions left out. It walks the tables a few ms a frame, a large one in
+  pieces of 100 entries with a look at the clock after each (FRV-1227), waits while a scan is saved or a pass runs
   (`FM.DataBusy`, core/Store.lua) and never runs at a logout. On the maintainer's file it gives 98,503, `luac5.1 -l` 98,505
   constants. It runs a minute after login, and from 150,000 values on also after each saved deep scan and feed import
 * **Making room** (`FM.CheckSaved`): above 235,000 values (90%) data goes until 225,000 are left, only as far as that needs, in
@@ -9144,7 +9147,7 @@ Two things check them:
 | A plan | Under 130 MB of garbage for each camp station it is tried with (3 planning passes, `plans=` in its line) | Scene `s_dump` with `GC=1` (`r.sh`); count `trialTables` |
 | The marketplace's window | A draw makes and places only what changed; an idle window draws nothing | Scenes `tabs`, `actions`, `idle` and `perf` (`s_win_run.sh`); counts `openRenders`, `cellsAgain`, `menus`, `providers`, `idleRenders`, `worthReads` |
 | Away from the Auction House | No work without an event or a due timer; an event's handling under 0.1 ms; no frame of ours over 17 ms; nothing heavy during a fight | Scenes of `s_idle_run.sh`; counts `clocks`, `cooldownReads` |
-| An item tooltip | A refresh under 0.05 ms, a first hover under 0.5 ms | Scenes of `s_tip_run.sh`; count `tooltipPrices` |
+| An item tooltip | A refresh under 0.05 ms, a first hover under 0.5 ms | Scenes of `s_tip_run.sh`; counts `tooltipPrices`, `hintUses` |
 | Standing at the open Auction House | Under 1.5 ms of ours a second on any tab | Scene `s_ah_open` (`ah_run.sh`); counts `showHandlers`, `closeHandlers`, `showRequests`, `closeRequests`, `cancelRows`, `queueTicks` |
 | From an answer of the Auction House to the screen | 2 frames for a complete answer | Scenes `s_ah_flows` and `s_snipe` (`ah_run.sh`); counts `clickSearches`, `clickAgain`, `buyStarts`, `buyConfirms`, `buySearches`, `posts`, `stepStarts`, `stepConfirms` (the requests behind a click) |
 | Login | `PLAYER_LOGIN` and `ADDON_LOADED` under 30 ms of ours together, also with a feed file or a Market Data pack; no pass at login | Scenes `s_login` (`r.sh`), `feed1` and `pack` (`share_run.sh`) |

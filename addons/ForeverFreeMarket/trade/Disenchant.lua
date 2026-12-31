@@ -219,7 +219,7 @@ end
 -- piece: from a vendor, and unless it is bound (soulbound: this one is, by its tooltip) also on the AH after the cut. A
 -- bound piece only its holder can disenchant: a character who cannot is told so, never in green. false: no line; nil: not
 -- known yet, the client has not loaded the item
-function FM.DisenchantLine(key, shift, soulbound)
+function FM.DisenchantLine(key, shift, soulbound, PriceOf)
     if not (FM.GetSettings().disenchantTooltip or FM.HasEnchanter()) then return false end
     local value, band, missing = FM.DisenchantValue(key)
     if not band then return band end
@@ -236,7 +236,7 @@ function FM.DisenchantLine(key, shift, soulbound)
     end
     line.text = money .. " (estimate)"
     local other = FM.VendorPays(key) or 0
-    if not bound then other = math_max(other, (FM.FreshUnitPrice(key) or 0) * (1 - AH_CUT)) end
+    if not bound then other = math_max(other, ((PriceOf or FM.FreshUnitPrice)(key) or 0) * (1 - AH_CUT)) end
     if value > other then line.color = GREEN end
     return line
 end

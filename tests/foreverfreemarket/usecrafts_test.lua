@@ -312,6 +312,44 @@ H.test("use crafts: a running cooldown is found wherever it was missed, and ends
     H.eq(FM.CooldownEndText(48 * 3600, 0):match("^2 d left") ~= nil, true, "whole days")
 end)
 
+-- FRV-1227: the client tells of cooldowns with every global cooldown
+H.test("use crafts: no cooldown is read during a fight, once at its end when something came meanwhile", function()
+    local FM, env = Load(300)
+    local fight = false
+    env.InCombatLockdown = function() return fight end
+    env.held[SHAKER] = 1
+    -- a fight that nothing of it came in reads nothing
+    env.FireEvent("PLAYER_REGEN_ENABLED")
+    env.FlushTimers()
+    H.eq(#env.asked, 0, "nothing came")
+    -- an event right before a fight: its timer ends in it
+    env.FireEvent("BAG_UPDATE_COOLDOWN")
+    fight = true
+    env.FlushTimers()
+    for _ = 1, 20 do
+        env.FireEvent("BAG_UPDATE_COOLDOWN")
+        env.FlushTimers()
+    end
+    H.eq(#env.asked, 0, "none in the fight")
+    -- the use in a fight sets its 71 h at once; the item's own answer waits too
+    env.cooldown = { env.GetTime(), 3600, 1 }
+    env.FireEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-1", USE)
+    env.FlushTimers()
+    H.eq(Left(FM, env), H71, "the use")
+    H.eq(#env.asked, 0, "still none")
+    fight = false
+    env.FireEvent("PLAYER_REGEN_ENABLED")
+    env.FlushTimers()
+    H.eq(#env.asked, 1, "one read at its end")
+    H.eq(Left(FM, env), 3600, "the same end as read outside of a fight")
+    env.FireEvent("PLAYER_REGEN_ENABLED")
+    env.FlushTimers()
+    H.eq(#env.asked, 1, "the next fight had none")
+    env.FireEvent("BAG_UPDATE_COOLDOWN")
+    env.FlushTimers()
+    H.eq(#env.asked, 2, "outside of one as before")
+end)
+
 ---------------------------------------------------------------- the craft log
 
 H.test("use crafts: the use is a batch of one in the craft log, an interrupted one is none", function()

@@ -71,7 +71,7 @@ end
 -- is already there when we look. For gear its key lookup is asynchronous (Item:ContinueOnItemLoad) and
 -- only finishes late while the item's info is uncached, so we stay out of that case rather than risk a
 -- second line; the next hover has the item cached and is right.
-local function AuctionLine(tooltip, key, link)
+local function AuctionLine(tooltip, key, link, PriceOf)
     -- an item that can never go to the AH gets no AH price: it would only be noise. Auctionator hides
     -- its line on bound items for the same reason, so this also keeps us from filling that one in.
     if FM.NeverSellable and FM.NeverSellable(key) then return nil end
@@ -87,7 +87,7 @@ local function AuctionLine(tooltip, key, link)
         local probe = link or tonumber(key)
         if probe and C_Item and C_Item.GetItemInfo and not C_Item.GetItemInfo(probe) then return nil end
     end
-    local price = FM.FreshUnitPrice and FM.FreshUnitPrice(key)
+    local price = PriceOf(key)
     if not price or price <= 0 then return nil end
     return label, CoinMoney(price)
 end
@@ -138,9 +138,9 @@ end
 -- The cost section's lines (FRV-396), or false for none. A line is { kind, text, value, color }: kind "head" a gold
 -- header ("You have 11"), "row" an indented origin with its value, "top" a gold label with its value ("Sell at
 -- least", "Sold in the last 30 days", "Crafting one now costs"), "price" a line of its own color (with Shift, PriceLines),
--- "note" a grey wrapped line under its row
-function FM.CostLines(key, shift)
-    local info = FM.CostInfo and FM.CostInfo(key)
+-- "note" a grey wrapped line under its row. PriceOf: as FM.CostInfo's
+function FM.CostLines(key, shift, PriceOf)
+    local info = FM.CostInfo and FM.CostInfo(key, PriceOf)
     if not info then return false end
     local lines = {}
     local function Add(kind, text, value, color)
@@ -204,13 +204,25 @@ function FM.CostLines(key, shift)
     return #lines > 0 and lines or false
 end
 
+-- An item's AH price (FM.FreshUnitPrice; nil without one), kept as long as its cost section (FRV-1226): the client builds a bag
+-- item's tooltip again 5 times a second, and the "Auction" line, the section and the "Disenchant" line all ask for it
+local function PriceOf(key)
+    local id = "price " .. key
+    local entry = costCache[id]
+    if not entry or GetTime() - entry.at > COST_AGE then
+        entry = { price = FM.FreshUnitPrice and FM.FreshUnitPrice(key), at = GetTime() }
+        costCache[id] = entry
+    end
+    return entry.price
+end
+
 -- The section of an item, cached per Shift state (its prices to list at show only with Shift)
 local function CostLines(key)
     local shift = (IsShiftKeyDown and IsShiftKeyDown()) and true or false -- guide: item.shift
     local id = key .. (shift and "+" or "")
     local entry = costCache[id]
     if entry and GetTime() - entry.at <= COST_AGE then return entry.lines end
-    local lines = FM.CostLines(key, shift)
+    local lines = FM.CostLines(key, shift, PriceOf)
     costCache[id] = { lines = lines, at = GetTime() }
     return lines
 end
@@ -234,17 +246,18 @@ local function DisenchantLine(key, data)
     local id = "disenchant " .. key .. (shift and "+" or "") .. (bound and "b" or "")
     local entry = costCache[id]
     if entry and GetTime() - entry.at <= COST_AGE then return entry.line end
-    local line = FM.DisenchantLine(key, shift, bound)
+    local line = FM.DisenchantLine(key, shift, bound, PriceOf)
     if line ~= nil then costCache[id] = { line = line, at = GetTime() } end
     return line
 end
 
--- New data (a scan, a setting) empties the cost cache, and so does what moves your units (FRV-1010): a post, a sale, a
--- cancel, a look into the mailbox, your bags or bank
+-- New data (a scan, a search, a setting) empties the cost cache, and so does what moves your units (FRV-1010): a post, a sale, a
+-- cancel, a look into the mailbox, your bags or bank; and a purchase (the log's newest line, FRV-1226)
 local function CheckCache()
-    local invoices = FM.realm and FM.realm.invoices
-    local version = string_format("%s:%s:%s:%s:%s:%s", tostring(FM.dataVersion), tostring(FM.listingsVersion), tostring(FM.postsVersion),
-        tostring(FM.stockVersion), tostring(FM.mailboxReadAt), type(invoices) == "table" and #invoices or 0)
+    local invoices, buys = FM.realm and FM.realm.invoices, FM.realm and FM.realm.buys
+    local version = string_format("%s:%s:%s:%s:%s:%s:%s", tostring(FM.dataVersion), tostring(FM.listingsVersion), tostring(FM.postsVersion),
+        tostring(FM.stockVersion), tostring(FM.mailboxReadAt), type(invoices) == "table" and #invoices or 0,
+        type(buys) == "table" and buys[1] and #buys .. " " .. buys[#buys] or "")
     if cacheVersion ~= version then
         costCache = {}
         cacheVersion = version
@@ -277,12 +290,12 @@ local function OnItemTooltip(tooltip, data)
     local key, link = KeyOfTooltip(tooltip, data)
     if not key then return end
     done[tooltip] = true
-    local label, money = AuctionLine(tooltip, key, link)
+    CheckCache()
+    local label, money = AuctionLine(tooltip, key, link, PriceOf)
     if label then
         tooltip:AddDoubleLine(label, WHITE_FONT_COLOR and WHITE_FONT_COLOR:WrapTextInColorCode(money)
             or ("|cFFFFFFFF" .. money .. "|r"))
     end
-    CheckCache()
     local cost = CostLines(key)
     if cost then
         tooltip:AddLine(" ")
