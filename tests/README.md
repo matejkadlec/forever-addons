@@ -1102,10 +1102,10 @@ A post takes its units out of the bags when the server took it; a refused one, o
 
 `lib/ah_random.lua` plays a player who clicks through the three tabs for 150 steps while others trade, then 45 quiet seconds, then every tab must buy, post and cancel again. Its head lists the rules. The random test runs a few seeds of each profile and holds the list of known findings, each with the ticket that will fix it:
 
-The profile `afterscan` ("after a scan", FRV-1270) goes by the clock instead of by steps: a deep scan, then ten minutes in which the client loads the scan's list, forgets items (`forgets`), ignores calls for those it does not have (`needsItem`) and tells of the list again and again (`listUpdates`). It has rules of its own: the tab says something within a second about a click the client ignored, an auction the player can pay is bought after five clicks, nothing is bought without a click, and no name reads `[]`. On the commit before FRV-1265 every one of its seeds 1 to 16 fails.
-
 - A finding that is not in the list fails the test, with its profile, its seed and the last 35 lines of the trace
 - A listed finding that does not appear any more fails it too: the ticket that fixed it takes its entry out. A rare one has a short story of its own that decides. When another change only moved it to other seeds, the test finds it in a few more seeds by itself, and a sweep tells where it is
+
+The profile `afterscan` ("after a scan", FRV-1270) goes by the clock instead of by steps: a deep scan, then ten minutes in which the client loads the scan's list, forgets items (`forgets`), ignores calls for those it does not have (`needsItem`) and tells of the list again and again (`listUpdates`). It has rules of its own: the tab says something within a second about a click the client ignored, an auction the player can pay is bought after five clicks, nothing is bought without a click, and no name reads `[]`. On the commit before FRV-1265 every one of its seeds 1 to 16 fails.
 
 ```bash
 tests/ahrandom.sh slow 1 40              # a profile, the first and the last seed: under a minute
