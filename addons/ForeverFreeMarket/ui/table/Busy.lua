@@ -246,7 +246,9 @@ local function Create(f)
         wait = wait - (tonumber(elapsed) or 0)
         if wait > 0 then return end
         wait = BUSY_TICK
+        local own = FM.TimingOwnIn() -- (/ffm perf: beside a pass's work, FRV-866)
         Update(o)
+        FM.TimingOwnOut(own)
     end)
     o.driver = driver
     o:Hide()

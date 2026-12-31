@@ -90,6 +90,24 @@ H.test("first pass: five seconds after login, with the marketplace closed; opene
     H.eq(record.why, "login", "its record says what asked for it")
 end)
 
+H.test("first pass: its record says how long a fight held it (FRV-866)", function()
+    local FM, env, w = Login(function(_, env)
+        local ms = 0
+        env.debugprofilestop = function()
+            ms = ms + 1
+            return ms
+        end
+    end)
+    w.Step(5)
+    w.combat = true
+    w.To(w.at() + 20)
+    w.combat = false
+    w.To(w.at() + 60)
+    local record = FM.TimingLast("pass")
+    H.eq(record.count.held >= 19 and record.count.held <= 21, true, "20 seconds: " .. tostring(record.count.held))
+    H.eq(record.wall > record.count.held, true, "the rest it worked")
+end)
+
 H.test("first pass: none with Auto-refresh off, the marketplace off or no snapshot", function()
     local FM, env, w = Login(function(FM) FM.GetSettings().tablePicksLock = nil end)
     w.To(60)

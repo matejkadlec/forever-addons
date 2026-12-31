@@ -228,13 +228,18 @@ do
         end
         local held, read = TC.CancelGate(cause, onDone, newPlan) -- (you cancelled the last one)
         if held then return read end
-        if HOLDINGS[cause] and not newPlan and not TC.running and OnlyHoldings() and FM.LightPass(cause, onDone) then return true end
+        local noLight -- why the plan shown cannot be kept (a word of FM.TIMING_LIGHT), for the pass's record (FRV-866)
+        if HOLDINGS[cause] and not newPlan and not TC.running then
+            local light
+            if OnlyHoldings() then light, noLight = FM.LightPass(cause, onDone) else noLight = "owed" end
+            if light then return true end
+        end
         if cause == "refresh" or cause == "inputs" then
             TC.planRequested = true
         elseif not rows and (not TC.planAuto or TC.planAuto == "login") then
             TC.planAuto = cause
         end
-        TC.ComputeTrade(onDone, cause, cause == "inputs" or HOLDINGS[cause] == true)
+        TC.ComputeTrade(onDone, cause, cause == "inputs" or HOLDINGS[cause] == true, nil, noLight)
         return true
     end
 
@@ -431,28 +436,50 @@ local function YoursCount(why)
     return not HOLDINGS[why] or FM.AutoTrigger("sale")
 end
 
--- Whether what rows are made of is as it was (an FM.RowsSignature) at a moment (now). but: a name that does not count;
--- yours: whether your auctions do
+-- The parts of a signature in the order they are named when several changed (FRV-866): what brings others along comes first (a
+-- snapshot its data, a recipe the sources), the settings (none of these) last
+local FIRST = {}
+for i, name in ipairs({ "realm", "char", "last", "t", "data", "recipes", "spec", "reputation", "visits", "items", "listings",
+    "posts", "sales", "step", "sources" }) do FIRST[name] = i end
+
+local function Before(a, b)
+    local x, y = FIRST[a] or 99, FIRST[b] or 99
+    if x ~= y then return x < y end
+    return a < b
+end
+
+-- Whether what rows are made of is as it was (an FM.RowsSignature) at a moment (now); if not, second the name of the first part
+-- that differs. but: a name that does not count; yours: whether your auctions do
 local function Unchanged(was, now, yours, but)
     local is = FM.RowsSignature(now)
-    local function Counts(name)
-        return name ~= "held" and name ~= but and (yours or not YOURS[name])
+    local moved
+    for _, sig in ipairs({ is, was }) do
+        for name in pairs(sig) do
+            if was[name] ~= is[name] and name ~= "held" and name ~= but and (yours or not YOURS[name])
+                and (not moved or Before(name, moved)) then
+                moved = name
+            end
+        end
     end
-    for name, value in pairs(is) do
-        if was[name] ~= value and Counts(name) then return false end
-    end
-    for name in pairs(was) do
-        if is[name] == nil and Counts(name) then return false end
-    end
-    return not FM.HeldAsAsked or FM.HeldAsAsked(was.held)
+    if not moved and FM.HeldAsAsked and not FM.HeldAsAsked(was.held) then moved = "held" end
+    return moved == nil, moved
 end
 
 -- Whether the rows of a pass's result (trade) are what a pass at now would make again, for a plan asked for by why (nil:
--- you, or a changed input)
-function FM.RowsStand(trade, now, why)
-    if type(trade) ~= "table" or trade.empty or trade.err or type(trade.rowsOf) ~= "table" then return false end
-    if now < (trade.rowsAt or 0) then return false end
-    return Unchanged(trade.rowsOf, now, YoursCount(why))
+-- you, or a changed input). timing: the run of the pass that asks, whose record says why they are not (FRV-866)
+function FM.RowsStand(trade, now, why, timing)
+    local stand, moved = false, nil
+    if type(trade) ~= "table" or trade.empty or not trade.err and type(trade.rowsOf) ~= "table" then
+        moved = "none"
+    elseif trade.err then
+        moved = "error"
+    elseif now < (trade.rowsAt or 0) then
+        moved = "later"
+    else
+        stand, moved = Unchanged(trade.rowsOf, now, YoursCount(why))
+    end
+    FM.TimingNote(timing, "moved", moved)
+    return stand
 end
 
 -- Handed on to the files after this one

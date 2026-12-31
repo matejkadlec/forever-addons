@@ -169,11 +169,14 @@ local function Join(onDone, why, planOnly)
     -- (items: what the client did not know of one when the pass asked arrives while it runs, in most first passes of a
     -- session. Its rows have what they have with or without this request; the next pass reads it)
     -- (the time counts as of its start: its rows are those of that moment)
-    local changed = not reads and not Unchanged(pass.rowsOf, pass.plan, YoursCount(why), "items")
+    local same, moved = true, nil
+    if not reads then same, moved = Unchanged(pass.rowsOf, pass.plan, YoursCount(why), "items") end
+    local changed = not same
     if changed and pass.restarts >= RESTARTS then return Queue(onDone, why, true) end
     if not reads and not changed and pass.planning and (TC.planRequested or TC.planAuto) then return Queue(onDone, why, false) end
     if onDone then pass.dones[#pass.dones + 1] = onDone end
     FM.TimingNote(pass.timing, changed and "again" or "took", why)
+    FM.TimingNote(pass.timing, "moved", moved)
     if reads then
         pass.everything = pass.everything or not planOnly
     elseif changed then
@@ -214,8 +217,9 @@ end
 
 -- The pass, started by FM.RequestPass alone. why: what asked for it (FM.TIMING_WHY). planOnly: a new plan is all that is
 -- asked for, the rows may stay (FRV-565). waited: it was asked for while another one ran, whose end it waited for (Join).
--- onDone runs once, after the pass that serves the request. Whether it makes a plan: planRequested, planAuto
-ComputeTrade = function(onDone, why, planOnly, waited)
+-- onDone runs once, after the pass that serves the request. Whether it makes a plan: planRequested, planAuto. noLight: why the plan
+-- shown could not be kept, for the record (FRV-866)
+ComputeTrade = function(onDone, why, planOnly, waited, noLight)
     if TC.running then return Join(onDone, why, planOnly) end
     local dones = FM.StopLight() -- (a light pass gives way, FRV-768; what waits for it waits for this one)
     dones[#dones + 1] = onDone
@@ -229,6 +233,7 @@ ComputeTrade = function(onDone, why, planOnly, waited)
     local timing = FM.TimingStart("pass", why, (FM.TableShown and FM.TableShown() and "w" or "") .. (pass.again and "b" or "")
         .. (waited and "q" or "") .. (FM.AutoRefresh() and "a" or ""))
     pass.timing = timing
+    FM.TimingNote(timing, "light", noLight)
     FM.TimingStep(timing, #FM.TIMING_STEPS)
     FM.TimingIn(timing)
     local function Start() -- (a new start asked for before a Cancel comes to nothing, StartAgain)
@@ -240,6 +245,7 @@ ComputeTrade = function(onDone, why, planOnly, waited)
     local function Alive() return pass.start == Start and GoesOn(pass.run) end
     if FM.QuestieWhenRead and FM.QuestieWhenRead(FM.TimingFrame(timing, pass.start), Alive) then
         if FM.RefreshTable then FM.RefreshTable() end -- the loader
+        FM.TimingHold(timing)
     else
         pass.start()
     end
@@ -262,7 +268,7 @@ function FM.StartTrade(planOnly)
     local held, now, timing = FM.trade, FM.Now(), pass.timing
     local auto = not TC.planRequested and TC.planAuto or nil
     local kept = planOnly and not pass.everything and (TC.planRequested or HOLDINGS[auto]) and FM.ComputePicks
-        and FM.RowsStand(held, now, auto) or false
+        and FM.RowsStand(held, now, auto, timing) or false
     pass.run, pass.alone = {}, kept
     local mine = pass.run
     FM.TimingStep(timing, #FM.TIMING_STEPS) -- the table drawn with the numbers before

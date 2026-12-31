@@ -943,7 +943,7 @@ local function Process(row, now, level, inUse, visible)
         result = false
     end
     row.scored, row.upgrade, row.retryAt = true, result, nil
-    FM.TimingCount(run.timing, "scored")
+    FM.TimingScored(run.timing, row.id, visible and #visible)
     -- no upgrade for any visible scale and nothing it would replace (or never wearable): no row; no upgrade but
     -- wearable: a row of the tab's Upgrade unchecked (FRV-244)
     if not result and not other then row.dropped = true end
@@ -1249,16 +1249,16 @@ end
 ---------------------------------------------------------------- staleness
 
 -- The session's results go: the rows are loaded and scored again when the tab asks
-local function Clear()
+local function Clear(why)
+    if U.list then FM.ScoresDropped(why, U.scalesMoved) end -- (why: "gear", "level"; /ffm perf, FRV-866)
     U.t, U.ah, U.own, U.ownReadings, U.list, U.byId, U.worn, U.wornValue = nil, nil, nil, nil, nil, {}, nil, {}
     U.twoHander, U.applied, U.moved, U.stale, U.staleData, U.halted, U.scalesMoved = nil, nil, nil, nil, nil, nil, nil
     if FM.UpgradeSetsReset then FM.UpgradeSetsReset() end -- what you wear and the sets' bonuses read again (FRV-289)
-    run = nil -- given up with its open waits
-    progress.done, progress.total = 0, 0
+    run, progress.done, progress.total = nil, 0, 0 -- the run is given up with its open waits
     Bump()
 end
 local function Reset(why)
-    Clear()
+    Clear(why)
     U.why = why
     RefreshShownTable()
 end
@@ -1269,7 +1269,7 @@ FM.ResetUpgrades = function() Reset() end
 -- (why: a word of FM.TIMING_WHY, Refresh without one)
 function FM.RefreshUpgrades(why)
     local halted = U.halted
-    if U.stale then Clear() end
+    if U.stale then Clear(U.staleData) end
     U.why = why or "refresh"
     Sync(true)
     U.applied, U.halted = nil, nil

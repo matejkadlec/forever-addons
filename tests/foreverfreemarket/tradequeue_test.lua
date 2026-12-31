@@ -389,7 +389,7 @@ H.test("pass: /ffm perf says what it started again for and what it took along", 
     End(FM, env)
     local line = FM.TimingLines()[2]
     H.eq(line:find("started again for your recipes, took along a changed filter", 1, true) ~= nil, true, line)
-    H.eq(Plain(env.printed[from + 1]):find("[FFM] Everything computed for Refresh (started again for your recipes, took along a changed filter): ",
+    H.eq(Plain(env.printed[from + 1]):find("[FFM] Everything computed for Refresh (started again for your recipes, took along a changed filter, the rows had changed (the recipes and vendors were read again)): ",
         1, true), 1, "the chat line")
     -- a plan alone
     FM.RequestPass("inputs")

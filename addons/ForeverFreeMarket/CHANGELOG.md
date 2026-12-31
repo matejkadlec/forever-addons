@@ -1,5 +1,13 @@
 # Changelog: Forever Free Market
 
+## 1.267.0
+
+- **`/ffm perf`** says more about why the marketplace computed and what slowed it down:
+  - Why it computed everything where a new plan would have done, or made a new plan where the one shown could have been kept ("the rows had changed (item data)")
+  - How long it was held by a fight, a deep scan or an import, apart from the time it worked, and the frame rate as it started
+  - The tab you had open as it ended, and the time the table took to draw meanwhile
+  - For Upgrades: what made it score again, how many of the rows had a score before, and for how many of Pawn's scales
+
 ## 1.266.0
 
 - **Buying:** an auction whose item the game has not loaded yet no longer reads "[]". It shows the item's name from the list on the left, in the listings and in the bar, and gets its full name as soon as the game has loaded it, without a new search. Selling's listings show the name too

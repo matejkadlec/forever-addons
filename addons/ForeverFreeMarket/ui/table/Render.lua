@@ -474,6 +474,7 @@ end
 -- Draws again with new rows: the marketplace and every other view the player sees (a page of the Auction House window,
 -- ui/ah/), or only the view v
 function FM.RefreshTable(v)
+    local own = FM.TimingOwnIn() -- (/ffm perf: what is drawn beside a pass's work, FRV-866)
     if FM.FollowInputs then FM.FollowInputs() end -- a changed input of the plan, also with the window closed (FRV-721)
     if v then
         Redraw(v)
@@ -490,6 +491,7 @@ function FM.RefreshTable(v)
     -- and the sticky row tooltips, as "Auto-refresh" says (ui/StickyTooltip.lua)
     if FM.StickyRefresh then FM.StickyRefresh() end
     if FM.FlipCheckFollow then FM.FlipCheckFollow() end -- the live check of the plan's flips (scan/FlipCheck.lua)
+    FM.TimingOwnOut(own)
 end
 
 -- The marketplace's rows in view and its footer drawn again, no new rows and no new order (FRV-1219: Items while its numbers
@@ -512,9 +514,11 @@ function FM.QualityArrived()
     qualityDue = true
     C_Timer.After(0.25, function()
         qualityDue = false
+        local own = FM.TimingOwnIn()
         for _, v in ipairs(T.views) do
             if v.rowsCache then Render(v) end
         end
+        FM.TimingOwnOut(own)
     end)
 end
 

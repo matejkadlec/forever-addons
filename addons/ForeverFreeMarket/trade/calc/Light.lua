@@ -449,43 +449,48 @@ do
     local MARKET = { "realm", "last", "t", "char", "data" }
     local NEWER = { last = true, t = true, data = true }
 
+    -- (second: why not, a word of FM.TIMING_LIGHT)
     local function SameMarket(trade)
         local was, is = trade.rowsOf, FM.RowsSignature()
-        for _, names in ipairs({ MARKET, FM.ROW_SETTINGS }) do
+        for i, names in ipairs({ MARKET, FM.ROW_SETTINGS }) do
             for _, name in ipairs(names) do
-                if was[name] ~= is[name] and not (TC.stopped and NEWER[name]) then return false end
+                if was[name] ~= is[name] and not (TC.stopped and NEWER[name]) then return false, i == 1 and "market" or "setting" end
             end
         end
-        return FM.Now() >= (trade.rowsAt or 0)
+        return FM.Now() >= (trade.rowsAt or 0), "later"
     end
 
     -- Whether a light pass can hold the plan shown: it was made on the rows shown, from the market's data of now, nothing
-    -- waits for the next plan (FM.PlanWaits), and it has every pick you froze or set, as you did
+    -- waits for the next plan (FM.PlanWaits), and it has every pick you froze or set, as you did. If not, second: the check that
+    -- said no, a word of FM.TIMING_LIGHT for the record (FRV-866)
     function FM.LightStands()
         local trade = FM.trade
         if TC.running or type(trade) ~= "table" or trade.empty or trade.err or trade.rowless or type(trade.picks) ~= "table" then
-            return false
+            return false, "plan"
         end
-        if not trade.pickRows or trade.pickRows ~= trade.rowsOf or PlanLast(trade) < 1 then return false end
-        if FM.PlanWaits(true) or not SameMarket(trade) then return false end
+        if PlanLast(trade) < 1 then return false, "plan" end
+        if not trade.pickRows or trade.pickRows ~= trade.rowsOf then return false, "rows" end
+        if FM.PlanWaits(true) then return false, "waits" end
+        local same, no = SameMarket(trade)
+        if not same then return false, no end
         local shown, hidden, inPlan = {}, FM.HiddenPicks(), false
         for _, p in ipairs(trade.picks) do
             inPlan = inPlan or not (p.extra or p.waits)
             if p.hiddenNow or hidden[p.key] or p.frozen and not FM.FrozenPickEntry(p.key)
                 or not p.frozen and p.kind ~= "stock" and not FROM[p.from] then
-                return false
+                return false, "pick"
             end
             shown[p.key] = p
         end
-        if not inPlan then return false end -- (all of it waits for a crafting station, FRV-1215)
+        if not inPlan then return false, "pick" end -- (all of it waits for a crafting station, FRV-1215)
         local function Out(key) return hidden[key] or FM.IsExcluded(key) or trade.pickRemoved and trade.pickRemoved[key] end
         for _, e in ipairs(FM.FrozenPickList()) do
             local p = shown[e.key]
-            if not Out(e.key) and not (p and p.frozen and not p.extra) then return false end
+            if not Out(e.key) and not (p and p.frozen and not p.extra) then return false, "pick" end
         end
         for _, e in ipairs(FM.SetPickList()) do
             local p = shown[e.key]
-            if not Out(e.key) and not (p and (p.frozen or p.amountSet)) then return false end
+            if not Out(e.key) and not (p and (p.frozen or p.amountSet)) then return false, "pick" end
         end
         return true
     end
@@ -648,7 +653,11 @@ do
     end
 
     local function Start(run)
-        if run.starts >= STARTS or not FM.LightStands() then return NewPlan(run) end
+        local stands, no = FM.LightStands()
+        if run.starts >= STARTS or not stands then
+            FM.TimingNote(run.timing, "light", no or "again")
+            return NewPlan(run)
+        end
         local trade, now, token = FM.trade, FM.Now(), {}
         run.starts, run.token = run.starts + 1, token
         local function Alive() return light == run and run.token == token end
@@ -693,9 +702,10 @@ do
     end
 
     -- A light pass for a trigger of what you hold, or the one that runs starts again for it (FM.RequestPass asks). Returns
-    -- whether there is one: the plan shown can be held
+    -- whether there is one: the plan shown can be held; if not, second: why (FM.LightStands)
     function FM.LightPass(cause, onDone)
-        if not FM.LightStands() then return false end
+        local stands, no = FM.LightStands()
+        if not stands then return false, no end
         local run = light
         if run then
             FM.TimingNote(run.timing, "again", cause)
