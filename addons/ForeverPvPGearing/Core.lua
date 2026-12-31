@@ -303,6 +303,7 @@ end
 
 -- A merchant gives 10% off at Honored, so the same price in gold differs that much between two characters
 local HONORED_FACTOR = 0.9
+ns.HONORED_FACTOR = HONORED_FACTOR
 
 local function SameGold(a, b)
     a, b = a or 0, b or 0

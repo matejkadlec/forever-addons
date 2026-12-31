@@ -25,13 +25,20 @@ ns.MAX_GAMES = 500
 ns.MAX_MARKS = 30
 
 -- What a game is measured by, from a character's last reading: { honor, honorCap, rank, rankCap = this week's, marks =
--- { [mark] = in the bags and the bank (noBank: in the bags alone) } }
+-- { [mark] = in the bags and the bank (noBank: in the bags alone) }, reputation = { [battleground] = that with its
+-- faction, nil while the game did not tell it } }
 function ns.GameReading(char, noBank)
+    local reputation = {}
+    for battleground, key in pairs(ns.BATTLEGROUND_REPUTATION) do
+        local faction = ns.REPUTATIONS[key][char.faction or ""]
+        reputation[battleground] = faction and (char.standings or {})[faction.id]
+    end
     local honor, rank, marks, bank = char.honor or {}, char.rank or {}, {}, not noBank and char.bank or {}
     for _, mark in ipairs(ns.MARKS) do
         marks[mark.item] = ((char.bags or {})[mark.item] or 0) + (bank[mark.item] or 0)
     end
-    return { honor = honor.amount, honorCap = honor.cap, rank = rank.total, rankCap = rank.weekCap, marks = marks }
+    return { honor = honor.amount, honorCap = honor.cap, rank = rank.total, rankCap = rank.weekCap, marks = marks,
+        reputation = reputation }
 end
 
 -- A game that begins. before: the reading as the player enters; it stays in the game while it runs (AGENTS.md, Saved
@@ -65,6 +72,12 @@ function ns.ReadGame(game, reading, now)
         game.capped = reading.honorCap ~= nil and reading.honor >= reading.honorCap or nil
     end
     ReadRank(game, before, reading)
+    -- a game that began before 1.9.0 has none to compare with
+    local from = (before.reputation or {})[game.battleground]
+    local to = (reading.reputation or {})[game.battleground]
+    if from and to and to >= from then
+        game.reputation = to - from
+    end
     game.marks, game.marksFull = nil, nil
     for mark, count in pairs(reading.marks) do
         if count > (before.marks[mark] or 0) then
@@ -273,6 +286,19 @@ function ns.GameRates(games, battleground, since, withCapped, averageWait)
         end
     end
     return rates
+end
+
+-- The reputation with the battleground's faction a game gives the player: the average of the newest games played to their
+-- end that tell it, nil while fewer than RATE_KNOWN do (FRV-1256)
+function ns.ReputationAGame(games, battleground)
+    local sum, count = 0, 0
+    for i = #games, 1, -1 do
+        local game = games[i]
+        if count < ns.RATE_GAMES and game.battleground == battleground and game.result ~= "left" and game.reputation then
+            sum, count = sum + game.reputation, count + 1
+        end
+    end
+    return count >= ns.RATE_KNOWN and sum > 0 and sum / count or nil
 end
 
 -- The rates of every battleground and of all together: { [battleground] = ns.GameRates, all = ... }. Each battleground

@@ -11,6 +11,7 @@ local L = ns.L
 
 local ipairs = ipairs
 local math_max = math.max
+local math_min = math.min
 local pairs = pairs
 local pcall = pcall
 local type = type
@@ -28,8 +29,11 @@ local ROW_H, HEADER_H, ICON = 36, 24, 28
 local BAR_H = 16
 -- The width of a row's name and note
 local NOTE_W = LIST_W - 92
+-- What a pick adds, right of its name, and the height of a row that also names the vendor
+local GAIN_W, PLACE_ROW_H = 56, 50
 
 local ORANGE, RED, GREY = ns.TEXT_COLORS.ORANGE, ns.TEXT_COLORS.RED, ns.TEXT_COLORS.GREY
+local GREEN = ns.TEXT_COLORS.GREEN
 -- The parts of Widgets.lua
 local Text, CreateBar, SetBar, SetTip, SetItemIcon = ns.CreateText, ns.CreateBar, ns.SetBar, ns.SetTip, ns.SetItemIcon
 
@@ -38,6 +42,8 @@ local frame
 local selected
 -- The key of the other character whose plan the Plan tab shows, nil: the one that is played
 local viewed
+-- Whether the picks that are not worth it are shown, until the window closes
+local othersOpen = false
 -- What the window shows now: { plan, info, char, status, offers = ns.MarkOffers, held, level, other = the name of a
 -- character that is not played }, or { note } in place of a plan
 local shown = {}
@@ -129,10 +135,38 @@ end
 --------------------------------------------------------------------------------
 
 -- The lines of the list, top to bottom: { header }, { text, color, way = the NPC a click shows the way to, quests = a
--- click opens the Quests tab, tip = the lines of its tooltip } or an item's row { id, step (nil: not in the plan),
+-- click opens the Quests tab, toPicks = a click scrolls to the line with picks = true, fold = a click shows or hides the
+-- picks that are not worth it, tip = the lines of its tooltip } or an item's row { id, step (nil: not in the plan),
 -- part = its own price and rank in the step,
 -- first = the step's first row, number = its place in the plan, pinned, owned, skipped, pick = the entry of a pick not
 -- bought with Honor, beaten = the entry of the pick that is better than this reward }
+
+-- The picks to get, a heading for each source, and folded those that are not worth it for this character
+local function AddPickLines(Add)
+    for i, group in ipairs(ns.PickGroups(shown.plan)) do
+        local real, text = group.source == "real" and shown.status.real, L.WINDOW_PICKS[group.source]
+        if real then
+            text = string_format(L.WINDOW_PICKS_REALS, (real.cap or 0) > 0 and string_format(L.WINDOW_NEEDS, real.amount,
+                real.cap) or real.amount)
+        end
+        Add({ header = text, picks = i == 1 })
+        if real and real.full then
+            Add({ text = L.WINDOW_REALS_FULL, color = ORANGE })
+        end
+        for _, entry in ipairs(group.entries) do
+            Add({ id = entry.id, pick = entry })
+        end
+    end
+    local others = ns.OtherPicks(shown.plan)
+    if #others > 0 then
+        Add({ text = (othersOpen and "- " or "+ ") .. string_format(L.WINDOW_PICKS_OTHER, #others), color = GREY,
+            fold = true, tip = { L.WINDOW_PICKS_OTHER_TIP } })
+        for _, entry in ipairs(othersOpen and others or {}) do
+            Add({ id = entry.id, pick = entry })
+        end
+    end
+end
+
 local function ListLines()
     local lines, plan, char = {}, shown.plan, shown.char
     local function Add(line)
@@ -167,6 +201,12 @@ local function ListLines()
             end
         end
     end
+    local function AddTop()
+        local text, tip = ns.PicksTop(plan, ns.ItemName)
+        if text then
+            Add({ text = text, color = GREEN, tip = tip, toPicks = true })
+        end
+    end
     if plan.aim then
         local now, step = {}, ns.StepToDo(plan)
         for _, task in ipairs(marks) do
@@ -176,6 +216,7 @@ local function ListLines()
         Add({ header = char.pin and plan.aim.why == "pinned" and L.WINDOW_AIM_PINNED or ns.AimHeader(plan.aim) })
         AddStep(plan.aim)
         Add({ text = ns.StepLine(step, ns.LineContext(shown.info, ns.ItemName)) })
+        AddTop()
         local fastest, tip = ns.FastestLine(play, step, offers), ns.WaysTip(play)
         if fastest then
             Add({ text = fastest, tip = #tip > 0 and tip or nil })
@@ -185,6 +226,7 @@ local function ListLines()
         others = marks
         Add({ header = L.WINDOW_AIM })
         Add({ text = L.WINDOW_ALL_OWNED })
+        AddTop()
     end
     if shown.info.loading > 0 then
         Add({ text = string_format(L.WINDOW_LOADING, shown.info.loading), color = GREY })
@@ -206,23 +248,10 @@ local function ListLines()
             AddStep(plan.steps[i], i)
         end
     end
+    AddPickLines(Add)
     local picks = { get = {}, owned = {}, done = {}, skipped = {} }
     for _, entry in ipairs(plan.picks) do
         picks[entry.state][#picks[entry.state] + 1] = entry
-    end
-    if #picks.get > 0 then
-        local real, text = ns.RealPick(plan.picks) and shown.status.real, L.WINDOW_PICKS
-        if real then
-            text = string_format(L.WINDOW_PICKS_REALS, (real.cap or 0) > 0 and string_format(L.WINDOW_NEEDS, real.amount,
-                real.cap) or real.amount)
-        end
-        Add({ header = text })
-        if real and real.full then
-            Add({ text = L.WINDOW_REALS_FULL, color = ORANGE })
-        end
-        for _, entry in ipairs(picks.get) do
-            Add({ id = entry.id, pick = entry })
-        end
     end
     local place, owned, skipped = {}, {}, {}
     for i, slot in ipairs(ns.SLOT_ORDER) do
@@ -266,9 +295,10 @@ end
 -- The second line of a row: the slot, then the item's own rank and price; short: the price in its short form
 local function RowNote(line, short)
     local parts = { ns.SlotText(line.id) }
-    if line.pick and line.pick.state == "get" then
-        parts[2] = string_format(L.WINDOW_ROW_GAIN, Points(line.pick.gain))
-        parts[3] = ns.PickLeft(line.pick, ns.ItemName)
+    if line.pick and line.pick.why and line.pick.why.kind ~= "effect" then
+        parts[2] = ns.PickWhyText(line.pick, ns.ItemName)
+    elseif line.pick and line.pick.state == "get" then
+        parts[2] = ns.PickLeft(line.pick, ns.ItemName)
     elseif line.pick and line.pick.state == "done" then
         parts[2] = ns.PickLeft(line.pick, ns.ItemName)
     elseif line.beaten then
@@ -326,6 +356,14 @@ local function OnRowClick(row, button)
     elseif row.line and row.line.quests and button == "LeftButton" then
         ns.ShowQuestsTab()
         return
+    elseif row.line and row.line.fold then
+        othersOpen = not othersOpen
+        Refresh()
+        return
+    elseif row.line and row.line.toPicks then
+        local tab = frame.pages[1]
+        tab.scroll:SetVerticalScroll(math_min(tab.picksAt or 0, tab.scroll:GetVerticalScrollRange() or 0))
+        return
     elseif not row.line or not row.line.id then
         return
     elseif button == "RightButton" then
@@ -360,12 +398,16 @@ local function OnRowEnter(row)
     GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
     GameTooltip:SetItemByID(line.id)
     local reason = line.step and ns.StepReason(line.step, shown.level)
+    local pick = line.pick and line.pick.state == "get" and line.pick
     local text = reason and string_format(L.WINDOW_WHY, reason)
-        or line.pick and line.pick.state == "get" and ns.PickLine(line.pick, ns.ItemName)
+        or pick and ns.PickLine(pick, ns.ItemName)
         or line.beaten and ns.BetterText(line.beaten, ns.ItemName)
     if text then
         GameTooltip:AddLine(" ")
         GameTooltip:AddLine(text, 1, 1, 0, true)
+    end
+    for _, way in ipairs(pick and ns.StandingWays(pick, shown.char.faction, ns.Games(shown.char)) or {}) do
+        GameTooltip:AddLine(way, 1, 1, 1, true)
     end
     GameTooltip:Show()
 end
@@ -382,7 +424,7 @@ local function CreateRow(parent)
     over:SetColorTexture(1, 1, 1, 0.08)
     row.icon = row:CreateTexture(nil, "ARTWORK")
     row.icon:SetSize(ICON, ICON)
-    row.icon:SetPoint("LEFT", row, "LEFT", 22, 0)
+    row.icon:SetPoint("TOPLEFT", row, "TOPLEFT", 22, -4)
     row.number = Text(row, "GameFontDisableSmall", 20)
     row.number:SetPoint("LEFT", row, "LEFT", 2, 0)
     row.name = Text(row, "GameFontHighlight", NOTE_W)
@@ -391,6 +433,14 @@ local function CreateRow(parent)
     row.note = Text(row, "GameFontDisableSmall", NOTE_W)
     row.note:SetPoint("BOTTOMLEFT", row.icon, "BOTTOMRIGHT", 6, 0)
     row.note:SetWordWrap(false)
+    -- of a pick: what it adds, and who sells it below the note
+    row.gain = Text(row, "GameFontHighlight", GAIN_W)
+    row.gain:SetPoint("TOPRIGHT", row, "TOPRIGHT", -6, -4)
+    row.gain:SetJustifyH("RIGHT")
+    row.gain:SetTextColor(GREEN[1], GREEN[2], GREEN[3])
+    row.place = Text(row, "GameFontDisableSmall", NOTE_W)
+    row.place:SetPoint("TOPLEFT", row.note, "BOTTOMLEFT", 0, -2)
+    row.place:SetWordWrap(false)
     row.header = Text(row, "GameFontNormal")
     row.header:SetPoint("BOTTOMLEFT", row, "BOTTOMLEFT", 2, 4)
     row.text = Text(row, "GameFontHighlightSmall", LIST_W - 40)
@@ -403,6 +453,16 @@ local function CreateRow(parent)
     return row
 end
 
+-- Set the first of these texts that fits in a row's line, else the last
+local function SetFitting(text, forms)
+    for _, form in ipairs(forms) do
+        text:SetText(form)
+        if text:GetUnboundedStringWidth() <= NOTE_W then
+            return
+        end
+    end
+end
+
 -- Fill a row with a line of the list; returns its height
 local function SetRow(row, line)
     row.line = line
@@ -410,6 +470,12 @@ local function SetRow(row, line)
     for _, part in ipairs({ row.icon, row.name, row.note }) do
         part:SetShown(item)
     end
+    local pick = item and line.pick and line.pick.state == "get" and line.pick
+    local gain = pick and not pick.why and string_format(L.WINDOW_ROW_GAIN, Points(pick.gain)) or ""
+    local standing = pick and (not pick.why or pick.why.kind == "effect") and pick.progress.source == "reputation"
+    row.gain:SetText(gain)
+    row.name:SetWidth(gain ~= "" and NOTE_W - GAIN_W or NOTE_W)
+    row.place:SetShown(standing == true)
     row:EnableMouse(item or line.way ~= nil or line.tip ~= nil)
     row.mark:SetShown(item and line.id == selected)
     row.number:SetText(line.first and line.number and line.number .. "." or "")
@@ -417,8 +483,14 @@ local function SetRow(row, line)
     row.text:SetText(line.text or "")
     if item then
         SetItemIcon(row.icon, line.id)
-        row.icon:SetDesaturated(line.skipped == true)
+        row.icon:SetDesaturated(line.skipped == true or (pick and pick.why and not standing) == true)
         row.name:SetText(ns.ItemName(line.id))
+        if standing then
+            local notes, places = ns.StandingLines(pick, shown.char.faction)
+            SetFitting(row.note, notes)
+            SetFitting(row.place, places)
+            return PLACE_ROW_H
+        end
         row.note:SetText(RowNote(line))
         -- a weapon's rank and price can be too long
         if line.part and row.note:GetUnboundedStringWidth() > NOTE_W then
@@ -441,6 +513,9 @@ local function RefreshList(tab)
         if not row then
             row = CreateRow(tab.content)
             tab.rows[i] = row
+        end
+        if line.picks then
+            tab.picksAt = y
         end
         local height = SetRow(row, line)
         row:SetHeight(height)
@@ -486,6 +561,9 @@ local function PickOf(id)
     for _, entry in ipairs(shown.plan.picks) do
         pick = entry.id == id and entry or pick
     end
+    for _, entry in ipairs(shown.plan.others) do
+        pick = entry.id == id and entry or pick
+    end
     for _, beaten in ipairs(shown.plan.beaten) do
         better = beaten.id == id and beaten.pick or better
     end
@@ -503,6 +581,9 @@ local function PickLines(pick)
         return lines
     elseif pick.state == "skipped" then
         Add(shown.other and L.WINDOW_OTHER_SKIPPED or L.WINDOW_IS_SKIPPED)
+    elseif pick.why then
+        Add(string_format(pick.why.kind == "effect" and L.WINDOW_PICK_EFFECT or L.WINDOW_PICK_WHY,
+            ns.PickWhyText(pick, ns.ItemName)))
     elseif pick.state == "get" then
         Add(string_format(L.WINDOW_GAIN, Points(pick.gain), WeightsText(shown.info.weights)))
         for _, beaten in ipairs(shown.plan.beaten) do
@@ -511,7 +592,18 @@ local function PickLines(pick)
             end
         end
     end
+    local against = pick.state == "get" and not pick.why and ns.AgainstText(pick, ns.ItemName)
+    if against then
+        Add(against)
+    end
     Add(ns.PickLine(pick, ns.ItemName))
+    for _, way in ipairs(ns.StandingWays(pick, shown.char.faction, ns.Games(shown.char))) do
+        Add(way)
+    end
+    local progress = pick.progress
+    if progress.source == "reputation" and not progress.ready then
+        Add(string_format(L.WINDOW_PICK_GOLD, ns.PriceText({ gold = progress.gold })))
+    end
     return lines
 end
 
@@ -685,8 +777,8 @@ local function RefreshDetail(tab)
     local vendor, npc
     if step then
         vendor, npc = ns.StepVendor(step, shown.char.faction)
-    elseif pick and pick.state ~= "owned" and pick.progress.source == "real" then
-        vendor, npc = ns.VendorOf("real", shown.char.faction)
+    elseif pick and pick.state ~= "owned" then
+        vendor, npc = ns.PickVendor(pick, shown.char.faction)
     end
     detail.vendor:SetShown(vendor ~= nil)
     detail.way:SetShown(vendor ~= nil and not shown.other)
@@ -976,7 +1068,7 @@ local function CreateWindow()
         Refresh()
     end)
     f:SetScript("OnHide", function()
-        selected, viewed = nil, nil
+        selected, viewed, othersOpen = nil, nil, false
         ns.CloseQuestLines()
         GameTooltip:Hide()
     end)

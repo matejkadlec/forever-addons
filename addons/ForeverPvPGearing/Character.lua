@@ -133,6 +133,14 @@ local function ReadBags(char)
     local counts, any = ReadContainers(index.Backpack or 0, index.ReagentBag or 5)
     -- bags without a single item are bags not loaded yet (or gone already, at a logout)
     if counts and any then
+        -- a quiver in use is itself one of the bags
+        for bag = (index.Backpack or 0) + 1, index.ReagentBag or 5 do
+            local place = ns.Number(ns.Ask(C_Container.ContainerIDToInventoryID, bag))
+            local id = place and ns.Number(ns.Ask(GetInventoryItemID, "player", place))
+            if id and ns.IsTracked(id) then
+                counts[id] = (counts[id] or 0) + 1
+            end
+        end
         char.bags, readBags = counts, true
     end
 end
@@ -238,15 +246,18 @@ end
 local function ReadPicks(char)
     char.standings = type(char.standings) == "table" and char.standings or {}
     local reputation = C_Reputation or {}
+    local function ReadStanding(key)
+        local faction = ns.REPUTATIONS[key][char.faction].id
+        local data = ns.Ask(reputation.GetFactionDataByID, faction)
+        char.standings[faction] = type(data) == "table" and ns.Number(data.currentStanding)
+            or char.standings[faction]
+    end
     for _, id in ipairs(char.class and char.faction and ns.PicksOf(char.class, char.faction) or {}) do
         local pick = ns.PICKS[id]
         if pick.source == "quest" then
             ReadQuest(char, pick.quest[char.faction])
         elseif pick.source == "reputation" then
-            local faction = ns.REPUTATIONS[pick.reputation][char.faction].id
-            local data = ns.Ask(reputation.GetFactionDataByID, faction)
-            char.standings[faction] = type(data) == "table" and ns.Number(data.currentStanding)
-                or char.standings[faction]
+            ReadStanding(pick.reputation)
         end
     end
 end

@@ -44,6 +44,33 @@ H.test("a game's record: what is there after it against before", function()
     H.eq(game.honor .. " " .. game.marks[WARSONG] .. " " .. game.rank, "588 3 185", "only its Rank Points")
 end)
 
+H.test("a game keeps the reputation with its battleground's faction (FRV-1256)", function()
+    local ns = Load()
+    local function Told(valley, honor)
+        return Reading(honor or 100, 0, nil, { reputation = { [AV] = valley, [AB] = 700 } })
+    end
+    local game = ns.StartGame(AV, START, Told(10440))
+    ns.ReadGame(game, Told(10560), START + 60)
+    ns.ReadGame(game, Told(10960), START + 120)
+    H.eq(game.reputation, 520)
+    -- the marks handed in or Honor spent after it: that reading is not the game's
+    local rest
+    game, rest = ns.EndGame({}, game, START + 200)
+    H.eq(ns.ReadGameLate(game, rest, Told(11060, 50)), false)
+    H.eq(ns.ReadGameLate(game, rest, Told(11160, 500)), false)
+    H.eq(game.reputation, 520, "left as it was")
+    game = ns.StartGame(AV, START, Told(nil))
+    ns.ReadGame(game, Told(500), START + 60)
+    H.eq(game.reputation, nil, "nothing to compare with")
+    -- a game that runs while the version without it is replaced
+    game = ns.StartGame(AV, START, Reading(100, 0))
+    H.eq(ns.ReadGame(game, Told(500), START + 60), true)
+    H.eq(game.reputation, nil)
+    local char = { faction = "Alliance", standings = { [730] = 10440, [509] = 1626 } }
+    H.same(ns.GameReading(char).reputation, { [AV] = 10440, [AB] = 1626 }, "what the character's reading has")
+    H.same(ns.GameReading({}).reputation, {}, "nothing read")
+end)
+
 H.test("a game left early, and values the client does not tell", function()
     local ns = Load()
     local games = {}

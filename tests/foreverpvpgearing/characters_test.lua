@@ -750,7 +750,7 @@ H.test("a task of another character has its tooltip, but no way", function()
     row.scripts.OnClick(row, "LeftButton")
     local found
     for _, line in ipairs(env.ForeverPvPGearingFrame.pages[1].rows) do
-        if line:IsShown() and line.line.tip then found = line end
+        if line:IsShown() and line.line.tip and line.text:GetText():find("marks", 1, true) then found = line end
     end
     Has(found.text:GetText(), "Alterac Valley marks")
     found.scripts.OnEnter(found)
