@@ -327,15 +327,18 @@ end
 -- The search of a watched item: a commodity's as the sniper's own, an item sold per auction's as the Sell tab's (its
 -- answer is an item search, which scan/Search.lua reads; the sniper only ends its wait). The AH leaves that one unanswered
 -- for gear with "of the ..." variants: the search queue checks those by their variants' own keys and waits for each answer
--- itself (FRV-778, FM.SearchBusy holds the sniper's next search meanwhile)
+-- itself (FRV-778, FM.SearchBusy holds the sniper's next search meanwhile). A turn of such a check that sends nothing (it
+-- waits for its item, or the client ignored the search: scan/SearchTaken.lua) counts as none
 local function SendWatchSearch(key)
-    local now = GetTime()
+    local now, last, lastWatch = GetTime(), S.lastSent, S.watchSent
     S.lastSent, S.watchSent = now, now
     if Kind(key) == "item" and FM.SearchWatchVaried(key) then
         local itemID, sent = FM.SearchWatchSend(key)
         if itemID then
             PaceSent(sent)
             S.watchAsked[itemID] = now
+        else
+            S.lastSent, S.watchSent = last, lastWatch
         end
         return
     end

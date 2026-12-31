@@ -33,8 +33,8 @@
 local H = require("harness")
 local AH = require("test_ah")
 
-local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/AHTraffic.lua", "scan/Search.lua",
-    "scan/SearchQueue.lua" }
+local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/AHTraffic.lua", "scan/AHClicks.lua",
+    "scan/ItemList.lua", "scan/Search.lua", "scan/SearchQueue.lua" }
 local NAMES = { [4234] = "Heavy Leather", [2592] = "Wool Cloth" }
 for i = 1, 9 do NAMES[i] = "Good " .. i end
 
@@ -86,8 +86,8 @@ local function Load(items)
             return not Q.waiting and next(Q.reading) == nil and w.Ready() and (Q.restTill or 0) <= env.clock
         end, 10), true, "(the queue is done)")
     end
-    -- The client takes every search from now on and does nothing (on), or sends them again: no answer, the throttle stays free
-    function w.Mute(on) w.o.mute.search = on and 1 or 0 end
+    -- No search is answered from now on (on), or every one again; the throttle stays free
+    function w.Silent(on) w.o.silent.search = on and 1 or 0 end
     return FM, env, w
 end
 
@@ -108,7 +108,7 @@ H.test("search queue: a Sell request goes at once, one search at a time, 0.65 s 
     FM.SearchRequest("4234", "c", "buy", true)
     w.Run(1)
     H.eq(#w.Sent(), 1, "the next waits for the answer")
-    w.Mute(true)
+    w.Silent(true)
     H.eq(w.Until(function() return FM.SearchRequestState("2318") ~= "sent" end, 1), true, "(answered)")
     H.eq(FM.SearchRequestState("2318"), "reading", "answered, its rows are read next")
     w.UntilSent(2, 1)
@@ -125,7 +125,7 @@ H.test("search queue: a Sell request goes at once, one search at a time, 0.65 s 
     H.same(w.Sent()[3], { "search", 4234, false }, "after 3 s once more")
     w.After(3, 2.9)
     H.eq(#w.Sent(), 3, "still waiting")
-    w.Mute(false)
+    w.Silent(false)
     w.nextLate.search = 0.1
     w.After(3, 3.3)
     H.same(w.Sent()[4], { "search", 2589, false }, "after 3 s more the next goes")
@@ -314,7 +314,7 @@ end)
 
 H.test("search queue: state and end are the asker's own; two askers of one item share its search (FRV-728)", function()
     local FM, _, w = Load()
-    w.Mute(true)
+    w.Silent(true)
     FM.SearchRequest("1", "c", "undercut")
     H.same({ (FM.SearchRequestState("1", "undercut")), FM.SearchRequestState("1", "buy"), FM.SearchRequestText("1", "sell") },
         { "sent", nil, nil }, "Undercut scan's search is no bar's")
@@ -343,7 +343,7 @@ end)
 H.test("search queue: a second search has the class of those who still want it (FRV-728)", function()
     -- the row was clicked and left while its search was on its way
     local FM, _, w = Load()
-    w.nextMute.search = true
+    w.nextSilent.search = true
     FM.SearchRequest("1", "c", "buy", true)
     FM.SearchRequest("2", "c", "buy", true)
     w.UntilSent(2)
@@ -352,7 +352,7 @@ H.test("search queue: a second search has the class of those who still want it (
     H.eq(w.Sent()[3][2], 1, "which follows")
     -- Sell's row that Undercut scan waits for too: Sell leaves, the scan's second search waits for the rows looked at
     FM, _, w = Load()
-    w.nextMute.search = true
+    w.nextSilent.search = true
     FM.SearchRequest("1", "c", "sell", true)
     FM.SearchRequest("1", "c", "undercut")
     FM.SearchRequestDrop("sell")
@@ -562,7 +562,7 @@ H.test("search queue: an answer that comes late is taken, before and after the r
     w.o.silentFree, w.nextLate.search = 1, 9
     w.env.C_AuctionHouse.SendSearchQuery(w.env.C_AuctionHouse.MakeItemKey(2318), {}, false)
     w.Run(1.2)
-    w.Mute(true)
+    w.Silent(true)
     FM.SearchRequest("2318", "c", "buy", true)
     w.UntilSent(4)
     w.After(4, 3.3)
@@ -571,7 +571,7 @@ H.test("search queue: an answer that comes late is taken, before and after the r
     w.After(2, 9.8)
     H.eq(FM.live["2318"] ~= was, true, "(the old search's answer is read)")
     H.eq(FM.SearchRequestFailed("2318", "buy"), true, "read since, but asked for before the request")
-    w.Mute(false)
+    w.Silent(false)
     w.Search(2318)
     w.Run(0.7)
     H.eq(FM.SearchRequestFailed("2318", "buy"), false, "any answer asked for since: not failed any more")
@@ -579,7 +579,7 @@ end)
 
 H.test("search queue: an asker that dropped its requests gets no second search and no end", function()
     local FM, _, w = Load()
-    w.Mute(true)
+    w.Silent(true)
     FM.SearchRequest("2318", "c", "buy", true)
     FM.SearchRequest("4234", "c", "buy")
     FM.SearchRequestDrop("buy")
@@ -591,7 +591,7 @@ end)
 
 H.test("search queue: a second search goes after the rows looked at meanwhile, before the rest of the list", function()
     local FM, _, w = Load()
-    w.Mute(true)
+    w.Silent(true)
     FM.SearchRequest("2318", "c", "undercut")
     FM.SearchRequest("2589", "c", "undercut")
     FM.SearchRequest("4234", "c", "sell", true)
@@ -626,7 +626,7 @@ H.test("search queue: R.searchLog keeps a line per search of the requests, the l
     w.nextLate.search = 0.4
     FM.SearchRequest("2589", nil, "buy") -- its data comes in time: the queue asks the rule itself
     w.Quiet()
-    w.nextMute.search = true
+    w.nextSilent.search = true
     FM.SearchRequest("4234", "c", "buy", nil, "saved")
     w.UntilSent(5)
     -- an answer comes in the frame after its time; the last field: what went on at the AH since (scan/AHTraffic.lua)
@@ -635,7 +635,7 @@ H.test("search queue: R.searchLog keeps a line per search of the requests, the l
         local f = FM.Split(line, ",")
         local ms = tonumber(f[9])
         if late[i] then H.eq(ms >= late[i] and ms <= late[i] + 101, true, "line " .. i .. ": answered after " .. f[9] .. " ms") end
-        H.eq(f[10]:match("^search:1 (s?)"), late[i] and "s" or "", "line " .. i .. ": its search was sent, or the client did nothing")
+        H.eq(f[10]:match("^search:1 (s?)"), "s", "line " .. i .. ": its search was sent")
         H.same({ f[11], f[12] }, late[i] and { "1", i == 2 and "0" or "1" } or { "", "" }, "line " .. i .. ": one results event, whole but for the swords")
         lines[i] = table.concat(f, ",", 1, 8)
     end
@@ -656,7 +656,7 @@ end)
 
 H.test("search queue: an item search goes out as Blizzard's pages send theirs: sorts, call and key per kind of item (FRV-744)", function()
     local FM, _, w = Load({ [8846] = Single() })
-    w.Mute(true)
+    w.Silent(true)
     local function Calls()
         return w.Each(function(word, key, call)
             local orders = {}
@@ -685,7 +685,7 @@ end)
 
 H.test("search queue: gear is asked for by the key the AH showed, then by its bare item ID (FRV-758)", function()
     local FM, _, w = Load({ [19043] = Gear(61), [19044] = Gear(60), [9779] = Gear(24) })
-    w.Mute(true)
+    w.Silent(true)
     FM.LearnItemKey({ itemID = 19043, itemLevel = 61, itemSuffix = 0 })
     FM.LearnItemKey({ itemID = 19043, itemLevel = 0, itemSuffix = 0 }) -- tells less than the one known
     FM.SearchRequest("19043", "i", "undercut")
@@ -716,7 +716,7 @@ H.test("search queue: without a key from the AH gear is asked for at its own ite
     H.same(w.Keys(), { "search 1 21", "sell 1 0" }, "its item level, then the bare item ID")
     H.eq(FM.Split(FM.R().searchLog[1], ",")[7], "empty", "(the first was answered)")
     w.Quiet()
-    w.nextMute.search = true
+    w.nextSilent.search = true
     FM.SearchRequest("2", "i", "undercut")
     w.UntilSent(4)
     local calls = w.Keys()
@@ -765,18 +765,18 @@ H.test("search queue: gear that waits behind another search has its data asked f
     local levels, loaded = ItemData(env)
     w.o.sellSearchOfGear = true
     w.List(9, { { 900, 1 } })
-    w.Mute(true)
+    w.Silent(true)
     FM.SearchRequest("2318", "c", "buy") -- no answer: 3 s and 3 s
     FM.SearchRequest("9", "i", "undercut")
     H.same(loaded, { 9 }, "asked for while the other search is on its way")
     w.UntilSent(2)
-    w.Mute(false)
+    w.Silent(false)
     w.After(2, 3.3)
     H.same({ #w.Keys(), w.Keys()[3], #loaded }, { 3, "sell 9 0", 1 }, "its 2 s passed in the list: it goes at once, the data did not come")
     w.Quiet()
     H.eq(FM.SearchRequestEnded("9", "undercut").how, "answered", "(answered)")
     FM.searchQueue.worked = nil
-    w.Mute(true)
+    w.Silent(true)
     FM.SearchRequest("2318", "c", "buy")
     FM.SearchRequest("10", "i", "undercut")
     levels[10] = 44 -- loaded meanwhile
@@ -786,7 +786,7 @@ end)
 
 H.test("search queue: no gear is asked for by its bare key, then at its item level (FRV-758)", function()
     local FM, _, w = Load({ [4347] = Single(35) })
-    w.Mute(true)
+    w.Silent(true)
     FM.SearchRequest("4347", "i", "buy")
     w.UntilSent(2)
     H.same(w.Keys(), { "search 4347 0", "search 4347 35" })
@@ -824,7 +824,7 @@ H.test("search queue: a late answer is credited to the search it answers, one af
     H.eq(FM.SearchRequestState("19043"), "sent", "(before the answer)")
     w.After(1, 7)
     local log = FM.R().searchLog
-    H.eq(log[1], "10,19043,sell,i,,key,no answer,,,search:1 s0,,,,,", "what else went on at the AH")
+    H.eq(log[1], "10,19043,sell,i,,key,no answer,,,search:1 s0,,,,1,0", "what else went on at the AH")
     H.eq(w.Keys()[2], "sell 19043 0", "(another form)")
     H.same({ FM.Split(log[2], ",")[6], FM.Split(log[2], ",")[7] }, { "key", "rows" }, "the answer is the first search's")
     w.Quiet()
@@ -882,7 +882,7 @@ end)
 
 H.test("search queue: nor does one whose asker left before it ended (FRV-1202)", function()
     local FM, _, w = Load()
-    w.nextMute.search = true
+    w.nextSilent.search = true
     FM.SearchRequest("1", "c", "undercut")
     FM.SearchRequestDrop("undercut")
     w.Run(60)

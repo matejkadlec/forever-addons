@@ -1,8 +1,8 @@
 # Changelog: Forever Free Market
 
-## 1.264.1
+## 1.264.2
 
-- Internal: the search queue's look at Blizzard's pages is a file of its own
+- **Buying, Selling, Cancelling, Upgrades and the check of flips:** a price check no longer hangs for seconds in the minutes after a deep scan. The game ignores one search in four then. Forever Free Market now notices it at once and searches again right away, and it first makes sure that the game has the item loaded ("Loading the item's data...", at most a second)
 
 ## 1.264.0
 
