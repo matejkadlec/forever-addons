@@ -213,8 +213,11 @@ local function SnipeLine(line, e)
     elseif e.missing <= 0 then
         line.note:SetText(HINT .. string_format("you hold all %s", Count(e.need)) .. "|r")
     else
+        -- (kept: yours, but for the materials sent before, FRV-1305)
+        local have = e.kept and string_format("%s, %s of them kept for what you sent before", Count(e.have + e.kept), Count(e.kept))
+            or Count(e.have)
         line.note:SetText(WHITE .. string_format("missing %s", Count(e.missing)) .. "|r" .. HINT .. string_format(" of %s (you have %s), "
-            .. "max. price %s|r", Count(e.need), Count(e.have), Money(e.price)))
+            .. "max. price %s|r", Count(e.need), have, Money(e.price)))
     end
 end
 
@@ -242,7 +245,7 @@ local function Layout(w)
         local lines = FM.AddPickLines(preview)
         local needs
         if not pickMode then
-            needs = FM.SnipeNeedsOf(preview)
+            needs = FM.SnipeNeedsOf(preview, nil, w.kept)
             w.needs = needs
         end
         local list = pickMode and lines or needs.list
@@ -282,7 +285,8 @@ local function Layout(w)
             local text = string_format("Gold needed %s  ·  profit %s per item%s", Money(sum.gold), Money(sum.unit), pct)
             local short = preview.pick.amountNote and sum.made and sum.made < preview.n
                 and (ORANGE .. string_format("  ·  only %s of %s: %s", Count(sum.made), Count(preview.n), preview.pick.amountNote) .. "|r") or ""
-            w.live:SetText((sum.bad and RED or WHITE) .. text .. "|r" .. short)
+            local warning = FM.AskedWarning(preview)
+            w.live:SetText((sum.bad and RED or WHITE) .. text .. "|r" .. short .. (warning and (ORANGE .. "  ·  " .. warning .. "|r") or ""))
         else
             local ok, notWhy, left = FM.SnipeReady(needs)
             local over = left and needs.gold > left
@@ -297,8 +301,13 @@ local function Layout(w)
     w.live:ClearAllPoints()
     w.live:SetPoint("TOPLEFT", w, "TOPLEFT", PAD, y - 8)
     w.live:SetPoint("RIGHT", w, "RIGHT", -PAD, 0)
+    -- what its recipe takes while it is not learned (FRV-1305): it stops nothing
+    local need = preview and preview.need and ORANGE .. FM.LearnNeedText(preview.need) .. ".|r" or nil
+    w.need:SetText(need or "")
+    w.need:SetShown(need ~= nil)
+    local needHeight = need and math_max(14, math_floor(tonumber(w.need:GetStringHeight()) or 0)) + 6 or 0
     w.note:ClearAllPoints()
-    w.note:SetPoint("TOPLEFT", w.live, "BOTTOMLEFT", 0, -6)
+    w.note:SetPoint("TOPLEFT", need and w.need or w.live, "BOTTOMLEFT", 0, -6)
     w.note:SetPoint("RIGHT", w, "RIGHT", -PAD, 0)
     if w.problem then
         w.note:SetText(RED .. w.problem .. "|r")
@@ -316,7 +325,7 @@ local function Layout(w)
     w.confirmWhy = not canConfirm and (why or "it is no pick now") or nil
     w.confirm:SetEnabled(canConfirm)
     -- the live line, a note of up to two lines and the buttons under the lines
-    w:SetHeight(-y + 112)
+    w:SetHeight(-y + 112 + needHeight)
 end
 
 -- The pick judged again with the amount and your max prices in the dialog
@@ -325,7 +334,8 @@ Update = function(w)
     local n = tonumber(w.amount:GetText() or "")
     if n and n < 1 then n = nil end
     local caps = w.mode == "pick" and next(w.caps) ~= nil and w.caps or nil
-    local preview, why = FM.PickPreview(w.key, w.from, n, caps)
+    w.kept = w.mode == "snipe" and FM.SentKept() or nil
+    local preview, why = FM.PickPreview(w.key, w.from, n, caps, nil, w.crafter, w.kept)
     w.preview, w.why, w.needs = preview, why, nil
     -- the first look: the plan's own number in the Amount box
     if preview and not n and not w.amount:HasFocus() then w.amount:SetText(tostring(preview.n)) end
@@ -352,7 +362,7 @@ local function Confirm(w)
         local v = line and not l.station and (l.ah or 0) > 0 and line.money.Read() or nil
         if v and v >= 1 then prices[l.key] = v end
     end
-    local ok, why = FM.AddSetPick(w.key, w.from, preview.n, prices, preview.pick.heldOwn)
+    local ok, why = FM.AddSetPick(w.key, w.from, preview.n, prices, preview.pick.heldOwn, w.crafter)
     if not ok then
         w.problem = "Failed to " .. (w.edit and "change the pick" or "add it to Picks") .. ": " .. tostring(why) .. "."
         Layout(w)
@@ -430,6 +440,11 @@ local function Create()
     -- gold needed and the profit (a snipe: the need and the sniper's budget), then a note
     w.live = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     w.live:SetJustifyH("LEFT")
+    w.need = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    w.need:SetJustifyH("LEFT")
+    w.need:SetWordWrap(true)
+    w.need:SetPoint("TOPLEFT", w.live, "BOTTOMLEFT", 0, -6)
+    w.need:SetPoint("RIGHT", w, "RIGHT", -PAD, 0)
     w.note = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     w.note:SetJustifyH("LEFT")
 
@@ -458,9 +473,9 @@ end
 
 -- Opens the dialog for an item: mode "pick" ("Add item to Picks...", or "Edit pick..." for a pick you added: its number
 -- and max prices) or "snipe" ("Snipe materials...", "Snipe this item..."); from as FM.AddPickFrom gives it; amount: the
--- Amount it opens with in place of the plan's own number (a Level up stretch's items, FRV-539). Another item replaces
--- the one shown. Not while the marketplace is off (FRV-253)
-function FM.AddPickOpen(key, from, mode, amount)
+-- Amount it opens with in place of the plan's own number (a Level up stretch's items, FRV-539); crafter: whose recipe it is
+-- (its route's character, FRV-1305; nil: any). Another item replaces the one shown. Not while the marketplace is off (FRV-253)
+function FM.AddPickOpen(key, from, mode, amount, crafter)
     if FM.MarketEnabled and not FM.MarketEnabled() then
         FM.PrintPartOff("market")
         return
@@ -469,12 +484,13 @@ function FM.AddPickOpen(key, from, mode, amount)
     local w = dialog or Create()
     local opening = not w:IsShown()
     w.key, w.from, w.mode = key, from, mode == "snipe" and "snipe" or "pick"
-    w.caps, w.problem, w.preview, w.needs = {}, nil, nil, nil
+    w.caps, w.problem, w.preview, w.needs, w.crafter = {}, nil, nil, nil, crafter
     local entry = w.mode == "pick" and FM.SetPickEntry and FM.SetPickEntry(key) or nil
     w.edit = type(entry) == "table" and entry.added and entry or nil
     if w.edit then
         -- a set pick keeps its kind: a recipe you learned since is its craft
         w.from = w.edit.from or from
+        w.crafter = crafter or w.edit.crafter
         for k, v in pairs(type(w.edit.prices) == "table" and w.edit.prices or {}) do w.caps[k] = tonumber(v) end
     end
     for _, line in pairs(w.lines) do line.money.Write(nil) end

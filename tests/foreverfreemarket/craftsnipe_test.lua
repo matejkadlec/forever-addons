@@ -7,6 +7,9 @@
 --   * what you hold counts once, a vendor's material is never sent, one sold per auction neither; the units add to what the
 --     sniper has, Shift+right-click starts the counts again
 --   * the box starts empty, on Level up with the stretch's number of items
+--   * what you hold is one send's: a second one that shares a material buys its own, until the first is crafted, its snipe
+--     removed or a day is over (the materials of a material crafted on the way: until that is crafted); what comes from a
+--     vendor is named in the chat, and what a recipe still to learn takes (FRV-1305)
 --   * nothing to send: the window stays and says why, the next number typed takes the line away
 --   * empty, 0, Esc and the X add nothing; the number typed for one row never goes to the next one
 --   * the choice "After adding an item without a plan to the sniper" does not count; with the sniper off nothing opens
@@ -21,9 +24,11 @@ require("ah_window") -- the window's templates and AH.New's files
 local NOW_MINUTES = 400000
 local LEATHER, SILK, THREAD, SWORD = "900", "901", "905", "2488"
 local CLOAK, RECIPE = "801", "802" -- a craft you know, one to learn
-local ITEMS = AH.Goods({ [900] = "Heavy Leather", [901] = "Silk Cloth", [905] = "Fine Thread" })
+local BOLT = "910" -- a material crafted on the way
+local ITEMS = AH.Goods({ [900] = "Heavy Leather", [901] = "Silk Cloth", [905] = "Fine Thread", [910] = "Bolt of Silk" })
 ITEMS[801] = { name = "Hillman's Cloak", stack = 1, vendor = 100, class = 4 }
 ITEMS[802] = { name = "Hillman's Belt", stack = 1, vendor = 100, class = 4 }
+ITEMS[803] = { name = "Elixir of Giant Growth", stack = 20, vendor = 100, class = 0 }
 ITEMS[2488] = { name = "Gladius", stack = 1, vendor = 300, class = 2, gear = true, level = 22 }
 
 local function Records()
@@ -123,8 +128,13 @@ local function World(held, more)
         end
         return table.concat(list, " ")
     end
-    function w.Said() -- the last chat line, plain
-        return ((env.printed[#env.printed] or ""):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
+    -- the last chat line, plain; part: the last one with it
+    function w.Said(part)
+        for i = #env.printed, 1, -1 do
+            local text = env.printed[i]:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+            if not part or text:find(part, 1, true) then return text end
+        end
+        return ""
     end
     return w
 end
@@ -191,7 +201,7 @@ H.test("craft snipe: a second click adds, Shift+right-click starts the counts ag
     Threshold(w, false)
     w.Click("latest")
     w.Enter("5")
-    Has(w.Said(), "Sniping 2 materials for 5 Hillman's Cloak: ", "the chat line")
+    Has(w.Said("Sniping"), "Sniping 2 materials for 5 Hillman's Cloak: ", "the chat line")
     w.Click("latest")
     w.Enter("2")
     H.eq(w.List(), LEATHER .. ":1000:14:0 " .. SILK .. ":500:7:0", "2 more on top of 5")
@@ -204,7 +214,7 @@ H.test("craft snipe: a second click adds, Shift+right-click starts the counts ag
     Threshold(w, false)
     w.Click("latest")
     w.Enter("1")
-    Has(w.Said(), "Sniping 1 material for 1 Hillman's Cloak: 2 Heavy Leather", "one material")
+    Has(w.Said("Sniping"), "Sniping 1 material for 1 Hillman's Cloak: 2 Heavy Leather", "one material")
     H.eq(w.List(), LEATHER .. ":1000:2:0", "the silk is yours")
 end)
 
@@ -310,4 +320,135 @@ H.test("craft snipe: the row tooltip says what the click does, on every list", f
         FM.TableRowHints(row)
         H.eq(table.concat(lines, "\n"):find("Shift+LMB: snipe its materials", 1, true) ~= nil, true, tab .. ": " .. table.concat(lines, " | "))
     end
+end)
+
+---------------------------------------------------------------- one send after another (FRV-1305)
+
+H.test("craft snipe: two sends that share a material: what you hold is taken off once (FRV-1305)", function()
+    local w = World({ [LEATHER] = 13, [SILK] = 3 })
+    Threshold(w, false)
+    w.Click("latest")
+    w.Enter("5") -- 10 of 13 leather held, 2 silk missing
+    H.eq(w.List(), SILK .. ":500:2:0", "5: the leather is yours")
+    H.eq(w.Said("from a vendor"), "[FFM] Hillman's Cloak also needs from a vendor: 5 Fine Thread.", "the vendor's named")
+    w.Click("learn")
+    w.Enter("5") -- 10 more leather, 3 of yours left; 5 more silk, none left
+    H.eq(w.List(), LEATHER .. ":1000:7:0 " .. SILK .. ":500:7:0", "5 of another craft: only the 3 left count")
+    Has(w.Said("kept"), "Of what you hold, kept for what you sent before: 10 Heavy Leather, 3 Silk Cloth.", "the chat says so")
+    H.eq(w.Said("Recipe:"), "[FFM] You have not learned it yet. Recipe: Trainer X, Orgrimmar, 5g 00s.", "and what the recipe takes")
+    -- the menu's dialog counts the same
+    w.FM.AddPickOpen(CLOAK, "craft", "snipe", 1)
+    local d = w.env.ForeverMarketAddPick
+    Has(d.lines[LEATHER].note:GetText(), "missing 2", "nothing of yours left")
+    Has(d.lines[LEATHER].note:GetText(), "you have 13, 13 of them kept for what you sent before", "its line says why")
+end)
+
+H.test("craft snipe: a send ends once it is crafted, its snipe is removed, a day is over or the counts start again (FRV-1305)", function()
+    local function Sent(n)
+        local w = World({ [LEATHER] = 10 })
+        Threshold(w, false)
+        w.Click("latest")
+        w.Enter(tostring(n or 5))
+        return w, function() return (w.FM.SentKept() or {})[LEATHER] end
+    end
+    local w, Kept = Sent()
+    H.eq(Kept(), 10, "5 cloaks take 10")
+    local crafted = 2
+    w.FM.CraftedSince = function() return crafted end
+    H.eq(Kept(), 6, "2 crafted: 6 for the 3 left")
+    crafted = 5
+    H.eq(Kept(), nil, "all crafted")
+    w.FM.CraftedSince = function() return 0 end
+    w.env.clock = w.env.clock + 24 * 3600 + 1
+    H.eq(Kept(), nil, "a day later")
+    w, Kept = Sent(8)
+    H.eq(Kept(), 16, "8 cloaks: 10 yours, 6 to buy")
+    w.FM.SnipeRemove(LEATHER)
+    H.eq(Kept(), nil, "the leather removed with 6 to buy: given up")
+    w, Kept = Sent()
+    w.Click("latest", "RightButton")
+    w.Enter("3")
+    H.eq(Kept(), 6, "Shift+right-click: only the 3 of now")
+end)
+
+H.test("craft snipe: a material crafted on the way frees its own materials once it is crafted (FRV-1305)", function()
+    -- a cloak takes one silk and a bolt of two more; one craft makes that many bolts
+    local function Sent(n, makes, bolts)
+        local held = { [LEATHER] = 100, [SILK] = 40, [THREAD] = 100, [BOLT] = bolts }
+        local w = World(held, { key = BOLT, n = 1, unit = 1000 / makes, src = "craft", makes = makes, parts = { { key = SILK, n = 2, unit = 500, src = "ah" } } })
+        Threshold(w, false)
+        local crafted = {}
+        w.FM.CraftedSince = function(key) return crafted[key] or 0 end
+        w.Click("latest")
+        w.Enter(tostring(n))
+        return w, held, crafted, function() local k = w.FM.SentKept() or {} return { k[BOLT], k[SILK] } end
+    end
+    local w, held, crafted, Kept = Sent(10, 1)
+    H.same(Kept(), { 10, 30 }, "10 cloaks: 10 bolts, 10 silk and the bolts' 20")
+    crafted[BOLT] = 4
+    H.same(Kept(), { 10, 22 }, "4 bolts made: their 8 silk are in them, the bolts stay")
+    crafted[CLOAK] = 4
+    H.same(Kept(), { 6, 18 }, "and used in 4 cloaks: 6 bolts to make, 18 silk")
+    crafted[CLOAK], crafted[BOLT] = 0, 10
+    held[SILK], held[BOLT] = 20, 10
+    H.same(Kept(), { 10, 10 }, "all bolts made: only the cloaks' own silk")
+    w.Click("learn")
+    w.Enter("12")
+    H.eq(w.List(), SILK .. ":500:2:0", "12 of another craft: 10 of the 20 silk left are free")
+    -- the oldest send takes the crafts first
+    w, held, crafted, Kept = Sent(5, 1)
+    w.Click("latest")
+    w.Enter("5")
+    crafted[BOLT] = 7
+    H.same(Kept(), { 10, 16 }, "two sends of 5, 7 bolts made: 3 to make")
+    -- two bolts a craft: 5 cloaks take 3 crafts, the sixth bolt is free
+    w, held, crafted, Kept = Sent(5, 2)
+    H.same(Kept(), { 5, 11 }, "3 crafts of bolts")
+    crafted[BOLT] = 6
+    H.same(Kept(), { 5, 5 }, "all made")
+    crafted[BOLT], crafted[CLOAK] = 0, 2
+    H.same(Kept(), { 3, 7 }, "2 cloaks of other bolts: 3 to make, 2 crafts of 2 silk each and the cloaks' 3")
+    -- 4 bolts held, 6 to make: cloaks made of those you held free only their own silk
+    w, held, crafted, Kept = Sent(10, 1, 4)
+    H.same(Kept(), { 10, 22 }, "10 cloaks: the 6 bolts' 12 silk and the cloaks' 10")
+    crafted[CLOAK] = 4
+    H.same(Kept(), { 6, 18 }, "4 cloaks of the 4 bolts: all 6 bolts are still to make")
+    crafted[BOLT] = 3
+    H.same(Kept(), { 6, 12 }, "3 of them made")
+    crafted[CLOAK], crafted[BOLT] = 8, 0
+    H.same(Kept(), { 2, 6 }, "8 cloaks, no bolt made: the 2 left take 2")
+    crafted[CLOAK] = 10
+    H.same(Kept(), {}, "all cloaks made")
+end)
+
+H.test("craft snipe: a stretch you hold all of keeps it from the next one; another number in the window counts alone (FRV-1305)", function()
+    local w = World({ [LEATHER] = 10, [SILK] = 5, [THREAD] = 5 })
+    Threshold(w, false)
+    w.Click("latest")
+    w.Enter("5")
+    local d = w.Enter("4")
+    Has(d.note:GetText(), "you hold every unit it needs. What you hold of it is kept for these 4.", "the line says it")
+    H.eq(w.FM.SentKept()[LEATHER], 8, "the 4 alone, not 9")
+    w.Click("learn")
+    w.Enter("2")
+    H.eq(w.List(), LEATHER .. ":1000:2:0 " .. SILK .. ":500:1:0", "2 of another craft: 2 leather and 1 silk of yours were left")
+end)
+
+H.test("craft snipe: a Level up stretch out of reach sends its 160 for its route's character (FRV-1305)", function()
+    local w = World({ [LEATHER] = 20 })
+    Threshold(w, false)
+    local later = Craft("803")
+    later.learned = false
+    later.craft.learned, later.craft.later, later.craft.skillNow, later.craft.profName = false, true, 58, "Alchemy"
+    later.craft.learnAll = { { kind = "ah", key = "2555", req = 130 } }
+    later.sell, later.usual, later.profit = 100, 100, 95 - 2550
+    w.FM.trade.learn[2] = later
+    local row = { key = "803", src = later, crafts = 160, makes = 1, levelUp = true, stretch = { from = 130, to = 200, craft = later.craft } }
+    H.same({ w.FM.LevelUpCrafter(row) }, { w.FM.PlayerName(), "learn" }, "the route's character")
+    local d = w.Click("levelup", nil, row)
+    H.eq(d.box:GetText(), "160", "the stretch's items")
+    w.Enter()
+    H.same({ d.shown, w.List() }, { false, LEATHER .. ":1200:300:0 " .. SILK .. ":500:160:0" }, "all of them")
+    H.eq(w.Said("Recipe:"), "[FFM] You can make it from Alchemy 130 (you have 58). Recipe: Pattern on the AH, 1g 00s.", "in orange: what it takes")
+    Has(w.Said("loses"), "each one loses ", "the loss is said")
 end)

@@ -6,12 +6,20 @@ local _, FM = ...
 -- trade/calc/Light.lua's FM.PickPreview, these functions read it
 
 local type = type
+local pairs = pairs
 local ipairs = ipairs
+local next = next
 local tonumber = tonumber
+local tostring = tostring
+local table_concat = table.concat
+local table_remove = table.remove
+local math_ceil = math.ceil
 local math_floor = math.floor
 local math_max = math.max
 local math_min = math.min
 local string_format = string.format
+
+local ORANGE = FM.COLOR.ORANGE
 
 -- What a row is added to Picks as (FRV-381): "craft" (a recipe you know), "learn" (one to learn first), "flip" (an AH
 -- flip), "vendor" (a vendor flip, FRV-327), or nil (none of them: Farm, Upgrades, Sell, Auctions, an Items row without
@@ -201,14 +209,142 @@ local function HeldHere(key)
     return (tonumber(all) or 0) + (tonumber(mail) or 0)
 end
 
+---------------------------------------------------------------- what earlier clicks took of your units (FRV-1305)
+
+-- Two stretches of a Level up route, or two crafts, that share a material are sent one after the other: the units you hold
+-- are the first one's, the second buys its own. r.snipeHeld[character] = the sends of the last day, oldest first: { k = the
+-- item, n = how many, t = when, c = whose recipe (nil: this character's), m = { [material] = the units it takes }, w = what
+-- it crafts itself on the way: { [material] = { n = units, y = one craft's, u = the units the items take, with those you held or
+-- buy, m = { [its material] = units } } }, or nil }
+local SENT_SECS = 24 * 3600
+
+local function Sends(make)
+    local r = FM.R()
+    if type(r) ~= "table" then return nil end
+    local me = FM.PlayerName()
+    if type(r.snipeHeld) ~= "table" then
+        if not make then return nil end
+        r.snipeHeld = {}
+    end
+    if make and type(r.snipeHeld[me]) ~= "table" then r.snipeHeld[me] = {} end
+    local list = r.snipeHeld[me]
+    if type(list) ~= "table" then return nil end
+    local now = FM.Now()
+    for i = #list, 1, -1 do
+        local e = list[i]
+        local ok = type(e) == "table" and type(e.k) == "string" and type(e.m) == "table" and (tonumber(e.n) or 0) >= 1 and tonumber(e.t)
+        if not ok or now - e.t > SENT_SECS or next(e.m) == nil then table_remove(list, i) end
+    end
+    return list
+end
+
+-- The units of each item earlier sends still need: { [key] = units }, nil for none. What was crafted of an item since takes
+-- its materials with it, the oldest send first; so does a material crafted on the way, whose own materials are in it then
+function FM.SentKept()
+    local out, spare = nil, {}
+    -- the part (0 to 1) of n units not crafted yet since the send e
+    local function Left(e, key, n, sure)
+        local who = key .. "@" .. tostring(e.c)
+        local crafted = FM.CraftedSince and FM.CraftedSince(key, e.t, sure, nil, e.c) or 0
+        if spare[who] then crafted = math_min(crafted, spare[who]) end
+        local done = math_min(n, crafted)
+        spare[who] = crafted - done
+        return (n - done) / n
+    end
+    for _, e in ipairs(Sends() or {}) do
+        local left, free = Left(e, e.k, e.n), {}
+        for key, way in pairs(type(e.w) == "table" and e.w or {}) do
+            -- its crafts still to do: those not done, at most as many as the items left take (whole crafts). Its materials go by
+            -- them, not by the items made: those can be made of units you held (free is under 0 then)
+            local takes = math_ceil((way.u or way.n) * left / way.y - 1e-6) * way.y / way.n
+            local gone = left - math_min(takes, Left(e, key, way.n, way.y))
+            for sub, units in pairs(way.m) do free[sub] = (free[sub] or 0) + units * gone end
+        end
+        for key, units in pairs(left > 0 and e.m or {}) do
+            local n = math_ceil((tonumber(units) or 0) * left - (free[key] or 0) - 1e-6)
+            if n > 0 then
+                out = out or {}
+                out[key] = (out[key] or 0) + n
+            end
+        end
+    end
+    return out
+end
+
+-- An item left the sniper with units still to buy: what it was sent for goes on without it
+function FM.SentDrop(key)
+    for _, e in ipairs(Sends() or {}) do e.m[key] = nil end
+end
+
+-- What the crafts of a preview take of each material, and what it crafts itself on the way (a send's w; nil for nothing):
+-- without the units the last of those crafts makes beyond what is needed
+local function Takes(preview)
+    local pick, takes, ways = preview.pick, {}, nil
+    local runs, mats = tonumber(pick.matRuns), type(pick.mats) == "table" and pick.mats or {}
+    if not runs then return takes, nil end
+    for _, part in ipairs(type(preview.row) == "table" and preview.row.parts or {}) do
+        takes[part.key] = (takes[part.key] or 0) + (tonumber(part.n) or 1) * runs
+        local craft = part.src == "craft" and part or part.craftAlt
+        local units = mats[part.key] and tonumber(mats[part.key].craft) or 0
+        if units > 0 and type(craft) == "table" and type(craft.parts) == "table" and not (ways and ways[part.key]) then
+            local way = { n = units, y = math_max(1, tonumber(craft.sure or craft.makes) or 1), u = (tonumber(part.n) or 1) * runs, m = {} }
+            for _, sub in ipairs(craft.parts) do
+                local n = (tonumber(sub.n) or 1) * units / way.y
+                way.m[sub.key] = (way.m[sub.key] or 0) + n
+                takes[sub.key] = (takes[sub.key] or 0) + n
+            end
+            ways = ways or {}
+            ways[part.key] = way
+        end
+    end
+    return takes, ways
+end
+
+-- A send of n items: what its materials take (the units you hold, buy and craft). fresh: the counts start again, so earlier
+-- sends no longer keep any of these. Returns its entry
+local function KeepSent(key, preview, n, fresh)
+    local mats = {}
+    local takes, ways = Takes(preview)
+    for _, l in ipairs(FM.AddPickLines(preview)) do
+        local units = not l.station and not l.flip and (tonumber(l.need) or 0) + (tonumber(l.craft) or 0) or 0
+        if takes[l.key] then units = math_min(units, math_ceil(takes[l.key] - 1e-6)) end
+        if units > 0 then mats[l.key] = units end
+    end
+    if fresh then
+        for k in pairs(mats) do FM.SentDrop(k) end
+    end
+    local list = Sends(true)
+    if not list or next(mats) == nil or n < 1 then return nil end
+    local craft = type(preview.row) == "table" and preview.row.craft
+    local e = { k = key, n = n, t = FM.Now(), c = FM.CraftOtherChar(craft) and craft.char or nil, m = mats, w = ways }
+    list[#list + 1] = e
+    return e
+end
+
+-- A send taken back: the number typed in the same window takes the place of the one before
+local function Unsend(entry)
+    local list = Sends() or {}
+    for i = #list, 1, -1 do
+        if list[i] == entry then table_remove(list, i) end
+    end
+end
+
 local function Auctioned(key)
     return FM.SnipeKind ~= nil and FM.SnipeKind(key) == "item"
 end
 
 -- What the sniper gets for a preview (FM.PickPreview) as of now, FM.SnipeNeeds' table. tabId: the tab a row was clicked on,
--- whose price threshold comes on top (FRV-558, FM.SnipeThrTargets); nil ("Snipe materials...") sends the prices as they are
-function FM.SnipeNeedsOf(preview, tabId)
-    local needs = FM.SnipeNeeds(FM.AddPickLines(preview), HeldHere, Auctioned)
+-- whose price threshold comes on top (FRV-558, FM.SnipeThrTargets); nil ("Snipe materials...") sends the prices as they are.
+-- kept: the units earlier sends need (FM.SentKept), which are none of yours for this one; an entry's kept = those of them you hold
+function FM.SnipeNeedsOf(preview, tabId, kept)
+    kept = kept or {}
+    local needs = FM.SnipeNeeds(FM.AddPickLines(preview), function(key)
+        return math_max(0, HeldHere(key) - (kept[key] or 0))
+    end, Auctioned)
+    for _, e in ipairs(needs.list) do
+        local taken = not e.flip and not e.mat and math_min(HeldHere(e.key), kept[e.key] or 0) or 0
+        e.kept = taken > 0 and taken or nil
+    end
     if tabId then
         FM.SnipeThrTargets(needs.buys, tabId)
         needs.gold = 0
@@ -225,35 +361,94 @@ function FM.SnipeReady(needs)
     return ok, why, left
 end
 
+-- The items a preview of a craft makes of the number asked; nil for a flip or a vendor resell
+local function MadeOf(preview)
+    local pick, asked = preview.pick, tonumber(preview.n)
+    if not asked or pick.kind == "flip" or pick.kind == "vendor" then return nil end
+    return math_min(asked, tonumber(pick.amount) or tonumber(pick.made) or asked)
+end
+
+-- The materials of a preview that come from a vendor (FRV-1305), those of its crafting station last (FRV-1064): "160 Crystal
+-- Vial, 3 Fine Thread"; nil for none
+local function VendorText(preview)
+    local parts = {}
+    for _, l in ipairs(FM.AddPickLines(preview)) do
+        if not l.station and preview.pick.kind ~= "vendor" and (tonumber(l.vendor) or 0) > 0 then
+            parts[#parts + 1] = FM.FormatCount(l.vendor) .. " " .. (FM.GetName(l.key) or l.key)
+        end
+    end
+    parts[#parts + 1] = FM.StationVendorText(preview.pick):match("vendor: (.+)$")
+    return parts[1] and table_concat(parts, ", ") or nil
+end
+
+-- What speaks against a craft you ask for (FRV-1305): nothing of it stops your number, it is only said. loss: also what an item
+-- loses at the prices now (the dialog has its own line of it). nil for nothing
+function FM.AskedWarning(preview, loss)
+    local pick, row = preview.pick, type(preview.row) == "table" and preview.row or {}
+    if pick.kind == "flip" or pick.kind == "vendor" then return nil end
+    local unit, bits = tonumber(pick.unitProfit) or 0, {}
+    if loss and unit <= -1 then bits[1] = string_format("each one loses %s at the prices now", FM.FormatMoney(-unit)) end
+    if row.sellSrc == "vendor" then
+        bits[#bits + 1] = "the AH has no price for it, it counts at what a vendor pays"
+    elseif (tonumber(row.sold12) or 1) < 1 then
+        bits[#bits + 1] = "hardly anyone buys it"
+    end
+    return bits[1] and table_concat(bits, ", ") or nil
+end
+
 -- Sends them (needs = FM.SnipeNeedsOf's): one chat line, for a craft with how many items it is for, one more when it can make
--- fewer than asked and one with what its crafting station needs from a vendor (FRV-1064); its pick of the plan, when it
--- is one, is accepted (FRV-626). mode: FM.SnipeFromPlan's. Returns true when the sniper took them
+-- fewer than asked, one with what it needs from a vendor, one with what speaks against it and one with what its recipe takes
+-- while you have not learned it (FRV-1305); its pick of the plan, when it is one, is accepted (FRV-626). mode:
+-- FM.SnipeFromPlan's. What you hold for it is kept from the next send. Returns true when the sniper took them
 function FM.SnipeSend(key, preview, needs, mode)
     local buys, pick = needs.buys, preview.pick
     local name = FM.GetName(key) or key
-    local asked, made = tonumber(preview.n), nil
-    if asked and pick.kind ~= "flip" and pick.kind ~= "vendor" then
-        made = math_min(asked, tonumber(pick.amount) or tonumber(pick.made) or asked)
-    end
+    local asked, made = tonumber(preview.n), MadeOf(preview)
     if not (buys[1] and FM.SnipeFromPlan(name, buys, buys[1].key, mode, nil, made)) then return false end
+    if made then KeepSent(key, preview, made, mode == "restart") end
     if made and made < asked and pick.amountNote then
         FM.Print(string_format("Only %s of %s %s: %s.", FM.FormatCount(made), FM.FormatCount(asked), name, pick.amountNote))
     end
-    local vendor = FM.StationVendorText(pick):match("vendor: (.+)$")
+    local kept = {}
+    for _, e in ipairs(needs.list) do
+        if e.kept then kept[#kept + 1] = FM.FormatCount(e.kept) .. " " .. (FM.GetName(e.key) or e.key) end
+    end
+    if kept[1] then FM.Print("Of what you hold, kept for what you sent before: " .. table_concat(kept, ", ") .. ".") end
+    local vendor = VendorText(preview)
     if vendor then FM.Print(name .. " also needs from a vendor: " .. vendor .. ".") end
+    local warning = FM.AskedWarning(preview, true)
+    if warning then FM.Print(ORANGE .. name .. ": " .. warning .. ".|r") end
+    if preview.need then FM.Print(ORANGE .. FM.LearnNeedText(preview.need) .. ".|r") end
     if FM.AcceptPick then FM.AcceptPick(key) end
     return true
 end
 
 -- The number typed after a Shift+click on a craft's row (FRV-1233, ui/sniper/Amount.lua): the materials for n items, what
 -- "Snipe materials..." sends for that number, at the price threshold of the tab clicked. from: FM.AddPickFrom's; mode: "add"
--- or "restart". Returns true, or false and the line that says why nothing was sent
-function FM.SnipeMaterials(key, from, n, mode, tabId)
-    local preview, why = FM.PickPreview(key, from, n)
+-- or "restart"; crafter: whose recipe it is (a Level up route's character, nil: any). With nothing to buy at the AH what you
+-- hold is kept for it all the same, so the next stretch of a route buys its own; ask: the window's table, whose next number
+-- takes the place of the one before. Returns true, or false and the line that says why nothing was sent
+function FM.SnipeMaterials(key, from, n, mode, tabId, crafter, ask)
+    if ask and ask.kept then
+        Unsend(ask.kept)
+        ask.kept = nil
+    end
+    local kept = mode ~= "restart" and FM.SentKept() or nil
+    local preview, why = FM.PickPreview(key, from, n, nil, nil, crafter, kept)
     if not preview then return false, "No pick: " .. tostring(why or "it is no pick now") end
-    local needs = FM.SnipeNeedsOf(preview, tabId)
+    local needs = FM.SnipeNeedsOf(preview, tabId, kept)
     local ok, notWhy = FM.SnipeReady(needs)
-    if not ok then return false, "Can't snipe: " .. tostring(notWhy) end
+    if not ok then
+        notWhy = "Can't snipe: " .. tostring(notWhy)
+        local made = MadeOf(preview)
+        if needs.buys[1] or needs.auction or needs.sniped or not made or FM.SniperEnabled and not FM.SniperEnabled() then return false, notWhy end
+        local vendor = VendorText(preview)
+        if vendor then FM.Print(string_format("%s %s: from a vendor: %s.", FM.FormatCount(made), FM.GetName(key) or key, vendor)) end
+        local entry = KeepSent(key, preview, made, mode == "restart")
+        if not (ask and entry) then return false, notWhy end
+        ask.kept = entry
+        return false, notWhy .. ". What you hold of it is kept for these " .. FM.FormatCount(made)
+    end
     if not FM.SnipeSend(key, preview, needs, mode) then return false, "Nothing was added: the chat says why" end
     return true
 end

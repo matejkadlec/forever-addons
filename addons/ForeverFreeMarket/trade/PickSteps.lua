@@ -347,7 +347,7 @@ local function MakerSteps(pick, steps)
     -- its recipe, and its station's Blueprint
     for i = 1, first - 1 do
         local done = made
-        if pick.kind == "learn" and i == 1 then
+        if pick.kind == "learn" and i == 1 and not pick.learnStep then
             done = done or (FM.PickGoal(pick)) == 1
         else
             for _, s in ipairs(type(pick.stations) == "table" and pick.stations or EMPTY) do
@@ -355,7 +355,7 @@ local function MakerSteps(pick, steps)
                 done = done or craft and craft.learned == true
             end
         end
-        steps.Add("learn", plan[i], done)
+        if i ~= pick.learnStep then steps.Add("learn", plan[i], done) end
     end
     local now = not made and FM.PickMaterials(pick) or nil
     local me = FM.PlayerName()
@@ -395,6 +395,8 @@ local function MakerSteps(pick, steps)
             steps.Add("mail", "take the materials from the mailbox", true)
         end
     end
+    -- a recipe out of reach is learned once its materials are there (FRV-1305)
+    if pick.learnStep then steps.Add("learn", plan[pick.learnStep], made or (FM.PickGoal(pick)) == 1) end
     Crafts(pick, steps, now, made)
     Make(pick, steps)
     for i = (pick.makeStep or #plan) + 1, #plan do

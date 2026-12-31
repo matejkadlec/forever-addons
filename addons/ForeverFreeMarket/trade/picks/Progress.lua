@@ -18,7 +18,7 @@ local table_concat = table.concat
 
 local AH_CUT, EMPTY, Name, Count = PP.AH_CUT, PP.EMPTY, PP.Name, PP.Count
 local HeldOf, StockWhere = PP.HeldOf, PP.StockWhere
-local Learnable, TooLittle = PP.Learnable, PP.TooLittle
+local Learnable, TooLittle, AheadWay = PP.Learnable, PP.TooLittle, PP.AheadWay
 
 ---------------------------------------------------------------- what you crafted of a pick (FRV-104)
 -- A craft pick has a target (the units its plan makes) and the time its plan was made (since). What you crafted of
@@ -483,7 +483,8 @@ end
 -- tells vendor purchases), gotPlan = its got when the last new plan kept it (FM.SetPicksPlanned), planAmount = the
 -- plan's own total before your first number, what Reset amount gives back (FRV-652; none for an item you added), hours = the
 -- length of its listing (FRV-830, 2 or 8: chosen with your number, ShowSet, then every plan that keeps the number keeps it), char = the
--- character whose recipe a craft is when that is not this one (FRV-892: its crafts count toward your number), and for a pick you
+-- character whose recipe a craft is when that is not this one (FRV-892: its crafts count toward your number), crafter = the
+-- character of the Level up route it was added from (FRV-1305: its recipe, also while others know it), and for a pick you
 -- added from the row menu (FRV-381, "Add item to Picks...") added = true, prices = your max price by AH material
 -- ({ [key] = copper }; a flip's is its own item) and addedAt = when it was last confirmed (FRV-386: the order of the
 -- added picks at one place; at stays for counting) }. A set pick
@@ -558,6 +559,7 @@ function FM.SetPickList()
                 got = math_max(0, math_floor(tonumber(e.got) or 0)), gotPlan = tonumber(e.gotPlan),
                 planAmount = tonumber(e.planAmount), -- the plan's own number before yours (FRV-652)
                 hours = (e.hours == 2 or e.hours == 8) and e.hours or nil, char = type(e.char) == "string" and e.char or nil,
+                crafter = type(e.crafter) == "string" and e.crafter or nil,
                 added = e.added == true or nil, prices = prices,
                 -- the last Confirm of an added pick (FRV-386); one saved before 1.110 has none: when it was added
                 addedAt = e.added == true and (tonumber(e.addedAt) or tonumber(e.at) or 0) or nil }
@@ -665,8 +667,8 @@ function FM.SetPicksStock()
 end
 
 -- The candidate of a set pick from the rows of the pass (the tab's filters do not drop it): a learned craft, a vendor
--- resell, a flip, a recipe to learn you can learn now
--- (FRV-381: its craft once you learned it); nil while the pass has none
+-- resell, a flip, a recipe to learn (FRV-381: its craft once you learned it), also one out of reach (FRV-1305,
+-- trade/picks/Ahead.lua: your number asks for no skill, level or reputation); nil while the pass has none
 -- A pick of the plan a light pass holds (e.pin, FRV-768): the recipe and the character its plan chose (its row)
 local function SetCandidate(out, e)
     local own = e.pin and type(e.was.row) == "table" and e.was.row.craft and e.was.row or nil
@@ -685,22 +687,34 @@ local function SetCandidate(out, e)
             if row.key == e.key and row.setFrom == e.from then found = row end
         end
     end
+    -- your own number, not a pick a held plan has of its own (that one ends once it can no longer be learned)
+    local asked = not e.pin or e.was.amountSet == true
+    -- (a recipe for a higher skill has a Learn row only)
+    for _, row in ipairs(not found and asked and e.from == "learn" and out.learn or EMPTY) do
+        if row.key == e.key then
+            found = row
+            break
+        end
+    end
     if not found then return nil end
     if e.from == "vendor" then return { kind = "vendor", row = found } end
     if e.from == "flip" then return { kind = "flip", row = found } end
     -- a craft or a recipe to learn: the first of the characters that count who can make it, else who can learn it now
     -- (FRV-622); of all of them when none that counts can
-    local can, learn, ways = {}, {}, {}
+    local can, learn, ways, ahead = {}, {}, {}, {}
     local function Read(rows)
         for _, row in ipairs(rows) do
-            if row.sell and row.cost and row.parts and not row.missing and not row.craft.later then
-                if row.learned then
+            row = asked and FM.AskedRow(row) or row
+            if row.sell and row.cost and row.parts and not row.missing then
+                if row.craft.later then
+                    if e.from == "learn" then ahead[#ahead + 1] = row end
+                elseif row.learned then
                     can[#can + 1] = row
                 elseif e.from == "learn" and row.learned == false then
                     -- the cheapest way it can be learned now (Learnable; one only within the filters' caps is
                     -- information, no pick)
                     local l = Learnable(row)
-                    if l and l.kind == "learn" then learn[#learn + 1], ways[row] = row, l end
+                    if l and l.kind == "learn" then learn[#learn + 1], ways[row] = row, l else ahead[#ahead + 1] = row end
                 end
             end
         end
@@ -708,8 +722,22 @@ local function SetCandidate(out, e)
     if own then Read({ own }) end
     -- (a frozen pick made again stays with the character that made its progress, FRV-892)
     if e.crafter then Read(FM.CrafterRows(found, e.crafter)) end
-    if not can[1] and not learn[1] then Read(FM.CrafterRows(found, PP.P.char)) end
-    if not can[1] and not learn[1] then Read(FM.CrafterRows(found)) end
+    -- (the character a Level up route is for stays, whoever else knows the recipe; so does the one of a pick shown)
+    local stays = asked and ahead[1] and (e.crafter or own)
+    if not can[1] and not learn[1] and not stays then
+        ahead = {}
+        Read(FM.CrafterRows(found, PP.P.char))
+        local mine = ahead
+        if not can[1] and not learn[1] then
+            Read(FM.CrafterRows(found))
+            ahead = mine[1] and mine or ahead
+        end
+    end
+    -- out of reach for all of them: planned all the same
+    if not can[1] and not learn[1] and asked then
+        learn = ahead
+        for _, row in ipairs(ahead) do ways[row] = AheadWay(row) end
+    end
     if can[1] then
         local sorted, entries = FM.SortCrafters(can)
         return { kind = "craft", row = sorted[1], crafters = entries, dipOnly = TooLittle(sorted[1]) or nil }
@@ -720,7 +748,7 @@ local function SetCandidate(out, e)
         local l = ways[row]
         return { kind = "learn", row = row, crafters = entries, dipOnly = TooLittle(row) or nil, learnCost = l.price, req = l.req, skill = l.skill, level = l.level,
             charLevel = l.charLevel, where = l.where, ah = l.ah, pattern = l.pattern, repNeed = l.repNeed, barter = l.barter,
-            costs = l.costs, paidIn = l.paidIn }
+            costs = l.costs, paidIn = l.paidIn, need = FM.LearnNeed(row, l), ahead = l.ahead and FM.LearnNeed(row, l) or nil }
     end
     return nil
 end
@@ -735,8 +763,8 @@ end
 
 -- A pick's status as of now (FRV-188, the Picks tab's column after Expected): "loss" when it loses money (Expected
 -- under 0), "warn" when it earns less than your minimum profit (rule: the plan's Profit; its amount on all the pick's
--- units, FRV-635) or is a recipe to learn you set whose weighted week is short (pick.weekShort, FRV-750; the fourth
--- value says why), else nil. sellNow: the
+-- units, FRV-635), is a recipe to learn you set whose weighted week is short (pick.weekShort, FRV-750) or one still out of
+-- reach (FM.PickAheadText, FRV-1305; the fourth value says why, for a loss too), else nil. sellNow: the
 -- price its item counts at in the pass shown when that pass is newer than the plan (a plan held by "Lock plan after
 -- refresh" after a scan): a craft, a vendor resell or a Stock pick reads its unit profit and Expected at it (a flip has
 -- its own AH check, a wait lists later). Of a pick that keeps units for other picks (FRV-722) only what it lists moves
@@ -758,7 +786,9 @@ function FM.PickStatus(pick, sellNow, rule)
         unit, total = unit + d, total + units * d
         expected = expected + (pick.conf or 1) * (pick.sellShare or pick.marketAt and 1 or 0) * ((pick.listUnits or 0) - kept) * d
     end
-    if expected < -0.5 then return "loss", expected, unit end
+    local ahead = FM.PickAheadText(pick)
+    if expected < -0.5 then return "loss", expected, unit, ahead end
+    if ahead then return "warn", expected, unit, ahead end
     if kept > 0 and kept >= (pick.listUnits or 0) then return nil, expected, unit end
     if type(pick.unitCost) == "number" and type(rule) == "table"
         and not FM.PickEarns(rule, unit, pick.unitCost, units, total) then

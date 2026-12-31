@@ -643,18 +643,21 @@ end
 -- listings, all your units), your number made whatever the filters say, as a set pick is. from: "craft", "learn",
 -- "flip" or "vendor"; n nil: the number the plan gives it on its own (one pick's share of the gold, the plan's rules),
 -- at least 1; prices: your max price by material ({ [key] = copper }, nil: the plan's own "up to"). ctx as
--- FM.ComputePicks takes it (trade/calc/Light.lua's FM.PickPreview builds it). Returns { pick, n, own = the plan's own number
--- (nil: it gives it none), row = its candidate's row, kind = its candidate's kind }, or nil and why
+-- FM.ComputePicks takes it (trade/calc/Light.lua's FM.PickPreview builds it), with crafter = the character whose recipe it is
+-- (a Level up route's; nil: any) and kept = your units that are spoken for, by key (FM.SentKept). Returns { pick, n, own = the
+-- plan's own number (nil: it gives it none), row = its candidate's row, kind = its candidate's kind, need = what its recipe
+-- takes while it is not learned (FM.LearnNeedText) }, or nil and why
 function FM.PreviewPick(out, ctx, key, from, n, prices)
     StartPass(ctx)
     local ok, res, why = pcall(function()
         FM.PicksCampRows(out) -- a station's Blueprint as the plan judges it (FRV-463)
         PP.P.perPick = tonumber(out.pickShare) or PP.P.budget / math_max(1, PP.P.slots)
-        local e = { key = key, from = from, n = 1 }
+        local e = { key = key, from = from, n = 1, crafter = ctx.crafter }
         local c = SetCandidate(out, e)
-        if not c then
-            return nil, from == "learn" and "you can't learn its recipe now (skill, level or reputation)"
-                or "the numbers now have no such pick of it"
+        if not c then return nil, FM.PicksNoRow(out, key, ctx.crafter) end
+        if ctx.kept then
+            FM.PicksHolder(FM.CraftOtherChar(c.row.craft) and c.row.craft.char or nil)
+            for k, units in pairs(ctx.kept) do PP.P.stockLeft[FM.PicksStockKey(k)] = math_max(0, StockOf(k) - units) end
         end
         local own
         local first = FM.PicksAlone(c)
@@ -663,9 +666,13 @@ function FM.PreviewPick(out, ctx, key, from, n, prices)
         e.n, e.prices = n, type(prices) == "table" and next(prices) ~= nil and prices or nil
         c.set, c.left = e, n
         PP.P.want[key] = n
+        PP.P.shortKey = nil
         local pick, reason = Evaluate(c)
+        if not pick and PP.P.shortKey then
+            return nil, string_format("the AH has too few %s for one craft now, and no vendor sells it", Name(PP.P.shortKey))
+        end
         if not pick then return nil, reason or "it is no pick for that amount" end
-        return { pick = pick, n = n, own = own, row = c.row, kind = c.kind }
+        return { pick = pick, n = n, own = own, row = c.row, kind = c.kind, need = c.need }
     end)
     PP.P = nil
     if not ok then

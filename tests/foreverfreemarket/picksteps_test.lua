@@ -276,6 +276,11 @@ H.test("pick steps: a flip, a vendor flip, a Stock pick and a recipe to learn", 
         mats = { [LEATHER] = { ah = 32, top = 400 } }, buys = { { key = LEATHER, ah = 32, top = 400 } }, purchases = { { key = LEATHER, ah = 32, vendor = 0, top = 400 } },
         reasons = {}, steps = { "learn it from Wolfgang (1g)", "buy 32 Heavy Leather", "make 4", "list at 1g 50s for 8h" }, buyStep = 2, makeStep = 3 }
     H.eq(H.Steps(FM, learn), "Learn it from Wolfgang (1g)  >  Buy 32 Heavy Leather on the AH  >  Craft 4 Barbaric Bracers  >  List 4 at 1g 50s for 8h", "a recipe to learn")
+    -- one out of reach (FRV-1305): its materials first, then the recipe
+    learn.steps = { "buy 32 Heavy Leather", "learn its recipe at Leatherworking 300: Wolfgang, 1g", "make 4", "list at 1g 50s for 8h" }
+    learn.buyStep, learn.learnStep, learn.makeStep = 1, 2, 3
+    H.eq(H.Steps(FM, learn), "Buy 32 Heavy Leather on the AH  >  Learn its recipe at Leatherworking 300: Wolfgang, 1g  >  Craft 4 Barbaric Bracers  >  "
+        .. "List 4 at 1g 50s for 8h", "a recipe out of reach")
 end)
 
 H.test("pick steps: the row's next step fits the smallest window, whatever it says", function()
