@@ -5,6 +5,7 @@
 --   * a finding that is not in KNOWN fails its profile's test, with the seed and the last 35 lines of the trace. To run one
 --     again: tests/ahrandom.sh <profile> <seed> <seed> <folder for the trace>
 --   * a finding of KNOWN that does not appear any more fails too: the ticket that fixed it takes its entry out
+--   * the profile afterscan really has the minutes after a deep scan: its list is told of for minutes, calls are ignored
 --   * the same profile and seed give the same trace
 
 local H = require("harness")
@@ -14,7 +15,7 @@ local STEPS = 150
 -- The seeds of each profile; more of them by hand: tests/ahrandom.sh
 local SEEDS = {
     measured = { 2, 9, 13 }, slow = { 2, 9 }, lossy = { 1, 15 }, drops = { 1, 2, 7 },
-    mute = { 4, 9, 30 }, errors = { 3, 4, 10 }, ghosts = { 1, 2 }, evening = { 2, 20, 25 },
+    mute = { 4, 9, 30 }, errors = { 3, 4, 10 }, ghosts = { 1, 2 }, evening = { 2, 20, 25 }, afterscan = { 1, 4, 11 },
 }
 
 -- The open findings, each with the ticket that fixes it (those of FRV-1035 are all fixed: FRV-1041 took the last ones out). One is
@@ -22,7 +23,9 @@ local SEEDS = {
 -- (a part of the text is enough), and where else it was seen (profile, seeds), tried when the seeds above do not show it: a
 -- change of anything in a run moves its later steps, so a finding can wander to other seeds without being fixed. story = a
 -- function that decides for a rare one: true while it is still there
-local KNOWN = {}
+local KNOWN = {
+    { kind = "nameless", text = "for a name on the tab buy", ticket = "FRV-1268", profile = "afterscan", seeds = { 6, 12, 13 } },
+}
 
 local function Known(finding)
     for _, known in ipairs(KNOWN) do
@@ -33,10 +36,11 @@ end
 
 local seen = {}
 
--- One run: its unknown findings as text, nil when it has none
+-- One run: its unknown findings as text, nil when it has none, and its world
 local function Unknown(profile, seed)
     local bad
-    for _, finding in ipairs((Random.Run(profile, seed, STEPS))) do
+    local found, w = Random.Run(profile, seed, STEPS)
+    for _, finding in ipairs(found) do
         local known = Known(finding)
         if known then
             seen[known] = true
@@ -45,16 +49,31 @@ local function Unknown(profile, seed)
                 finding.detail, finding.tail)
         end
     end
-    return bad
+    return bad, w
 end
+
+local ignored, told = { PlaceBid = 0, SendSearchQuery = 0 }, {} -- what the runs after a scan had of its faults
 
 for _, profile in ipairs(Random.ORDER) do
     H.test("random runs at the AH, " .. profile .. ": no finding that is not known", function()
         local bad = {}
-        for _, seed in ipairs(SEEDS[profile]) do bad[#bad + 1] = Unknown(profile, seed) end
+        for _, seed in ipairs(SEEDS[profile]) do
+            local text, w = Unknown(profile, seed)
+            bad[#bad + 1] = text
+            if profile == "afterscan" then
+                for _, call in ipairs(w.ignored) do ignored[call.call] = (ignored[call.call] or 0) + 1 end
+                told[#told + 1] = w.fired.REPLICATE_ITEM_LIST_UPDATE
+            end
+        end
         if bad[1] then error("a new finding (FRV-1038: a bug, or a known one the list words otherwise)" .. table.concat(bad), 0) end
     end)
 end
+
+H.test("random runs at the AH, afterscan: the scan's list is told of for minutes, and the client ignores buyouts and searches", function()
+    H.eq(#told, #SEEDS.afterscan, "its runs")
+    for i, n in ipairs(told) do H.eq(n >= 210 * 3, true, "run " .. i .. ": three and more updates a second for 3.5 minutes at least, " .. n) end
+    H.eq(ignored.PlaceBid + ignored.SendSearchQuery > 0, true, "calls ignored")
+end)
 
 H.test("random runs at the AH: every known finding still appears", function()
     local gone = {}

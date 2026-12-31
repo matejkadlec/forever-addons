@@ -102,7 +102,9 @@ H.test("item search: a buyout of a row that groups 5 auctions counts one unit", 
     w.inClick = nil
     H.eq(FM.ItemBoughtSince(KEY, 0), 0, "the AH has not answered yet")
     w.Settle()
-    H.same({ w.fired.AUCTION_HOUSE_PURCHASE_COMPLETED, w.server.auctions[101].qty }, { 1, 4 }, "the AH sold one of the five")
+    local rest = w.server.Truth(QUIVER)[1]
+    H.same({ w.fired.AUCTION_HOUSE_PURCHASE_COMPLETED, rest.unit, rest.qty, rest.id ~= 101 }, { 1, 4399, 4, true },
+        "the AH sold one of the five, the four left have another number")
     H.eq(FM.ItemBoughtSince(KEY, 0), 1, "one unit bought")
 end)
 

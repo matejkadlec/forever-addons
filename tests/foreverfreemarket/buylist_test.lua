@@ -426,8 +426,8 @@ H.test("a bid the game ignored: the bar asks for Bid again, no search", function
     H.eq(#w.ah.server.bids, 1, "the next one is taken")
 end)
 
-H.test("a row of equal auctions: two clicks within a second buy two, nothing wrong is said", function()
-    local w = World({ swords = { { 11, 500, 3 }, { 12, 520 } } })
+H.test("auctions of one price: two clicks within a second buy two, nothing wrong is said", function()
+    local w = World({ swords = { { 10, 500 }, { 11, 500 }, { 12, 520 } } })
     w.Show(Sword(2))
     local at = w.env.clock
     w.Press()
@@ -436,12 +436,12 @@ H.test("a row of equal auctions: two clicks within a second buy two, nothing wro
     H.eq(w.env.clock - at <= 1, true, "(within a second)")
     w.Answered()
     w.Wait(3)
-    H.same(w.Bought(), { 11, 11 }, "two of the row")
+    H.same(w.Bought(), { 11, 10 }, "both of that price")
     H.same({ w.Said("ignored"), w.Said("did not"), w.Said("not listed"), w.Said("still listed") }, { 0, 0, 0, 0 }, "no word of a failure")
 end)
 
 H.test("a row whose rest gets another auction ID: no PlaceBid on one the game does not know, the item is searched, the next click buys", function()
-    local w = World({ restID = true, swords = { { 11, 500, 3 }, { 12, 520 } } })
+    local w = World({ swords = { { 11, 500, 3 }, { 12, 520 } } })
     w.Show(Sword(3))
     for n = 1, 3 do
         H.eq(w.Button(), "Buy 1", "click " .. n)

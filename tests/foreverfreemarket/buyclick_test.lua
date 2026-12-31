@@ -716,22 +716,22 @@ H.test("the Buy button: an item sold per auction, one per click; the one clicked
     FM.BuyShowSelection("Flips", { { key = "2488", need = 3, upTo = 600 }, { key = "900", need = 5, upTo = 1000 } })
     w.Run()
     H.eq(w.Selected(), "selection|2488", "the first row")
-    w.LiveAuctions("2488", { 11, 500, 2 }, { 12, 520, 1 }, { 13, 540, 1 }, { 14, 900, 1 })
+    w.LiveAuctions("2488", { 11, 500, 1 }, { 10, 500, 1 }, { 12, 520, 1 }, { 13, 540, 1 }, { 14, 900, 1 })
     H.same({ w.Button() }, { "Buy 1", true }, "one auction")
     H.eq(w.Line():find("one per click, 3 to go", 1, true) ~= nil, true, w.Line())
     w.Press()
     w.Till("AUCTION_HOUSE_PURCHASE_COMPLETED")
     w.Run()
-    w.OtherBuys(11) -- the rest of the row went to somebody else
+    w.OtherBuys(10) -- the other one of that price went to somebody else
     w.Press()
-    H.same(ah.bids, { { 11, 500 }, { 11, 500 } }, "clicks on one spot: the second of its row")
+    H.same(ah.bids, { { 11, 500 }, { 10, 500 } }, "clicks on one spot: the next of that price")
     w.Till("AUCTION_HOUSE_SHOW_ERROR")
     local _, row = w.Rows()
     H.eq(row.need, 2, "one bought")
     H.eq(w.Line(), "The AH did not find that auction. The list is checked before anything else is bought.", "what happened")
     -- the panel: its line is grey; nothing is bought until a newer list tells
     local lines = FM.BuyListingLines(row.p, nil, nil, true)
-    H.same({ lines[1].auctionID, lines[1].state, lines[2].state, w.Button() }, { 11, "unsure", "buy", "Buy", false }, "grey, Buy off")
+    H.same({ lines[1].auctionID, lines[1].state, lines[2].state, w.Button() }, { 10, "unsure", "buy", "Buy", false }, "grey, Buy off")
     H.eq(FM.BuyLineClick(lines[1]), false, "it cannot be chosen")
     w.Press()
     H.eq(#ah.bids, 2, "and nothing else is bought meanwhile")
@@ -1386,11 +1386,12 @@ H.test("select: auctions that change or vanish with a new answer (FRV-756)", fun
     H.same(ah.bids, { { 12, 520 } }, "half a second later the next selected one")
     w.Till("AUCTION_HOUSE_PURCHASE_COMPLETED")
     w.Run(0.6)
+    -- (what is left of 12 has another number, 17, and is not selected any more)
     -- a deep scan finished meanwhile: its snapshot lists no auctions and takes none away
     w.hasty = false
-    w.LiveAuctions("2488", { 12, 520, 1 }, { 13, 540, 1 }, { 14, 700, 1 }, { 15, 800, 1 })
+    w.LiveAuctions("2488", { 17, 520, 1 }, { 13, 540, 1 }, { 14, 700, 1 }, { 15, 800, 1 })
     ClickLine(w, 15, false, SHIFT)
-    ClickLine(w, 12, RIGHT)
+    ClickLine(w, 17, RIGHT)
     ClickLine(w, 13, RIGHT)
     H.eq(Green(w), "14x1 15x1", "(two, not the cheapest)")
     w.Run(5)
@@ -1402,20 +1403,20 @@ H.test("select: auctions that change or vanish with a new answer (FRV-756)", fun
     UI.Fire(w.bar.units, "OnTextChanged", true)
     H.same({ w.bar.units:GetText(), w.bar.units.enabled }, { "2", false }, "no units typed over a selection that waits")
     w.Run(1)
-    w.LiveAuctions("2488", { 12, 520, 1 }, { 13, 540, 1 }, { 14, 700, 1 }, { 15, 800, 1 })
+    w.LiveAuctions("2488", { 17, 520, 1 }, { 13, 540, 1 }, { 14, 700, 1 }, { 15, 800, 1 })
     H.same({ Green(w), w.Button() }, { "14x1 15x1", "Buy 1", true }, "the new answer lists both: still selected")
     -- the first part of a long list tells only of those under the price it reached
     w.o.batch.item, FM.buyState.said = 1, nil
-    w.LiveAuctions("2488", { 12, 520, 1 }, { 16, 710, 1 }, { 15, 800, 1 })
+    w.LiveAuctions("2488", { 17, 520, 1 }, { 16, 710, 1 }, { 15, 800, 1 })
     local picked = FM.buyState.picked
     H.same({ picked[14] ~= nil, picked[15] ~= nil, Green(w) }, { true, true, "" }, "a part of one price does not tell how far it reached: none is taken away")
     w.o.batch.item = 2
-    w.LiveAuctions("2488", { 12, 520, 1 }, { 16, 710, 1 }, { 15, 800, 1 })
+    w.LiveAuctions("2488", { 17, 520, 1 }, { 16, 710, 1 }, { 15, 800, 1 })
     picked = FM.buyState.picked
     H.same({ picked[14], picked[15] ~= nil, Green(w) }, { nil, true, "" }, "14 is gone, 15 is dearer than the part tells")
     H.eq(w.Line(), "The auctions you selected are not in the listings shown yet.", "nothing else is bought for it")
     w.o.batch.item = nil
-    w.LiveAuctions("2488", { 12, 520, 1 }, { 16, 710, 1 }, { 15, 800, 1 })
+    w.LiveAuctions("2488", { 17, 520, 1 }, { 16, 710, 1 }, { 15, 800, 1 })
     H.eq(Green(w), "15x1", "the rest came in")
 end)
 
@@ -1468,10 +1469,12 @@ H.test("select: whatever is clicked, typed, answered and bought, only a green au
         local model -- the auctions selected by hand, kept by the rules alone: { [auction ID] = its price }, nil: none yet
         local waiting = false -- a snapshot newer than the answer, or the first part of one
         -- fn brings an answer; an auction it shows a second time without the server finding it leaves the selection (FRV-1034)
+        local Sold
         local function Ghosts(fn)
-            local was = {}
+            local was, live = {}, FM.live["2488"]
             for id in pairs(model or {}) do was[id] = select(2, FM.AuctionTried(id)) end
             fn()
+            if FM.live["2488"] ~= live then Sold(math.huge) end -- (also an answer to a search of the tab's own)
             for id, ghost in pairs(was) do
                 if model and not ghost and select(2, FM.AuctionTried(id)) then
                     model[id] = nil
@@ -1479,8 +1482,18 @@ H.test("select: whatever is clicked, typed, answered and bought, only a green au
                 end
             end
         end
+        -- A row one was bought from: its rest has another number (FRV-1264), so the one selected is gone with an answer that reaches
+        -- past its price
+        function Sold(reached)
+            if not model or not next(model) then return end -- (none selected, or every one taken off by hand)
+            for id, unit in pairs(model) do
+                if w.server.auctions[id].died and unit < reached then model[id] = nil end
+            end
+            if not next(model) then model = nil end
+        end
         local function Part() -- the first half of a longer answer
-            local n = #w.server.Truth(SWORD)
+            local rows = w.server.Truth(SWORD)
+            local n = #rows
             if n < 2 then return end
             w.Run(1)
             w.o.batch.item = math.max(1, math.floor(n / 2))
@@ -1488,6 +1501,8 @@ H.test("select: whatever is clicked, typed, answered and bought, only a green au
             w.o.batch.item = nil
             w.Draw()
             waiting = true
+            local last = rows[math.max(1, math.floor(n / 2))].unit
+            if last > rows[1].unit then Sold(last) end -- (a part of one price does not tell how far it reached)
         end
         local function Same(text)
             local picked = FM.buyState.picked

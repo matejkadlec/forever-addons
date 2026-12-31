@@ -437,8 +437,10 @@ H.test("flip check: your buyout of an item sold per auction counts as the flip's
     Bid(listed[6])
     w.Run(6)
     local unseen = w.OtherPosts(105, 9000)
+    w.o.restID = false -- (only a client that bids on an auction it does not list gets there: the live one does nothing, FRV-1264)
     Bid(unseen)
     Bought(unseen)
+    w.o.restID = true
     H.same({ FM.ItemBoughtSince("105", pick.seenAt), #told }, { 5, 5 }, "still five")
     -- FRV-248 (review round 1 of PR 109): a buyout of an item a plan's Dip pick buys marks its saved entry, since this
     -- count lasts only the session; another character's entry, or one of a later plan, is not marked

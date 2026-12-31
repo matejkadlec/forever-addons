@@ -27,6 +27,9 @@
 --     cancel costs; w.nextUnheard: done and never told; w.Hold: a throttle that stays busy
 --   * bags with variants and bound units: a post takes its own variant; deposits of the test's own
 --   * options.replicates: the full scan's list, at most every 15 minutes, in parts; one nobody asked for, updates of an old one
+--   * the minutes after a full scan (FRV-1270), each by itself: options.forgets, the client has an item's data for a while and
+--     loads it again when asked; options.needsItem, a call for an item it does not have is ignored without an event;
+--     options.listUpdates, the list is told of for minutes and pushes other items out
 --   * w.Click gives a hidden or disabled button no OnClick; a restricted call outside a click is recorded
 
 local H = require("harness")
@@ -521,7 +524,8 @@ H.test("test AH: options.batch brings a list in parts, and units under one aucti
     H.same({ w.api.GetNumItemSearchResults(key), w.api.HasFullItemSearchResults(key), w.fired.ITEM_SEARCH_RESULTS_ADDED }, { 3, true, 1 },
         "rows, whole, told")
     PlaceBid(w, first.auctionID, 100)
-    H.same({ #w.server.bought, w.server.auctions[first.auctionID].qty }, { 1, 2 }, "bought, units left of that auction")
+    local rest = w.server.Truth(GLADIUS)[2] -- (the Boar at 90 is the cheapest)
+    H.same({ #w.server.bought, rest.unit, rest.qty }, { 1, 100, 2 }, "bought, the units left of that row")
     w.api.SendBrowseQuery({ searchString = "gladius" })
     w.Settle()
     H.same({ #w.api.GetBrowseResults(), w.api.HasFullBrowseResults() }, { 1, false }, "browse rows, whole")
@@ -544,7 +548,7 @@ end)
 
 H.test("test AH: a bid can need the list of the auction's own key, and a silent one can be answered late", function()
     for _, case in ipairs({ { true, 1 }, { "key", 0 } }) do
-        local w = Gear({ seed = 26, bidNeedsList = case[1] })
+        local w = Gear({ seed = 26, bidNeedsList = case[1], restID = false }) -- (what bidNeedsList does alone: its auction is in no list yet)
         local a = w.OtherPosts(GLADIUS, 5000, 1, "Seller", { variant = BOAR })
         w.Search(GLADIUS, 10, GORILLA)
         PlaceBid(w, a.id, 5000)
@@ -729,8 +733,8 @@ H.test("test AH: a lost request for the full scan starts no 15 minutes; an item'
         { "Gladius of the Boar", w.Link(GLADIUS, BOAR), false }, "its name and link")
 end)
 
-H.test("test AH: options.restID: the rest of a row has another ID, known after the next search", function()
-    local w = Gear({ seed = 34, restID = true })
+H.test("test AH: the rest of a row one was bought from has another ID, known after the next search (options.restID)", function()
+    local w = Gear({ seed = 34 })
     local id = w.OtherPosts(SACK, 900, 2, "Someone", { together = true }).id
     w.Run(5)
     w.Search(SACK)
@@ -749,4 +753,101 @@ H.test("test AH: options.restID: the rest of a row has another ID, known after t
     w.api.PlaceBid(rest, 900)
     w.Run(3)
     H.eq(#w.server.bought, 2, "and it can be bought")
+end)
+
+H.test("test AH: options.forgets: an item's data is there for a while, or until others push it out, and comes again when asked for", function()
+    local w = Gear({ seed = 35, replicates = true, forgets = { holds = 3, seconds = 20, load = { 0.4, 0.6 } } })
+    local item, key = w.env.C_Item, w.api.MakeItemKey(SACK)
+    w.OtherPosts(SACK, 700, 1)
+    w.Search(SACK)
+    w.Run(25)
+    local id = w.api.GetItemSearchResultInfo(key, 1).auctionID
+    local function Names() -- of the search's row, of the auction by its ID
+        return w.api.GetItemSearchResultInfo(key, 1).itemLink:match("%[.-%]") .. w.api.GetAuctionInfoByID(id).itemLink:match("%[.-%]")
+    end
+    H.same({ w.Held(SACK), item.IsItemDataCachedByID(SACK), Names() }, { false, false, "[][]" }, "not there")
+    local events = Count(w, "ITEM_DATA_LOAD_RESULT", function()
+        item.RequestLoadItemDataByID(SACK)
+        item.RequestLoadItemDataByID(SACK)
+        w.Run(0.3)
+        H.eq(w.Held(SACK), false, "not yet")
+        w.Run(0.5)
+    end)
+    H.same({ events, item.IsItemDataCachedByID(SACK), Names() }, { 1, true, "[Huge Brown Sack][Huge Brown Sack]" }, "one answer, its names")
+    w.Run(18)
+    H.eq(w.Held(SACK), true, "18 s later")
+    w.Run(3)
+    H.eq(w.Held(SACK), false, "dropped after 20 s")
+    local told = Count(w, "ITEM_KEY_ITEM_INFO_RECEIVED", function()
+        H.eq(w.api.GetItemKeyInfo(key), nil, "what the AH shows of its key neither")
+        w.Run(1)
+    end)
+    H.same({ told, w.api.GetItemKeyInfo(key).itemName }, { 1, "Huge Brown Sack" }, "asking for it loads it")
+    for i = 1, 3 do
+        H.eq(w.Held(SACK), true, "with " .. (i - 1) .. " others")
+        item.RequestLoadItemDataByID(9100 + i)
+        w.Run(1)
+    end
+    H.eq(w.Held(SACK), false, "a third other one pushed it out")
+    w.Give(HERB, 5)
+    H.eq(w.Held(HERB), true, "what is in the bags stays")
+    w.api.ReplicateItems()
+    w.Run(15)
+    H.same({ (w.api.GetReplicateItemInfo(0)), w.api.GetReplicateItemLink(0):match("%[.-%]") }, { "", "[]" }, "the full scan's list")
+    item.RequestLoadItemDataByID(SACK)
+    w.Run(1)
+    H.same({ (w.api.GetReplicateItemInfo(0)), w.api.GetReplicateItemLink(0):match("%[.-%]") }, { "Huge Brown Sack", "[Huge Brown Sack]" }, "loaded")
+end)
+
+H.test("test AH: options.needsItem: a search or a bid for an item the client does not have is ignored, without an event", function()
+    for _, case in ipairs({ { nil, 0 }, { { search = true, bid = true }, 1 } }) do
+        local w = Gear({ seed = 36, needsItem = case[1] })
+        local what = case[2] == 1 and "on: " or "off: "
+        local id = w.OtherPosts(SACK, 700, 1).id
+        w.Search(SACK)
+        w.notLoaded[SACK] = true
+        local sent = 0
+        for _, call in ipairs({ function() w.api.SendSearchQuery(w.api.MakeItemKey(SACK)) end, function() PlaceBid(w, id, 700) end }) do
+            sent = sent + Count(w, "AUCTION_HOUSE_THROTTLED_MESSAGE_SENT", function()
+                call()
+                w.Settle()
+            end)
+        end
+        H.same({ #w.ignored, sent, #w.server.bought }, { 2 * case[2], 2 - 2 * case[2], 1 - case[2] }, what .. "ignored, sent, bought")
+        if case[1] then
+            H.same({ w.ignored[1].call, w.ignored[2].call, w.ignored[2].item }, { "SendSearchQuery", "PlaceBid", SACK }, what .. "which")
+            H.eq(w.client.ready, true, what .. "the throttle stays free")
+            w.notLoaded[SACK] = nil
+            PlaceBid(w, id, 700)
+            w.Settle()
+            H.eq(#w.server.bought, 1, what .. "bought once it is there")
+        end
+    end
+end)
+
+H.test("test AH: options.listUpdates: the full scan's list is told of without a pause for its time, and pushes the items out", function()
+    local w = Gear({ seed = 37, replicates = true, listUpdates = { seconds = { 100, 120 }, every = 0.25, flood = 5 },
+        forgets = { holds = 20, seconds = 60, load = { 0.1, 0.1 } } })
+    w.OtherPosts(SACK, 700, 1)
+    local first, last, pause = nil, nil, 0
+    local update = w.env.CreateFrame("Frame")
+    update:RegisterEvent("REPLICATE_ITEM_LIST_UPDATE")
+    update:SetScript("OnEvent", function()
+        local now = w.env.clock
+        first, pause, last = first or now, math.max(pause, last and now - last or 0), now
+    end)
+    local asked = w.env.clock
+    w.api.ReplicateItems()
+    w.Until(function() return first ~= nil end, 15)
+    w.Run(5)
+    w.env.C_Item.RequestLoadItemDataByID(SACK)
+    w.Run(0.3)
+    H.eq(w.Held(SACK), true, "loaded")
+    w.Run(1.5)
+    H.eq(w.Held(SACK), false, "pushed out within 2 s, long before its 60 s")
+    w.Run(150)
+    H.same({ last - asked >= 99 and last - asked <= 120.5, pause <= 0.61 }, { true, true }, "how long, no pause: " .. (last - asked) .. ", " .. pause)
+    w.env.C_Item.RequestLoadItemDataByID(SACK)
+    w.Run(30)
+    H.eq(w.Held(SACK), true, "the stream is over: it stays")
 end)

@@ -21,9 +21,11 @@
 --                 w.nextBlocked[function name] = "BLOCKED" or "FORBIDDEN" (a commodity's two calls and PlaceBid),
 --                 w.raises[function name] = "once" (true: every call, until it is nil)
 --   until undone: w.Hold(true) (the throttle stays busy), w.o.ownedPart = rows, w.notLoaded[item], w.cannotCancel[id],
+--                 w.o.forgets, w.o.needsItem[kind], w.o.listUpdates (the minutes after a full scan, FRV-1270),
 --                 w.unknown[id] = true (GetAuctionInfoByID says nothing of that auction),
 --                 w.cancelCosts[id], w.Lacks(function name)
 --   faults, by chance: late, lost, silent, mute, dropChance, foreignError, ghost, lag (AH.DEFAULTS)
+--   w.Held(item), w.ignored               whether the client has the item's data now; the calls it ignored for want of it (needsItem)
 --   w.trace (w.Tail(n))                   calls, answers, clicks and faults with their times
 --   w.errors, w.outside                   Lua errors; restricted calls made outside a click, which the client blocks
 -- kind = "search", "browse", "owned", "quote", "confirm", "bid", "post", "cancel" or "replicate".
@@ -79,9 +81,21 @@ T.DEFAULTS = {
     bidNeedsList = true,              -- a PlaceBid for an auction of any other item than the one searched last does nothing,
                                       -- without an event (measured, FRV-1123); "key": also one of another key of that item, such
                                       -- as another "of the ..." variant's (assumed)
-    restID = false,                   -- true: what is left of a row of equal auctions one was bought from gets another auction ID, which
-                                      -- the client knows after the item's next search; until then it does nothing with a PlaceBid on either
-                                      -- (measured, FRV-1264: 2 clicks)
+    restID = true,                    -- what is left of a row of equal auctions one was bought from gets another auction ID, which the client
+                                      -- knows after the item's next search; until then it does nothing with a PlaceBid on either (measured,
+                                      -- FRV-1264: item 21301, rows of 6 and 2); false: the rest keeps the ID
+    forgets = false,                  -- { holds = items, seconds = s, load = { from, to } }: the client has the data of an item only for so
+                                      -- long after it was loaded, and only until so many others were; C_Item.RequestLoadItemDataByID and
+                                      -- GetItemKeyInfo load it again, which takes load seconds. Meanwhile it has no name in the lists' links.
+                                      -- (That it forgets within 22 s: measured, FRV-1222; how many it holds and how long a load takes: assumed)
+    needsItem = {},                   -- [kind] = true ("search", "bid"): a call for an item whose data the client does not have is ignored: no
+                                      -- event, no answer, nothing sent. That calls are ignored while a full scan's list loads: measured (FRV-1264:
+                                      -- 9 of 16 buyouts, 28 of 71 searches in the second minute); that the missing data is why: inferred, so it is
+                                      -- off here and only the random runs after a scan have it, until FRV-1271 has the proof
+    listUpdates = false,              -- { seconds = { from, to }, every = s, flood = items }: after the full scan's list came its
+                                      -- REPLICATE_ITEM_LIST_UPDATE goes on, `every` seconds, until so long after the request, and each one loads
+                                      -- `flood` items, which push others out (options.forgets). (That it goes on, 3.5 to over 6.6 minutes: measured,
+                                      -- FRV-484 and FRV-1264; how often and how many items: assumed)
     delay = {
         search = { 0.09, 0.15, 0.68 },   -- measured (FRV-617)
         browse = { 0.15, 0.30, 1.00 },   -- assumed
@@ -167,7 +181,7 @@ local function Merge(options)
     for k, v in pairs(options and options.delay or {}) do delay[k] = v end
     o.delay = delay
     -- (a test may change these while the world runs: each world has its own)
-    for _, name in ipairs({ "mute", "silent", "late", "lost", "batch" }) do
+    for _, name in ipairs({ "mute", "silent", "late", "lost", "batch", "needsItem" }) do
         local own = {}
         for k, v in pairs(o[name]) do own[k] = v end
         o[name] = own
@@ -814,11 +828,64 @@ local function World(env, options, strict)
         return out
     end
 
+    ---- what the client has loaded of an item (one cache for the item's data and what the AH shows of its key: assumed)
+
+    w.notLoaded = {} -- [item] = true: the client has not loaded its data yet; "never": it does not come either (options.itemData, forgets)
+    w.ignored = {} -- { call, item, at }: the calls the client ignored (options.needsItem)
+    local cache = { loads = 0, at = {}, asked = {} } -- loads = how many items were loaded; at[item] = { nth, till }
+    -- What is in your bags stays loaded (assumed)
+    local function Held(id)
+        if w.notLoaded[id] then return false end
+        if not o.forgets or InBags(id) > 0 then return true end
+        local e = cache.at[id]
+        return e ~= nil and env.clock < e.till and cache.loads - e.nth < o.forgets.holds
+    end
+    w.Held = Held
+    -- The item is asked for: its data comes, and the event with it; one that is there already is told of in the next frame
+    local function Load(id, event, ...)
+        local what = event .. id
+        if w.notLoaded[id] == "never" or cache.asked[what] then return end
+        local args, wait = { ... }, o.itemData
+        if o.forgets then
+            wait = Held(id) and 0 or rng.between(o.forgets.load[1], o.forgets.load[2])
+            cache.asked[what] = true
+        end
+        At(env.clock + wait, function()
+            cache.asked[what], w.notLoaded[id] = nil, nil
+            cache.loads = cache.loads + 1
+            cache.at[id] = { nth = cache.loads, till = env.clock + (o.forgets and o.forgets.seconds or math.huge) }
+            Fire(event, id, unpack(args))
+        end, "item data")
+    end
+    -- A link as the client gives it now: without the item's data it has no name
+    local function LinkNow(id, link)
+        if link and o.forgets and not Held(id) then return (link:gsub("%[.-%]", "[]")) end
+        return link
+    end
+    -- options.needsItem: the client does nothing with this call
+    local function Ignored(kind, call, id)
+        if not o.needsItem[kind] or Held(id) then return false end
+        Trace("  (the client ignores this " .. call .. ": it has no data of item " .. id .. ")")
+        w.ignored[#w.ignored + 1] = { call = call, item = id, at = env.clock }
+        return true
+    end
+    if o.itemData or o.forgets then
+        env.C_Item.IsItemDataCachedByID = function(id) return Held(id) end
+        env.C_Item.RequestLoadItemDataByID = function(id)
+            w.calls[#w.calls + 1] = { name = "RequestLoadItemDataByID", at = env.clock, args = { id } }
+            Load(id, "ITEM_DATA_LOAD_RESULT", true)
+        end
+    end
+
     api.IsThrottledMessageSystemReady = function() return C.ready end
     api.MakeItemKey = function(id, level, suffix) return { itemID = id, itemLevel = level or 0, itemSuffix = suffix or 0, battlePetSpeciesID = 0 } end
     api.GetItemKeyInfo = function(itemKey)
         local item = type(itemKey) == "table" and ITEMS[itemKey.itemID]
         if not item or w.unnamed then return nil end -- (w.unnamed: the client has not loaded the names yet)
+        if o.forgets and not Held(itemKey.itemID) then
+            Load(itemKey.itemID, "ITEM_KEY_ITEM_INFO_RECEIVED")
+            return nil
+        end
         local of = item.variants and item.variants[itemKey.itemSuffix]
         return { itemID = itemKey.itemID, itemName = (of or item).name, isCommodity = item.stack > 1, isEquipment = item.gear == true, quality = 2, iconFileID = 1 }
     end
@@ -827,18 +894,6 @@ local function World(env, options, strict)
         local s = Slot(loc)
         local item = s and ITEMS[s.id]
         return s and api.MakeItemKey(s.id, item.gear and item.level or 0, s.variant) or nil
-    end
-    w.notLoaded = {} -- [item] = true: the client has not loaded its data yet; "never": it does not come either (options.itemData)
-    if o.itemData then
-        env.C_Item.IsItemDataCachedByID = function(id) return not w.notLoaded[id] end
-        env.C_Item.RequestLoadItemDataByID = function(id)
-            w.calls[#w.calls + 1] = { name = "RequestLoadItemDataByID", at = env.clock, args = { id } }
-            if w.notLoaded[id] == "never" then return end
-            At(env.clock + o.itemData, function()
-                w.notLoaded[id] = nil
-                Fire("ITEM_DATA_LOAD_RESULT", id, true)
-            end, "item data")
-        end
     end
     api.GetItemCommodityStatus = function(loc)
         local s = Slot(loc)
@@ -877,6 +932,19 @@ local function World(env, options, strict)
     end
     C.full = {}
     C.fullShown = 0 -- how many of its rows the client has so far
+    -- options.listUpdates: the client goes on telling of the list it got, and what it loads for it pushes other items out
+    local function KeepTelling(at, till)
+        C.telling = (C.telling or 0) + 1 -- (a newer list ends the stream of the one before)
+        local mine = C.telling
+        local function Again()
+            local u = o.listUpdates
+            if not u or mine ~= C.telling or env.clock > till then return end
+            cache.loads = cache.loads + u.flood
+            Fire("REPLICATE_ITEM_LIST_UPDATE")
+            At(env.clock + u.every, Again, "list update")
+        end
+        At(at + o.listUpdates.every, Again, "list update")
+    end
     -- The list comes, in parts
     local function BringFull(at, rows)
         local steps = math.max(1, o.fullSteps)
@@ -885,6 +953,9 @@ local function World(env, options, strict)
                 C.full, C.fullShown = rows, math.ceil(#rows * step / steps)
                 Fire("REPLICATE_ITEM_LIST_UPDATE")
             end, "answer:ReplicateItems")
+        end
+        if o.listUpdates then
+            KeepTelling(at + (steps - 1) * 0.3, env.clock + rng.between(o.listUpdates.seconds[1], o.listUpdates.seconds[2]))
         end
     end
     -- The client tells of the list it holds once more, n times, `every` seconds apart (0.3), as it does for minutes (seen, FRV-484)
@@ -910,8 +981,8 @@ local function World(env, options, strict)
     end
     api.GetNumReplicateItems = function() return C.fullShown end
     local function Row(index) return index < C.fullShown and C.full[index + 1] or nil end
-    -- the client has no name of it yet: it has none at all (w.unnamed), or not this item's data (options.itemData)
-    local function Unnamed(a) return w.unnamed or o.itemData and w.notLoaded[a.item] end
+    -- the client has no name of it now: it has none at all (w.unnamed), or not this item's data (options.itemData, forgets)
+    local function Unnamed(a) return w.unnamed or (o.itemData or o.forgets) and not Held(a.item) end
     -- your first name and, where the client tells it, your surname (measured, FRV-56)
     local function YourName()
         local first, surname = (env.UnitNameUnmodified or env.UnitName)("player")
@@ -930,7 +1001,7 @@ local function World(env, options, strict)
         w.calls[#w.calls + 1] = { name = "GetReplicateItemLink", at = env.clock, args = { index } } -- (not in the trace: one per auction)
         local row = Row(index)
         if not row then return nil end
-        local listed, noData = row.a.listed or {}, o.itemData and w.notLoaded[row.a.item]
+        local listed, noData = row.a.listed or {}, (o.itemData or o.forgets) and not Held(row.a.item)
         if listed.noLink and noData then return nil end
         if listed.link and not noData then return listed.link end
         local link = listed.link or LinkOf(row.a.item, row.a.variant)
@@ -1011,6 +1082,7 @@ local function World(env, options, strict)
             return
         end
         local id, item = itemKey.itemID, ITEMS[itemKey.itemID]
+        if Ignored("search", call, id) then return end
         -- The client gets the list as the server has it at that time; the event that tells of it
         local function Bring(handled)
             local list = ListAt(id, handled - o.lag, true)
@@ -1058,7 +1130,16 @@ local function World(env, options, strict)
         return More("commodity", "RequestMoreCommoditySearchResults", "search", C.commodity[id], function() Fire("COMMODITY_SEARCH_RESULTS_ADDED", id) end)
     end
     api.GetNumItemSearchResults = function(itemKey) local e = C.item[KeyName(itemKey)] return e and e.shown or 0 end
-    api.GetItemSearchResultInfo = function(itemKey, i) local e = C.item[KeyName(itemKey)] return e and i <= e.shown and e.rows[i] or nil end
+    api.GetItemSearchResultInfo = function(itemKey, i)
+        local e = C.item[KeyName(itemKey)]
+        local row = e and i <= e.shown and e.rows[i] or nil
+        local link = row and LinkNow(itemKey.itemID, row.itemLink)
+        if not row or link == row.itemLink then return row end
+        local now = {}
+        for k, v in pairs(row) do now[k] = v end
+        now.itemLink = link
+        return now
+    end
     api.HasFullItemSearchResults = function(itemKey) return Whole(C.item[KeyName(itemKey)]) end
     api.RequestMoreItemSearchResults = function(itemKey)
         Called("RequestMoreItemSearchResults", itemKey)
@@ -1078,7 +1159,7 @@ local function World(env, options, strict)
         local a = S.auctions[id]
         if a and (w.unknown[id] or o.restID and not Told(id)) then return nil end
         return a and a.item == C.searched
-            and { auctionID = id, buyoutAmount = a.unit, itemKey = KeyOf(a), itemLink = LinkOf(a.item, a.shows or a.variant) } or nil
+            and { auctionID = id, buyoutAmount = a.unit, itemKey = KeyOf(a), itemLink = LinkNow(a.item, LinkOf(a.item, a.shows or a.variant)) } or nil
     end
     -- One row per key (a variant has its own), the cheapest first; without a buyout the bid counts as the price (assumed)
     local function BrowseRows(match)
@@ -1338,6 +1419,7 @@ local function World(env, options, strict)
             return
         end
         local wanted = S.auctions[id]
+        if wanted and Ignored("bid", "PlaceBid", wanted.item) then return end
         local otherKey = wanted and o.bidNeedsList == "key" and C.searchedKey and KeyName(KeyOf(wanted)) ~= C.searchedKey
         if o.restID and wanted and not Told(id) then
             Trace("  (the client does nothing with this PlaceBid: it does not know the auction)")
