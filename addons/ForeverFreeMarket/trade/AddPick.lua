@@ -213,7 +213,8 @@ end
 
 -- Two stretches of a Level up route, or two crafts, that share a material are sent one after the other: the units you hold
 -- are the first one's, the second buys its own. r.snipeHeld[character] = the sends of the last day, oldest first: { k = the
--- item, n = how many, t = when, c = whose recipe (nil: this character's), m = { [material] = the units it takes } }
+-- item, n = how many, t = when, c = whose recipe (nil: this character's), m = { [material] = the units it takes }, w = what
+-- it takes to craft itself on the way: { [material] = { n = units, y = one craft's, m = { [its material] = units } } }, or nil }
 local SENT_SECS = 24 * 3600
 
 local function Sends(make)
@@ -237,18 +238,30 @@ local function Sends(make)
 end
 
 -- The units of each item earlier sends still need: { [key] = units }, nil for none. What was crafted of an item since takes
--- its materials with it, the oldest send first
+-- its materials with it, the oldest send first; so does a material crafted on the way, whose own materials are in it then
 function FM.SentKept()
     local out, spare = nil, {}
-    for _, e in ipairs(Sends() or {}) do
-        local who = e.k .. "@" .. tostring(e.c)
-        local crafted = FM.CraftedSince and FM.CraftedSince(e.k, e.t, nil, nil, e.c) or 0
+    -- the part (0 to 1) of n units not crafted yet since the send e
+    local function Left(e, key, n, sure)
+        local who = key .. "@" .. tostring(e.c)
+        local crafted = FM.CraftedSince and FM.CraftedSince(key, e.t, sure, nil, e.c) or 0
         if spare[who] then crafted = math_min(crafted, spare[who]) end
-        local done = math_min(e.n, crafted)
+        local done = math_min(n, crafted)
         spare[who] = crafted - done
-        for key, units in pairs(done < e.n and e.m or {}) do
-            out = out or {}
-            out[key] = (out[key] or 0) + math_ceil((tonumber(units) or 0) * (e.n - done) / e.n)
+        return (n - done) / n
+    end
+    for _, e in ipairs(Sends() or {}) do
+        local left, free = Left(e, e.k, e.n), {}
+        for key, way in pairs(type(e.w) == "table" and e.w or {}) do
+            local gone = left - math_min(left, Left(e, key, way.n, way.y))
+            for sub, units in pairs(way.m) do free[sub] = (free[sub] or 0) + units * gone end
+        end
+        for key, units in pairs(left > 0 and e.m or {}) do
+            local n = math_ceil((tonumber(units) or 0) * left - (free[key] or 0) - 1e-6)
+            if n > 0 then
+                out = out or {}
+                out[key] = (out[key] or 0) + n
+            end
         end
     end
     return out
@@ -259,12 +272,38 @@ function FM.SentDrop(key)
     for _, e in ipairs(Sends() or {}) do e.m[key] = nil end
 end
 
+-- What the crafts of a preview take of each material, and what it crafts itself on the way (a send's w; nil for nothing):
+-- without the units the last of those crafts makes beyond what is needed
+local function Takes(preview)
+    local pick, takes, ways = preview.pick, {}, nil
+    local runs, mats = tonumber(pick.matRuns), type(pick.mats) == "table" and pick.mats or {}
+    if not runs then return takes, nil end
+    for _, part in ipairs(type(preview.row) == "table" and preview.row.parts or {}) do
+        takes[part.key] = (takes[part.key] or 0) + (tonumber(part.n) or 1) * runs
+        local craft = part.src == "craft" and part or part.craftAlt
+        local units = mats[part.key] and tonumber(mats[part.key].craft) or 0
+        if units > 0 and type(craft) == "table" and type(craft.parts) == "table" and not (ways and ways[part.key]) then
+            local way = { n = units, y = math_max(1, tonumber(craft.sure or craft.makes) or 1), m = {} }
+            for _, sub in ipairs(craft.parts) do
+                local n = (tonumber(sub.n) or 1) * units / way.y
+                way.m[sub.key] = (way.m[sub.key] or 0) + n
+                takes[sub.key] = (takes[sub.key] or 0) + n
+            end
+            ways = ways or {}
+            ways[part.key] = way
+        end
+    end
+    return takes, ways
+end
+
 -- A send of n items: what its materials take (the units you hold, buy and craft). fresh: the counts start again, so earlier
 -- sends no longer keep any of these. Returns its entry
 local function KeepSent(key, preview, n, fresh)
     local mats = {}
+    local takes, ways = Takes(preview)
     for _, l in ipairs(FM.AddPickLines(preview)) do
         local units = not l.station and not l.flip and (tonumber(l.need) or 0) + (tonumber(l.craft) or 0) or 0
+        if takes[l.key] then units = math_min(units, math_ceil(takes[l.key] - 1e-6)) end
         if units > 0 then mats[l.key] = units end
     end
     if fresh then
@@ -273,7 +312,7 @@ local function KeepSent(key, preview, n, fresh)
     local list = Sends(true)
     if not list or next(mats) == nil or n < 1 then return nil end
     local craft = type(preview.row) == "table" and preview.row.craft
-    local e = { k = key, n = n, t = FM.Now(), c = FM.CraftOtherChar(craft) and craft.char or nil, m = mats }
+    local e = { k = key, n = n, t = FM.Now(), c = FM.CraftOtherChar(craft) and craft.char or nil, m = mats, w = ways }
     list[#list + 1] = e
     return e
 end

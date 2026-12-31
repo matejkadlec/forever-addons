@@ -8,7 +8,8 @@
 --     sniper has, Shift+right-click starts the counts again
 --   * the box starts empty, on Level up with the stretch's number of items
 --   * what you hold is one send's: a second one that shares a material buys its own, until the first is crafted, its snipe
---     removed or a day is over; what comes from a vendor is named in the chat, and what a recipe still to learn takes (FRV-1305)
+--     removed or a day is over (the materials of a material crafted on the way: until that is crafted); what comes from a
+--     vendor is named in the chat, and what a recipe still to learn takes (FRV-1305)
 --   * nothing to send: the window stays and says why, the next number typed takes the line away
 --   * empty, 0, Esc and the X add nothing; the number typed for one row never goes to the next one
 --   * the choice "After adding an item without a plan to the sniper" does not count; with the sniper off nothing opens
@@ -23,7 +24,8 @@ require("ah_window") -- the window's templates and AH.New's files
 local NOW_MINUTES = 400000
 local LEATHER, SILK, THREAD, SWORD = "900", "901", "905", "2488"
 local CLOAK, RECIPE = "801", "802" -- a craft you know, one to learn
-local ITEMS = AH.Goods({ [900] = "Heavy Leather", [901] = "Silk Cloth", [905] = "Fine Thread" })
+local BOLT = "910" -- a material crafted on the way
+local ITEMS = AH.Goods({ [900] = "Heavy Leather", [901] = "Silk Cloth", [905] = "Fine Thread", [910] = "Bolt of Silk" })
 ITEMS[801] = { name = "Hillman's Cloak", stack = 1, vendor = 100, class = 4 }
 ITEMS[802] = { name = "Hillman's Belt", stack = 1, vendor = 100, class = 4 }
 ITEMS[803] = { name = "Elixir of Giant Growth", stack = 20, vendor = 100, class = 0 }
@@ -367,6 +369,43 @@ H.test("craft snipe: a send ends once it is crafted, its snipe is removed, a day
     w.Click("latest", "RightButton")
     w.Enter("3")
     H.eq(Kept(), 6, "Shift+right-click: only the 3 of now")
+end)
+
+H.test("craft snipe: a material crafted on the way frees its own materials once it is crafted (FRV-1305)", function()
+    -- a cloak takes one silk and a bolt of two more; one craft makes that many bolts
+    local function Sent(n, makes)
+        local held = { [LEATHER] = 100, [SILK] = 40, [THREAD] = 100 }
+        local w = World(held, { key = BOLT, n = 1, unit = 1000 / makes, src = "craft", makes = makes, parts = { { key = SILK, n = 2, unit = 500, src = "ah" } } })
+        Threshold(w, false)
+        local crafted = {}
+        w.FM.CraftedSince = function(key) return crafted[key] or 0 end
+        w.Click("latest")
+        w.Enter(tostring(n))
+        return w, held, crafted, function() local k = w.FM.SentKept() or {} return { k[BOLT], k[SILK] } end
+    end
+    local w, held, crafted, Kept = Sent(10, 1)
+    H.same(Kept(), { 10, 30 }, "10 cloaks: 10 bolts, 10 silk and the bolts' 20")
+    crafted[BOLT] = 4
+    H.same(Kept(), { 10, 22 }, "4 bolts made: their 8 silk are in them, the bolts stay")
+    crafted[CLOAK] = 4
+    H.same(Kept(), { 6, 18 }, "and used in 4 cloaks: 6 bolts to make, 18 silk")
+    crafted[CLOAK], crafted[BOLT] = 0, 10
+    held[SILK], held[BOLT] = 20, 10
+    H.same(Kept(), { 10, 10 }, "all bolts made: only the cloaks' own silk")
+    w.Click("learn")
+    w.Enter("12")
+    H.eq(w.List(), SILK .. ":500:2:0", "12 of another craft: 10 of the 20 silk left are free")
+    -- the oldest send takes the crafts first
+    w, held, crafted, Kept = Sent(5, 1)
+    w.Click("latest")
+    w.Enter("5")
+    crafted[BOLT] = 7
+    H.same(Kept(), { 10, 16 }, "two sends of 5, 7 bolts made: 3 to make")
+    -- two bolts a craft: 5 cloaks take 3 crafts, the sixth bolt is free
+    w, held, crafted, Kept = Sent(5, 2)
+    H.same(Kept(), { 5, 11 }, "3 crafts of bolts")
+    crafted[BOLT] = 6
+    H.same(Kept(), { 5, 5 }, "all made")
 end)
 
 H.test("craft snipe: a stretch you hold all of keeps it from the next one; another number in the window counts alone (FRV-1305)", function()
