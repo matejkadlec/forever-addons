@@ -114,6 +114,22 @@ H.test("sniper and watches: no watched item while a hit waits; the hit is bought
     H.eq(#w.bought, 1, "and the AH sells it")
 end)
 
+H.test("sniper and watches: a hit older than its item is hot keeps the watched item waiting too", function()
+    local FM, env, w, Searched, Searches = Load()
+    FM.SnipeSet(tostring(LEATHER), 100)
+    Watch(FM, env, W1)
+    w.List(LEATHER, { { 90, 5 } })
+    local function Hit() return FM.snipeState.hits[tostring(LEATHER)] end
+    H.eq(w.Until(function() return Hit() ~= nil end, 5), true, "(a hit)")
+    w.Hold(true) -- the AH is busy for 12 s: the item is hot for 10, its hit is bought for 30
+    w.Run(12)
+    H.eq(Hit() ~= nil and env.GetTime() - FM.snipeState.hot[tostring(LEATHER)] > 10, true, "(the hit waits, its item is not hot any more)")
+    local n = #Searched()
+    w.Hold(false)
+    Searches(1)
+    H.eq(Searched()[n + 1], LEATHER, "the next search is the snipe's")
+end)
+
 H.test("sniper and watches: no watched item on a Blizzard page, with the setting off, or once the sniper stops", function()
     local FM, env, w, Searched, Searches = Load()
     FM.SnipeSet(tostring(LEATHER), 100)

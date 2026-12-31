@@ -535,7 +535,7 @@ ForeverFreeMarket. A failure of a random test names its seed and step. For the t
 - `places_test.lua`: where vendors and your characters are on the game's map (FRV-99, FRV-622, on a stubbed `C_Map` hierarchy: a map's chain up to its continent, a vendor without mapID by its zone's name and one with no place, the zone you are in from a micro map and after a zone change, saved with the character)
 - `planframes_test.lua`: FRV-570: the plans of eight other test files made again with a frame per candidate, one given up, one whose stock moves, an error in a later frame
 - `planmoment_test.lua`: a plan counts what is bought while it is computed, or before it is made again, once: materials, a flip and its listings, your number of a flip, the gold paid, a frozen pick, a buyout of an item sold per auction
-- `planrecord_test.lua`: FRV-1220: the whole plan of a fixed market (every pick with its order, amounts, coppers, materials and reasons) is the one recorded in `fixtures/plan_picks.txt`, on a market that uses every part of a trial but a camp station's time; a trial has only the parts something was written into. A change that is meant to plan otherwise records it again (`RECORD_PLAN=1`, the file's head has the command)
+- `planrecord_test.lua`: FRV-1220: the whole plan of a fixed market (every pick with its order, amounts, coppers, materials and reasons) is the one recorded in `fixtures/plan_picks.txt`, and why the other candidates are none, on a market of crafts and a flip that uses every part of a trial but a camp station's time; a trial has only the parts something was written into. A change that is meant to plan otherwise records it again (`RECORD_PLAN=1`, the file's head has the command)
 - `planroom_test.lua`: the plan shown keeps to its budget (FRV-1146)
   - the maintainer's example (98g 41s, the helm set to 10): the plan's last own picks out of scope until the rest fits, their note, the summary, the sniper, light blue before and after freezing, back in their places once the number is lowered or reset
   - your own picks alone over the budget: red, nothing moves, light blue again without Refresh; the old mark of a saved plan says nothing
@@ -569,7 +569,7 @@ ForeverFreeMarket. A failure of a random test names its seed and step. For the t
   - a chart without the option keeping its 4 evenly spaced lines
 - `profitpercent_test.lua`: FRV-284: a Profit dot's % against the Realized result before it (the maintainer's 11/30 +9.0% and 11/29 +3.9%), a loss with its minus, none for the first dot or after a result at or under 0, Weekly and Monthly alike
 - `profitperday_test.lua`: PPD on Craft and Learn (FRV-1144, `FM.ProfitPerDay`): the ticket's four examples, a recipe that makes 2, a loss, nobody buying, what is not known and why, one number in the column, the sort and the tooltip, a sort saved by PPH, no PPH left in Craft's and Learn's texts, the buyers and your pace on every Craft row after a pass
-- `purchase_test.lua`: FRV-496, FRV-503: a purchase's rules and steps on a stub AH (the quote at, under and above the total shown, the second click and its end, the cap, gold, one purchase at a time with the sniper and Blizzard's window, a late answer and whose it is (FRV-1039), the same auction again before a cheaper one while its late answer can come (FRV-1178), a blocked call, a refused auction, the listings shown after a purchase, the log)
+- `purchase_test.lua`: FRV-496, FRV-503: a purchase's rules and steps at the test Auction House (the quote at, under and above the total shown, the second click and its end, the cap, gold, one purchase at a time with the sniper and Blizzard's window, a late answer and whose it is (FRV-1039), the same auction again before a cheaper one while its late answer can come (FRV-1178), a blocked call, a refused auction, the listings shown after a purchase, the log)
 - `purchases_test.lua`
   - the purchase log (FRV-102):
     - a sniper purchase with its own quote right after a rejected one, another window's purchase priced by the quote of its own start, also one confirmed before its quote, a quote of another purchase never
@@ -679,7 +679,7 @@ ForeverFreeMarket. A failure of a random test names its seed and step. For the t
     - a paused item not searched, without a hit and never bought, its purchase waiting for a quote cancelled, its price and number kept, the pause saved, kept by a new price and gone for an item added again, left out of "Sniping N items", a done item still done, FRV-101
     - FRV-153: a reset with the number kept starting a done item's count again (180 of 12 to 0 of 12, 12 more bought), no reset keeping it done, the day's units untouched by both, the banner naming Refresh
     - FRV-171: `FM.SnipeClear` taking every item out with their buyouts, numbers and the day's gold and units kept, a purchase waiting for its quote cancelled
-    - the server's answers faked
+    - the server's answers at the test Auction House
   - no search while the deep scan wants the AH (FRV-130)
   - "Sniping N items" (FRV-144)
   - FRV-614 to FRV-616: the next purchase without a search after a refused quote and after a purchase, the sure units before the possible ones, no ghost listings, the busy item's searches first
