@@ -47,6 +47,8 @@ local COMPLETE_SHARE = 0.99   -- another AddOn's list is saved when this share o
 local MIN_LIST_UPDATES = 2    -- a list without any request counts as a full scan only when it arrives in steps
 local LOAD_PER_FRAME = 200    -- item data requests per frame for the gear links that came without a name (FRV-215)
 local LOAD_WAIT = 8           -- seconds those links wait for their items' data before they are read again
+local LIST_SETTLED = 5        -- a list without an update for this long has loaded (the attempt log, FRV-1266)
+local UPS_STEP, UPS_FOR = 30, 15 * 60 -- its updates are counted per so many seconds, for so long after the request
 local LIST_GAP = 60           -- a waiting request passes over the old list's updates only while they come this often
 
 FM.deep = { state = "idle", progress = 0, retries = 0 }
@@ -133,6 +135,9 @@ end
 -- FRV-484: was / gap = the auctions of the list the client held before and the seconds since its last update, old =
 -- its updates passed over while the attempt waited for its list; how = old (out = old) logs, once per list, its first
 -- update after the 15 minutes, of = when that list was read or first seen (REFERENCE.md, Data format)
+-- FRV-1266, how long a list that was read went on loading, in seconds from the request: quiet = its last update before the first
+-- LIST_SETTLED s without one (nil: never while the AH was open), ups = its updates per UPS_STEP s ("310/295/12"), shut = the AH
+-- closed, when within UPS_FOR s
 local function LogAttempt(a)
     local r = FM.HouseR()
     if type(r.scanLog) ~= "table" then r.scanLog = {} end
@@ -168,6 +173,45 @@ local function EndAttempt(out)
         if a.during == nil and a.tev == nil then FillTraffic(a) end
         a.out = out
     end
+end
+
+-- The updates of the list since the request on its way or answered last, from its first one on (deep.loading): { a = its
+-- attempt once the list is read, from = GetTime() of the request, last = of its last update, n[i] = the updates of step i }
+local function LoadingOver(shut)
+    local deep = FM.deep
+    local w = deep.loading
+    deep.loading = nil
+    if not (w and w.a) then return end
+    if w.ticker then w.ticker:Cancel() end
+    if shut then w.a.shut = math_floor(GetTime() - w.from + 0.5) end
+end
+
+local function LoadingStep(w)
+    local now = GetTime()
+    if w.a and not w.a.quiet and w.last and now - w.last >= LIST_SETTLED then w.a.quiet = math_floor(w.last - w.from + 0.5) end
+    if now - w.from >= UPS_FOR then LoadingOver() end
+end
+
+local function LoadingUpdate()
+    local w = FM.deep.loading
+    if not w or not (w.a or FM.deep.firstEventAt) then return end -- (until then they are the list before's)
+    LoadingStep(w)
+    if FM.deep.loading ~= w then return end
+    w.last = GetTime()
+    local step = math_floor((w.last - w.from) / UPS_STEP) + 1
+    for i = #w.n + 1, step do w.n[i] = 0 end
+    w.n[step] = w.n[step] + 1
+    if w.a then w.a.ups = table_concat(w.n, "/") end
+end
+
+-- The list of attempt a is read now: what it does from here on goes into the attempt
+local function LoadingRead(a)
+    local w = FM.deep.loading
+    if not (w and a) then return end
+    w.a, a.ups = a, table_concat(w.n, "/")
+    w.ticker = C_Timer.NewTicker(1, function()
+        if FM.deep.loading == w then LoadingStep(w) end
+    end)
 end
 
 ---------------------------------------------------------------- reading the list
@@ -423,7 +467,7 @@ local function Reread(snap, a, done)
     local job = { ids = ids, left = waiting }
     deep.reread = job
     local sent = 0
-    local request = C_Item and C_Item.RequestLoadItemDataByID
+    local request = C_Item and C_Item.RequestLoadItemDataByID and FM.LoadItemData
 
     local function Read()
         deep.reread = nil
@@ -471,7 +515,7 @@ local function Reread(snap, a, done)
         end
         if not FM.ahOpen then return End() end
         local stop = math_min(#queue, sent + LOAD_PER_FRAME)
-        for i = sent + 1, stop do pcall(request, queue[i]) end
+        for i = sent + 1, stop do request(queue[i]) end
         sent = stop
         deep.progress = 1
         if sent >= #queue and (job.left <= 0 or GetTime() - started >= LOAD_WAIT) then Read() end
@@ -530,6 +574,7 @@ local function Walk(cut)
         end
         return
     end
+    LoadingRead(a)
     local snap = FM.NewSnapshot(deep.source)
     snap.unread, snap.namelessOf = {}, {} -- gear auctions to read again after the walk (FRV-215)
     -- for its "saved" line (scan/Snapshot.lua, FRV-595): one you started always has it, and the first automatic one of
@@ -655,6 +700,8 @@ end
 local function BeginWaiting()
     local deep = FM.deep
     deep.firstEventAt, deep.lastEventAt, deep.lastChangeAt, deep.lastN, deep.events = nil, nil, nil, nil, 0
+    LoadingOver()
+    deep.loading = { from = deep.requestedAt, n = {} }
     SetState("waiting", 0)
     StopTicker()
     deep.ticker = C_Timer.NewTicker(0.5, WaitTick)
@@ -702,7 +749,7 @@ end
 -- Every update of the list. The event stays registered so that a list nobody here asked for is seen too
 -- (ForeverArtisan_Core listens to it the same way). An update with the count of the list the client held already is
 -- that list's (FRV-484): the client keeps firing it long after the list was read, past the server's 15 minutes too
-FM.On("REPLICATE_ITEM_LIST_UPDATE", function()
+local function OnListUpdate()
     local deep = FM.deep
     local n = ListCount()
     if deep.state == "waiting" then
@@ -738,6 +785,10 @@ FM.On("REPLICATE_ITEM_LIST_UPDATE", function()
         BeginForeign("list")
     end
     ListUpdate()
+end
+FM.On("REPLICATE_ITEM_LIST_UPDATE", function()
+    OnListUpdate()
+    LoadingUpdate() -- (after it: it may have begun with this one)
 end)
 
 ---------------------------------------------------------------- another AddOn's ReplicateItems call
@@ -962,6 +1013,7 @@ end)
 FM.On("AUCTION_HOUSE_CLOSED", function()
     FM.ahOpen = false
     StopRescan()
+    LoadingOver(true)
     local deep = FM.deep
     local state = deep.state
     if state == "queued" then

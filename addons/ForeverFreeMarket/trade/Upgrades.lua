@@ -822,7 +822,7 @@ local function Ask(wait, now)
         wait.open = true
         run.open = run.open + 1
     end
-    if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, wait.itemID) end
+    FM.LoadItemData(wait.itemID)
 end
 
 -- The rows of a wait leave it: to be read (there = their item's data is here), else done without it

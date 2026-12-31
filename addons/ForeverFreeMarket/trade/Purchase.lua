@@ -18,9 +18,13 @@ local _, FM = ...
 --     item (FM.PurchaseAgain, FRV-1178), so that answer never makes two of one
 --   * A PlaceBid the AH dropped was never asked: that ends the wait at once, and the same auction can be clicked again
 --     (FRV-1034). One the client did not take (no throttle event in the frame of the call, measured in FRV-1035) ends the
---     wait too, but the same click again would do as little: the client takes it only for an auction of its last item search
---     (scan/ItemList.lua). So it is undecided until the item was searched again (FRV-1123); after DEAF such clicks in a row
---     for an item its button opens it in the AH's own window (FM.PurchaseDeaf)
+--     wait too. While the client knows the auction, nothing is wrong with the list: it ignored the call, as it does for minutes
+--     after a deep scan, and another click is all it needs (p.known, FRV-1265; FM.PurchaseIgnored counts them)
+--   * An auction the client does not know is never clicked (result "unknown"): after one of a row of equal auctions was bought
+--     the rest has another ID, which only a new search tells (FRV-1265)
+--   * A client that does not say what it knows: the call not taken is undecided until the item was searched again (FRV-1123).
+--     After DEAF clicks in a row like that, or on auctions it does not know, the item's button opens it in the AH's own window
+--     (FM.PurchaseDeaf)
 --   * A bid on such an auction (FM.PurchaseBid, FRV-735): PlaceBid(auctionID, bid) with less than its buyout, or on one
 --     without a buyout, one per click. It is no purchase: nothing is booked, the gold is bound until you are outbid or
 --     win. Its answer is the AH's notification BidPlaced or your bid in the client's list of your bids; an error or none
@@ -71,7 +75,7 @@ local BID_WAIT = 10      -- seconds for the answer to a PlaceBid
 local SETTLE = 1         -- a search sent this long after a PlaceBid finds the list as it left it (measured purchases were
                          -- answered in 0.22 to 0.99 s, FRV-1035)
 local PAID_WAIT = 2      -- your gold is less by the price: this long for the purchase's own answer, then that counts
-local DEAF = 2           -- so many clicks in a row the client did not take: no more of the item until you ask for it again
+local DEAF = 2           -- so many clicks in a row that a new search did not help: no more of the item until you ask for it again
 local GHOST_FAILS = 2    -- "Item not found" this often for an auction the list goes on showing: Buy goes on to the next one
 local TAKEN_KEPT = 20    -- the last purchases of an item kept for the lists asked for before them
 local LOG_MAX = 100      -- R.buyLog keeps this many lines
@@ -88,8 +92,10 @@ local BIDS_READ = 200    -- of the client's list of your bids
 --     "dropped" (the client dropped the call: nothing was asked); after "noanswer" once it is clear "bought" or "lost" (not bought),
 --     "left" (dearer than shown, and its row is not the one you see any more)
 --   auction, bid: "dropped" (the AH dropped the request): nothing was asked;
+--     "nottaken" with p.known (the client ignored the call on an auction it knows): nothing was asked, click again;
 --     undecided: "gone" (ItemNotFound), "refused" (another error, detail = its number), "noanswer", "nottaken" (the client
---     did not take the call: nothing was asked, and a new search of the item comes first); one of these gets a
+--     did not take the call: nothing was asked, and a new search of the item comes first), "unknown" (the client does not
+--     know the auction: no call was made, a new search comes first); one of these gets a
 --     second result once it is clear (p.first = the undecided one): "bought", "placed", "again" (a newer answer still
 --     lists it), "lost" (a newer answer does not; p.sure: and your gold is still there)
 --   both: "noanswer", "combat", "closed", "stopped" (you chose something else), "blocked", "error"
@@ -98,16 +104,17 @@ local BIDS_READ = 200    -- of the client's list of your bids
 -- ({ p, at }; read with Late), p.other: the next answer may be another caller's; lost = the last one that ended "lost" ({ p, at }), until
 -- another is started; bids[auctionID] = an auction's purchase that ended without its own answer; quoteHold = until when a late
 -- quote may come; tried[auctionID] = { p, key, bonus, how, at, fails }: a PlaceBid on it that did not end with it, how
--- "gone", "refused", "noanswer" or "nottaken" while undecided (an answer decides whose search went out at at or later,
+-- "gone", "refused", "noanswer", "nottaken" or "unknown" while undecided (an answer decides whose search went out at at or later,
 -- GetTime), then "again"; fails: how often the server did not find it; bought[auctionID] =
--- { n (auctions bought of the row), listed (its quantity then) }; taken[key] = { info, n }: the units of a commodity
+-- { n (auctions bought of the row), listed (its quantity then), at (GetTime of the last) }; taken[key] = { info, n }: the units of a commodity
 -- bought since the answer info; bidOn[auctionID] = { key, bonus, at }: your bid on it was placed at at, and no newer answer
 -- came yet; version counts the changes of the last four; watch[key]: the next answer's auction IDs go into the log; gold =
 -- your gold at the last PlaceBid or change of it; owed = the purchases and bids whose own answer came before their gold
--- left, each { amount, at }; deaf[key] = the clicks in a row the client did not take; otherBuy = when a purchase that
+-- left, each { amount, at }; deaf[key] = the clicks in a row the client did not take or on auctions it did not know;
+-- ignored[key] = the clicks in a row it ignored although it knew the auction; otherBuy = when a purchase that
 -- is no PlaceBid of ours was asked and your gold did not change yet
 local P = { pending = nil, calling = nil, late = nil, quoteHold = 0, blocked = false, tried = {}, bought = {}, taken = {},
-    bids = {}, bidOn = {}, version = 0, watch = {}, id = 0, gold = nil, owed = {}, deaf = {}, otherBuy = nil }
+    bids = {}, bidOn = {}, version = 0, watch = {}, id = 0, gold = nil, owed = {}, deaf = {}, ignored = {}, otherBuy = nil }
 FM.purchase = P -- for the tests
 
 local function IsNumber(v)
@@ -152,18 +159,19 @@ end
 -- "<time>,i,<key>,<auction ID>,<buyout>,<auctions in its row>,<result>,<error>,<ms>", a bid
 -- "<time>,b,<key>,<auction ID>,<bid>,<lowest bid>,<buyout>,<result>,<error>,<ms>"; both end with what the client's item list
 -- was at the click (FM.ListLog, FRV-1123): the seconds since the item's own last search, the item searched last, the seconds
--- since the last deep scan, whether the client knew the auction
+-- since the last deep scan, whether the client knew the auction. Each of the three ends with what the client had loaded right
+-- before the call (FM.ItemReadings, FRV-1266): <cached>,<keyinfo>,<named>,<updates>,<asked>
 local function LogEnd(p)
     local now = GetTime()
     if p.kind == "c" then
         AddLine(table_concat({ Num(FM.Now()), "c", p.key, Num(p.units), Num(p.shown), Num(p.cap), Num(p.quote), Num(p.unit),
-            p.result, Ms(p.at, p.quoteAt), Ms(p.confirmAt, now) }, ","))
+            p.result, Ms(p.at, p.quoteAt), Ms(p.confirmAt, now), p.readings }, ","))
     elseif p.bid then
         AddLine(table_concat({ Num(FM.Now()), "b", p.key, Num(p.auctionID), Num(p.bid), Num(p.minBid), Num(p.buyout), p.result,
-            Num(p.detail), Ms(p.at, now), p.list }, ","))
+            Num(p.detail), Ms(p.at, now), p.list, p.readings }, ","))
     else
         AddLine(table_concat({ Num(FM.Now()), "i", p.key, Num(p.auctionID), Num(p.buyout), Num(p.listed), p.result,
-            Num(p.detail), Ms(p.at, now), p.list }, ","))
+            Num(p.detail), Ms(p.at, now), p.list, p.readings }, ","))
         if not p.first then P.watch[p.key] = true end -- (the answer that decided it is in the log already)
     end
 end
@@ -301,7 +309,9 @@ local function Tell(p)
     if not ok and geterrorhandler then geterrorhandler()(err) end
 end
 
-local UNDECIDED = { gone = true, refused = true, noanswer = true, nottaken = true } -- a PlaceBid's results that say nothing for sure
+-- a PlaceBid's results that say nothing for sure ("nottaken" only without p.known), and those of a click nothing was asked by
+local UNDECIDED = { gone = true, refused = true, noanswer = true, nottaken = true, unknown = true }
+local UNASKED = { nottaken = true, unknown = true }
 
 -- The variant of the listing of p: its bonus IDs, nil when it has none or nobody told
 local function VariantOf(p)
@@ -312,23 +322,31 @@ end
 local function Ended(p, result, detail)
     if P.pending == p then P.pending = nil end
     if UNDECIDED[p.result] and p.kind == "i" then p.first = p.result end
+    local ignored = result == "nottaken" and p.known == true -- (nothing to find out: the next click tries it again)
     p.result, p.detail = result, detail or p.detail
     if p.kind == "i" then
         local was = P.tried[p.auctionID]
-        if result == "nottaken" then
+        if ignored then
+            P.ignored[p.key] = (P.ignored[p.key] or 0) + 1
+        elseif UNASKED[result] then
             P.deaf[p.key] = (P.deaf[p.key] or 0) + 1
-        elseif not (result == "dropped" or p.first == "nottaken" and (result == "again" or result == "lost")) then
-            P.deaf[p.key] = nil -- (the client took this one)
+        elseif not (result == "dropped" or UNASKED[p.first] and (result == "again" or result == "lost")) then
+            P.deaf[p.key], P.ignored[p.key] = nil, nil -- (the client took this one)
         end
-        if UNDECIDED[result] then
+        if result == "unknown" then
+            -- (no call was made: any list newer than the last purchase of its row tells)
+            local bought = P.bought[p.auctionID]
+            P.tried[p.auctionID] = { p = p, key = p.key, bonus = VariantOf(p), how = result, at = bought and bought.at or GetTime(),
+                fails = was and was.fails or 0 }
+        elseif UNDECIDED[result] and not ignored then
             -- the wait for its answer is over by now, or an error came maybe before it: the server may still be at it. A call
             -- that never went out needs no such time, unless its row has another auction a second click would buy
             local at = result == "nottaken" and (p.listed or 1) <= 1 and GetTime() or math_max(GetTime(), p.at + SETTLE)
             P.tried[p.auctionID] = { p = p, key = p.key, bonus = VariantOf(p), how = result, at = at,
                 fails = (was and was.fails or 0) + (result == "gone" and 1 or 0) }
-        elseif result == "again" and was then
+        elseif result == "again" and p.first ~= "unknown" and was then
             was.how = result
-        elseif result == "bought" or result == "placed" or result == "lost" then
+        elseif result == "bought" or result == "placed" or result == "lost" or result == "again" then
             P.tried[p.auctionID] = nil
         end
         if result == "bought" or result == "placed" then
@@ -338,7 +356,8 @@ local function Ended(p, result, detail)
         if result == "placed" then P.bidOn[p.auctionID] = { key = p.key, bonus = VariantOf(p), at = GetTime(), plain = p.variant == "" } end
         if result == "bought" then
             local bought, listed = P.bought[p.auctionID], p.listed or 1
-            P.bought[p.auctionID] = { n = (bought and bought.listed == listed and bought.n or 0) + 1, listed = listed }
+            P.bought[p.auctionID] = { n = (bought and bought.listed == listed and bought.n or 0) + 1, listed = listed,
+                at = GetTime() }
         end
         P.version = P.version + 1
     end
@@ -393,18 +412,24 @@ local function Begin(p, kind, stage)
     P.pending = p
 end
 
--- Whether the client took none of the last DEAF clicks for auctions of the item: another click would do nothing (FRV-1123)
+-- Whether the last DEAF clicks for auctions of the item came to nothing although it was searched again: another one would do as
+-- little (FRV-1123)
 function FM.PurchaseDeaf(key)
     return (P.deaf[key] or 0) >= DEAF
 end
 
--- You asked for the item (nil: for another one) again: a click may be tried
-function FM.PurchaseHear(key)
-    if key then P.deaf[key] = nil else P.deaf = {} end
+-- How many clicks in a row the client ignored for auctions of the item it knows (FRV-1265)
+function FM.PurchaseIgnored(key)
+    return P.ignored[key] or 0
 end
 
--- The PlaceBid of an item whose outcome is not known yet: { p, how = "gone", "refused", "noanswer" or "nottaken",
--- at (GetTime: a search from then on tells) }, nil without one. Nothing else of the item is bought meanwhile: it may be yours already
+-- You asked for the item (nil: for another one) again: a click may be tried
+function FM.PurchaseHear(key)
+    if key then P.deaf[key], P.ignored[key] = nil, nil else P.deaf, P.ignored = {}, {} end
+end
+
+-- The PlaceBid of an item whose outcome is not known yet: { p, how = "gone", "refused", "noanswer", "nottaken"
+-- or "unknown", at (GetTime: a search from then on tells) }, nil without one. Nothing else of the item is bought meanwhile: it may be yours already
 function FM.PurchaseUndecided(key)
     for _, m in pairs(P.tried) do
         if m.key == key and UNDECIDED[m.how] then return m end
@@ -462,6 +487,7 @@ function FM.PurchaseCommodity(p)
     local ah = C_AuctionHouse
     if not (MayStart(p) and ah and ah.StartCommoditiesPurchase and ah.ConfirmCommoditiesPurchase) then return false end
     if not (IsNumber(p.itemID) and IsNumber(p.units) and p.units >= 1 and IsNumber(p.shown)) then return false end
+    p.readings = FM.ItemReadings and FM.ItemReadings(p.itemID) or nil
     Begin(p, "c", "quote")
     local ok = Call("start", ah.StartCommoditiesPurchase, p.itemID, p.units)
     if p.result then return p.result ~= "blocked" end -- it ended during the call
@@ -626,6 +652,12 @@ local function PlaceBid(p, amount)
     Begin(p, "i", "bid")
     p.list = FM.ListLog and FM.ListLog(p.key, p.auctionID) or nil
     p.amount, p.first, p.detail = amount, nil, nil
+    p.known, p.readings = nil, nil
+    if FM.AuctionReadings then p.known, p.readings = FM.AuctionReadings(p.key, p.auctionID, p.variant or p.bonus) end
+    if p.known == false then -- (a call would do nothing, FRV-1265)
+        Ended(p, "unknown")
+        return false
+    end
     -- the client tells what it does with a request while the call runs (the throttle events): one it did before tells that
     -- it does
     local mark = p.mark
@@ -886,7 +918,7 @@ FM.On("AUCTION_HOUSE_CLOSED", function()
     for id, m in pairs(P.tried) do
         if m.how == "again" and not FM.PurchaseAgain(id) then P.tried[id] = nil end
     end
-    P.deaf = {}
+    P.deaf, P.ignored = {}, {}
     P.version = P.version + 1
 end)
 
@@ -986,7 +1018,7 @@ function FM.AuctionLeft(e)
     return e.qty
 end
 
--- What became of the last PlaceBid on an auction that did not end with it: "gone", "refused", "noanswer" or "nottaken"
+-- What became of the last PlaceBid on an auction that did not end with it: "gone", "refused", "noanswer", "nottaken" or "unknown"
 -- (undecided: Buy waits), "again" (a newer answer still lists it: it can be clicked), nil without one; second value whether it is a ghost,
 -- which the server did not find GHOST_FAILS times: Buy takes it only when you click it
 function FM.AuctionTried(auctionID)

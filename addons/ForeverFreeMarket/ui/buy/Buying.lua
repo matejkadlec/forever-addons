@@ -21,6 +21,9 @@ local InCombat, FirstCheck, UpTo, SelectedRow = BP.InCombat, BP.FirstCheck, BP.U
 local Touch, Recheck, KeepList = BP.Touch, BP.Recheck, BP.KeepList
 
 local WORD_SHOWN = 3 -- seconds the bar tells why a click did nothing
+local LOAD_WAIT = 3 -- seconds Buy waits for an item the client has not loaded, then it is on all the same (FRV-1265)
+local LOAD_ASK = 0.5 -- seconds between two requests to load it
+local IGNORED_MANY = 5 -- so many clicks in a row the game ignored: the bar names the AH's own page
 local WHITE, YELLOW = BP.WHITE, BP.HEAD -- (the game's own yellow, as the column headings)
 
 ---------------------------------------------------------------- buying (FRV-496, trade/Purchase.lua)
@@ -50,6 +53,7 @@ local function NotNow(row, at)
     if FM.PurchaseUndecided(row.key) then
         local failed = FailedText(row.key, row.bonus)
         if failed then return failed end
+        if FM.PurchaseUndecided(row.key).how == "unknown" then return "Buy waits: the list is checked.", WHITE end
         return "Buy waits: the list is checked for what the last click did.", WHITE
     end
     if FirstCheck(row, at) then return CheckWhy(row, "Checking the price at the AH...", WHITE) end
@@ -63,6 +67,37 @@ local function NotListed(row, auction)
     if FM.ListShows(row.key, auction.bonus) then return nil end
     if FM.ListHeldBy() ~= "buy" then return "Another item was searched at the AH since: Check looks this one up again, then Buy is on." end
     return CheckWhy(row, "Checking the listing at the AH...", WHITE)
+end
+
+-- Whether Buy waits for the client to load the item again (FRV-1265): asked for while it has not, LOAD_ASK seconds apart. auction:
+-- the listing a click is for, nil for a commodity
+local function Loading(row, auction)
+    local id = auction and auction.auctionID or row.id -- (Buy and Bid can be for two auctions)
+    if not FM.AuctionReady or FM.AuctionReady(row.key, auction and auction.auctionID, auction and auction.bonus) then
+        U.load[id] = nil
+        return false
+    end
+    local now, asked = GetTime(), U.loadAsked
+    local load = U.load[id] or { since = now }
+    U.load[id], load.seen = load, now
+    if not (asked and asked.key == row.key and now - asked.at < LOAD_ASK) then
+        U.loadAsked = { key = row.key, at = now }
+        FM.SearchLoadItem(row.key)
+    end
+    return now - load.since < LOAD_WAIT
+end
+local LOADING = "Loading the item..."
+
+-- The item of the auction or the units a click is for is kept loaded: looked at every half second (Drive) and as the mouse
+-- comes to Buy or Bid
+local function KeepLoaded()
+    local row, offer, bid = SelectedRow(), U.offer, U.bidOffer
+    if not (row and FM.ahOpen) or FM.PurchasePending() then return end
+    for id, load in pairs(U.load) do
+        if GetTime() - load.seen > LOAD_WAIT then U.load[id] = nil end -- (no click is for it any more)
+    end
+    if next(U.load) then return UpdateBar() end -- (it draws what the client has by now)
+    if offer and Loading(row, offer.auction) or bid and Loading(row, bid.auction) then UpdateBar() end
 end
 
 -- The auctions selected by hand, from the prices shown: those to buy, cheapest first, each { e (its listing), n (units to
@@ -213,6 +248,7 @@ local function Offer(row, form, p, at, raw)
         if gold and first.unit > gold then return nil, "Your gold does not pay this auction." end
         no, color = NotListed(row, first)
         if no then return nil, no, first, color end
+        if Loading(row, first) then return nil, LOADING, nil, WHITE end
         return { kind = "i", id = row.id, key = row.key, bonus = row.bonus, auction = first, units = n }
     end
     if units < 1 then
@@ -234,11 +270,13 @@ local function Offer(row, form, p, at, raw)
         if gold and auction.unit > gold then return nil, "Your gold does not pay this auction." end
         no, color = NotListed(row, auction)
         if no then return nil, no, auction, color end
+        if Loading(row, auction) then return nil, LOADING, nil, WHITE end
         return { kind = "i", id = row.id, key = row.key, bonus = row.bonus, auction = auction, units = units }
     end
     local ladder = Ladder(p, row.bonus)
     local take = FM.BuyTake(ladder, units, upTo, gold)
     if take.units < 1 then return nil, take.poor and "Your gold does not pay one unit." or none end
+    if Loading(row) then return nil, LOADING, nil, WHITE end
     return { kind = "c", id = row.id, key = row.key, units = take.units, shown = take.total, upTo = upTo, take = take,
         cap = FM.PurchaseCap(ladder, take.units, upTo), info = raw, more = MoreListed(p, upTo) }
 end
@@ -269,6 +307,7 @@ local function BidOffer(row, auction, at)
     if gold and form.copper > gold then return nil, "Your gold does not pay this bid." end
     local no, color = NotListed(row, auction)
     if no then return nil, no, auction, color end
+    if Loading(row, auction) then return nil, LOADING, nil, WHITE end
     return { id = row.id, key = row.key, bonus = row.bonus, auction = auction, bid = form.copper, at = at }
 end
 
@@ -313,7 +352,11 @@ local function Undecided(was, retry)
             return "The AH gave no answer and shows it no more: your mail tells whether you got it."
         end,
         dropped = function() return "The AH dropped it, click again." end,
-        nottaken = function() return "The AH did not take the click. Checking the listing..." end,
+        nottaken = function(p)
+            if not p.known then return "The AH did not take the click. Checking the listing..." end
+            return "The game ignored the click: click " .. retry .. " again."
+                .. (FM.PurchaseIgnored(p.key) >= IGNORED_MANY and " \"Open in the AH\" lists it on the Auction House's own Buy page." or "")
+        end,
     }
 end
 
@@ -352,6 +395,7 @@ local AUCTION_TEXT = Undecided("Not bought", "Buy")
 for result, text in pairs(Undecided("No bid placed", "Bid")) do BID_TEXT[result] = text end
 
 local function ResultText(p)
+    if p.first == "unknown" and (p.result == "again" or p.result == "lost") then return nil end -- (nothing was asked)
     -- (after DEAF such clicks the bar's own line says what to do, NotNow)
     if (p.result == "nottaken" or p.result == "again" and p.first == "nottaken") and FM.PurchaseDeaf(p.key) then return nil end
     return p.bid and BID_TEXT[p.result] or p.kind == "i" and AUCTION_TEXT[p.result] or not p.bid and RESULT_TEXT[p.result] or nil
@@ -511,9 +555,11 @@ local function StatusText(offer, why, at, bidWhy, waits, color, bidColor)
         if not alone then parts[#parts + 1] = FM.InColor(bidColor or YELLOW, bidWhy) end -- why Bid is off, for the auction you clicked
     elseif why then
         -- what the last purchase did says more than that the next price is being checked
-        if not (alone and FM.ahOpen) or FM.PurchaseBlocked() or U.lost or waits then parts[#parts + 1] = FM.InColor(color or YELLOW, why) end
+        if not (alone and FM.ahOpen) or FM.PurchaseBlocked() or U.lost or waits or why == LOADING then parts[#parts + 1] = FM.InColor(color or YELLOW, why) end
     elseif FailedText(offer.key, offer.bonus) then
         parts[#parts + 1] = ORANGE .. "The AH did not answer: these prices are " .. FM.FormatAge(FM.Now() - at) .. " old.|r"
+    elseif FM.ScanListLoads() then
+        parts[#parts + 1] = WHITE .. "The game is still loading the scan's list (3 to 6 minutes after a scan): a click on Buy may need a second try.|r"
     elseif offer.kind == "i" then
         parts[#parts + 1] = GREY .. "Next: |r" .. (offer.auction.link or Name(offer.key)) .. GREY .. " for |r" .. Money(offer.auction.unit)
             .. (offer.units > 1 and (GREY .. ", one per click, " .. Count(offer.units) .. " to go|r") or "")
@@ -537,7 +583,13 @@ local function OpensAH(key)
     return FM.PurchaseBlocked() or key ~= nil and FM.PurchaseDeaf(key)
 end
 
+-- "Open in the AH" stands beside Buy, which goes on trying: the game ignored one click after another (FRV-1265)
+local function OffersAH(key)
+    return key ~= nil and FM.ahOpen == true and not OpensAH(key) and FM.PurchaseIgnored(key) >= IGNORED_MANY
+end
+
 -- Handed on to the files after this one
+BP.KeepLoaded, BP.OffersAH = KeepLoaded, OffersAH
 BP.Picked, BP.Chosen, BP.FollowPicked, BP.PickedWait = Picked, Chosen, FollowPicked, PickedWait
 BP.PickedTake, BP.BarTake, BP.Offer, BP.BidForm, BP.BidOffer, BP.BID_TEXT = PickedTake, BarTake, Offer, BidForm, BidOffer, BID_TEXT
 BP.AUCTION_TEXT, BP.Seen, BP.StatusText, BP.OpensAH, BP.Word = AUCTION_TEXT, Seen, StatusText, OpensAH, Word

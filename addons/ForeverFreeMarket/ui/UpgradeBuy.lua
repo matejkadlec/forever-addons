@@ -20,8 +20,9 @@ local _, FM = ...
 --   * The client sells an auction only from its last item search (FRV-1123, scan/ItemList.lua): while the window shows a
 --     listing no background search goes out and the sniper rests until a minute after your last click here; another item
 --     searched since, the listing is looked up again before Buy is on (after that minute the button reads "Check" and does
---     it). A click the client did not take is looked up again too; after two in a row the window opens the item in the AH's
---     own window instead (FM.PurchaseDeaf)
+--     it). A click the game ignored although it knows the auction leaves Buy on; one on an auction it does not know is not sent,
+--     the listing is looked up again (FRV-1265). After two in a row that this did not help the window opens the item in the
+--     AH's own window instead (FM.PurchaseDeaf)
 --   * The game blocking PlaceBid (ADDON_ACTION_BLOCKED naming ForeverFreeMarket) turns Buy off until /reload and offers the
 --     item on the Buying tab (its Selection list, FM.BuyShowSelection, FRV-503; with that tab hidden in the AH's own search,
 --     FRV-738), as a listing that cannot be told apart does
@@ -73,17 +74,21 @@ local NOTE = {
     refused = function() return "The Auction House answered with an error." end,
     again = function(p)
         local _, ghost = FM.AuctionTried(p.auctionID)
+        if p.first == "unknown" then return nil end -- (nothing was asked: Buy is on again)
         if p.first == "nottaken" and not (ghost or p.unseen) then return "Checked again: click Buy." end
         return ghost and "The Auction House lists the last one but does not find it: it is left out."
             or p.unseen and "The last click did not buy it: your gold is still there."
             or "The last click did not buy it, and it is still listed: Buy tries it again."
     end,
     lost = function(p)
+        if p.first == "unknown" then return nil end
         return p.sure and "Not bought: that listing is gone, and your gold is still there."
             or "That listing is gone without an answer: check your mail before you buy another one."
     end,
     dropped = function() return "The AH dropped it, click again." end,
-    nottaken = function() return "The AH did not take the click. Checking the listing..." end,
+    nottaken = function(p)
+        return p.known and "The game ignored the click: click Buy again." or "The AH did not take the click. Checking the listing..."
+    end,
 }
 
 local PlayerMoney = FM.PlayerGold
@@ -359,7 +364,7 @@ function FM.UpgradeCheckEnded(key, bonus)
     local undecided = FM.PurchaseUndecided(key) -- (no answer, or one to a search older than the click)
     if undecided or (bonus or "") ~= (row.bonus or "") then -- (or it told of another variant: now the row's own)
         SetState("unsure")
-        return LookAgain(B.token, undecided and (undecided.how == "nottaken" and LIST_AGAIN or LOOK_AGAIN) or 0)
+        return LookAgain(B.token, undecided and ((undecided.how == "nottaken" or undecided.how == "unknown") and LIST_AGAIN or LOOK_AGAIN) or 0)
     end
     local live, t = FM.LiveAnswer(key, bonus, at, true)
     -- only the first part of a longer answer that does not list the variant: it may be further on (FRV-777, Cheapest)
@@ -390,7 +395,7 @@ Search = function(row, list)
     local undecided = FM.PurchaseUndecided(row.key)
     local bonus = row.bonus ~= "" and row.bonus or nil
     if undecided then
-        bonus = undecided.bonus or undecided.how == "nottaken" and FM.ListBonus(row.key, undecided.p.variant) or nil
+        bonus = undecided.bonus or (undecided.how == "nottaken" or undecided.how == "unknown") and FM.ListBonus(row.key, undecided.p.variant) or nil
     elseif list then
         bonus = FM.ListBonus(row.key, row.bonus or "")
     end
@@ -436,7 +441,7 @@ end
 -- The purchase moved on (p.result nil: the call went out) or ended; p.token: the window may be on another row by now
 -- (a click the AH dropped: the same listing again)
 local RESULT_STATE = { bought = "bought", noanswer = "unsure", gone = "unsure", refused = "unsure", blocked = "blocked",
-    dropped = "found", nottaken = "unsure" }
+    dropped = "found", nottaken = "unsure", unknown = "unsure" }
 
 local function OnPurchase(p)
     -- bought: a set bundle counts it as yours until the next snapshot (FRV-289)
@@ -447,7 +452,9 @@ local function OnPurchase(p)
             B.search = nil
             FM.SearchRequestDrop("upgrade")
         end
-        if p.result == "nottaken" and FM.PurchaseDeaf(p.key) then
+        if p.result == "nottaken" and p.known then
+            SetState("found") -- (the same listing again)
+        elseif (p.result == "nottaken" or p.result == "unknown") and FM.PurchaseDeaf(p.key) then
             B.note = nil
             SetState("deaf") -- (no lookup: another click would do as little)
         elseif p.result == "again" or p.result == "lost" then

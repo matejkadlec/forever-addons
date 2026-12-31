@@ -25,8 +25,13 @@ local _, FM = ...
 --     auction is selected the tab keeps that list: no background search goes out and the sniper rests until a minute after
 --     your last click here (Check all lets go: you asked for it). Another item searched since, by whomever: Buy and Bid wait
 --     while the row is searched again at once (KeepList); after that minute the button reads "Check" and your click starts
---     it. A click the client did not take is checked the same way, and after two in a row the button opens the item in the
---     AH's own window until you ask for the row again (FM.PurchaseDeaf)
+--     it
+--   * That is not enough while a deep scan's list still loads, for minutes after it came: the game then ignores clicks on an
+--     auction it knows (FRV-1265). So the item is kept loaded while Buy or Bid is offered (Loading, ui/buy/Buying.lua): asked
+--     for again when the client dropped it, and Buy waits for it, LOAD_WAIT seconds at most. A click ignored all the same needs
+--     one more and nothing else; after IGNORED_MANY in a row "Open in the AH" stands beside Buy. An auction the game does not
+--     know is not clicked: the row is searched again. Only when that did not help twice in a row, Buy itself opens the item in
+--     the AH's own window until you ask for the row again (FM.PurchaseDeaf). The bar says while the scan's list is loading
 --   * One price check per selected row (FRV-934): Buy is grey until its answer comes, at most FM.CHECK_WAIT seconds when the
 --     item has an older price (FirstCheck). From then on it stays on, however old the listings get: the server names the
 --     price of a commodity and a dearer one asks for a second click, an auction is bought by its ID at its own buyout.
@@ -105,9 +110,11 @@ local BID_NAME = "ForeverMarketBuyBid"
 -- row; pausedAt = since when Buy takes no click (CLICK_PAUSE); want = the group whose first row a click on another tab
 -- asked for; sent = the selected row is to be checked (Drive); all = Check all on its way ({ keys, at, t, list, waits }),
 -- allSent = another tab's button asked for it; lost = { key, bonus } of the auction Buy or Bid is for while the client's list
--- is another item's, listAt = when the tab searched for that reason last; word = { text, till }: why your last click did nothing
+-- is another item's, listAt = when the tab searched for that reason last; word = { text, till }: why your last click did nothing;
+-- load[auction ID, or a commodity's row] = { since, seen }: Buy or Bid is for it and the client has not loaded its item,
+-- loadAsked = { key, at } of the last request to load one
 local U = { selected = nil, selKey = nil, form = nil, askedT = {}, rows = {}, keys = {}, asks = {}, shown = false,
-    again = {} }
+    again = {}, load = {} }
 FM.buyState = U -- for the tests
 
 local function IsNumber(v)

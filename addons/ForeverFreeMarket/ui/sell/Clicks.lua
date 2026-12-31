@@ -191,15 +191,18 @@ end
 
 -- The call of a post went out: the bar goes on to the next row at once, your bags tell what becomes of it. mark: the AH's
 -- events before the call. While none of them told yet that the client took it, the row stays the bar's until the next frame:
--- then it was not taken
-local function Sent(post, mark)
+-- then it was not taken. readings: what the client had loaded before the call (R.clickLog, scan/AHClicks.lua)
+local function Sent(post, mark, readings)
     S.sentAt, S.confirm = GetTime(), nil
     FM.SellSent(post)
     if FM.AHCallTaken(mark) then
+        FM.LogClick("p", post.key, nil, true, readings)
         SelectNext(post.id)
     else
         C_Timer.After(0, function()
-            if not (post.gone or FM.AHCallTaken(mark)) then return NotTaken(post) end
+            local taken = post.gone or FM.AHCallTaken(mark)
+            FM.LogClick("p", post.key, nil, taken, readings)
+            if not taken then return NotTaken(post) end
             if S.selected ~= post.id then return end
             SelectNext(post.id)
             UpdateBar()
@@ -248,7 +251,7 @@ local function PostClicked()
         end
         local c = S.confirm
         local fn = c.kind == "c" and ah.ConfirmPostCommodity or ah.ConfirmPostItem
-        local mark = FM.AHTrafficMark()
+        local mark, readings = FM.AHTrafficMark(), FM.ClickReadings(c.key, c.link)
         S.posting = true
         local ok, err = pcall(fn, unpack(c.args, 1, c.n))
         S.posting = nil
@@ -259,7 +262,7 @@ local function PostClicked()
             return
         end
         HideBlizzardWarning()
-        Sent(c, mark)
+        Sent(c, mark, readings)
         return
     end
     SendPost()
@@ -301,7 +304,7 @@ function SendPost()
         args, n, fn = { loc, form.duration, units, bid, form.price }, 5, ah.PostItem
     end
     S.armed = nil
-    local mark = FM.AHTrafficMark()
+    local mark, readings = FM.AHTrafficMark(), FM.ClickReadings(key, variantLink)
     S.posting = true -- the warning event may come during the call itself
     local ok, needs = pcall(fn, unpack(args, 1, n))
     S.posting = nil
@@ -313,7 +316,7 @@ function SendPost()
     local post = { id = id, key = key, bonus = held.variants and held.bonus or nil, name = name, link = variantLink,
         bag = stack.bag, slot = stack.slot, kind = itemKind, args = args, n = n, units = units, price = form.price,
         duration = form.duration, hours = Hours(form.duration), bid = bid }
-    if not needs then return Sent(post, mark) end
+    if not needs then return Sent(post, mark, readings) end
     S.confirm = post -- the next click confirms it; Blizzard's popup for it is hidden when it comes
     Turn() -- (a double click does not confirm it)
     HideBlizzardWarning()

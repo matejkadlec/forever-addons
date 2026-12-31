@@ -110,7 +110,7 @@ local function TooltipLines(id)
     if LinesCame(id) then return tooltipLines[id] end
     tooltipTries[id] = (tooltipTries[id] or 0) + 1
     FM.AwaitAnswer(id, LinesCame)
-    if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+    FM.LoadItemData(id)
     return nil
 end
 
@@ -145,7 +145,7 @@ local function KnownNow(id)
     if (knownAsked[id] or 0) < 3 then
         knownAsked[id] = (knownAsked[id] or 0) + 1
         awaitedItems[id] = true
-        if C_Item and C_Item.RequestLoadItemDataByID then pcall(C_Item.RequestLoadItemDataByID, id) end
+        FM.LoadItemData(id)
     end
     return nil
 end

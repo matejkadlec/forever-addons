@@ -27,7 +27,7 @@ local ShowOn = BP.ShowOn
 local Picked, Chosen, FollowPicked, PickedWait = BP.Picked, BP.Chosen, BP.FollowPicked, BP.PickedWait
 local PickedTake, BarTake, Offer, BidForm, BidOffer, BID_TEXT = BP.PickedTake, BP.BarTake, BP.Offer, BP.BidForm, BP.BidOffer, BP.BID_TEXT
 local AUCTION_TEXT, Seen, StatusText, OpensAH, Word = BP.AUCTION_TEXT, BP.Seen, BP.StatusText, BP.OpensAH, BP.Word
-local Touch = BP.Touch
+local Touch, KeepLoaded, OffersAH = BP.Touch, BP.KeepLoaded, BP.OffersAH
 
 ---------------------------------------------------------------- the frames
 
@@ -513,6 +513,7 @@ end
 
 -- Where the bar's total starts and ends (px from its left and its right end, before Buy), and its gap to the price per unit
 local TOTAL_X, TOTAL_END, EACH_GAP = 346, 180, 4
+local OPEN_W = 120 -- "Open in the AH", between the total and Buy
 
 -- Writes the bar's total, or why there is none, in the size of the numbers in the Up to boxes (FRV-1131); one that does not
 -- fit in it has the size of the bar's other texts. each: the price per unit, which stays small, on the same baseline;
@@ -541,6 +542,16 @@ local function ShowTotal(bar, text, each)
         bar.each:SetPoint("BOTTOMLEFT", total, "BOTTOMRIGHT", EACH_GAP, math_floor(((size or 0) - (small or 0)) / 5 + 0.5))
     elseif each then
         FM.FitText(total, text .. "  " .. each, room, text)
+    end
+end
+
+-- The item in the AH's own window: its Buy page is searched for it
+local function OpenInAH()
+    if not U.selKey then return end
+    if FM.BuyOpenInAH(U.selKey) then
+        FM.Print("Searched it at the Auction House: its own Buy tab lists it.")
+    else
+        FM.PrintError("Failed to search the Auction House.")
     end
 end
 
@@ -610,7 +621,8 @@ local function CreateBar(f, geo)
     bar.total = Text(bar)
     bar.total:SetPoint("LEFT", bar, "TOPLEFT", TOTAL_X, -12)
     bar.each = Text(bar)
-    bar.totalRoom = geo.w - TOTAL_X - TOTAL_END
+    bar.totalWide = geo.w - TOTAL_X - TOTAL_END
+    bar.totalRoom = bar.totalWide -- (less "Open in the AH" while it shows)
 
     -- Buy starts the purchase in its own OnClick (a click, as HasRestrictions asks)
     local buy = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
@@ -620,16 +632,23 @@ local function CreateBar(f, geo)
     buy:SetScript("OnClick", function() -- guide: buy.buy
         if not OpensAH(U.selKey) then
             FM.BuyClick()
-        elseif U.selKey then
-            if FM.BuyOpenInAH(U.selKey) then
-                FM.Print("Searched it at the Auction House: its own Buy tab lists it.")
-            else
-                FM.PrintError("Failed to search the Auction House.")
-            end
+        else
+            OpenInAH()
         end
     end)
     buy:SetMotionScriptsWhileDisabled(true)
+    buy:HookScript("OnEnter", KeepLoaded)
     bar.buy = buy
+
+    -- beside Buy after the game ignored one click after another (OffersAH, FRV-1265)
+    local open = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
+    open:SetSize(OPEN_W - 4, 20)
+    open:SetText("Open in the AH")
+    open:SetPoint("RIGHT", bar, "TOPRIGHT", -178, -11)
+    open:SetScript("OnClick", OpenInAH) -- guide: buy.buy
+    open:Hide()
+    bar.openAH = open
+    Tip(open, "Open in the AH", "Searches the item at the Auction House: its own Buy tab lists it, where you can buy it.", "shift")
 
     -- Bid and its money box, left of Buy, while the auction clicked in the panel takes bids (FRV-735)
     local bid = CreateFrame("Button", nil, bar, "UIPanelButtonTemplate")
@@ -638,6 +657,7 @@ local function CreateBar(f, geo)
     bid:SetPoint("RIGHT", bar, "TOPRIGHT", -178, -33)
     bid:SetScript("OnClick", function() FM.BuyBidClick() end) -- guide: buy.bid
     bid:SetMotionScriptsWhileDisabled(true)
+    bid:HookScript("OnEnter", KeepLoaded)
     bar.bid = bid
     local bidBox = CreateFrame("Frame", BID_NAME, bar, "MoneyInputFrameTemplate")
     bidBox:SetPoint("RIGHT", bid, "LEFT", -6, 0)
@@ -770,6 +790,9 @@ BP.DrawBar = function()
         money.Enabled(bar.bidBox, open)
     end
     bar.bid:SetEnabled(U.bidOffer ~= nil and not ClicksPaused())
+    local offersAH = OffersAH(key)
+    bar.openAH:SetShown(offersAH)
+    bar.totalRoom = bar.totalWide - (offersAH and OPEN_W or 0)
     if take and take.units > 0 then
         ShowTotal(bar, LABEL .. "Total|r  " .. Money(take.total), GREY .. "(" .. FM.FormatMoney(math_floor(take.avg + 0.5)) .. " each)|r")
     elseif form and not buys and (units or 0) > 0 and ladder then
@@ -947,7 +970,7 @@ clock:Hide()
 local function NewVisit()
     Select(nil)
     U.shown, U.sent, U.again, U.all, U.allSent, U.resume, U.said, U.recheckAt = false, nil, {}, nil, nil, nil, nil, nil
-    U.lost, U.listAt = nil, nil
+    U.lost, U.listAt, U.load = nil, nil, {}
 end
 FM.On("AUCTION_HOUSE_SHOW", function()
     NewVisit()

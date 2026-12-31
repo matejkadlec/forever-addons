@@ -80,7 +80,7 @@ H.test("Buying: the total is as large as the numbers in the Up to boxes, the pri
     H.same({ Show(5, 900, 100) }, { "Total  none at or under Up to" }, "no price per unit")
     H.same({ Size(bar.total), bar.total:IsTruncated() }, { Size(box), false }, "large too, where it fits")
     -- without room for it in the larger size
-    bar.totalRoom = 170
+    bar.totalWide = 170
     H.same({ Show(5, 900, 101) }, { "Total  none at or under Up to" }, "the same words")
     H.same({ Size(bar.total), bar.total:IsTruncated() }, { Size(bar.each), false }, "in the smaller size, whole")
 end)
