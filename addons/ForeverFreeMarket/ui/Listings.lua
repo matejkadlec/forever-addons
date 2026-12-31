@@ -31,6 +31,7 @@ local function Text(parent, font)
 end
 
 -- What the last click on an auction did (line.tried, FM.AuctionTried; FRV-1034), before its name
+local LOADING = GREY .. "loading|r " -- its link has no name yet: which "of the ..." it is is not known (FM.ListingLoads)
 local TRIED = { noanswer = GREY .. "no answer|r ", gone = GREY .. "not found|r ", refused = GREY .. "refused|r ", again = ORANGE .. "failed|r " }
 
 -- A line's frame, made once (the frames of a list are used again for other lines)
@@ -100,14 +101,15 @@ local function FillLine(frame, line, spec)
     frame.hover:SetShown(spec.takes[state] == true)
     frame:SetAlpha((line.pale or state == "unsure" or state == "old") and 0.5 or 1)
     cells[1]:SetWidth(state == "others" and spec.othersW or cols[2] - cols[1] - 6)
-    local before = state == "own" and (BLUE .. "yours|r ") or line.myBid and (BLUE .. "your bid|r ") or TRIED[line.tried] or ""
+    local before = state == "own" and (BLUE .. "yours|r ") or line.myBid and (BLUE .. "your bid|r ") or TRIED[line.tried]
+        or line.loading and LOADING or ""
     local texts = {}
     if state == "others" then
         texts[1] = GREY .. "+ " .. Count(line.n) .. (line.n == 1 and " auction" or " auctions") .. " of other variants|r"
     elseif item then
         -- an item's auction: its name with "of the ...", its next bid, its buyout, its time left
         local left = line.left
-        texts[1] = before .. (line.link or line.name) .. (line.qty > 1 and (GREY .. " x" .. Count(line.qty) .. "|r") or "")
+        texts[1] = before .. (FM.LinkNameless(line.link) and line.name or line.link or line.name) .. (line.qty > 1 and (GREY .. " x" .. Count(line.qty) .. "|r") or "")
         if spec.itemCols then texts[2] = line.minBid and Money(line.minBid) or (GREY .. "-|r") end
         texts[#texts + 1] = line.unit and Money(line.unit) or (GREY .. "-|r")
         texts[#texts + 1] = GREY .. (type(left) == "number" and left > 0 and FM.FormatAge(left) or "-") .. "|r"

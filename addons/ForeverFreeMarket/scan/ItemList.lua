@@ -18,10 +18,13 @@ local _, FM = ...
 --   * FM.ItemReady: whether the client has all it needs of an item loaded; Buying asks for it again while it has not
 --   * FM.AuctionKnown: whether the client knows an auction at all: a PlaceBid on another one does nothing
 --   * FM.ScanListLoads: whether the deep scan's list is still loading
+--   * FM.ReadNames: the listings whose link came without a name are read again from the client's list, FM.ListingLoads: one
+--     whose "of the ..." is not known until then (FRV-1268)
 --   * FM.ItemReadings, FM.AuctionReadings: these as the logs of clicks and searches keep them (FRV-1266)
 
 local type = type
 local ipairs = ipairs
+local pairs = pairs
 local pcall = pcall
 local tostring = tostring
 local string_format = string.format
@@ -197,6 +200,76 @@ local updatedAt
 FM.On("REPLICATE_ITEM_LIST_UPDATE", function() updatedAt = GetTime() end)
 function FM.ScanListLoads()
     return updatedAt ~= nil and GetTime() - updatedAt < LIST_QUIET
+end
+FM.SCAN_LIST_LOADS = "The game is still loading the scan's list (3 to 6 minutes after a scan): a click on Buy may need a second try."
+
+---------------------------------------------------------------- listings without a name (FRV-1268)
+
+-- Whether it is not known yet which "of the ..." variant a listing of others (of entry.list or entry.bids) is: its link has no
+-- name, no search of one variant told it, and the item can have variants. Buy takes it only when you click it
+function FM.ListingLoads(e)
+    if e.own or e.bonus ~= nil or not FM.LinkNameless(e.link) then return false end
+    local key = FM.KeyFromLink(e.link)
+    return key ~= nil and (FM.HasVariants(key) or FM.SuffixUnknown ~= nil and FM.SuffixUnknown(key))
+end
+
+-- The links with a name that the client's list of this item key has now, by auction ID; names: those seen of the item so far
+local function NamedLinks(itemKey, key, names)
+    local ah, links = C_AuctionHouse, {}
+    local ok, n = pcall(ah.GetNumItemSearchResults, itemKey)
+    if not ok or type(n) ~= "number" or FM.IsSecret(n) then return links end
+    for i = 1, n do
+        local r = ah.GetItemSearchResultInfo(itemKey, i)
+        local id, link = type(r) == "table" and r.auctionID, type(r) == "table" and r.itemLink
+        if type(id) == "number" and not FM.IsSecret(id) and type(link) == "string" and not FM.IsSecret(link) and not FM.LinkNameless(link) then
+            links[id] = link
+            if type(r.itemKey) == "table" then FM.LearnItemKey(r.itemKey, FM.GearBonusKey(FM.GearVariant(link))) end
+            -- (different names under one item ID: variants, as scan/Search.lua marks them)
+            local name = link:match("%[(.-)%]")
+            if names.one and name ~= names.one then FM.MarkVariants(key) end
+            names.one = names.one or name
+        end
+    end
+    return links
+end
+
+-- The listings (nil: none) with the names there are by now: a new list, how many got theirs and how many have none yet
+local function Named(list, key, lists, names)
+    local out, read, left = {}, 0, 0
+    for i, e in ipairs(list or {}) do
+        out[i] = e
+        if e.from and FM.LinkNameless(e.link) then
+            lists[e.from] = lists[e.from] or NamedLinks(e.from, key, names)
+            local link = lists[e.from][e.auctionID or e.ownID or 0]
+            if link then
+                local new = {}
+                for k, v in pairs(e) do new[k] = v end
+                new.link, new.from, read = link, nil, read + 1
+                -- (the stand-in of a variant whose bonus IDs nobody knew stays, as in scan/Search.lua LiveVariant)
+                if not e.own and not (e.bonus and e.bonus:find("^s")) then new.bonus = FM.GearBonusKey(FM.GearVariant(link)) end
+                out[i] = new
+            else
+                left = left + 1
+            end
+        end
+    end
+    return out, read, left
+end
+
+-- Reads the item's listings without a name again from what the client holds, without a search. Returns whether one got its name
+-- and whether one still has none
+function FM.ReadNames(key)
+    local lists, names, any, waits = {}, {}, false, false
+    for _, store in ipairs({ FM.live or {}, FM.livePartial or {}, FM.liveVariant or {} }) do
+        local entry = store[key]
+        if type(entry) == "table" and entry.kind == "i" then
+            local list, read, left = Named(entry.list, key, lists, names)
+            local bids, bidsRead, bidsLeft = Named(entry.bids, key, lists, names)
+            if read + bidsRead > 0 then store[key], any = FM.LiveEntryWith(entry, list, bids), true end
+            waits = waits or left + bidsLeft > 0
+        end
+    end
+    return any, waits
 end
 
 ---------------------------------------------------------------- the logs

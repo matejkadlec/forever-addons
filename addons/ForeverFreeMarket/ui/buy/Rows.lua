@@ -145,6 +145,13 @@ local function QualityName(key, name)
     return WHITE .. name .. "|r"
 end
 
+-- An auction's link; while its name is not loaded (it would read "[]") or without one the row's name, as the list shows it
+-- (FRV-1268)
+local function LinkName(link, key, name)
+    if type(link) == "string" and not FM.LinkNameless(link) then return link end
+    return link and QualityName(key, name) or Name(key)
+end
+
 local function Settings()
     return FM.GetSettings()
 end
@@ -543,6 +550,7 @@ BP.GREY, BP.ORANGE, BP.GREEN, BP.LABEL, BP.HEAD, BP.WHITE, BP.QUEUE_KEEP = GREY,
 BP.BOUGHT_AGAIN, BP.SAID_KEEP, BP.RECHECK, BP.UPTO_NAME = BOUGHT_AGAIN, SAID_KEEP, RECHECK, UPTO_NAME
 BP.BID_NAME, BP.U, BP.IsNumber, BP.Money, BP.Count, BP.Name = BID_NAME, U, IsNumber, Money, Count, Name
 BP.QualityName, BP.Settings, BP.ListId, BP.SearchText = QualityName, Settings, ListId, SearchText
+BP.LinkName = LinkName
 BP.SetSearchText, BP.UpdateBar, BP.Shown, BP.Refresh, BP.AskId = SetSearchText, UpdateBar, Shown, Refresh, AskId
 BP.Searched, BP.PriceOf, BP.FailedText, BP.CheckText, BP.Ladder = Searched, PriceOf, FailedText, CheckText, Ladder
 BP.MoreListed, BP.WholeShown, BP.PauseClicks, BP.ClicksPaused = MoreListed, WholeShown, PauseClicks, ClicksPaused

@@ -144,23 +144,26 @@ end
 --   "unsure"  its purchase ended without a clear answer: a newer list tells (tried says how, FM.AuctionTried)
 --   "bid"     an auction without a buyout (bidOnly, no unit; BidLines below): the next one to bid on
 --   "old"     a snapshot's, not checked live
+--   "loading" on a variant's row: one whose variant is not known yet (FM.ListingLoads), which may be another one
 --   "others"  the last line of a variant's row: n = the auctions of the item's other variants, which are not listed
+-- loading: on a row of the whole item such a one is "buy" (a click takes it), but Buy leaves it out by itself
 -- p: a search's every listing (an item's auctions with their links) or the snapshot's levels of others and yours; live: it
 -- is a search's. take: FM.BuyTake's answer for the bar's units. bonus: of a row of one "of the ..." variant; seen: that
 -- variant's snapshot prices (FM.BuySnapshotPrices), its lines until a search tells its listings (the snapshot's levels mix every
--- variant)
-function FM.BuyListingLines(p, take, bonus, live, seen)
+-- variant). loads: a variant's row lists those still loading too (not on Selling, which prices by those it knows)
+function FM.BuyListingLines(p, take, bonus, live, seen, loads)
     local lines, others = {}, 0
     if type(p) == "table" and type(p.list) == "table" then
         for _, e in ipairs(p.list) do
             local of = e.bonus or FM.ListingBonus(e)
-            if bonus ~= nil and of ~= bonus and not (e.own and of == nil) then
+            local loading = FM.ListingLoads(e) or nil
+            if bonus ~= nil and of ~= bonus and not (e.own and of == nil or loads and loading) then
                 if not e.ghost then others = others + e.qty end
             else
                 local how = not e.own and FM.AuctionTried(e.auctionID) or nil
                 lines[#lines + 1] = { unit = e.unit, qty = e.qty, left = e.left, link = e.link, auctionID = e.auctionID,
-                    minBid = e.minBid, myBid = e.myBid, tried = how, ghost = e.ghost,
-                    state = e.own and "own" or not live and "old" or p.kind ~= "i" and "level"
+                    minBid = e.minBid, myBid = e.myBid, tried = how, ghost = e.ghost, loading = loading,
+                    state = e.own and "own" or loading and bonus ~= nil and "loading" or not live and "old" or p.kind ~= "i" and "level"
                         or e.auctionID and (how and how ~= "again" and "unsure" or "buy") or "old" }
             end
         end
@@ -184,10 +187,11 @@ function FM.BuyListingLines(p, take, bonus, live, seen)
         if take and take.first and line.auctionID == take.first then line.mark, takes = 1, takes - 1 end
     end
     for _, line in ipairs(lines) do
-        if line.state ~= "own" and not line.ghost then
+        if line.state ~= "own" and line.state ~= "loading" and not line.ghost then
             units = units + line.qty
             cost = cost + line.qty * line.unit
             local left = line.qty - (line.mark or 0) -- (a line can be several identical auctions)
+            if line.loading then left = 0 end
             if before < takes and left > 0 and line.state ~= "unsure" then line.mark = (line.mark or 0) + math_min(left, takes - before) end
             before = before + left
         end
@@ -207,12 +211,14 @@ local function BidLines(lines, p, key, bonus)
     local others = lines[#lines] and lines[#lines].state == "others" and table.remove(lines) or { state = "others", n = 0 }
     for _, e in ipairs(type(p) == "table" and type(p.bids) == "table" and p.bids or {}) do
         local of = e.bonus or FM.ListingBonus(e)
-        if bonus ~= nil and of ~= bonus and not (e.own and of == nil) then
+        local loading = FM.ListingLoads(e) or nil
+        if bonus ~= nil and of ~= bonus and not (e.own and of == nil or loading) then
             others.n = others.n + e.qty
         else
             local how = not e.own and FM.AuctionTried(e.auctionID) or nil
             lines[#lines + 1] = { bidOnly = true, qty = e.qty, left = e.left, link = e.link, name = Name(key), auctionID = e.auctionID,
-                minBid = e.minBid, myBid = e.myBid, tried = how, state = e.own and "own" or how and how ~= "again" and "unsure"
+                minBid = e.minBid, myBid = e.myBid, tried = how, loading = loading,
+                state = e.own and "own" or loading and bonus ~= nil and "loading" or how and how ~= "again" and "unsure"
                     or e.auctionID and e.minBid and "bid" or "old" }
         end
     end

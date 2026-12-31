@@ -13,6 +13,9 @@
 --     after two in a row the button is "Open in the AH" until Refresh, a click on the row or another item
 --   * Buy waits for an item the client has not loaded, 3 s at most, and asks for it twice a second at most
 --   * the bar says while the deep scan's list still loads
+--   * a listing whose link has no name yet (FRV-1268): never "[]" but the row's name; the client's list is read again once the item
+--     is loaded, without a search; while its "of the ..." is not known Buy leaves it out, on a variant's row it takes no click;
+--     the answer of a variant's own key is that variant's
 --   * Need 1 never buys two single auctions, also when the answer to such a click comes late after all; nor two of one row where
 --     the client does not say what it knows. (Where it does, a second click takes the row's next one: in the live client's log
 --     none of 21 calls without a throttle event was answered later or cost gold, FRV-1264)
@@ -583,4 +586,143 @@ H.test("several auctions of an item that does not load: Buy waits 3 s once, not 
         w.Wait(0.1)
     end
     H.same(w.Bought(), { 11, 12, 13 }, "one after another")
+end)
+
+---------------------------------------------------------------- listings without a name (FRV-1268)
+
+local VARIANTS = { [60] = { name = "Gladius of the Gorilla", bonus = 6660 }, [61] = { name = "Gladius of the Boar", bonus = 6661 } }
+
+-- World with swords that can be "of the ...", whose links have no name while the client has not loaded the sword (ah.notLoaded)
+local function Nameless(options)
+    local o = { itemData = 1.2, sellSearchOfGear = true, swords = {}, items = { [BELT] = { name = "Traveler's Belt", stack = 1, vendor = 10, class = 4 },
+        [SWORD] = { name = "Gladius", stack = 1, vendor = 300, class = 2, gear = true, level = 22, variants = VARIANTS } } }
+    for k, v in pairs(options or {}) do o[k] = v end
+    local w = World(o)
+    local api = w.env.C_AuctionHouse
+    local function Blank(r)
+        if not (r and w.ah.notLoaded[r.itemKey.itemID]) then return r end
+        local out = {}
+        for k, v in pairs(r) do out[k] = v end
+        out.itemLink = r.itemLink:gsub("%[.-%]", "[]")
+        return out
+    end
+    for _, name in ipairs({ "GetItemSearchResultInfo", "GetAuctionInfoByID" }) do
+        local fn = api[name]
+        api[name] = function(...) return Blank(fn(...)) end
+    end
+    function w.Key(suffix) return api.MakeItemKey(SWORD, 22, suffix) end
+    -- the swords others have: { id, buyout, suffix }
+    function w.Swords(auctions)
+        local rows = {}
+        for i, a in ipairs(auctions) do rows[i] = { a[2], 1, id = a[1], bid = false, together = true, variant = a[3] } end
+        w.ah.List(SWORD, rows)
+    end
+    -- the Sell page's search of the bare item ID (Blizzard's or another AddOn's): one answer with every variant
+    function w.All()
+        api.SendSellSearchQuery(api.MakeItemKey(SWORD))
+        w.ah.Settle()
+        w.Wait(1)
+    end
+    -- the panel's lines: { auction, state, "loads" while its name is loading, name as drawn }
+    function w.Lines()
+        local out = {}
+        for i, l in ipairs(w.FM.buyState.lines) do
+            out[i] = l.state == "others" and { "others", l.n } or { l.auctionID, l.state, l.loading and "loads" or "" }
+        end
+        return out
+    end
+    -- the texts of the lines' first cells
+    function w.Drawn()
+        local texts, box = {}, w.FM.AHPageView("buy").frame.buyPanel.box
+        box:ForEachFrame(function(frame) texts[#texts + 1] = Plain(frame.cells[1]:GetText()) end)
+        return texts
+    end
+    function w.NoBrackets(what)
+        for _, line in ipairs(w.lines) do H.eq(line:find("[]", 1, true), nil, what .. ": " .. line) end
+    end
+    return w
+end
+
+H.test("a whole item's listings without a name: Buy leaves them out until the client's list tells what they are, with no search", function()
+    local w = Nameless()
+    w.Swords({ { 11, 500, 60 }, { 12, 520, 61 } })
+    w.Show(Sword())
+    w.Wait(6) -- (the tab's own check is over)
+    H.same(w.Lines(), { { 11, "buy", "" }, { 12, "buy", "" } }, "(checked)")
+    w.ah.notLoaded[SWORD] = "never"
+    w.All()
+    H.same(w.Lines(), { { 11, "buy", "loads" }, { 12, "buy", "loads" } }, "both are loading")
+    H.same({ w.Button(), w.Line() }, { "Buy (off)", "The names of these auctions are still loading: Buy goes on once it is known what they are." }, "Buy waits")
+    w.Wait(5)
+    H.eq(w.Button(), "Buy (off)", "also after 3 s: which one it is is still not known")
+    w.Press()
+    H.eq(#w.Bids(), 0, "nothing bought")
+    local searched = #w.Sent()
+    w.ah.notLoaded[SWORD] = nil
+    w.ah.Run(1)
+    H.same(w.Lines(), { { 11, "buy", "" }, { 12, "buy", "" } }, "read again within a second")
+    H.eq(w.FM.buyState.lines[1].link:find("[Gladius of the Gorilla]", 1, true) ~= nil, true, "with its full name")
+    H.same({ w.Button(), #w.Sent() - searched }, { "Buy 1", 0 }, "Buy is on, no search")
+    H.eq(w.Line():find("^Next: .*%[Gladius of the Gorilla%]") ~= nil, true, w.Line())
+    w.NoBrackets("the bar")
+end)
+
+H.test("a click on a listing whose name is loading buys it, under the row's name", function()
+    local w = Nameless()
+    w.Swords({ { 11, 500, 60 }, { 12, 520, 61 } })
+    w.ah.notLoaded[SWORD] = "never"
+    w.Show(Sword())
+    w.All()
+    H.eq(w.FM.BuyLineClick(w.FM.buyState.lines[2]), true, "(selected)")
+    w.Wait(3.6)
+    H.same({ w.Button(), w.Line() }, { "Buy 1", "Next: Gladius for 5s 20c" }, "its item waited for 3 s, then Buy is on")
+    w.Press()
+    w.Answered()
+    H.same(w.Bought(), { 12 }, "that one")
+    H.eq(w.Said("Bought Gladius for"), 1, "named")
+    w.NoBrackets("the bar")
+end)
+
+H.test("a variant's row: a listing without a name shows as loading, takes no click and is never bought; another variant it was", function()
+    local w = Nameless()
+    w.FM.LearnVariantKey(w.Key(60), "6660")
+    w.FM.LearnVariantKey(w.Key(61), "6661")
+    w.Swords({ { 11, 500, 61 }, { 12, 520, 60 } })
+    w.ah.notLoaded[SWORD] = "never"
+    w.Show({ key = tostring(SWORD), bonus = "6660", name = "Gladius of the Gorilla", need = 1, upTo = 600 })
+    w.Wait(4)
+    -- the answer of the variant's own key: that variant's, although its link has no name
+    H.same(w.Lines(), { { 12, "buy", "" } }, "its own key's answer")
+    for _, text in ipairs(w.Drawn()) do H.eq(text, "Gladius of the Gorilla", "drawn with the row's name") end
+    -- an answer that names no variant
+    w.All()
+    H.same(w.Lines(), { { 11, "loading", "loads" }, { 12, "loading", "loads" } }, "which is which is not known")
+    H.eq(w.Button(), "Buy (off)", "nothing to buy")
+    H.eq(w.FM.BuyLineClick(w.FM.buyState.lines[1]), false, "no click")
+    w.Wait(4)
+    w.Press()
+    H.eq(#w.Bids(), 0, "nothing bought")
+    local searched = #w.Sent()
+    w.ah.notLoaded[SWORD] = nil
+    w.ah.Run(1)
+    H.same({ w.Lines(), #w.Sent() - searched }, { { { 12, "buy", "" }, { "others", 1 } }, 0 }, "read again: the row's own and another variant's")
+    w.Wait(3)
+    w.Press()
+    w.Answered()
+    H.same(w.Bought(), { 12 }, "the row's variant, not the cheaper other one")
+    w.NoBrackets("the bar")
+end)
+
+H.test("an item that has no variants is bought although its links have no name, under the row's name", function()
+    local w = Nameless()
+    w.FM.Item(tostring(SWORD)).v = 0 -- (checked: none)
+    w.Swords({ { 11, 500 } })
+    w.ah.notLoaded[SWORD] = "never"
+    w.Show(Sword())
+    w.Wait(5)
+    H.same({ w.Lines(), w.Button(), w.Line() }, { { { 11, "buy", "" } }, "Buy 1", "Next: Gladius for 5s 0c" }, "nothing to tell apart")
+    w.Press()
+    w.Answered()
+    H.same(w.Bought(), { 11 }, "bought")
+    w.NoBrackets("the bar")
 end)
