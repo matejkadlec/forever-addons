@@ -61,22 +61,31 @@ function ns.OpenWeek(char, season)
         battleground = week.battleground, reward = week.reward }
 end
 
--- "3 Arathi Basin battles"
-function ns.WeekObjective(week)
-    return string_format(ns.L.WEEKLY_OBJECTIVES[week.kind], week.count, ns.L.BATTLEGROUNDS[week.battleground])
+-- "3 Arathi Basin battles"; with its progress (ns.QuestProgress) "1 of 3 Arathi Basin battles"
+function ns.WeekObjective(week, progress)
+    local count = progress and not progress.goals and string_format(ns.L.WEEKLY_PROGRESS, progress.have, progress.need)
+    return string_format(ns.L.WEEKLY_OBJECTIVES[week.kind], count or week.count, ns.L.BATTLEGROUNDS[week.battleground])
 end
 
--- For the chat: "week 4 is open (3 Arathi Basin battles): Wizzik Dustfizz, Gadgetzan, Tanaris (about 51.9, 27.2)". todo
--- colors the objective (ns.ToDo)
-function ns.WeekText(week, todo)
+-- For the chat: "week 4 is open (3 Arathi Basin battles): Wizzik Dustfizz, Gadgetzan, Tanaris (about 51.9, 27.2)", in the
+-- quest log "week 4 is not finished yet: 1 of 3 Arathi Basin battles". Only one the client calls finished names who takes
+-- it. todo colors the objective (ns.ToDo). progress (ns.QuestProgress) and goal, the client's own text of the objective
+-- for a week without a kind (ns.QuestGoal): of a week in the quest log, nil while the client does not tell them
+function ns.WeekText(week, todo, progress, goal)
     local L, place = ns.L, ns.VendorPlace(ns.QUEST_GIVERS[ns.WEEKLY_GIVER])
     if week.state == "ready" then
         return string_format(L.WEEKLY_READY, week.number, place)
+    elseif week.state == "on" then
+        local left = week.kind and ns.WeekObjective(week, progress) or goal
+        if not left then
+            return string_format(L.WEEKLY_ON_UNKNOWN, week.number)
+        end
+        local all = progress and progress.have >= progress.need
+        return string_format(all and L.WEEKLY_ON_ALL or L.WEEKLY_ON, week.number, (todo or ns.Plain)(left))
     elseif not week.kind then
-        return string_format(week.state == "on" and L.WEEKLY_ON_LOG or L.WEEKLY_OPEN_ONLY, week.number, place)
+        return string_format(L.WEEKLY_OPEN_ONLY, week.number, place)
     end
-    return string_format(week.state == "on" and L.WEEKLY_ON or L.WEEKLY_OPEN, week.number,
-        (todo or ns.Plain)(ns.WeekObjective(week)), place)
+    return string_format(L.WEEKLY_OPEN, week.number, (todo or ns.Plain)(ns.WeekObjective(week)), place)
 end
 
 -- For the Plan tab: "Field of Honor: week 8 is open (Quests tab)"

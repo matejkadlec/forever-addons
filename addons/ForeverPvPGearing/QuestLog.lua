@@ -5,6 +5,7 @@ local _, ns = ...
 
 local ipairs = ipairs
 local type = type
+local table_concat = table.concat
 local CreateFrame = CreateFrame
 local C_Timer = C_Timer
 
@@ -55,6 +56,19 @@ function ns.QuestProgress(quest)
         have = have + (goal.finished and 1 or 0)
     end
     return { have = have, need = #list, goals = true }
+end
+
+-- What a quest in the log asks for in the client's own words, as its quest log shows it ("0/200 Kill 200 players in
+-- Alterac Valley"); nil while the client does not tell it
+function ns.QuestGoal(quest)
+    local list = ns.Ask(C_QuestLog and C_QuestLog.GetQuestObjectives, quest)
+    local texts = {}
+    for _, goal in ipairs(type(list) == "table" and list or {}) do
+        if not ns.IsSecret(goal.text) and type(goal.text) == "string" and goal.text ~= "" then
+            texts[#texts + 1] = goal.text
+        end
+    end
+    return texts[1] and table_concat(texts, ", ") or nil
 end
 
 -- The reputation with a faction, all of it counted

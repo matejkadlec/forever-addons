@@ -73,7 +73,7 @@ The second tab of the window, made of the battlegrounds the AddOn has recorded f
 
 The third tab of the window has every PvP quest your character can take, for its faction and level. Each one says without a click what to do, who has it and where, what it pays and how it stands: to take, in your quest log (with how far you are), to hand in, or from when on you can take it.
 
-- **Field of Honor** are the ten weekly quests for level 60 of Wizzik Dustfizz in Gadgetzan. Each needs the one before it and opens with its week of the season; one you missed can still be done. Those you have done are one line, a click opens it. What weeks 9 and 10 ask for is not known yet. Take the quest before you play for it: only what you do after that counts
+- **Field of Honor** are the ten weekly quests for level 60 of Wizzik Dustfizz in Gadgetzan. Each needs the one before it and opens with its week of the season; one you missed can still be done. Those you have done are one line, a click opens it. What week 10 asks for is not known yet. Take the quest before you play for it: only what you do after that counts
 - **Marks for Honor** are the quests that take 3 marks of a battleground, or 3 of each, with how often your marks are enough
 - **The battlegrounds' own quests** of Alterac Valley, Arathi Basin and Darkspear Islands. One that follows another shows up when that one is done ("may need the level 50 quest" when you did that one at a lower level: whether it counts is not known), and one that needs a standing says which
 - **Done** at the bottom holds what you have finished. Click it to open it
@@ -154,7 +154,7 @@ Each can be turned off in the settings or with `/fpg alerts <name>`; `/fpg alert
 | `honor` | Your Honor reaches 90% of its cap (50 to 100% in the settings): what to buy now, or that nothing can be bought yet. Also when your Tarnished Undermine Reals reach the same share of theirs and something is worth buying for them |
 | `marks` | You have 28 or more of a mark (10 to 30 in the settings; you can carry 30), those in the bank included: how many you can hand in for how much Honor, or why not |
 | `rank` | You reached this week's cap of Rank Points |
-| `weekly` | At login while a [Field of Honor](#the-quests-tab) week is open to you |
+| `weekly` | At login while a [Field of Honor](#the-quests-tab) week is open to you: where to take it, what is left of it, or who takes it once it is finished |
 | `vendor` | The highlight of your aim in the vendor's window |
 
 In the chat, light blue is what is still missing or to do.
