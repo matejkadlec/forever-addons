@@ -1104,8 +1104,8 @@ function FM.AuctionsTooltipLines(tip, row, above)
             -- a repost's price and the sales rate are the item's, which mix its variants
             if row.undercut and not row.variants then
                 local repost = RepostAt(row)
-                if repost and repost.why then
-                    Line(tip, "Repost at", ORANGE .. FM.NO_PRICE[repost.why] .. ": hold|r")
+                if repost and repost.rule then
+                    Line(tip, "Repost at", ORANGE .. FM.NO_PRICE[repost.rule] .. ": hold|r")
                 elseif repost and repost.listAt then
                     Line(tip, "Repost at", Money(repost.listAt) .. GREY .. "  Selling's List at|r")
                 end

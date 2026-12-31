@@ -14,7 +14,7 @@ local SP = FM.SellParts
 local ORANGE, CUT, ARM_WAIT, LOW_SHARE, SINGLE_FLOOR, MOVED_WAIT, S = SP.ORANGE, SP.CUT, SP.ARM_WAIT, SP.LOW_SHARE, SP.SINGLE_FLOOR, SP.MOVED_WAIT, SP.S
 local IsNumber, VendorPays, Gold, Holdings, Held, Stack, Location = SP.IsNumber, SP.VendorPays, SP.Gold, SP.Holdings, SP.Held, SP.Stack, SP.Location
 local WHITE, YELLOW = SP.WHITE, SP.HEAD -- (the game's own yellow, as the column headings)
-local Kind, AskedSince, Deposit, ProfitOf, Row, HouseOwn, EstimateWhy = SP.Kind, SP.AskedSince, SP.Deposit, SP.ProfitOf, SP.Row, SP.HouseOwn, SP.EstimateWhy
+local Kind, AskedSince, Deposit, ProfitOf, Row, HouseOwn, EstimateWhy, WhyLine = SP.Kind, SP.AskedSince, SP.Deposit, SP.ProfitOf, SP.Row, SP.HouseOwn, SP.EstimateWhy, SP.WhyLine
 
 ---------------------------------------------------------------- the post bar
 
@@ -116,7 +116,7 @@ end
 -- The form of the selected row: all units, List at, its length; a price set (priceSet: typed, which typed tells, or a click
 -- on a listing), a length chosen (lengthSet) and a starting bid typed (bid, nil: none) keep until another row. The price and the length follow the row until its check is
 -- answered, then they stay (FRV-933); a price not set is the one of the form's length, by the row's prices of then (form.listing,
--- FM.SellListing's; none = why that length has none)
+-- FM.SellListing's; none = why the rule has none for that length and the price is the stand-in, FRV-1313)
 local function FillForm(row)
     local form = S.form
     local length = FM.GetSettings().tableSellLength
@@ -278,8 +278,7 @@ local function PostState()
     if max < 1 and FM.SellOnWay(id) > 0 then return "off", "Post", "Its units are on their way to the AH.", WHITE end
     if units < 1 or units > max then return "off", "Post", string_format("Units: 1 to %s.", FM.FormatCount(max)), YELLOW end
     if price < 1 then
-        return "off", "Post", check and "The AH did not answer: type a price."
-            or form.none and FM.NO_PRICE[form.none]:gsub("^n", "N") .. ": type one to post it." or "Type a price.", YELLOW
+        return "off", "Post", check and "The AH did not answer: type a price." or "Type a price.", YELLOW
     end
     if kind == "i" and price < SINGLE_FLOOR then
         return "off", "Post", "An item that does not stack needs at least 1s: the AH drops a cheaper post.", YELLOW
@@ -317,6 +316,8 @@ local function PostState()
         local old = PriceAge(form)
         return "post", "Post", "The AH did not answer" .. (old and ": this price is " .. old .. " old." or "."), ORANGE
     end
+    -- the price rule has none for this length, the price is the stand-in: posted by one click, with the reason beside it
+    if form.none then return "post", "Post", WhyLine(form.listing, form.none, price, duration), ORANGE end
     return "post", "Post", nil
 end
 FM.SellPostState = PostState -- for the tests

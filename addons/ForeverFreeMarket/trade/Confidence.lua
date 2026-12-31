@@ -8,6 +8,7 @@ local _, FM = ...
 --   FM.ConfidenceOf(i, hours)                      the calculation alone, plain numbers in, no game call
 --   FM.ConfidencePrices(key, units, opts)          the price to list at for 2, 8 and 24 hours with its Confidence (FRV-1021)
 --   FM.ConfidencePrice(key, units, hours, opts)    the same for one length
+--   FM.ConfidenceRefuses(key, price, units, hours, opts)  whether the mark or a low chance speaks against a price (FRV-1313)
 --   FM.ConfidenceReason(line)                      what lowers a price's Confidence the most, in words
 --   FM.ConfidenceWhy(line, chance)                 that reason where a text under a Confidence says it
 --   FM.ConfidenceMark(key, now)                    what it reads besides the item's records, to tell whether it changed
@@ -494,6 +495,15 @@ end
 function FM.ConfidencePrice(key, units, hours, opts)
     local lines = FM.ConfidencePrices(key, units, opts, hours)
     return lines and lines[hours]
+end
+
+-- What speaks against a price the rule did not name (Selling's stand-in, FRV-1313): "mark" = on an item answered within minutes
+-- more units of others stand near the cheapest price than buyers come in the hours (Ahead), "fair" = under 15%, nil = neither
+function FM.ConfidenceRefuses(key, price, units, hours, opts)
+    local m = opts.market or FM.ConfidenceMarket(key, opts.now or FM.Now())
+    if m.mark and Ahead(opts.ladder or m.known or {}, price, m.mark) > math_max(1, (m.perDay or 0) * hours / 24) then return "mark" end
+    local z, _, C = Sum(Inputs(m, price, units, opts))
+    return ChanceOf(z, C, hours) < PRICE.LEAST and "fair" or nil
 end
 
 -- A number a day as the reasons show it

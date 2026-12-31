@@ -5,8 +5,8 @@
 --   * List at and Length are the price rule's (FRV-1024): List at is the price of the row tooltip's line of that Length,
 --     never under "Sell at least" (1s for an item that does not stack) and never under your own cheapest auction, also with
 --     another seller at exactly your price (FRV-912); You get = all units after 5%
---   * a row the rule names no price for says why in List at; after a post the selection passes it by, a click selects it and
---     a typed price posts it
+--   * a row the rule names no price for has the stand-in's numbers (FRV-1313) and the reason in its tooltip and under the bar; after
+--     a post the selection passes it by, a click selects it: Post posts it, Check price stands where it loses money
 --   * the bar's Length follows the row's until you choose one, and its price is the one of that length; an answer that moves
 --     either stops Post for half a second
 --   * at the AH a selected row is searched once through the shared queue and priced from the answer (FRV-933): Post is off
@@ -253,14 +253,14 @@ H.test("sell tab: the row tooltip says how many of your units sold in the last 3
     H.eq(Tip(leather):find("Sold in the last 30 days:%s+9 of 12 %(75%%%)") ~= nil, true, Tip(leather))
 end)
 
-H.test("sell tab: never under your own cheapest auction, no price where the vendor pays more, a newer search wins", function()
+H.test("sell tab: never under your own cheapest auction, a price the vendor beats says so, a newer search wins", function()
     local FM, w = Load(BAGS())
     Snapshot(FM, LEATHER, { { 205, 100 } }, { { 150, 20 } })
     Snapshot(FM, SWORD, { { 40, 1 } })
     local leather = RowsByKey(FM)[tostring(LEATHER)]
     H.same({ leather.listAt, leather.src, leather.ownMin }, { 204, "ah", 150 }, "over yours, 1c under the others")
     local sword = RowsByKey(FM)[tostring(SWORD)]
-    H.same({ sword.listAt or "none", sword.youGet or "none", sword.why }, { "none", "none", "pays" }, "a vendor pays 3s: no price of 39c")
+    H.same({ sword.listAt, sword.youGet, sword.why }, { 100, 95, "vendor" }, "a vendor pays 3s: the 1s an auction must ask, and why")
     -- a search newer than the snapshot prices the row
     Lists(w, LEATHER, { { 190, 50 } })
     Searched(w, LEATHER)
@@ -491,7 +491,7 @@ H.test("sell tab: Selling tab length Automatic, 2, 8 or 24 hours for an item wit
         else
             H.eq(LengthLine(FM, leather), "Length:  " .. choice .. "h  Settings > Marketplace > Selling tab length", "why: " .. choice)
             -- the price is that length's: the 24h deposit of 9c a unit is more than the margin
-            H.eq(leather.listAt or leather.why, choice == "24" and "pays" or 204, "List at of " .. choice .. "h")
+            H.same({ leather.listAt, leather.why or "the rule's" }, { 204, choice == "24" and "pays" or "the rule's" }, "List at of " .. choice .. "h")
         end
     end
     s.tableSellLength = "a broken value"
@@ -540,16 +540,17 @@ H.test("sell tab: List at is the price of the tooltip's line of its Length, the 
     H.same(w.Calls("PostCommodity")[1].args, { LEATHER, 3, 25, row.lines[24].price }, "posted at it")
 end)
 
-H.test("sell tab: a row without a price says why, no post goes on to it, and it is posted at a typed price (FRV-1024)", function()
+H.test("sell tab: a commodity under its cost is filled in, red and checked; no post goes on to it, a typed price posts it (FRV-1024, FRV-1313)", function()
     local FM, w = Load({ { id = LEATHER, n = 25 }, { id = SWORD, n = 1 }, { id = LINEN, n = 20 } })
     FM.ahOpen = true
     Costs(FM, 300) -- more than the market pays
     Snapshot(FM, LEATHER, { { 205, 100 } })
     Snapshot(FM, SWORD, { { 5000, 1 } })
     Snapshot(FM, LINEN, { { 50, 100 } })
-    local col = FM.SELL_COLUMNS[3]
-    local function Over(id) return Plain(col.over(RowsByKey(FM)[tostring(id)]) or "none") end
-    H.same({ Over(LEATHER), Over(SWORD) }, { "no price that pays", "none" }, "in place of its numbers")
+    local function Cell(i, id) return FM.SELL_COLUMNS[i].text(RowsByKey(FM)[tostring(id)]) end
+    H.same({ Plain(Cell(3, LEATHER)), Cell(3, LEATHER):sub(1, 10), Cell(3, SWORD):find(ORANGE, 1, true) or "plain" }, { "2s 4c", ORANGE, "plain" },
+        "its numbers, List at in orange")
+    H.same({ Plain(Cell(5, LEATHER)), Cell(6, LEATHER):sub(1, 10) }, { Plain(FM.FormatMoney(4845)), "|cFFFF5555" }, "You get, and Profit in red")
     FM.TableRowsOf = function() -- (the leather between the two others)
         local rows = RowsByKey(FM)
         return { rows[tostring(SWORD)], rows[tostring(LEATHER)], rows[tostring(LINEN)] }
@@ -557,7 +558,7 @@ H.test("sell tab: a row without a price says why, no post goes on to it, and it 
     FM.SellSelect(tostring(SWORD))
     Answer(w, SWORD, { { 5000, 1 } })
     Click(w)
-    H.eq(FM.sellState.selected, tostring(LINEN), "the row after the sword's has no price: the one after it")
+    H.eq(FM.sellState.selected, tostring(LINEN), "the rule has no price for the row after the sword's: the one after it")
     Taken(w)
     Answer(w, LINEN, { { 50, 100 } })
     w.Run(1)
@@ -565,16 +566,88 @@ H.test("sell tab: a row without a price says why, no post goes on to it, and it 
     Click(w)
     Taken(w)
     H.eq(FM.sellState.selected ~= tostring(LEATHER), true, "nor is it the last one left")
-    -- selected by hand: off until a price is typed
+    -- selected by hand: filled in, and one click posts nothing
     FM.SellSelect(tostring(LEATHER))
     Answer(w, LEATHER, { { 205, 100 } })
     w.Run(1)
-    H.same({ FM.SellPostState() }, { "off", "Post", "No price that pays: type one to post it.", YELLOW }, "it waits for yours")
-    FM.sellState.form.price, FM.sellState.form.priceSet = 320, true
+    local kind, label, why = FM.SellPostState()
+    H.same({ kind, label, Plain(why), FM.sellState.form.price }, { "check", "Check price", "Under what it cost you (3s 0c each).", 204 }, "1c under the cheapest")
+    for duration = 1, 3 do
+        FM.sellState.form.duration, FM.sellState.form.lengthSet = duration, true
+        FM.SellPostState()
+        H.eq(FM.sellState.form.price, 204, "the same price for every length")
+    end
+    Click(w)
+    H.eq(#w.Calls("PostCommodity"), 1, "the click posts nothing")
+    FM.GetSettings().tableSellCheck = false
+    kind, label, why = FM.SellPostState()
+    H.same({ kind, label, Plain(why) }, { "post", "Post", "Under what it cost you (3s 0c each)." }, "Check price switched off: Post, the reason stays")
+    FM.GetSettings().tableSellCheck = true
+    FM.sellState.form.price, FM.sellState.form.priceSet, FM.sellState.form.typed = 320, true, true
     H.eq((FM.SellPostState()), "post", "a typed price")
     Click(w)
     local calls = w.Calls("PostCommodity")
     H.same({ #calls, calls[2].args[1], calls[2].args[4] }, { 2, LEATHER, 320 }, "posted at it")
+end)
+
+-- FRV-1313: the scenes of the ticket, an item sold per auction with its numbers of 31.12.2026
+local function Leggings(o)
+    local FM, w = Load({ { id = SWORD, n = o.units or 1 } })
+    FM.ahOpen = true
+    FM.HeldCost = function() return { held = o.units or 1, costUnit = o.cost, disenchant = o.gives, floor = (o.gives or o.cost) / 0.95 } end
+    FM.PaidBasis = function(_, n) return n, n * o.cost, 0 end
+    FM.Buyers = function() return { perDay = o.buyers } end
+    FM.AnsweredMark = function() return o.mark end
+    local market = FM.ConfidenceMarket
+    FM.ConfidenceMarket = function(...)
+        local m = market(...)
+        m.usual = o.usual or m.usual
+        return m
+    end
+    FM.AnsweredSeen = function(mark) return "others answer your price within minutes, seen " .. mark.hours .. "h ago" end
+    FM.AnsweredText = FM.AnsweredSeen
+    Snapshot(FM, SWORD, o.others)
+    FM.SellSelect(tostring(SWORD))
+    Answer(w, SWORD, o.others)
+    w.Run(1)
+    FM.SellPostState()
+    w.Run(1) -- (an answer that moved the price holds Post back for a moment)
+    return FM, w
+end
+local function State(FM)
+    local kind, label, why, color = FM.SellPostState()
+    return { kind, label, Plain(why), color }
+end
+
+H.test("sell tab: what disenchanting beats is filled in, says so and is posted at that price (FRV-1313)", function()
+    local FM, w = Leggings({ cost = 437800, gives = 570000, buyers = 6, others = { { 546200, 25 } } })
+    local row = RowsByKey(FM)[tostring(SWORD)]
+    H.same({ row.listAt, row.youGet, row.profit, row.why }, { 546199, 518889, 81089, "disenchant" }, "54g 61s 99c, 51g 88s 89c, 8g 10s 89c")
+    H.eq(FM.SELL_COLUMNS[6].text(row):find("|cFF33FF66", 1, true), 1, "Profit in green")
+    H.same(State(FM), { "post", "Post", "Disenchanting gives ~57g 0s 0c (an estimate), this price 51g 88s 89c after the cut.", ORANGE }, "the bar")
+    H.eq(FM.sellState.form.price, 546199, "the boxes")
+    local tip = {}
+    FM.SellTooltipLines({ AddDoubleLine = function() end, AddLine = function(_, l) tip[#tip + 1] = Plain(l) end }, row)
+    tip = table.concat(tip, "\n")
+    for _, text in ipairs({ "List at:  54g 61s 99c  1c under the cheapest auction of others", "Disenchanting gives ~57g", "8h: disenchanting gives more" }) do
+        H.eq(tip:find(text, 1, true) ~= nil, true, text .. " in: " .. tip)
+    end
+    Click(w)
+    H.eq(w.Calls("PostItem")[1].args[4], 546199, "posted at it")
+end)
+
+H.test("sell tab: a marked item and one with a low chance are filled in, the line names why (FRV-1313)", function()
+    local FM = Leggings({ cost = 100, buyers = 9, mark = { hours = 2, weight = 1 }, others = { { 20000, 18 } } })
+    H.eq(FM.sellState.form.price, 19999, "marked: filled in")
+    H.same(State(FM), { "post", "Post", "Others answer your price within minutes, seen 2h ago.", ORANGE }, "the mark")
+    FM = Leggings({ cost = 18500, units = 20, buyers = 0.01, usual = 2000, others = { { 20000, 1 } } })
+    H.eq(FM.sellState.form.price, 19999, "hardly a buyer: filled in")
+    H.same(State(FM), { "post", "Post", "Under 15% to sell within 8h at this price.", ORANGE }, "the chance")
+    -- a price typed, or a click on a listing, stays whatever a later answer brings
+    local form = FM.sellState.form
+    form.price, form.priceSet = 250000, true
+    FM.SellPostState()
+    H.same({ form.price, form.none or "none" }, { 250000, "none" }, "yours, without a reason")
 end)
 
 -- FRV-828: the bar's length follows the row's, which follows the price
@@ -1056,9 +1129,9 @@ H.test("sell tab: a variant nobody lists: its usual price, else an estimate from
     H.same({ RowsById(FM)[E_ID].listAt, RowsById(FM)[E_ID].src }, { 400, "own" }, "the feed's is your own: not undercut")
     Gear(FM, { { 1001, 399 } })
     H.same({ RowsById(FM)[E_ID].listAt, RowsById(FM)[E_ID].src }, { 398, "ah" }, "1c cheaper than yours: another seller's")
-    -- under what a vendor pays there is no price to list at
+    -- under what a vendor pays the row says so
     Gear(FM, { { 1001, 300 } })
-    H.same({ RowsById(FM)[E_ID].listAt or "none", RowsById(FM)[E_ID].why }, { "none", "pays" }, "others at 3s: the vendor pays as much")
+    H.same({ RowsById(FM)[E_ID].listAt, RowsById(FM)[E_ID].why }, { 299, "vendor" }, "others at 3s: the vendor pays as much")
 end)
 
 H.test("sell tab: the first part of a long answer without the variant leaves the snapshot's price; a full one ends it (FRV-744)", function()

@@ -320,6 +320,25 @@ H.test("cost section: the price lines say what is missing, and why the Confidenc
     H.eq(lines[4], "> its buyers are not known yet", "which the note says too")
 end)
 
+H.test("cost section: the lines say that disenchanting gives more only where the market pays what it cost (FRV-1313)", function()
+    local FM = Listed(1, { perDay = 40, usual = 20000, ladder = { { 20000, 9 } } })
+    local info = FM.CostInfo
+    local function With(gives, vendor)
+        FM.CostInfo = function(key)
+            local i = info(key)
+            i.disenchant, i.vendorPays, i.floor, i.floorKind = gives, vendor, gives / 0.95, "disenchant"
+            return i
+        end
+        local lines = Prices(FM, "3003")
+        return lines[2]
+    end
+    H.eq(With(30000), "8h: disenchanting gives more", "1g 90s after the cut, 1g it cost")
+    H.eq(With(30000, 25000), "8h: no price that pays", "a vendor pays more than the market too")
+    FM = Listed(1, { perDay = 40, usual = 8000, ladder = { { 8000, 9 } } })
+    info = FM.CostInfo
+    H.eq(With(30000), "8h: no price that pays", "the market is under its cost")
+end)
+
 H.test("cost section: an item answered within minutes says so under the prices, also over 50% (FRV-1023)", function()
     local FM, market = Listed(2, { perDay = 40, usual = 20000, ladder = { { 20000, 1 } } })
     FM.AnsweredText = function(mark) return "others answer your price within minutes, seen " .. mark.hours .. "h ago (counted until 12/26 14:00)" end
