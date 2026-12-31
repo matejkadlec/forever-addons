@@ -296,6 +296,19 @@ H.test("pool: a won auction's mail is a purchase, a commodity purchase's mail is
     H.eq(#r.pool.Ada.wait, 0, "nothing waits for Ada")
 end)
 
+-- FRV-1226: the purchases are read once per change of the log; a mail sets a line that is not the newest one
+H.test("pool: what you last bought an item at follows its mail, also when another purchase came after it", function()
+    local FM, env, _, r = Started()
+    FM.LogPurchase(PEARL, 20, 4000)
+    FM.LogPurchase(BRACERS, 1, 500)
+    H.eq(FM.LastBought(PEARL), 200, "the quote")
+    local record = { "Ada", "buyer", "Small Lustrous Pearl", "", FM.Enc(20), FM.Enc(3000), FM.Enc(3000), FM.Enc(0), FM.Enc(0) }
+    r.invoices[#r.invoices + 1] = FM.Stamp(env.clock) .. "," .. table.concat(record, ",") .. "," .. FM.Stamp(env.clock)
+    H.eq(FM.BuysPaid({ { sent = env.clock, list = "invoices", record = record } }), 1, "one line set")
+    H.eq(FM.LastBought(PEARL), 150, "what was paid")
+    H.eq(FM.LastBought(BRACERS), 500, "the other item as it was")
+end)
+
 -- FRV-914: the AH can take less than the quote a purchase was logged at. Its won mail says so before its units leave the
 -- mailbox, so the units still waiting cost what the mail says
 H.test("pool: units on their way cost what their mail says when the AH took less than the quote (FRV-914)", function()

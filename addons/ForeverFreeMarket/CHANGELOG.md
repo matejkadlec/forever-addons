@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.274.5
+## 1.274.6
 
 - **Item tooltips** appear faster, above all the first time you point at an item and on the rows of Items with Shift held. A new price, a purchase or a post still shows at once
 - **During a fight** the addon no longer reads the cooldowns of your items, it does so once when the fight is over. A minute after login it no longer holds up a frame while it checks the size of its saved data

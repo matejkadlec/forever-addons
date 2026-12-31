@@ -277,13 +277,15 @@ end
 -- Your newest purchase of an item in the last 30 days (this character's; a line without a character is its writer's,
 -- FM.BuyOwner, FRV-230): its price per unit, its units and its time, nil without one (the item tooltip's "You last
 -- bought it at", FRV-396). Read from the log once per change of it (FRV-1226: the log's table, its length and newest line tell,
--- as in trade/Crafts.lua), for all items: newest = { buys, n, line, char, of = { [key] = { unit, qty, t } } }
+-- and FM.buysVersion of lines set in place, trade/PurchaseMail.lua), for all items:
+-- newest = { buys, n, line, char, set, of = { [key] = { unit, qty, t } } }
 local newest
 function FM.LastBought(key)
     local buys, char = Buys(), FM.PlayerName()
     local since = FM.Now() - PAID_DAYS * 86400
     local n = #buys
-    if not newest or newest.buys ~= buys or newest.n ~= n or newest.line ~= buys[n] or newest.char ~= char then
+    if not newest or newest.buys ~= buys or newest.n ~= n or newest.line ~= buys[n] or newest.char ~= char
+        or newest.set ~= FM.buysVersion then
         local r, of = FM.R(), {}
         for i = n, 1, -1 do
             local t, k, q, cost, who = buys[i]:match("^(%d+),([^,]+),(%d+),(%d+),?([^,]*)$")
@@ -294,7 +296,7 @@ function FM.LastBought(key)
                 if who == "" or who == char then of[k] = { cost / q, q, t } end
             end
         end
-        newest = { buys = buys, n = n, line = buys[n], char = char, of = of }
+        newest = { buys = buys, n = n, line = buys[n], char = char, set = FM.buysVersion, of = of }
     end
     local last = newest.of[key]
     if not last or last[3] < since then return nil end
