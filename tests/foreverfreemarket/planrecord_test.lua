@@ -4,7 +4,8 @@
 --   * a change that only makes the plan faster gives the same text, in fixtures/plan_picks.txt
 --   * the market uses every part of a trial but a camp station's time (campstation_test.lua): units you hold, a vendor's, ladders
 --     that climb, a material counted at its price of the last hours, spare units of a run, one recipe's cooldown, a material
---     cheaper to buy, one that runs out, a pick with your max price
+--     cheaper to buy, one that runs out, a pick with your max price; beside the crafts a flip, and two crafts that are no pick:
+--     one that earns nothing, one with too little of a material listed
 --   * a trial has only the parts something was written into, and an empty part in its place is written by nobody
 -- A change that is meant to plan otherwise records it again and reads the fixture's diff:
 --   RECORD_PLAN=1 lua5.1 tests/run.lua tests/foreverfreemarket/planrecord_test.lua
@@ -20,6 +21,7 @@ local B = F.Base36
 local NOW_MINUTES = 400000
 local LEATHER, HIDE, PEARL, SCALE, SALT, DYE = "900", "901", "902", "903", "905", "906"
 local CURED, THREAD, BAR, PATCH, RARE = "910", "911", "912", "913", "914"
+local FLIP = "301"
 local MOONCLOTH = 18560 -- a recipe with a cooldown of its own (cooldowns_test.lua)
 
 -- { price of the last hours, the AH's ladder }
@@ -34,6 +36,8 @@ local MATERIALS = {
     [PATCH] = { 80, { { 80, 2000 } } },
     [RARE] = { 5000, { { 5000, 2 } } },
 }
+-- The flip: a few units far under the usual price
+local FLIP_USUAL, FLIP_LADDER = 10000, { { 4000, 2 }, { 6000, 3 }, { 10000, 55 } }
 local VENDOR = { [SALT] = 50, [DYE] = 35, [PEARL] = 380 }
 local OWNED = { [LEATHER] = 25, [HIDE] = 3, [CURED] = 2, [DYE] = 4, ["203"] = 1 }
 
@@ -72,6 +76,8 @@ local function Products()
         { "207", 1500, 90, 1, { Part(LEATHER, 6), Part(DYE, 2) } },
         { "208", 4100, 27, 1, { Part(HIDE, 2), Part(PEARL, 1) } },
         { "209", 24000, 27, 1, { Bar(1), Part(PEARL, 3) } },
+        { "210", 500, 60, 1, { Part(LEATHER, 10) } }, -- no pick: it earns nothing
+        { "211", 30000, 27, 1, { Part(SCALE, 10) } }, -- no pick: nine scales are listed
     }
 end
 
@@ -87,6 +93,14 @@ local function Records(price, sold)
         list[#list + 1] = table.concat(f, ",")
     end
     return table.concat(list, ";")
+end
+
+-- The Flip tab's row of the flip (trade/calc/FlipRule.lua)
+local function Flip(FM)
+    local st = { u72 = FLIP_USUAL, buyers = 108, listed72 = 60, swing = 0.3, fresh = true, conf = 0.8, floor = 100 }
+    local row = FM.FlipRule(FLIP_LADDER, st)
+    row.key, row.st, row.usual, row.qty, row.own, row.sold12 = FLIP, st, row.U, 60, 0, 54
+    return row
 end
 
 -- The market's plan with these settings, made on a new AddOn
@@ -113,6 +127,7 @@ local function Plan(settings)
             profit = sell * makes * 0.95 - cost, qty = 50, own = 0, sold12 = sold * 2, parts = parts }
         ladders[key], r.items[key] = { { sell, 50 } }, { d = Records(sell, math.ceil(sold / 3)) }
     end
+    ladders[FLIP], r.items[FLIP] = FLIP_LADDER, { d = Records(FLIP_USUAL, 27) }
     -- your own pick, its leather for at most 95 copper: what is not listed at that counts at it
     FM.SaveSetPick("207", { n = 40, from = "craft", added = true, prices = { [LEATHER] = 95 } })
     local view = { t = env.clock, Get = function(key)
@@ -121,7 +136,7 @@ local function Plan(settings)
         for i, level in ipairs(ladders[key]) do copy[i], qty = { level[1], level[2] }, qty + level[2] end
         return { ladder = copy, qty = qty, own = 0 }
     end }
-    local out, done = { crafts = crafts }, nil
+    local out, done = { crafts = crafts, flips = { Flip(FM) } }, nil
     FM.ComputePicks(out, { view = view, sources = { profs = {} }, now = env.clock, nowMinutes = NOW_MINUTES, set = FM.KeptSetPicks() },
         function(err) done = err or true end)
     env.FlushTimers()
@@ -186,7 +201,8 @@ H.test("plan record: the recorded market uses the parts of a trial", function()
     file:close()
     for what, part in pairs({ ["units you hold"] = "stock=%d", ["a vendor's"] = "vendor=%d", ["your max price, nothing listed at it"] = "short=%d",
         ["crafted on the way"] = "craft=%d", ["why it is crafted"] = "craftWhy={at=", ["why it is bought"] = "buyWhy={at=",
-        ["its cooldown"] = "cooldown=its cooldown is used", ["what ran out"] = "buyWhy={missing=" }) do
+        ["its cooldown"] = "cooldown=its cooldown is used", ["what ran out"] = "buyWhy={missing=",
+        ["a flip"] = "kind = flip" }) do
         H.eq(text:find(part) ~= nil, true, what)
     end
 end)

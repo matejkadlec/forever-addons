@@ -601,12 +601,59 @@ pick 9 unitCost = 2579.286111
 pick 9 unitProfit = 2323.663889
 pick 9 useStep = 1
 pick 9 waitListing = 29494.4493
+pick 10 amount = 5
+pick 10 amountEdit = true
+pick 10 amountStep = 1
+pick 10 batch = 5
+pick 10 brings = 20595.72309
+pick 10 buys = {1={ah=5 key=301 top=6000 } }
+pick 10 buysAt = 1791225600
+pick 10 chance = 0.9582009082
+pick 10 commodity = false
+pick 10 conf = 0.9582009082
+pick 10 deposit = 25
+pick 10 expected = 20595.72309
+pick 10 extra = true
+pick 10 flipKind = under
+pick 10 from = flip
+pick 10 goalFrom = 1791225600
+pick 10 held = 0
+pick 10 invest = 26000
+pick 10 key = 301
+pick 10 kind = flip
+pick 10 listAt = 9999
+pick 10 listHours = 8
+pick 10 listUnits = 5
+pick 10 mainKey = 301
+pick 10 mainTop = 6000
+pick 10 outNotes = 1
+pick 10 own = 0
+pick 10 profitAll = 20595.72309
+pick 10 profitNew = 20595.72309
+pick 10 profitUnits = 5
+pick 10 qty = 60
+pick 10 rank = 10
+pick 10 rate = 0.08771040255
+pick 10 reasons = {1={1=n 2=Not in the plan: its 3 picks earn more per gold put in. 3=|cFFFF9933 } 2={1=h 2=One listing 3=listing } 3={1=l 2=Strategy 3=Underpriced|cFF9D9D9D  cheap listings under the price that stays|r } 4={1=l 2=Buy 3=5 up to 60|cFFC7C7CFs|r 00|cFFEDA55Fc|r } 5={1=l 2=List at 3=99|cFFC7C7CFs|r 99|cFFEDA55Fc|r|cFF9D9D9D  next: 55 at 1|cFFFFD700g|r 0|cFFC7C7CFs|r 0|cFFEDA55Fc|r|r } 6={1=l 2=Deposit 3=25|cFFEDA55Fc|r|cFF9D9D9D  for 8h|r } 7={1=l 2=Worst case 3=1|cFFFFD700g|r 43|cFFC7C7CFs|r|cFF9D9D9D  nothing sells in 8h: later at 85%|r } 8={1=l 2=Profit per item 3=42|cFFC7C7CFs|r 99|cFFEDA55Fc|r|cFF9D9D9D  at the list price|r } 9={1=h 2=Market 3=market } 10={1=l 2=Usual price 3=1|cFFFFD700g|r 00|cFFC7C7CFs|r|cFF9D9D9D  the lower of 72h and 7 days|r } 11={1=l 2=Today 3=1|cFFFFD700g|r 00|cFFC7C7CFs|r } 12={1=l 2=Buyers 3=324 per day } 13={1=h 2=Room on the AH 3=room } 14={1=n 2=One listing sells about 18 (half of the 36 buyers of 8h) 3=|cFFFFFFFF } 15={1=n 2=The buy is every cheap unit under the listing that stays: 5 3=|cFFFFFFFF } 16={1=n 2=Your auctions were never read: open the Auction House once. Until then only what you posted in the last 24h counts. 3=|cFFFF9933 } 17={1=h 2=Confidence 3=conf } 18={1=n 2=96% at 99|cFFC7C7CFs|r 99|cFFEDA55Fc|r for 8h 3=|cFFFFFFFF } 19={1=n 2=Seen in the deep scan of 20:40, not confirmed yet: cheap listings go fast. While the AH is open FFM searches it within seconds. 3=|cFFFF9933 live=true } }
+pick 10 row = {U=10000 batch=18 chance=0.8 clear=9999 cost=26000 dep=699.93 expected=16496 hours=0 key=301 kind=under listed=60 next=10000 nextQty=55 own=0 promised=21495 qty=60 score=16496 sell=9999 sold12=54 st={buyers=108 conf=0.8 floor=100 fresh=true listed72=60 swing=0.3 u72=10000 } support=55 top=6000 units=5 usual=10000 wall=10000 worst=10871 }
+pick 10 score = 19734.84057
+pick 10 secs = 135
+pick 10 secsFixed = 105
+pick 10 secsGrow = 30
+pick 10 seenAt = 1791225600
+pick 10 snipeDyn = {div=5 other=0 spend=30000 v=9319.144619 }
+pick 10 sold12 = 54
+pick 10 steps = {1=buy 5 up to 60|cFFC7C7CFs|r 00|cFFEDA55Fc|r 2=list at 99|cFFC7C7CFs|r 99|cFFEDA55Fc|r for 8h }
+pick 10 unitCost = 5200
+pick 10 unitProfit = 4119.144619
+pick 10 wall = 9999
+pick 10 worst = 14345.9625
 pickLevels = {}
 pickBudget = 2700000
 pickSlots = 3
-pickWhy = {}
-pickRank = {201=5 202=7 203=4 204=2 205=6 206=8 207=1 208=9 209=3 }
-pickExtra = {201=true 202=true 203=true 205=true 206=true 208=true }
+pickWhy = {210=You hold materials for 2: sold back they bring 5|cFFC7C7CFs|r 61|cFFEDA55Fc|r a craft, crafted 4|cFFC7C7CFs|r 75|cFFEDA55Fc|r after the cut 211=no craft earns its margin with the materials on the AH now }
+pickRank = {201=5 202=7 203=4 204=2 205=6 206=8 207=1 208=9 209=3 301=10 }
+pickExtra = {201=true 202=true 203=true 205=true 206=true 208=true 301=true }
 pickPlan = 3
 pickNeed = 408505
 pickDeposits = 380
@@ -620,7 +667,7 @@ pickListings = nil
 pickStock = nil
 pickRecipes = nil
 pickEdit = nil
-pickOwned = {201={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 202={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 203={1=1 2=1 3=1 4=1 5=0 6=0 7=0 8=0 9={} } 204={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 205={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 206={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 207={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 208={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 209={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 900={1=25 2=25 3=25 4=25 5=0 6=0 7=0 8=0 9={} } 901={1=3 2=3 3=3 4=3 5=0 6=0 7=0 8=0 9={} } 902={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 903={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 905={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 906={1=4 2=4 3=4 4=4 5=0 6=0 7=0 8=0 9={} } 910={1=2 2=2 3=2 4=2 5=0 6=0 7=0 8=0 9={} } 911={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 912={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 913={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 914={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } }
+pickOwned = {201={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 202={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 203={1=1 2=1 3=1 4=1 5=0 6=0 7=0 8=0 9={} } 204={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 205={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 206={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 207={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 208={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 209={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 210={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 211={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 301={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 900={1=25 2=25 3=25 4=25 5=0 6=0 7=0 8=0 9={} } 901={1=3 2=3 3=3 4=3 5=0 6=0 7=0 8=0 9={} } 902={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 903={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 905={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 906={1=4 2=4 3=4 4=4 5=0 6=0 7=0 8=0 9={} } 910={1=2 2=2 3=2 4=2 5=0 6=0 7=0 8=0 9={} } 911={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 912={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 913={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 914={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } }
 pickFrozenNeed = 0
 pickNow = 1791225600
 pickCarry = nil
@@ -692,7 +739,7 @@ pick 1 profitUnits = 40
 pick 1 purchases = {1={ah=215 cost=20875 key=900 spent=20425 top=95 vendor=0 } 2={ah=0 key=906 spent=2660 vendor=76 } }
 pick 1 qty = 50
 pick 1 rank = 1
-pick 1 rate = 2.674020076
+pick 1 rate = 2.888271789
 pick 1 reasons = {1={1=s 2=recipe } 2={1=h 2=One listing 3=listing } 3={1=p 2=Make } 4={1=l 2=Deposit 3=2|cFFC7C7CFs|r 00|cFFEDA55Fc|r|cFF9D9D9D  for 8h|r } 5={1=l 2=Worst case per item 3=7|cFFC7C7CFs|r 98|cFFEDA55Fc|r|cFF9D9D9D  at 15|cFFC7C7CFs|r 00|cFFEDA55Fc|r|r } 6={1=s 2=materials } 7={1=s 2=result } 8={1=s 2=sell } 9={1=s 2=market } 10={1=h 2=Room on the AH 3=room } 11={1=n 2=Proven: 80 sold within 8h (?), units were left: one listing 60 (x 0.75) 3=|cFFFFFFFF } 12={1=n 2=C/24h 360, cap 90 (25%), you list 0 -> make 40 3=|cFFFFFFFF } 13={1=n 2=Your auctions were never read: open the Auction House once. Until then only what you posted in the last 24h counts. 3=|cFFFF9933 seen=0 } 14={1=h 2=Confidence 3=conf } 15={1=n 2=77% at 19|cFFC7C7CFs|r 08|cFFEDA55Fc|r for 8h 3=|cFFFFFFFF } }
 pick 1 row = {cost=430 craft={char=Tester learned=true makes=1 prof=lw profName=Leatherworking recipe=Recipe 207 } key=207 learned=true own=0 parts={1={key=900 n=6 src=ah unit=60 } 2={key=906 n=2 src=vendor unit=35 } } profit=995 qty=50 sell=1500 sold12=180 usual=1500 }
 pick 1 runs = 40
@@ -889,7 +936,7 @@ pick 4 profitUnits = 18
 pick 4 purchases = {1={ah=45 cost=55200 key=901 spent=63000 top=1400 vendor=0 } 2={ah=4 cost=6000 key=910 spent=5200 top=1300 vendor=0 } 3={ah=38 cost=4560 key=900 spent=4560 top=120 vendor=0 } 4={ah=0 key=905 spent=4200 vendor=84 } 5={ah=12 cost=720 key=911 spent=720 top=60 vendor=0 } 6={ah=0 key=906 spent=665 vendor=19 } }
 pick 4 qty = 50
 pick 4 rank = 4
-pick 4 rate = 4.318350685
+pick 4 rate = 4.986401861
 pick 4 reasons = {1={1=s 2=recipe } 2={1=h 2=One listing 3=listing } 3={1=p 2=Make } 4={1=l 2=You hold 3=1 in your bags, listed with them } 5={1=l 2=Deposit 3=90|cFFEDA55Fc|r|cFF9D9D9D  for 8h|r } 6={1=l 2=Worst case per item 3=49|cFFC7C7CFs|r 73|cFFEDA55Fc|r|cFF9D9D9D  at 98|cFFC7C7CFs|r 00|cFFEDA55Fc|r|r } 7={1=s 2=materials } 8={1=s 2=result } 9={1=s 2=sell } 10={1=s 2=market } 11={1=h 2=Room on the AH 3=room } 12={1=n 2=Proven: 24 sold within 8h (?), units were left: one listing 18 (x 0.75) 3=|cFFFFFFFF } 13={1=n 2=C/24h 108, cap 27 (25%), you list 0 -> make 17 3=|cFFFFFFFF } 14={1=n 2=Your auctions were never read: open the Auction House once. Until then only what you posted in the last 24h counts. 3=|cFFFF9933 seen=0 } 15={1=h 2=Confidence 3=conf } 16={1=n 2=76% at 1|cFFFFD700g|r 03|cFFC7C7CFs|r for 8h 3=|cFFFFFFFF } }
 pick 4 row = {cost=3840 craft={char=Tester learned=true makes=1 prof=lw profName=Leatherworking recipe=Recipe 203 } key=203 learned=true own=0 parts={1={key=910 makes=1 n=2 parts={1={key=901 n=1 src=ah unit=1000 } 2={key=905 n=3 src=vendor unit=50 } } recipe=Cured Hide secs=3 src=craft unit=1300 } 2={key=911 makes=3 n=4 parts={1={key=900 n=2 src=ah unit=60 } 2={key=906 n=1 src=vendor unit=35 } } recipe=Thread secs=2 src=craft unit=60 } 3={key=901 n=1 src=ah unit=1000 } } profit=5470 qty=50 sell=9800 sold12=54 usual=9800 }
 pick 4 runs = 17
@@ -910,348 +957,394 @@ pick 4 unitCost = 4336.554902
 pick 4 unitProfit = 5459.845098
 pick 4 useStep = 1
 pick 4 waitListing = 74915.41824
-pick 5 amount = 28
+pick 5 amount = 5
 pick 5 amountEdit = true
-pick 5 amountStep = 2
-pick 5 base = 0
-pick 5 batch = 28
-pick 5 brings = 62419.22614
-pick 5 buyStep = 1
-pick 5 buyTools = {}
-pick 5 buys = {1={ah=224 key=900 top=200 } 2={ah=28 key=901 top=1400 } }
-pick 5 campSecs = {}
+pick 5 amountStep = 1
+pick 5 batch = 5
+pick 5 brings = 20595.72309
+pick 5 buys = {1={ah=5 key=301 top=6000 } }
+pick 5 buysAt = 1791225600
+pick 5 chance = 0.9582009082
 pick 5 commodity = false
-pick 5 conf = 0.7443557024
-pick 5 craftedHeld = 0
-pick 5 crafters = {1={char=Tester current=true learned=true name=Tester prof=Leatherworking } }
-pick 5 demand = {perDay=168 sold72=0 }
-pick 5 deposit = 140
-pick 5 expected = 62419.22614
-pick 5 from = craft
+pick 5 conf = 0.9582009082
+pick 5 deposit = 25
+pick 5 expected = 20595.72309
+pick 5 flipKind = under
+pick 5 from = flip
 pick 5 goalFrom = 1791225600
 pick 5 held = 0
-pick 5 heldOwn = 0
-pick 5 invest = 76440
-pick 5 key = 201
-pick 5 kind = craft
-pick 5 learned = true
-pick 5 listAt = 6028
+pick 5 invest = 26000
+pick 5 key = 301
+pick 5 kind = flip
+pick 5 listAt = 9999
 pick 5 listHours = 8
-pick 5 listUnits = 28
-pick 5 made = 28
-pick 5 mainKey = 900
-pick 5 mainTop = 200
-pick 5 makeStep = 2
-pick 5 makes = 1
-pick 5 marketAt = 5200
-pick 5 matRuns = 28
-pick 5 mats = {900={ah=224 own=25 taken={1={n=25 rank=1 } } top=200 } 901={ah=28 own=3 taken={1={n=3 rank=2 } } top=1400 } 905={own=0 vendor=140 vendorUnit=50 } 910={craft=28 craftWhy={at=1550 vs=1700 } own=2 taken={1={n=2 rank=4 } } } }
+pick 5 listUnits = 5
+pick 5 mainKey = 301
+pick 5 mainTop = 6000
 pick 5 own = 0
-pick 5 planAt = 1791225600
-pick 5 prof = lw
-pick 5 profitAll = 83904.8
-pick 5 profitNew = 83904.8
-pick 5 profitUnits = 28
-pick 5 purchases = {1={ah=224 cost=30240 key=900 spent=44800 top=200 vendor=0 } 2={ah=28 cost=39200 key=901 spent=39200 top=1400 vendor=0 } 3={ah=0 key=905 spent=7000 vendor=140 } }
-pick 5 qty = 50
+pick 5 profitAll = 20595.72309
+pick 5 profitNew = 20595.72309
+pick 5 profitUnits = 5
+pick 5 qty = 60
 pick 5 rank = 5
-pick 5 rate = 2.946447653
-pick 5 reasons = {1={1=s 2=recipe } 2={1=h 2=One listing 3=listing } 3={1=p 2=Make } 4={1=l 2=Deposit 3=1|cFFC7C7CFs|r 40|cFFEDA55Fc|r|cFF9D9D9D  for 8h|r } 5={1=l 2=Worst case per item 3=22|cFFC7C7CFs|r 10|cFFEDA55Fc|r|cFF9D9D9D  at 52|cFFC7C7CFs|r 00|cFFEDA55Fc|r|r } 6={1=s 2=materials } 7={1=s 2=result } 8={1=s 2=sell } 9={1=s 2=market } 10={1=h 2=Room on the AH 3=room } 11={1=n 2=Proven: 37 sold within 8h (?), units were left: one listing 28 (x 0.75) 3=|cFFFFFFFF } 12={1=n 2=C/24h 160, cap 40 (25%), you list 0 -> make 28 3=|cFFFFFFFF } 13={1=n 2=Your auctions were never read: open the Auction House once. Until then only what you posted in the last 24h counts. 3=|cFFFF9933 seen=0 } 14={1=h 2=Confidence 3=conf } 15={1=n 2=74% at 60|cFFC7C7CFs|r 28|cFFEDA55Fc|r for 8h 3=|cFFFFFFFF } }
-pick 5 row = {cost=1880 craft={char=Tester learned=true makes=1 prof=lw profName=Leatherworking recipe=Recipe 201 } key=201 learned=true own=0 parts={1={key=900 n=8 src=ah unit=60 } 2={key=910 makes=1 n=1 parts={1={key=901 n=1 src=ah unit=1000 } 2={key=905 n=3 src=vendor unit=50 } } recipe=Cured Hide secs=3 src=craft unit=1300 } 3={key=905 n=2 src=vendor unit=50 } } profit=3060 qty=50 sell=5200 sold12=80 usual=5200 }
-pick 5 runs = 28
-pick 5 score = 46462.10692
-pick 5 secs = 896
-pick 5 secsFixed = 280
-pick 5 secsGrow = 616
-pick 5 shopping = {1=900 2=901 }
-pick 5 since = 1791225600
-pick 5 snipeDyn = {div=28 earned=0 other=7000 spend=84000 units=28 v=5726.6 }
-pick 5 sold12 = 80
-pick 5 steps = {1=buy 224 item:900 up to 2|cFFC7C7CFs|r 00|cFFEDA55Fc|r (+2 more) 2=make 28 3=list at 60|cFFC7C7CFs|r 28|cFFEDA55Fc|r for 8h }
-pick 5 target = 28
-pick 5 took = {deposit=140 held=0 invest=76440 made={} stock={} used={900=224 901=28 } }
-pick 5 toolCost = 0
-pick 5 toolsToBuy = {}
-pick 5 unitCost = 2730
-pick 5 unitProfit = 2996.6
-pick 5 waitListing = 62419.22614
-pick 6 amount = 5
+pick 5 rate = 3.948809677
+pick 5 reasons = {1={1=h 2=One listing 3=listing } 2={1=l 2=Strategy 3=Underpriced|cFF9D9D9D  cheap listings under the price that stays|r } 3={1=l 2=Buy 3=5 up to 60|cFFC7C7CFs|r 00|cFFEDA55Fc|r } 4={1=l 2=List at 3=99|cFFC7C7CFs|r 99|cFFEDA55Fc|r|cFF9D9D9D  next: 55 at 1|cFFFFD700g|r 0|cFFC7C7CFs|r 0|cFFEDA55Fc|r|r } 5={1=l 2=Deposit 3=25|cFFEDA55Fc|r|cFF9D9D9D  for 8h|r } 6={1=l 2=Worst case 3=1|cFFFFD700g|r 43|cFFC7C7CFs|r|cFF9D9D9D  nothing sells in 8h: later at 85%|r } 7={1=l 2=Profit per item 3=42|cFFC7C7CFs|r 99|cFFEDA55Fc|r|cFF9D9D9D  at the list price|r } 8={1=h 2=Market 3=market } 9={1=l 2=Usual price 3=1|cFFFFD700g|r 00|cFFC7C7CFs|r|cFF9D9D9D  the lower of 72h and 7 days|r } 10={1=l 2=Today 3=1|cFFFFD700g|r 00|cFFC7C7CFs|r } 11={1=l 2=Buyers 3=324 per day } 12={1=h 2=Room on the AH 3=room } 13={1=n 2=One listing sells about 18 (half of the 36 buyers of 8h) 3=|cFFFFFFFF } 14={1=n 2=The buy is every cheap unit under the listing that stays: 5 3=|cFFFFFFFF } 15={1=n 2=Your auctions were never read: open the Auction House once. Until then only what you posted in the last 24h counts. 3=|cFFFF9933 } 16={1=h 2=Confidence 3=conf } 17={1=n 2=96% at 99|cFFC7C7CFs|r 99|cFFEDA55Fc|r for 8h 3=|cFFFFFFFF } 18={1=n 2=Seen in the deep scan of 20:40, not confirmed yet: cheap listings go fast. While the AH is open FFM searches it within seconds. 3=|cFFFF9933 live=true } }
+pick 5 row = {U=10000 batch=18 chance=0.8 clear=9999 cost=26000 dep=699.93 expected=16496 hours=0 key=301 kind=under listed=60 next=10000 nextQty=55 own=0 promised=21495 qty=60 score=16496 sell=9999 sold12=54 st={buyers=108 conf=0.8 floor=100 fresh=true listed72=60 swing=0.3 u72=10000 } support=55 top=6000 units=5 usual=10000 wall=10000 worst=10871 }
+pick 5 score = 19734.84057
+pick 5 secs = 135
+pick 5 secsFixed = 105
+pick 5 secsGrow = 30
+pick 5 seenAt = 1791225600
+pick 5 snipeDyn = {div=5 other=0 spend=30000 v=9319.144619 }
+pick 5 sold12 = 54
+pick 5 steps = {1=buy 5 up to 60|cFFC7C7CFs|r 00|cFFEDA55Fc|r 2=list at 99|cFFC7C7CFs|r 99|cFFEDA55Fc|r for 8h }
+pick 5 took = {deposit=25 held=0 invest=26000 made={} stock={} used={301=5 } }
+pick 5 unitCost = 5200
+pick 5 unitProfit = 4119.144619
+pick 5 wall = 9999
+pick 5 worst = 14345.9625
+pick 6 amount = 28
 pick 6 amountEdit = true
 pick 6 amountStep = 2
 pick 6 base = 0
-pick 6 batch = 5
-pick 6 brings = 33493.45167
+pick 6 batch = 28
+pick 6 brings = 62419.22614
 pick 6 buyStep = 1
 pick 6 buyTools = {}
-pick 6 buys = {1={ah=2 key=914 top=5000 } 2={ah=9 key=903 top=700 } }
+pick 6 buys = {1={ah=224 key=900 top=200 } 2={ah=28 key=901 top=1400 } }
 pick 6 campSecs = {}
 pick 6 commodity = false
-pick 6 conf = 0.8101919622
+pick 6 conf = 0.7443557024
 pick 6 craftedHeld = 0
 pick 6 crafters = {1={char=Tester current=true learned=true name=Tester prof=Leatherworking } }
-pick 6 demand = {perDay=108 sold72=0 }
-pick 6 deposit = 25
-pick 6 expected = 33493.45167
+pick 6 demand = {perDay=168 sold72=0 }
+pick 6 deposit = 140
+pick 6 expected = 62419.22614
 pick 6 from = craft
 pick 6 goalFrom = 1791225600
 pick 6 held = 0
 pick 6 heldOwn = 0
-pick 6 invest = 18200
-pick 6 key = 206
+pick 6 invest = 76440
+pick 6 key = 201
 pick 6 kind = craft
 pick 6 learned = true
-pick 6 listAt = 12536
+pick 6 listAt = 6028
 pick 6 listHours = 8
-pick 6 listUnits = 5
-pick 6 made = 5
-pick 6 mainKey = 914
-pick 6 mainTop = 5000
+pick 6 listUnits = 28
+pick 6 made = 28
+pick 6 mainKey = 900
+pick 6 mainTop = 200
 pick 6 makeStep = 2
 pick 6 makes = 1
-pick 6 marketAt = 11000
-pick 6 matRuns = 5
-pick 6 mats = {902={own=0 vendor=5 vendorUnit=380 } 903={ah=9 own=0 top=700 } 914={ah=2 buyWhy={missing=903 } craft=3 craftWhy={at=2100 vs=5000 } own=0 top=5000 } }
+pick 6 marketAt = 5200
+pick 6 matRuns = 28
+pick 6 mats = {900={ah=224 own=25 taken={1={n=25 rank=1 } } top=200 } 901={ah=28 own=3 taken={1={n=3 rank=2 } } top=1400 } 905={own=0 vendor=140 vendorUnit=50 } 910={craft=28 craftWhy={at=1550 vs=1700 } own=2 taken={1={n=2 rank=4 } } } }
 pick 6 own = 0
 pick 6 planAt = 1791225600
 pick 6 prof = lw
-pick 6 profitAll = 41346
-pick 6 profitNew = 41346
-pick 6 profitUnits = 5
-pick 6 purchases = {1={ah=2 cost=10000 key=914 spent=10000 top=5000 vendor=0 } 2={ah=9 cost=6300 key=903 spent=6300 top=700 vendor=0 } 3={ah=0 key=902 spent=1900 vendor=5 } }
+pick 6 profitAll = 83904.8
+pick 6 profitNew = 83904.8
+pick 6 profitUnits = 28
+pick 6 purchases = {1={ah=224 cost=30240 key=900 spent=44800 top=200 vendor=0 } 2={ah=28 cost=39200 key=901 spent=39200 top=1400 vendor=0 } 3={ah=0 key=905 spent=7000 vendor=140 } }
 pick 6 qty = 50
 pick 6 rank = 6
-pick 6 rate = 1.876992389
-pick 6 reasons = {1={1=s 2=recipe } 2={1=h 2=One listing 3=listing } 3={1=p 2=Make } 4={1=l 2=Deposit 3=25|cFFEDA55Fc|r|cFF9D9D9D  for 8h|r } 5={1=l 2=Worst case per item 3=68|cFFC7C7CFs|r 10|cFFEDA55Fc|r|cFF9D9D9D  at 1|cFFFFD700g|r 10|cFFC7C7CFs|r|r } 6={1=n 2=Stops there: no more materials at a usable price. 3=|cFF9D9D9D } 7={1=s 2=materials } 8={1=s 2=result } 9={1=s 2=sell } 10={1=s 2=market } 11={1=h 2=Room on the AH 3=room } 12={1=n 2=Proven: 24 sold within 8h (?), units were left: one listing 18 (x 0.75) 3=|cFFFFFFFF } 13={1=n 2=C/24h 108, cap 27 (25%), you list 0 -> make 5 3=|cFFFFFFFF } 14={1=n 2=Your auctions were never read: open the Auction House once. Until then only what you posted in the last 24h counts. 3=|cFFFF9933 seen=0 } 15={1=h 2=Confidence 3=conf } 16={1=n 2=81% at 1|cFFFFD700g|r 25|cFFC7C7CFs|r for 8h 3=|cFFFFFFFF } }
-pick 6 row = {cost=5250 craft={char=Tester learned=true makes=1 prof=lw profName=Leatherworking recipe=Recipe 206 } key=206 learned=true own=0 parts={1={key=914 makes=1 n=1 parts={1={key=903 n=3 src=ah unit=700 } } recipe=Rare Scale secs=3 src=craft unit=5000 } 2={key=902 n=1 src=vendor unit=250 } } profit=5200 qty=50 sell=11000 sold12=54 usual=11000 }
-pick 6 runs = 5
-pick 6 score = 27136.12533
-pick 6 secs = 390
+pick 6 rate = 2.963853488
+pick 6 reasons = {1={1=s 2=recipe } 2={1=h 2=One listing 3=listing } 3={1=p 2=Make } 4={1=l 2=Deposit 3=1|cFFC7C7CFs|r 40|cFFEDA55Fc|r|cFF9D9D9D  for 8h|r } 5={1=l 2=Worst case per item 3=22|cFFC7C7CFs|r 10|cFFEDA55Fc|r|cFF9D9D9D  at 52|cFFC7C7CFs|r 00|cFFEDA55Fc|r|r } 6={1=s 2=materials } 7={1=s 2=result } 8={1=s 2=sell } 9={1=s 2=market } 10={1=h 2=Room on the AH 3=room } 11={1=n 2=Proven: 37 sold within 8h (?), units were left: one listing 28 (x 0.75) 3=|cFFFFFFFF } 12={1=n 2=C/24h 160, cap 40 (25%), you list 0 -> make 28 3=|cFFFFFFFF } 13={1=n 2=Your auctions were never read: open the Auction House once. Until then only what you posted in the last 24h counts. 3=|cFFFF9933 seen=0 } 14={1=h 2=Confidence 3=conf } 15={1=n 2=74% at 60|cFFC7C7CFs|r 28|cFFEDA55Fc|r for 8h 3=|cFFFFFFFF } }
+pick 6 row = {cost=1880 craft={char=Tester learned=true makes=1 prof=lw profName=Leatherworking recipe=Recipe 201 } key=201 learned=true own=0 parts={1={key=900 n=8 src=ah unit=60 } 2={key=910 makes=1 n=1 parts={1={key=901 n=1 src=ah unit=1000 } 2={key=905 n=3 src=vendor unit=50 } } recipe=Cured Hide secs=3 src=craft unit=1300 } 3={key=905 n=2 src=vendor unit=50 } } profit=3060 qty=50 sell=5200 sold12=80 usual=5200 }
+pick 6 runs = 28
+pick 6 score = 46462.10692
+pick 6 secs = 896
 pick 6 secsFixed = 280
-pick 6 secsGrow = 110
-pick 6 shopping = {1=914 2=903 }
+pick 6 secsGrow = 616
+pick 6 shopping = {1=900 2=901 }
 pick 6 since = 1791225600
-pick 6 snipeDyn = {div=5 earned=0 other=1900 spend=16300 units=5 v=11909.2 }
-pick 6 sold12 = 54
-pick 6 steps = {1=buy 2 item:914 up to 50|cFFC7C7CFs|r 00|cFFEDA55Fc|r (+2 more) 2=make 5 3=list at 1|cFFFFD700g|r 25|cFFC7C7CFs|r for 8h }
-pick 6 stopWhy = materials
-pick 6 target = 5
-pick 6 took = {deposit=25 held=0 invest=18200 made={} stock={} used={903=9 914=2 } }
+pick 6 snipeDyn = {div=28 earned=0 other=7000 spend=84000 units=28 v=5726.6 }
+pick 6 sold12 = 80
+pick 6 steps = {1=buy 224 item:900 up to 2|cFFC7C7CFs|r 00|cFFEDA55Fc|r (+2 more) 2=make 28 3=list at 60|cFFC7C7CFs|r 28|cFFEDA55Fc|r for 8h }
+pick 6 target = 28
+pick 6 took = {deposit=140 held=0 invest=76440 made={} stock={} used={900=224 901=28 } }
 pick 6 toolCost = 0
 pick 6 toolsToBuy = {}
-pick 6 unitCost = 3640
-pick 6 unitProfit = 8269.2
-pick 6 waitListing = 33493.45167
-pick 7 amount = 40
+pick 6 unitCost = 2730
+pick 6 unitProfit = 2996.6
+pick 6 waitListing = 62419.22614
+pick 7 amount = 5
 pick 7 amountEdit = true
-pick 7 amountStep = 3
+pick 7 amountStep = 2
 pick 7 base = 0
-pick 7 batch = 40
-pick 7 brings = 47059.13412
-pick 7 buyStep = 2
+pick 7 batch = 5
+pick 7 brings = 33493.45167
+pick 7 buyStep = 1
 pick 7 buyTools = {}
-pick 7 buys = {1={ah=37 key=902 top=300 } 2={ah=115 key=900 top=120 } 3={ah=12 key=911 top=60 } }
+pick 7 buys = {1={ah=2 key=914 top=5000 } 2={ah=9 key=903 top=700 } }
 pick 7 campSecs = {}
 pick 7 commodity = false
-pick 7 conf = 0.7490026579
+pick 7 conf = 0.8101919622
 pick 7 craftedHeld = 0
 pick 7 crafters = {1={char=Tester current=true learned=true name=Tester prof=Leatherworking } }
-pick 7 demand = {perDay=240 sold72=0 }
-pick 7 deposit = 200
-pick 7 expected = 47059.13412
-pick 7 extra = true
+pick 7 demand = {perDay=108 sold72=0 }
+pick 7 deposit = 25
+pick 7 expected = 33493.45167
 pick 7 from = craft
 pick 7 goalFrom = 1791225600
 pick 7 held = 0
 pick 7 heldOwn = 0
-pick 7 invest = 40740
-pick 7 key = 202
+pick 7 invest = 18200
+pick 7 key = 206
 pick 7 kind = craft
 pick 7 learned = true
-pick 7 listAt = 2763
+pick 7 listAt = 12536
 pick 7 listHours = 8
-pick 7 listUnits = 40
-pick 7 made = 40
-pick 7 mainKey = 900
-pick 7 mainTop = 120
-pick 7 makeStep = 3
+pick 7 listUnits = 5
+pick 7 made = 5
+pick 7 mainKey = 914
+pick 7 mainTop = 5000
+pick 7 makeStep = 2
 pick 7 makes = 1
-pick 7 marketAt = 2300
-pick 7 matRuns = 40
-pick 7 mats = {900={ah=115 own=25 stock=25 top=120 where=bags } 902={ah=37 own=0 top=300 vendor=43 vendorUnit=380 } 906={own=4 stock=4 vendor=6 vendorUnit=35 where=bags } 911={ah=12 buyWhy={at=78.33333333 secs=0.6666666667 vs=60 } craft=30 craftWhy={at=91.66666667 vs=150 } own=0 top=60 } }
-pick 7 outNotes = 1
+pick 7 marketAt = 11000
+pick 7 matRuns = 5
+pick 7 mats = {902={own=0 vendor=5 vendorUnit=380 } 903={ah=9 own=0 top=700 } 914={ah=2 buyWhy={missing=903 } craft=3 craftWhy={at=2100 vs=5000 } own=0 top=5000 } }
 pick 7 own = 0
 pick 7 planAt = 1791225600
 pick 7 prof = lw
-pick 7 profitAll = 62896.08333
-pick 7 profitNew = 62896.08333
-pick 7 profitUnits = 40
-pick 7 purchases = {1={ah=37 cost=11470 key=902 spent=27440 top=300 vendor=43 } 2={ah=115 cost=12000 key=900 spent=13800 top=120 vendor=0 } 3={ah=12 cost=720 key=911 spent=720 top=60 vendor=0 } 4={ah=0 key=906 spent=210 vendor=6 } }
+pick 7 profitAll = 41346
+pick 7 profitNew = 41346
+pick 7 profitUnits = 5
+pick 7 purchases = {1={ah=2 cost=10000 key=914 spent=10000 top=5000 vendor=0 } 2={ah=9 cost=6300 key=903 spent=6300 top=700 vendor=0 } 3={ah=0 key=902 spent=1900 vendor=5 } }
 pick 7 qty = 50
 pick 7 rank = 7
-pick 7 rate = 3.103361984
-pick 7 reasons = {1={1=n 2=Not in the plan: its 6 picks earn more for the gold and the time put in. 3=|cFFFF9933 } 2={1=s 2=recipe } 3={1=h 2=One listing 3=listing } 4={1=p 2=Make } 5={1=l 2=Deposit 3=2|cFFC7C7CFs|r 00|cFFEDA55Fc|r|cFF9D9D9D  for 8h|r } 6={1=l 2=Worst case per item 3=11|cFFC7C7CFs|r 33|cFFEDA55Fc|r|cFF9D9D9D  at 23|cFFC7C7CFs|r 00|cFFEDA55Fc|r|r } 7={1=s 2=materials } 8={1=s 2=result } 9={1=s 2=sell } 10={1=s 2=market } 11={1=h 2=Room on the AH 3=room } 12={1=n 2=Proven: 53 sold within 8h (?), units were left: one listing 40 (x 0.75) 3=|cFFFFFFFF } 13={1=n 2=C/24h 240, cap 60 (25%), you list 0 -> make 40 3=|cFFFFFFFF } 14={1=n 2=Your auctions were never read: open the Auction House once. Until then only what you posted in the last 24h counts. 3=|cFFFF9933 seen=0 } 15={1=h 2=Confidence 3=conf } 16={1=n 2=75% at 27|cFFC7C7CFs|r 63|cFFEDA55Fc|r for 8h 3=|cFFFFFFFF } }
-pick 7 row = {cost=740 craft={char=Tester learned=true makes=1 prof=lw profName=Leatherworking recipe=Recipe 202 } key=202 learned=true own=0 parts={1={key=902 n=2 src=vendor unit=250 } 2={key=911 makes=3 n=1 parts={1={key=900 n=2 src=ah unit=60 } 2={key=906 n=1 src=vendor unit=35 } } recipe=Thread secs=2 src=craft unit=60 } 3={key=900 n=3 src=ah unit=60 } } profit=1445 qty=50 sell=2300 sold12=120 usual=2300 }
-pick 7 runs = 40
-pick 7 score = 35247.41654
-pick 7 secs = 1146.666667
-pick 7 secsFixed = 360
-pick 7 secsGrow = 786.6666667
-pick 7 shopping = {1=902 2=900 3=911 }
+pick 7 rate = 1.888479544
+pick 7 reasons = {1={1=s 2=recipe } 2={1=h 2=One listing 3=listing } 3={1=p 2=Make } 4={1=l 2=Deposit 3=25|cFFEDA55Fc|r|cFF9D9D9D  for 8h|r } 5={1=l 2=Worst case per item 3=68|cFFC7C7CFs|r 10|cFFEDA55Fc|r|cFF9D9D9D  at 1|cFFFFD700g|r 10|cFFC7C7CFs|r|r } 6={1=n 2=Stops there: no more materials at a usable price. 3=|cFF9D9D9D } 7={1=s 2=materials } 8={1=s 2=result } 9={1=s 2=sell } 10={1=s 2=market } 11={1=h 2=Room on the AH 3=room } 12={1=n 2=Proven: 24 sold within 8h (?), units were left: one listing 18 (x 0.75) 3=|cFFFFFFFF } 13={1=n 2=C/24h 108, cap 27 (25%), you list 0 -> make 5 3=|cFFFFFFFF } 14={1=n 2=Your auctions were never read: open the Auction House once. Until then only what you posted in the last 24h counts. 3=|cFFFF9933 seen=0 } 15={1=h 2=Confidence 3=conf } 16={1=n 2=81% at 1|cFFFFD700g|r 25|cFFC7C7CFs|r for 8h 3=|cFFFFFFFF } }
+pick 7 row = {cost=5250 craft={char=Tester learned=true makes=1 prof=lw profName=Leatherworking recipe=Recipe 206 } key=206 learned=true own=0 parts={1={key=914 makes=1 n=1 parts={1={key=903 n=3 src=ah unit=700 } } recipe=Rare Scale secs=3 src=craft unit=5000 } 2={key=902 n=1 src=vendor unit=250 } } profit=5200 qty=50 sell=11000 sold12=54 usual=11000 }
+pick 7 runs = 5
+pick 7 score = 27136.12533
+pick 7 secs = 390
+pick 7 secsFixed = 280
+pick 7 secsGrow = 110
+pick 7 shopping = {1=914 2=903 }
 pick 7 since = 1791225600
-pick 7 snipeDyn = {div=40 earned=0 other=17907.91667 spend=25620 units=40 v=2624.85 }
-pick 7 sold12 = 120
-pick 7 steps = {1=use 25 item:900 from your bags (used by pick #1) (+1 more) 2=buy 80 item:902: 37 up to 3|cFFC7C7CFs|r 00|cFFEDA55Fc|r, 43 at vendor (3|cFFC7C7CFs|r 80|cFFEDA55Fc|r each) (+3 more) 3=make 40 4=list at 27|cFFC7C7CFs|r 63|cFFEDA55Fc|r for 8h }
-pick 7 target = 40
+pick 7 snipeDyn = {div=5 earned=0 other=1900 spend=16300 units=5 v=11909.2 }
+pick 7 sold12 = 54
+pick 7 steps = {1=buy 2 item:914 up to 50|cFFC7C7CFs|r 00|cFFEDA55Fc|r (+2 more) 2=make 5 3=list at 1|cFFFFD700g|r 25|cFFC7C7CFs|r for 8h }
+pick 7 stopWhy = materials
+pick 7 target = 5
+pick 7 took = {deposit=25 held=0 invest=18200 made={} stock={} used={903=9 914=2 } }
 pick 7 toolCost = 0
 pick 7 toolsToBuy = {}
-pick 7 unitCost = 1052.447917
-pick 7 unitProfit = 1572.402083
-pick 7 useStep = 1
-pick 7 waitListing = 47059.13412
-pick 8 amount = 100
+pick 7 unitCost = 3640
+pick 7 unitProfit = 8269.2
+pick 7 waitListing = 33493.45167
+pick 8 amount = 40
 pick 8 amountEdit = true
 pick 8 amountStep = 3
 pick 8 base = 0
-pick 8 batch = 100
-pick 8 brings = 50748.37254
+pick 8 batch = 40
+pick 8 brings = 47059.13412
 pick 8 buyStep = 2
 pick 8 buyTools = {}
-pick 8 buys = {1={ah=241 key=900 top=120 } 2={ah=184 key=913 top=80 } }
+pick 8 buys = {1={ah=37 key=902 top=300 } 2={ah=115 key=900 top=120 } 3={ah=12 key=911 top=60 } }
 pick 8 campSecs = {}
 pick 8 commodity = false
-pick 8 conf = 0.7543875105
+pick 8 conf = 0.7490026579
 pick 8 craftedHeld = 0
 pick 8 crafters = {1={char=Tester current=true learned=true name=Tester prof=Leatherworking } }
-pick 8 demand = {perDay=804 sold72=0 }
-pick 8 deposit = 500
-pick 8 expected = 50748.37254
+pick 8 demand = {perDay=240 sold72=0 }
+pick 8 deposit = 200
+pick 8 expected = 47059.13412
 pick 8 extra = true
 pick 8 from = craft
 pick 8 goalFrom = 1791225600
 pick 8 held = 0
 pick 8 heldOwn = 0
-pick 8 invest = 41840
-pick 8 key = 205
+pick 8 invest = 40740
+pick 8 key = 202
 pick 8 kind = craft
 pick 8 learned = true
-pick 8 listAt = 1165
+pick 8 listAt = 2763
 pick 8 listHours = 8
-pick 8 listUnits = 100
-pick 8 made = 100
+pick 8 listUnits = 40
+pick 8 made = 40
 pick 8 mainKey = 900
 pick 8 mainTop = 120
 pick 8 makeStep = 3
-pick 8 makes = 2
-pick 8 marketAt = 900
-pick 8 matRuns = 50
-pick 8 mats = {900={ah=241 own=25 stock=25 top=120 where=bags } 913={ah=184 buyWhy={at=120 secs=3 vs=80 } craft=16 craftWhy={at=60 vs=80 } own=0 top=80 } }
+pick 8 makes = 1
+pick 8 marketAt = 2300
+pick 8 matRuns = 40
+pick 8 mats = {900={ah=115 own=25 stock=25 top=120 where=bags } 902={ah=37 own=0 top=300 vendor=43 vendorUnit=380 } 906={own=4 stock=4 vendor=6 vendorUnit=35 where=bags } 911={ah=12 buyWhy={at=78.33333333 secs=0.6666666667 vs=60 } craft=30 craftWhy={at=91.66666667 vs=150 } own=0 top=60 } }
 pick 8 outNotes = 1
 pick 8 own = 0
 pick 8 planAt = 1791225600
 pick 8 prof = lw
-pick 8 profitAll = 67433.75
-pick 8 profitNew = 67433.75
-pick 8 profitUnits = 100
-pick 8 purchases = {1={ah=241 cost=27120 key=900 spent=28920 top=120 vendor=0 } 2={ah=184 cost=14720 key=913 spent=14720 top=80 vendor=0 } }
+pick 8 profitAll = 62896.08333
+pick 8 profitNew = 62896.08333
+pick 8 profitUnits = 40
+pick 8 purchases = {1={ah=37 cost=11470 key=902 spent=27440 top=300 vendor=43 } 2={ah=115 cost=12000 key=900 spent=13800 top=120 vendor=0 } 3={ah=12 cost=720 key=911 spent=720 top=60 vendor=0 } 4={ah=0 key=906 spent=210 vendor=6 } }
 pick 8 qty = 50
 pick 8 rank = 8
-pick 8 rate = 2.918062788
-pick 8 reasons = {1={1=n 2=Not in the plan: its 6 picks earn more for the gold and the time put in. 3=|cFFFF9933 } 2={1=s 2=recipe } 3={1=h 2=One listing 3=listing } 4={1=p 2=Make } 5={1=l 2=Deposit 3=5|cFFC7C7CFs|r 00|cFFEDA55Fc|r|cFF9D9D9D  for 8h|r } 6={1=l 2=Worst case per item 3=4|cFFC7C7CFs|r 23|cFFEDA55Fc|r|cFF9D9D9D  at 9|cFFC7C7CFs|r 00|cFFEDA55Fc|r|r } 7={1=s 2=materials } 8={1=s 2=result } 9={1=s 2=sell } 10={1=s 2=market } 11={1=h 2=Room on the AH 3=room } 12={1=n 2=Proven: 178 sold within 8h (?), units were left: one listing 134 (x 0.75) 3=|cFFFFFFFF } 13={1=n 2=C/24h 800, cap 200 (25%), at most 100 per pick, you list 0 -> make 100 3=|cFFFFFFFF } 14={1=n 2=Your auctions were never read: open the Auction House once. Until then only what you posted in the last 24h counts. 3=|cFFFF9933 seen=0 } 15={1=h 2=Confidence 3=conf } 16={1=n 2=75% at 11|cFFC7C7CFs|r 65|cFFEDA55Fc|r for 8h 3=|cFFFFFFFF } }
-pick 8 row = {cost=310 craft={char=Tester learned=true makes=2 prof=lw profName=Leatherworking recipe=Recipe 205 } key=205 learned=true own=0 parts={1={craftAlt={makes=1 parts={1={key=900 n=1 src=ah unit=60 } } recipe=Patch secs=3 } key=913 n=4 src=ah unit=80 } 2={key=900 n=5 src=ah unit=60 } } profit=1090 qty=50 sell=900 sold12=400 usual=900 }
-pick 8 runs = 50
-pick 8 score = 38283.93843
-pick 8 secs = 1530
-pick 8 secsFixed = 280
-pick 8 secsGrow = 1250
-pick 8 shopping = {1=900 2=913 }
+pick 8 rate = 3.352014052
+pick 8 reasons = {1={1=n 2=Not in the plan: its 7 picks earn more for the gold and the time put in. 3=|cFFFF9933 } 2={1=s 2=recipe } 3={1=h 2=One listing 3=listing } 4={1=p 2=Make } 5={1=l 2=Deposit 3=2|cFFC7C7CFs|r 00|cFFEDA55Fc|r|cFF9D9D9D  for 8h|r } 6={1=l 2=Worst case per item 3=11|cFFC7C7CFs|r 33|cFFEDA55Fc|r|cFF9D9D9D  at 23|cFFC7C7CFs|r 00|cFFEDA55Fc|r|r } 7={1=s 2=materials } 8={1=s 2=result } 9={1=s 2=sell } 10={1=s 2=market } 11={1=h 2=Room on the AH 3=room } 12={1=n 2=Proven: 53 sold within 8h (?), units were left: one listing 40 (x 0.75) 3=|cFFFFFFFF } 13={1=n 2=C/24h 240, cap 60 (25%), you list 0 -> make 40 3=|cFFFFFFFF } 14={1=n 2=Your auctions were never read: open the Auction House once. Until then only what you posted in the last 24h counts. 3=|cFFFF9933 seen=0 } 15={1=h 2=Confidence 3=conf } 16={1=n 2=75% at 27|cFFC7C7CFs|r 63|cFFEDA55Fc|r for 8h 3=|cFFFFFFFF } }
+pick 8 row = {cost=740 craft={char=Tester learned=true makes=1 prof=lw profName=Leatherworking recipe=Recipe 202 } key=202 learned=true own=0 parts={1={key=902 n=2 src=vendor unit=250 } 2={key=911 makes=3 n=1 parts={1={key=900 n=2 src=ah unit=60 } 2={key=906 n=1 src=vendor unit=35 } } recipe=Thread secs=2 src=craft unit=60 } 3={key=900 n=3 src=ah unit=60 } } profit=1445 qty=50 sell=2300 sold12=120 usual=2300 }
+pick 8 runs = 40
+pick 8 score = 35247.41654
+pick 8 secs = 1146.666667
+pick 8 secsFixed = 360
+pick 8 secsGrow = 786.6666667
+pick 8 shopping = {1=902 2=900 3=911 }
 pick 8 since = 1791225600
-pick 8 snipeDyn = {div=100 earned=0 other=1401.25 spend=43640 units=100 v=1106.75 }
-pick 8 sold12 = 400
-pick 8 steps = {1=use 25 item:900 from your bags (used by pick #1) 2=buy 241 item:900 up to 1|cFFC7C7CFs|r 20|cFFEDA55Fc|r (+1 more) 3=make 100 4=list at 11|cFFC7C7CFs|r 65|cFFEDA55Fc|r for 8h }
-pick 8 target = 100
+pick 8 snipeDyn = {div=40 earned=0 other=17907.91667 spend=25620 units=40 v=2624.85 }
+pick 8 sold12 = 120
+pick 8 steps = {1=use 25 item:900 from your bags (used by pick #1) (+1 more) 2=buy 80 item:902: 37 up to 3|cFFC7C7CFs|r 00|cFFEDA55Fc|r, 43 at vendor (3|cFFC7C7CFs|r 80|cFFEDA55Fc|r each) (+3 more) 3=make 40 4=list at 27|cFFC7C7CFs|r 63|cFFEDA55Fc|r for 8h }
+pick 8 target = 40
 pick 8 toolCost = 0
 pick 8 toolsToBuy = {}
-pick 8 unitCost = 432.4125
-pick 8 unitProfit = 674.3375
+pick 8 unitCost = 1052.447917
+pick 8 unitProfit = 1572.402083
 pick 8 useStep = 1
-pick 8 waitListing = 50748.37254
-pick 9 amount = 18
+pick 8 waitListing = 47059.13412
+pick 9 amount = 100
 pick 9 amountEdit = true
 pick 9 amountStep = 3
 pick 9 base = 0
-pick 9 batch = 18
-pick 9 brings = 29494.4493
+pick 9 batch = 100
+pick 9 brings = 50748.37254
 pick 9 buyStep = 2
 pick 9 buyTools = {}
-pick 9 buys = {1={ah=33 key=901 top=1400 } 2={ah=18 key=902 top=300 } }
+pick 9 buys = {1={ah=241 key=900 top=120 } 2={ah=184 key=913 top=80 } }
 pick 9 campSecs = {}
 pick 9 commodity = false
-pick 9 conf = 0.7058040984
+pick 9 conf = 0.7543875105
 pick 9 craftedHeld = 0
 pick 9 crafters = {1={char=Tester current=true learned=true name=Tester prof=Leatherworking } }
-pick 9 demand = {perDay=108 sold72=0 }
-pick 9 deposit = 90
-pick 9 expected = 29494.4493
+pick 9 demand = {perDay=804 sold72=0 }
+pick 9 deposit = 500
+pick 9 expected = 50748.37254
 pick 9 extra = true
 pick 9 from = craft
 pick 9 goalFrom = 1791225600
 pick 9 held = 0
 pick 9 heldOwn = 0
-pick 9 invest = 43580
-pick 9 key = 208
+pick 9 invest = 41840
+pick 9 key = 205
 pick 9 kind = craft
 pick 9 learned = true
-pick 9 listAt = 5161
+pick 9 listAt = 1165
 pick 9 listHours = 8
-pick 9 listUnits = 18
-pick 9 made = 18
-pick 9 mainKey = 901
-pick 9 mainTop = 1400
+pick 9 listUnits = 100
+pick 9 made = 100
+pick 9 mainKey = 900
+pick 9 mainTop = 120
 pick 9 makeStep = 3
-pick 9 makes = 1
-pick 9 marketAt = 4100
-pick 9 matRuns = 18
-pick 9 mats = {901={ah=33 own=3 stock=3 top=1400 where=bags } 902={ah=18 own=0 top=300 } }
+pick 9 makes = 2
+pick 9 marketAt = 900
+pick 9 matRuns = 50
+pick 9 mats = {900={ah=241 own=25 stock=25 top=120 where=bags } 913={ah=184 buyWhy={at=120 secs=3 vs=80 } craft=16 craftWhy={at=60 vs=80 } own=0 top=80 } }
 pick 9 outNotes = 1
 pick 9 own = 0
 pick 9 planAt = 1791225600
 pick 9 prof = lw
-pick 9 profitAll = 41825.95
-pick 9 profitNew = 41825.95
-pick 9 profitUnits = 18
-pick 9 purchases = {1={ah=33 cost=38000 key=901 spent=46200 top=1400 vendor=0 } 2={ah=18 cost=5580 key=902 spent=5400 top=300 vendor=0 } }
+pick 9 profitAll = 67433.75
+pick 9 profitNew = 67433.75
+pick 9 profitUnits = 100
+pick 9 purchases = {1={ah=241 cost=27120 key=900 spent=28920 top=120 vendor=0 } 2={ah=184 cost=14720 key=913 spent=14720 top=80 vendor=0 } }
 pick 9 qty = 50
 pick 9 rank = 9
-pick 9 rate = 2.488588065
-pick 9 reasons = {1={1=n 2=Not in the plan: its 6 picks earn more for the gold and the time put in. 3=|cFFFF9933 } 2={1=s 2=recipe } 3={1=h 2=One listing 3=listing } 4={1=p 2=Make } 5={1=l 2=Deposit 3=90|cFFEDA55Fc|r|cFF9D9D9D  for 8h|r } 6={1=l 2=Worst case per item 3=13|cFFC7C7CFs|r 16|cFFEDA55Fc|r|cFF9D9D9D  at 41|cFFC7C7CFs|r 00|cFFEDA55Fc|r|r } 7={1=s 2=materials } 8={1=s 2=result } 9={1=s 2=sell } 10={1=s 2=market } 11={1=h 2=Room on the AH 3=room } 12={1=n 2=Proven: 24 sold within 8h (?), units were left: one listing 18 (x 0.75) 3=|cFFFFFFFF } 13={1=n 2=C/24h 108, cap 27 (25%), you list 0 -> make 18 3=|cFFFFFFFF } 14={1=n 2=Your auctions were never read: open the Auction House once. Until then only what you posted in the last 24h counts. 3=|cFFFF9933 seen=0 } 15={1=h 2=Confidence 3=conf } 16={1=n 2=71% at 51|cFFC7C7CFs|r 61|cFFEDA55Fc|r for 8h 3=|cFFFFFFFF } }
-pick 9 row = {cost=2250 craft={char=Tester learned=true makes=1 prof=lw profName=Leatherworking recipe=Recipe 208 } key=208 learned=true own=0 parts={1={key=901 n=2 src=ah unit=1000 } 2={key=902 n=1 src=vendor unit=250 } } profit=1645 qty=50 sell=4100 sold12=54 usual=4100 }
-pick 9 runs = 18
-pick 9 score = 20817.3032
-pick 9 secs = 622
+pick 9 rate = 3.151868046
+pick 9 reasons = {1={1=n 2=Not in the plan: its 7 picks earn more for the gold and the time put in. 3=|cFFFF9933 } 2={1=s 2=recipe } 3={1=h 2=One listing 3=listing } 4={1=p 2=Make } 5={1=l 2=Deposit 3=5|cFFC7C7CFs|r 00|cFFEDA55Fc|r|cFF9D9D9D  for 8h|r } 6={1=l 2=Worst case per item 3=4|cFFC7C7CFs|r 23|cFFEDA55Fc|r|cFF9D9D9D  at 9|cFFC7C7CFs|r 00|cFFEDA55Fc|r|r } 7={1=s 2=materials } 8={1=s 2=result } 9={1=s 2=sell } 10={1=s 2=market } 11={1=h 2=Room on the AH 3=room } 12={1=n 2=Proven: 178 sold within 8h (?), units were left: one listing 134 (x 0.75) 3=|cFFFFFFFF } 13={1=n 2=C/24h 800, cap 200 (25%), at most 100 per pick, you list 0 -> make 100 3=|cFFFFFFFF } 14={1=n 2=Your auctions were never read: open the Auction House once. Until then only what you posted in the last 24h counts. 3=|cFFFF9933 seen=0 } 15={1=h 2=Confidence 3=conf } 16={1=n 2=75% at 11|cFFC7C7CFs|r 65|cFFEDA55Fc|r for 8h 3=|cFFFFFFFF } }
+pick 9 row = {cost=310 craft={char=Tester learned=true makes=2 prof=lw profName=Leatherworking recipe=Recipe 205 } key=205 learned=true own=0 parts={1={craftAlt={makes=1 parts={1={key=900 n=1 src=ah unit=60 } } recipe=Patch secs=3 } key=913 n=4 src=ah unit=80 } 2={key=900 n=5 src=ah unit=60 } } profit=1090 qty=50 sell=900 sold12=400 usual=900 }
+pick 9 runs = 50
+pick 9 score = 38283.93843
+pick 9 secs = 1530
 pick 9 secsFixed = 280
-pick 9 secsGrow = 342
-pick 9 shopping = {1=901 2=902 }
+pick 9 secsGrow = 1250
+pick 9 shopping = {1=900 2=913 }
 pick 9 since = 1791225600
-pick 9 snipeDyn = {div=18 earned=0 other=2847.15 spend=51600 units=18 v=4902.95 }
-pick 9 sold12 = 54
-pick 9 steps = {1=use 3 item:901 from your bags (used by pick #2) 2=buy 33 item:901 up to 14|cFFC7C7CFs|r 00|cFFEDA55Fc|r (+1 more) 3=make 18 4=list at 51|cFFC7C7CFs|r 61|cFFEDA55Fc|r for 8h }
-pick 9 target = 18
+pick 9 snipeDyn = {div=100 earned=0 other=1401.25 spend=43640 units=100 v=1106.75 }
+pick 9 sold12 = 400
+pick 9 steps = {1=use 25 item:900 from your bags (used by pick #1) 2=buy 241 item:900 up to 1|cFFC7C7CFs|r 20|cFFEDA55Fc|r (+1 more) 3=make 100 4=list at 11|cFFC7C7CFs|r 65|cFFEDA55Fc|r for 8h }
+pick 9 target = 100
 pick 9 toolCost = 0
 pick 9 toolsToBuy = {}
-pick 9 unitCost = 2579.286111
-pick 9 unitProfit = 2323.663889
+pick 9 unitCost = 432.4125
+pick 9 unitProfit = 674.3375
 pick 9 useStep = 1
-pick 9 waitListing = 29494.4493
+pick 9 waitListing = 50748.37254
+pick 10 amount = 18
+pick 10 amountEdit = true
+pick 10 amountStep = 3
+pick 10 base = 0
+pick 10 batch = 18
+pick 10 brings = 29494.4493
+pick 10 buyStep = 2
+pick 10 buyTools = {}
+pick 10 buys = {1={ah=33 key=901 top=1400 } 2={ah=18 key=902 top=300 } }
+pick 10 campSecs = {}
+pick 10 commodity = false
+pick 10 conf = 0.7058040984
+pick 10 craftedHeld = 0
+pick 10 crafters = {1={char=Tester current=true learned=true name=Tester prof=Leatherworking } }
+pick 10 demand = {perDay=108 sold72=0 }
+pick 10 deposit = 90
+pick 10 expected = 29494.4493
+pick 10 extra = true
+pick 10 from = craft
+pick 10 goalFrom = 1791225600
+pick 10 held = 0
+pick 10 heldOwn = 0
+pick 10 invest = 43580
+pick 10 key = 208
+pick 10 kind = craft
+pick 10 learned = true
+pick 10 listAt = 5161
+pick 10 listHours = 8
+pick 10 listUnits = 18
+pick 10 made = 18
+pick 10 mainKey = 901
+pick 10 mainTop = 1400
+pick 10 makeStep = 3
+pick 10 makes = 1
+pick 10 marketAt = 4100
+pick 10 matRuns = 18
+pick 10 mats = {901={ah=33 own=3 stock=3 top=1400 where=bags } 902={ah=18 own=0 top=300 } }
+pick 10 outNotes = 1
+pick 10 own = 0
+pick 10 planAt = 1791225600
+pick 10 prof = lw
+pick 10 profitAll = 41825.95
+pick 10 profitNew = 41825.95
+pick 10 profitUnits = 18
+pick 10 purchases = {1={ah=33 cost=38000 key=901 spent=46200 top=1400 vendor=0 } 2={ah=18 cost=5580 key=902 spent=5400 top=300 vendor=0 } }
+pick 10 qty = 50
+pick 10 rank = 10
+pick 10 rate = 2.687982326
+pick 10 reasons = {1={1=n 2=Not in the plan: its 7 picks earn more for the gold and the time put in. 3=|cFFFF9933 } 2={1=s 2=recipe } 3={1=h 2=One listing 3=listing } 4={1=p 2=Make } 5={1=l 2=Deposit 3=90|cFFEDA55Fc|r|cFF9D9D9D  for 8h|r } 6={1=l 2=Worst case per item 3=13|cFFC7C7CFs|r 16|cFFEDA55Fc|r|cFF9D9D9D  at 41|cFFC7C7CFs|r 00|cFFEDA55Fc|r|r } 7={1=s 2=materials } 8={1=s 2=result } 9={1=s 2=sell } 10={1=s 2=market } 11={1=h 2=Room on the AH 3=room } 12={1=n 2=Proven: 24 sold within 8h (?), units were left: one listing 18 (x 0.75) 3=|cFFFFFFFF } 13={1=n 2=C/24h 108, cap 27 (25%), you list 0 -> make 18 3=|cFFFFFFFF } 14={1=n 2=Your auctions were never read: open the Auction House once. Until then only what you posted in the last 24h counts. 3=|cFFFF9933 seen=0 } 15={1=h 2=Confidence 3=conf } 16={1=n 2=71% at 51|cFFC7C7CFs|r 61|cFFEDA55Fc|r for 8h 3=|cFFFFFFFF } }
+pick 10 row = {cost=2250 craft={char=Tester learned=true makes=1 prof=lw profName=Leatherworking recipe=Recipe 208 } key=208 learned=true own=0 parts={1={key=901 n=2 src=ah unit=1000 } 2={key=902 n=1 src=vendor unit=250 } } profit=1645 qty=50 sell=4100 sold12=54 usual=4100 }
+pick 10 runs = 18
+pick 10 score = 20817.3032
+pick 10 secs = 622
+pick 10 secsFixed = 280
+pick 10 secsGrow = 342
+pick 10 shopping = {1=901 2=902 }
+pick 10 since = 1791225600
+pick 10 snipeDyn = {div=18 earned=0 other=2847.15 spend=51600 units=18 v=4902.95 }
+pick 10 sold12 = 54
+pick 10 steps = {1=use 3 item:901 from your bags (used by pick #2) 2=buy 33 item:901 up to 14|cFFC7C7CFs|r 00|cFFEDA55Fc|r (+1 more) 3=make 18 4=list at 51|cFFC7C7CFs|r 61|cFFEDA55Fc|r for 8h }
+pick 10 target = 18
+pick 10 toolCost = 0
+pick 10 toolsToBuy = {}
+pick 10 unitCost = 2579.286111
+pick 10 unitProfit = 2323.663889
+pick 10 useStep = 1
+pick 10 waitListing = 29494.4493
 pickLevels = {}
 pickBudget = 2700000
-pickSlots = 6
-pickWhy = {}
-pickRank = {201=5 202=7 203=4 204=2 205=8 206=6 207=1 208=9 209=3 }
+pickSlots = 7
+pickWhy = {210=You hold materials for 2: sold back they bring 5|cFFC7C7CFs|r 61|cFFEDA55Fc|r a craft, crafted 4|cFFC7C7CFs|r 75|cFFEDA55Fc|r after the cut 211=no craft earns its margin with the materials on the AH now }
+pickRank = {201=6 202=8 203=4 204=2 205=9 206=7 207=1 208=10 209=3 301=5 }
 pickExtra = {202=true 205=true 208=true }
-pickPlan = 6
-pickNeed = 574490
-pickDeposits = 635
-pickExpected = 535403.6176
+pickPlan = 7
+pickNeed = 600490
+pickDeposits = 660
+pickExpected = 555999.3407
 pickGold = 3000000
 pickFunds = {all=false budget=2700000 cap=3000000 chars={1={copper=3000000 current=true key=Tester name=Tester } } gold=3000000 mode=pct over=false pct=90 pctBudget=2700000 }
 pickProfit = {pct=10 }
@@ -1261,7 +1354,7 @@ pickListings = nil
 pickStock = nil
 pickRecipes = nil
 pickEdit = nil
-pickOwned = {201={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 202={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 203={1=1 2=1 3=1 4=1 5=0 6=0 7=0 8=0 9={} } 204={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 205={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 206={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 207={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 208={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 209={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 900={1=25 2=25 3=25 4=25 5=0 6=0 7=0 8=0 9={} } 901={1=3 2=3 3=3 4=3 5=0 6=0 7=0 8=0 9={} } 902={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 903={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 905={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 906={1=4 2=4 3=4 4=4 5=0 6=0 7=0 8=0 9={} } 910={1=2 2=2 3=2 4=2 5=0 6=0 7=0 8=0 9={} } 911={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 912={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 913={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 914={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } }
+pickOwned = {201={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 202={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 203={1=1 2=1 3=1 4=1 5=0 6=0 7=0 8=0 9={} } 204={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 205={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 206={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 207={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 208={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 209={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 210={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 211={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 301={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 900={1=25 2=25 3=25 4=25 5=0 6=0 7=0 8=0 9={} } 901={1=3 2=3 3=3 4=3 5=0 6=0 7=0 8=0 9={} } 902={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 903={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 905={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 906={1=4 2=4 3=4 4=4 5=0 6=0 7=0 8=0 9={} } 910={1=2 2=2 3=2 4=2 5=0 6=0 7=0 8=0 9={} } 911={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 912={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 913={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 914={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } }
 pickFrozenNeed = 0
 pickNow = 1791225600
 pickCarry = nil
@@ -1269,8 +1362,8 @@ pickRemoved = {}
 pickSetDropped = {}
 pickListed = {info={lists=0 } listings={} yours={} }
 pickSpent = nil
-pickPlaces = 6
-pickShare = 450000
+pickPlaces = 7
+pickShare = 385714.2857
 pickDynamic = true
 pickCountWhy = time
 pickWide = nil
@@ -1354,552 +1447,600 @@ pick 1 unitCost = 626.90625
 pick 1 unitProfit = 1185.69375
 pick 1 useStep = 1
 pick 1 waitListing = 36280.60726
-pick 2 amount = 3
+pick 2 amount = 2
 pick 2 amountEdit = true
-pick 2 amountStep = 2
-pick 2 base = 0
-pick 2 batch = 3
-pick 2 brings = 24204.14126
-pick 2 buyStep = 1
-pick 2 buyTools = {}
-pick 2 buys = {1={ah=9 key=903 top=700 } 2={ah=3 key=902 top=250 } }
-pick 2 campSecs = {}
+pick 2 amountStep = 1
+pick 2 batch = 2
+pick 2 brings = 10544.48682
+pick 2 buys = {1={ah=2 key=301 top=4000 } }
+pick 2 buysAt = 1791225600
+pick 2 chance = 0.9587927819
 pick 2 commodity = false
-pick 2 conf = 0.8368583618
-pick 2 craftedHeld = 0
-pick 2 crafters = {1={char=Tester current=true learned=true name=Tester prof=Leatherworking } }
-pick 2 demand = {perDay=108 sold72=0 }
-pick 2 deposit = 15
-pick 2 expected = 24204.14126
-pick 2 from = craft
+pick 2 conf = 0.9587927819
+pick 2 deposit = 10
+pick 2 expected = 10544.48682
+pick 2 flipKind = under
+pick 2 from = flip
 pick 2 goalFrom = 1791225600
 pick 2 held = 0
-pick 2 heldOwn = 0
-pick 2 invest = 7050
-pick 2 key = 206
-pick 2 kind = craft
-pick 2 learned = true
-pick 2 listAt = 12623
+pick 2 invest = 8000
+pick 2 key = 301
+pick 2 kind = flip
+pick 2 listAt = 9999
 pick 2 listHours = 8
-pick 2 listUnits = 3
-pick 2 made = 3
-pick 2 mainKey = 903
-pick 2 mainTop = 700
-pick 2 makeStep = 2
-pick 2 makes = 1
-pick 2 marketAt = 11000
-pick 2 matRuns = 3
-pick 2 mats = {902={ah=3 own=0 top=250 } 903={ah=9 own=0 top=700 } 914={craft=3 craftWhy={at=2100 vs=5000 } own=0 } }
+pick 2 listUnits = 2
+pick 2 mainKey = 301
+pick 2 mainTop = 4000
 pick 2 own = 0
-pick 2 planAt = 1791225600
-pick 2 prof = lw
-pick 2 profitAll = 28925.55
-pick 2 profitNew = 28925.55
-pick 2 profitUnits = 3
-pick 2 purchases = {1={ah=9 cost=6300 key=903 spent=6300 top=700 vendor=0 } 2={ah=3 cost=750 key=902 spent=750 top=250 vendor=0 } }
-pick 2 qty = 50
+pick 2 profitAll = 10544.48682
+pick 2 profitNew = 10544.48682
+pick 2 profitUnits = 2
+pick 2 qty = 60
 pick 2 rank = 2
-pick 2 rate = 58.54172835
-pick 2 reasons = {1={1=s 2=recipe } 2={1=h 2=One listing 3=listing } 3={1=p 2=Make } 4={1=l 2=Deposit 3=15|cFFEDA55Fc|r|cFF9D9D9D  for 8h|r } 5={1=l 2=Worst case per item 3=81|cFFC7C7CFs|r 00|cFFEDA55Fc|r|cFF9D9D9D  at 1|cFFFFD700g|r 10|cFFC7C7CFs|r|r } 6={1=n 2=Stops there: your gold share ends there. 3=|cFF9D9D9D } 7={1=s 2=materials } 8={1=s 2=result } 9={1=s 2=sell } 10={1=s 2=market } 11={1=h 2=Room on the AH 3=room } 12={1=n 2=Proven: 24 sold within 8h (?), units were left: one listing 18 (x 0.75) 3=|cFFFFFFFF } 13={1=n 2=C/24h 108, cap 27 (25%), you list 0 -> make 3 3=|cFFFFFFFF } 14={1=n 2=Your auctions were never read: open the Auction House once. Until then only what you posted in the last 24h counts. 3=|cFFFF9933 seen=0 } 15={1=h 2=Confidence 3=conf } 16={1=n 2=84% at 1|cFFFFD700g|r 26|cFFC7C7CFs|r for 8h 3=|cFFFFFFFF } }
-pick 2 row = {cost=5250 craft={char=Tester learned=true makes=1 prof=lw profName=Leatherworking recipe=Recipe 206 } key=206 learned=true own=0 parts={1={key=914 makes=1 n=1 parts={1={key=903 n=3 src=ah unit=700 } } recipe=Rare Scale secs=3 src=craft unit=5000 } 2={key=902 n=1 src=vendor unit=250 } } profit=5200 qty=50 sell=11000 sold12=54 usual=11000 }
-pick 2 runs = 3
-pick 2 score = 20255.43801
-pick 2 secs = 346
-pick 2 secsFixed = 280
-pick 2 secsGrow = 66
-pick 2 shopping = {1=903 2=902 }
-pick 2 since = 1791225600
-pick 2 snipeDyn = {div=3 earned=0 other=0 spend=7050 units=3 v=11991.85 }
+pick 2 rate = 86.41006714
+pick 2 reasons = {1={1=h 2=One listing 3=listing } 2={1=l 2=Strategy 3=Underpriced|cFF9D9D9D  cheap listings under the price that stays|r } 3={1=l 2=Buy 3=2 up to 40|cFFC7C7CFs|r 00|cFFEDA55Fc|r } 4={1=l 2=List at 3=99|cFFC7C7CFs|r 99|cFFEDA55Fc|r|cFF9D9D9D  above 3 at 60|cFFC7C7CFs|r 0|cFFEDA55Fc|r that stay|r } 5={1=l 2=Deposit 3=10|cFFEDA55Fc|r|cFF9D9D9D  for 8h|r } 6={1=l 2=Worst case 3=81|cFFC7C7CFs|r 38|cFFEDA55Fc|r|cFF9D9D9D  nothing sells in 8h: later at 85%|r } 7={1=l 2=Profit per item 3=54|cFFC7C7CFs|r 99|cFFEDA55Fc|r|cFF9D9D9D  at the list price|r } 8={1=h 2=Market 3=market } 9={1=l 2=Usual price 3=1|cFFFFD700g|r 00|cFFC7C7CFs|r|cFF9D9D9D  the lower of 72h and 7 days|r } 10={1=l 2=Today 3=1|cFFFFD700g|r 00|cFFC7C7CFs|r } 11={1=l 2=Buyers 3=324 per day } 12={1=h 2=Room on the AH 3=room } 13={1=n 2=One listing sells about 18 (half of the 36 buyers of 8h) 3=|cFFFFFFFF } 14={1=n 2=The buy is every cheap unit under the listing that stays: 2 3=|cFFFFFFFF } 15={1=n 2=Your auctions were never read: open the Auction House once. Until then only what you posted in the last 24h counts. 3=|cFFFF9933 } 16={1=h 2=Confidence 3=conf } 17={1=n 2=96% at 99|cFFC7C7CFs|r 99|cFFEDA55Fc|r for 8h 3=|cFFFFFFFF } 18={1=n 2=Seen in the deep scan of 20:40, not confirmed yet: cheap listings go fast. While the AH is open FFM searches it within seconds. 3=|cFFFF9933 live=true } }
+pick 2 row = {U=10000 batch=18 chance=0.8 clear=9999 cost=26000 dep=699.93 expected=16496 hours=0 key=301 kind=under listed=60 next=10000 nextQty=55 own=0 promised=21495 qty=60 score=16496 sell=9999 sold12=54 st={buyers=108 conf=0.8 floor=100 fresh=true listed72=60 swing=0.3 u72=10000 } support=55 top=6000 units=5 usual=10000 wall=10000 worst=10871 }
+pick 2 score = 10109.97786
+pick 2 secs = 117
+pick 2 secsFixed = 105
+pick 2 secsGrow = 12
+pick 2 seenAt = 1791225600
+pick 2 snipeDyn = {div=2 other=0 spend=8000 v=9272.243411 }
 pick 2 sold12 = 54
-pick 2 steps = {1=buy 9 item:903 up to 7|cFFC7C7CFs|r 00|cFFEDA55Fc|r (+1 more) 2=make 3 3=list at 1|cFFFFD700g|r 26|cFFC7C7CFs|r for 8h }
-pick 2 stopWhy = gold
-pick 2 target = 3
-pick 2 took = {deposit=15 held=0 invest=7050 made={} stock={} used={902=3 903=9 } }
-pick 2 toolCost = 0
-pick 2 toolsToBuy = {}
-pick 2 unitCost = 2350
-pick 2 unitProfit = 9641.85
-pick 2 waitListing = 24204.14126
-pick 3 amount = 1
+pick 2 steps = {1=buy 2 up to 40|cFFC7C7CFs|r 00|cFFEDA55Fc|r 2=list at 99|cFFC7C7CFs|r 99|cFFEDA55Fc|r for 8h }
+pick 2 took = {deposit=10 held=0 invest=8000 made={} stock={} used={301=2 } }
+pick 2 unitCost = 4000
+pick 2 unitProfit = 5272.243411
+pick 2 wall = 5999
+pick 2 worst = 8138.385
+pick 3 amount = 3
 pick 3 amountEdit = true
-pick 3 amountStep = 3
+pick 3 amountStep = 2
 pick 3 base = 0
-pick 3 batch = 1
-pick 3 brings = 17885.96794
-pick 3 buyStep = 2
+pick 3 batch = 3
+pick 3 brings = 24204.14126
+pick 3 buyStep = 1
 pick 3 buyTools = {}
-pick 3 buys = {1={ah=5 key=902 top=250 } 2={ah=1 key=901 top=1000 } }
+pick 3 buys = {1={ah=9 key=903 top=700 } 2={ah=3 key=902 top=250 } }
 pick 3 campSecs = {}
 pick 3 commodity = false
-pick 3 conf = 0.8408279021
+pick 3 conf = 0.8368583618
 pick 3 craftedHeld = 0
 pick 3 crafters = {1={char=Tester current=true learned=true name=Tester prof=Leatherworking } }
 pick 3 demand = {perDay=108 sold72=0 }
-pick 3 deposit = 5
-pick 3 expected = 17885.96794
+pick 3 deposit = 15
+pick 3 expected = 24204.14126
 pick 3 from = craft
 pick 3 goalFrom = 1791225600
 pick 3 held = 0
 pick 3 heldOwn = 0
-pick 3 invest = 2500
-pick 3 key = 209
+pick 3 invest = 7050
+pick 3 key = 206
 pick 3 kind = craft
 pick 3 learned = true
-pick 3 listAt = 28021
+pick 3 listAt = 12623
 pick 3 listHours = 8
-pick 3 listUnits = 1
-pick 3 made = 1
-pick 3 mainKey = 902
-pick 3 mainTop = 250
-pick 3 makeStep = 3
+pick 3 listUnits = 3
+pick 3 made = 3
+pick 3 mainKey = 903
+pick 3 mainTop = 700
+pick 3 makeStep = 2
 pick 3 makes = 1
-pick 3 marketAt = 24000
-pick 3 matRuns = 1
-pick 3 mats = {901={ah=1 own=3 stock=3 top=1000 where=bags } 902={ah=5 own=0 top=250 } 912={craft=1 craftWhy={at=4347.15 vs=9000 } own=0 } }
+pick 3 marketAt = 11000
+pick 3 matRuns = 3
+pick 3 mats = {902={ah=3 own=0 top=250 } 903={ah=9 own=0 top=700 } 914={craft=3 craftWhy={at=2100 vs=5000 } own=0 } }
 pick 3 own = 0
 pick 3 planAt = 1791225600
 pick 3 prof = lw
-pick 3 profitAll = 21272.8
-pick 3 profitNew = 21272.8
-pick 3 profitUnits = 1
-pick 3 purchases = {1={ah=5 cost=1500 key=902 spent=1250 top=250 vendor=0 } 2={ah=1 cost=1000 key=901 spent=1000 top=1000 vendor=0 } }
+pick 3 profitAll = 28925.55
+pick 3 profitNew = 28925.55
+pick 3 profitUnits = 3
+pick 3 purchases = {1={ah=9 cost=6300 key=903 spent=6300 top=700 vendor=0 } 2={ah=3 cost=750 key=902 spent=750 top=250 vendor=0 } }
 pick 3 qty = 50
 pick 3 rank = 3
-pick 3 rate = 50.29772875
-pick 3 reasons = {1={1=s 2=recipe } 2={1=h 2=One listing 3=listing } 3={1=p 2=Make } 4={1=l 2=Deposit 3=5|cFFEDA55Fc|r|cFF9D9D9D  for 8h|r } 5={1=l 2=Worst case per item 3=1|cFFFFD700g|r 74|cFFC7C7CFs|r|cFF9D9D9D  at 2|cFFFFD700g|r 40|cFFC7C7CFs|r|r } 6={1=n 2=Stops there: your gold share ends there. 3=|cFF9D9D9D } 7={1=s 2=materials } 8={1=s 2=result } 9={1=s 2=sell } 10={1=s 2=market } 11={1=h 2=Room on the AH 3=room } 12={1=n 2=Proven: 24 sold within 8h (?), units were left: one listing 18 (x 0.75) 3=|cFFFFFFFF } 13={1=n 2=C/24h 108, cap 27 (25%), you list 0 -> make 1 3=|cFFFFFFFF } 14={1=n 2=Your auctions were never read: open the Auction House once. Until then only what you posted in the last 24h counts. 3=|cFFFF9933 seen=0 } 15={1=h 2=Confidence 3=conf } 16={1=n 2=84% at 2|cFFFFD700g|r 80|cFFC7C7CFs|r for 8h 3=|cFFFFFFFF } }
-pick 3 row = {cost=9750 craft={char=Tester learned=true makes=1 prof=lw profName=Leatherworking recipe=Recipe 209 } key=209 learned=true own=0 parts={1={key=912 makes=1 n=1 parts={1={key=901 n=4 src=ah unit=1000 } 2={key=902 n=2 src=vendor unit=250 } } recipe=Bar spell=18560 src=craft unit=9000 } 2={key=902 n=3 src=vendor unit=250 } } profit=13050 qty=50 sell=24000 sold12=54 usual=24000 }
-pick 3 runs = 1
-pick 3 score = 15039.0209
-pick 3 secs = 299
+pick 3 rate = 58.54172835
+pick 3 reasons = {1={1=s 2=recipe } 2={1=h 2=One listing 3=listing } 3={1=p 2=Make } 4={1=l 2=Deposit 3=15|cFFEDA55Fc|r|cFF9D9D9D  for 8h|r } 5={1=l 2=Worst case per item 3=81|cFFC7C7CFs|r 00|cFFEDA55Fc|r|cFF9D9D9D  at 1|cFFFFD700g|r 10|cFFC7C7CFs|r|r } 6={1=n 2=Stops there: your gold share ends there. 3=|cFF9D9D9D } 7={1=s 2=materials } 8={1=s 2=result } 9={1=s 2=sell } 10={1=s 2=market } 11={1=h 2=Room on the AH 3=room } 12={1=n 2=Proven: 24 sold within 8h (?), units were left: one listing 18 (x 0.75) 3=|cFFFFFFFF } 13={1=n 2=C/24h 108, cap 27 (25%), you list 0 -> make 3 3=|cFFFFFFFF } 14={1=n 2=Your auctions were never read: open the Auction House once. Until then only what you posted in the last 24h counts. 3=|cFFFF9933 seen=0 } 15={1=h 2=Confidence 3=conf } 16={1=n 2=84% at 1|cFFFFD700g|r 26|cFFC7C7CFs|r for 8h 3=|cFFFFFFFF } }
+pick 3 row = {cost=5250 craft={char=Tester learned=true makes=1 prof=lw profName=Leatherworking recipe=Recipe 206 } key=206 learned=true own=0 parts={1={key=914 makes=1 n=1 parts={1={key=903 n=3 src=ah unit=700 } } recipe=Rare Scale secs=3 src=craft unit=5000 } 2={key=902 n=1 src=vendor unit=250 } } profit=5200 qty=50 sell=11000 sold12=54 usual=11000 }
+pick 3 runs = 3
+pick 3 score = 20255.43801
+pick 3 secs = 346
 pick 3 secsFixed = 280
-pick 3 secsGrow = 19
-pick 3 shopping = {1=902 2=901 }
+pick 3 secsGrow = 66
+pick 3 shopping = {1=903 2=902 }
 pick 3 since = 1791225600
-pick 3 snipeDyn = {div=1 earned=0 other=2847.15 spend=2250 units=1 v=26619.95 }
+pick 3 snipeDyn = {div=3 earned=0 other=0 spend=7050 units=3 v=11991.85 }
 pick 3 sold12 = 54
-pick 3 steps = {1=use 3 item:901 from your bags 2=buy 5 item:902 up to 2|cFFC7C7CFs|r 50|cFFEDA55Fc|r (+1 more) 3=make 1 4=list at 2|cFFFFD700g|r 80|cFFC7C7CFs|r for 8h }
+pick 3 steps = {1=buy 9 item:903 up to 7|cFFC7C7CFs|r 00|cFFEDA55Fc|r (+1 more) 2=make 3 3=list at 1|cFFFFD700g|r 26|cFFC7C7CFs|r for 8h }
 pick 3 stopWhy = gold
-pick 3 target = 1
-pick 3 took = {deposit=5 held=0 invest=2500 made={} stock={901=3 } used={901=1 902=5 } }
+pick 3 target = 3
+pick 3 took = {deposit=15 held=0 invest=7050 made={} stock={} used={902=3 903=9 } }
 pick 3 toolCost = 0
 pick 3 toolsToBuy = {}
-pick 3 unitCost = 5347.15
-pick 3 unitProfit = 21272.8
-pick 3 useStep = 1
-pick 3 waitListing = 17885.96794
-pick 4 amount = 1
+pick 3 unitCost = 2350
+pick 3 unitProfit = 9641.85
+pick 3 waitListing = 24204.14126
+pick 4 amount = 2
 pick 4 amountEdit = true
-pick 4 amountStep = 2
+pick 4 amountStep = 3
 pick 4 base = 0
-pick 4 batch = 1
-pick 4 brings = 16567.64408
-pick 4 buyStep = 1
+pick 4 batch = 2
+pick 4 brings = 29481.44562
+pick 4 buyStep = 2
 pick 4 buyTools = {}
-pick 4 buys = {1={ah=1 key=912 top=9000 } 2={ah=10 key=900 top=120 } }
+pick 4 buys = {1={ah=1 key=912 top=9000 } 2={ah=8 key=902 top=250 } 3={ah=1 key=901 top=1000 } }
 pick 4 campSecs = {}
 pick 4 commodity = false
-pick 4 conf = 0.8271474743
+pick 4 conf = 0.8216752723
 pick 4 craftedHeld = 0
 pick 4 crafters = {1={char=Tester current=true learned=true name=Tester prof=Leatherworking } }
 pick 4 demand = {perDay=108 sold72=0 }
-pick 4 deposit = 5
-pick 4 expected = 16567.64408
+pick 4 deposit = 10
+pick 4 expected = 29481.44562
 pick 4 from = craft
 pick 4 goalFrom = 1791225600
 pick 4 held = 0
 pick 4 heldOwn = 0
-pick 4 invest = 10200
-pick 4 key = 204
+pick 4 invest = 12400
+pick 4 key = 209
 pick 4 kind = craft
 pick 4 learned = true
-pick 4 listAt = 31822
+pick 4 listAt = 26910
 pick 4 listHours = 8
-pick 4 listUnits = 1
-pick 4 made = 1
+pick 4 listUnits = 2
+pick 4 made = 2
 pick 4 mainKey = 912
 pick 4 mainTop = 9000
-pick 4 makeStep = 2
+pick 4 makeStep = 3
 pick 4 makes = 1
-pick 4 marketAt = 26000
-pick 4 matRuns = 1
-pick 4 mats = {900={ah=10 own=25 taken={1={n=25 rank=1 } } top=120 } 912={ah=1 buyWhy={cooldown=its cooldown is used by the plan's pick of item:209 (Bar) } own=0 top=9000 } }
+pick 4 marketAt = 24000
+pick 4 matRuns = 2
+pick 4 mats = {901={ah=1 own=3 stock=3 top=1000 where=bags } 902={ah=8 own=0 top=250 } 912={ah=1 buyWhy={cooldown=its cooldown is used by Bar in this pick } craft=1 craftWhy={at=4347.15 vs=9000 } own=0 top=9000 } }
 pick 4 own = 0
 pick 4 planAt = 1791225600
 pick 4 prof = lw
-pick 4 profitAll = 20030.9
-pick 4 profitNew = 20030.9
-pick 4 profitUnits = 1
-pick 4 purchases = {1={ah=1 cost=9000 key=912 spent=9000 top=9000 vendor=0 } 2={ah=10 cost=1200 key=900 spent=1200 top=120 vendor=0 } }
+pick 4 profitAll = 35881.85
+pick 4 profitNew = 35881.85
+pick 4 profitUnits = 2
+pick 4 purchases = {1={ah=1 cost=9000 key=912 spent=9000 top=9000 vendor=0 } 2={ah=8 cost=2400 key=902 spent=2000 top=250 vendor=0 } 3={ah=1 cost=1000 key=901 spent=1000 top=1000 vendor=0 } }
 pick 4 qty = 50
 pick 4 rank = 4
-pick 4 rate = 45.83239116
-pick 4 reasons = {1={1=s 2=recipe } 2={1=h 2=One listing 3=listing } 3={1=p 2=Make } 4={1=l 2=Deposit 3=5|cFFEDA55Fc|r|cFF9D9D9D  for 8h|r } 5={1=l 2=Worst case per item 3=1|cFFFFD700g|r 45|cFFC7C7CFs|r|cFF9D9D9D  at 2|cFFFFD700g|r 60|cFFC7C7CFs|r|r } 6={1=n 2=Stops there: your gold share ends there. 3=|cFF9D9D9D } 7={1=s 2=materials } 8={1=s 2=result } 9={1=s 2=sell } 10={1=s 2=market } 11={1=h 2=Room on the AH 3=room } 12={1=n 2=Proven: 24 sold within 8h (?), units were left: one listing 18 (x 0.75) 3=|cFFFFFFFF } 13={1=n 2=C/24h 108, cap 27 (25%), you list 0 -> make 1 3=|cFFFFFFFF } 14={1=n 2=Your auctions were never read: open the Auction House once. Until then only what you posted in the last 24h counts. 3=|cFFFF9933 seen=0 } 15={1=h 2=Confidence 3=conf } 16={1=n 2=83% at 3|cFFFFD700g|r 18|cFFC7C7CFs|r for 8h 3=|cFFFFFFFF } }
-pick 4 row = {cost=9600 craft={char=Tester learned=true makes=1 prof=lw profName=Leatherworking recipe=Recipe 204 } key=204 learned=true own=0 parts={1={key=912 makes=1 n=1 parts={1={key=901 n=4 src=ah unit=1000 } 2={key=902 n=2 src=vendor unit=250 } } recipe=Bar spell=18560 src=craft unit=9000 } 2={key=900 n=10 src=ah unit=60 } } profit=15100 qty=50 sell=26000 sold12=54 usual=26000 }
-pick 4 runs = 1
-pick 4 score = 13703.88496
-pick 4 secs = 299
-pick 4 secsFixed = 280
-pick 4 secsGrow = 19
-pick 4 shopping = {1=912 2=900 }
+pick 4 rate = 60.86476095
+pick 4 reasons = {1={1=s 2=recipe } 2={1=h 2=One listing 3=listing } 3={1=p 2=Make } 4={1=l 2=Deposit 3=10|cFFEDA55Fc|r|cFF9D9D9D  for 8h|r } 5={1=l 2=Worst case per item 3=1|cFFFFD700g|r 51|cFFC7C7CFs|r|cFF9D9D9D  at 2|cFFFFD700g|r 40|cFFC7C7CFs|r|r } 6={1=n 2=Stops there: your gold share ends there. 3=|cFF9D9D9D } 7={1=s 2=materials } 8={1=s 2=result } 9={1=s 2=sell } 10={1=s 2=market } 11={1=h 2=Room on the AH 3=room } 12={1=n 2=Proven: 24 sold within 8h (?), units were left: one listing 18 (x 0.75) 3=|cFFFFFFFF } 13={1=n 2=C/24h 108, cap 27 (25%), you list 0 -> make 2 3=|cFFFFFFFF } 14={1=n 2=Your auctions were never read: open the Auction House once. Until then only what you posted in the last 24h counts. 3=|cFFFF9933 seen=0 } 15={1=h 2=Confidence 3=conf } 16={1=n 2=82% at 2|cFFFFD700g|r 69|cFFC7C7CFs|r for 8h 3=|cFFFFFFFF } }
+pick 4 row = {cost=9750 craft={char=Tester learned=true makes=1 prof=lw profName=Leatherworking recipe=Recipe 209 } key=209 learned=true own=0 parts={1={key=912 makes=1 n=1 parts={1={key=901 n=4 src=ah unit=1000 } 2={key=902 n=2 src=vendor unit=250 } } recipe=Bar spell=18560 src=craft unit=9000 } 2={key=902 n=3 src=vendor unit=250 } } profit=13050 qty=50 sell=24000 sold12=54 usual=24000 }
+pick 4 runs = 2
+pick 4 score = 24224.17486
+pick 4 secs = 398
+pick 4 secsFixed = 360
+pick 4 secsGrow = 38
+pick 4 shopping = {1=912 2=902 3=901 }
 pick 4 since = 1791225600
-pick 4 snipeDyn = {div=1 earned=0 other=0 spend=10200 units=1 v=30230.9 }
+pick 4 snipeDyn = {div=2 earned=0 other=2847.15 spend=12000 units=2 v=25564.5 }
 pick 4 sold12 = 54
-pick 4 steps = {1=buy 1 item:912 up to 90|cFFC7C7CFs|r 00|cFFEDA55Fc|r (+1 more) 2=make 1 3=list at 3|cFFFFD700g|r 18|cFFC7C7CFs|r for 8h }
+pick 4 steps = {1=use 3 item:901 from your bags 2=buy 1 item:912 up to 90|cFFC7C7CFs|r 00|cFFEDA55Fc|r (+2 more) 3=make 2 4=list at 2|cFFFFD700g|r 69|cFFC7C7CFs|r for 8h }
 pick 4 stopWhy = gold
-pick 4 target = 1
-pick 4 took = {deposit=5 held=0 invest=10200 made={} stock={} used={900=10 912=1 } }
+pick 4 target = 2
+pick 4 took = {deposit=10 held=0 invest=12400 made={} stock={901=3 } used={901=1 902=8 912=1 } }
 pick 4 toolCost = 0
 pick 4 toolsToBuy = {}
-pick 4 unitCost = 10200
-pick 4 unitProfit = 20030.9
-pick 4 waitListing = 16567.64408
-pick 5 amount = 9
+pick 4 unitCost = 7623.575
+pick 4 unitProfit = 17940.925
+pick 4 useStep = 1
+pick 4 waitListing = 29481.44562
+pick 5 amount = 1
 pick 5 amountEdit = true
-pick 5 amountStep = 3
+pick 5 amountStep = 2
 pick 5 base = 0
-pick 5 batch = 9
-pick 5 brings = 28885.05145
-pick 5 buyStep = 2
+pick 5 batch = 1
+pick 5 brings = 16567.64408
+pick 5 buyStep = 1
 pick 5 buyTools = {}
-pick 5 buys = {1={ah=72 key=900 top=120 } 2={ah=7 key=901 top=1000 } }
+pick 5 buys = {1={ah=1 key=912 top=9000 } 2={ah=10 key=900 top=120 } }
 pick 5 campSecs = {}
 pick 5 commodity = false
-pick 5 conf = 0.7910696909
+pick 5 conf = 0.8271474743
 pick 5 craftedHeld = 0
 pick 5 crafters = {1={char=Tester current=true learned=true name=Tester prof=Leatherworking } }
-pick 5 demand = {perDay=168 sold72=0 }
-pick 5 deposit = 45
-pick 5 expected = 28885.05145
+pick 5 demand = {perDay=108 sold72=0 }
+pick 5 deposit = 5
+pick 5 expected = 16567.64408
 pick 5 from = craft
 pick 5 goalFrom = 1791225600
 pick 5 held = 0
 pick 5 heldOwn = 0
-pick 5 invest = 17590
-pick 5 key = 201
+pick 5 invest = 10200
+pick 5 key = 204
 pick 5 kind = craft
 pick 5 learned = true
-pick 5 listAt = 6618
+pick 5 listAt = 31822
 pick 5 listHours = 8
-pick 5 listUnits = 9
-pick 5 made = 9
-pick 5 mainKey = 900
-pick 5 mainTop = 120
-pick 5 makeStep = 3
+pick 5 listUnits = 1
+pick 5 made = 1
+pick 5 mainKey = 912
+pick 5 mainTop = 9000
+pick 5 makeStep = 2
 pick 5 makes = 1
-pick 5 marketAt = 5200
-pick 5 matRuns = 9
-pick 5 mats = {900={ah=72 own=25 taken={1={n=25 rank=1 } } top=120 } 901={ah=7 own=3 taken={1={n=3 rank=3 } } top=1000 } 905={own=0 vendor=39 vendorUnit=50 } 910={craft=7 craftWhy={at=1150 vs=1300 } own=2 stock=2 where=bags } }
+pick 5 marketAt = 26000
+pick 5 matRuns = 1
+pick 5 mats = {900={ah=10 own=25 taken={1={n=25 rank=1 } } top=120 } 912={ah=1 buyWhy={cooldown=its cooldown is used by the plan's pick of item:209 (Bar) } own=0 top=9000 } }
 pick 5 own = 0
 pick 5 planAt = 1791225600
 pick 5 prof = lw
-pick 5 profitAll = 36525.8
-pick 5 profitNew = 36525.8
-pick 5 profitUnits = 9
-pick 5 purchases = {1={ah=72 cost=8640 key=900 spent=8640 top=120 vendor=0 } 2={ah=7 cost=7000 key=901 spent=7000 top=1000 vendor=0 } 3={ah=0 key=905 spent=1950 vendor=39 } }
+pick 5 profitAll = 20030.9
+pick 5 profitNew = 20030.9
+pick 5 profitUnits = 1
+pick 5 purchases = {1={ah=1 cost=9000 key=912 spent=9000 top=9000 vendor=0 } 2={ah=10 cost=1200 key=900 spent=1200 top=120 vendor=0 } }
 pick 5 qty = 50
 pick 5 rank = 5
-pick 5 rate = 47.80353289
-pick 5 reasons = {1={1=s 2=recipe } 2={1=h 2=One listing 3=listing } 3={1=p 2=Make } 4={1=l 2=Deposit 3=45|cFFEDA55Fc|r|cFF9D9D9D  for 8h|r } 5={1=l 2=Worst case per item 3=27|cFFC7C7CFs|r 11|cFFEDA55Fc|r|cFF9D9D9D  at 52|cFFC7C7CFs|r 00|cFFEDA55Fc|r|r } 6={1=n 2=Stops there: your gold share ends there. 3=|cFF9D9D9D } 7={1=s 2=materials } 8={1=s 2=result } 9={1=s 2=sell } 10={1=s 2=market } 11={1=h 2=Room on the AH 3=room } 12={1=n 2=Proven: 37 sold within 8h (?), units were left: one listing 28 (x 0.75) 3=|cFFFFFFFF } 13={1=n 2=C/24h 160, cap 40 (25%), you list 0 -> make 9 3=|cFFFFFFFF } 14={1=n 2=Your auctions were never read: open the Auction House once. Until then only what you posted in the last 24h counts. 3=|cFFFF9933 seen=0 } 15={1=h 2=Confidence 3=conf } 16={1=n 2=79% at 66|cFFC7C7CFs|r 18|cFFEDA55Fc|r for 8h 3=|cFFFFFFFF } }
-pick 5 row = {cost=1880 craft={char=Tester learned=true makes=1 prof=lw profName=Leatherworking recipe=Recipe 201 } key=201 learned=true own=0 parts={1={key=900 n=8 src=ah unit=60 } 2={key=910 makes=1 n=1 parts={1={key=901 n=1 src=ah unit=1000 } 2={key=905 n=3 src=vendor unit=50 } } recipe=Cured Hide secs=3 src=craft unit=1300 } 3={key=905 n=2 src=vendor unit=50 } } profit=3060 qty=50 sell=5200 sold12=80 usual=5200 }
-pick 5 runs = 9
-pick 5 score = 22850.08872
-pick 5 secs = 478
+pick 5 rate = 45.83239116
+pick 5 reasons = {1={1=s 2=recipe } 2={1=h 2=One listing 3=listing } 3={1=p 2=Make } 4={1=l 2=Deposit 3=5|cFFEDA55Fc|r|cFF9D9D9D  for 8h|r } 5={1=l 2=Worst case per item 3=1|cFFFFD700g|r 45|cFFC7C7CFs|r|cFF9D9D9D  at 2|cFFFFD700g|r 60|cFFC7C7CFs|r|r } 6={1=n 2=Stops there: your gold share ends there. 3=|cFF9D9D9D } 7={1=s 2=materials } 8={1=s 2=result } 9={1=s 2=sell } 10={1=s 2=market } 11={1=h 2=Room on the AH 3=room } 12={1=n 2=Proven: 24 sold within 8h (?), units were left: one listing 18 (x 0.75) 3=|cFFFFFFFF } 13={1=n 2=C/24h 108, cap 27 (25%), you list 0 -> make 1 3=|cFFFFFFFF } 14={1=n 2=Your auctions were never read: open the Auction House once. Until then only what you posted in the last 24h counts. 3=|cFFFF9933 seen=0 } 15={1=h 2=Confidence 3=conf } 16={1=n 2=83% at 3|cFFFFD700g|r 18|cFFC7C7CFs|r for 8h 3=|cFFFFFFFF } }
+pick 5 row = {cost=9600 craft={char=Tester learned=true makes=1 prof=lw profName=Leatherworking recipe=Recipe 204 } key=204 learned=true own=0 parts={1={key=912 makes=1 n=1 parts={1={key=901 n=4 src=ah unit=1000 } 2={key=902 n=2 src=vendor unit=250 } } recipe=Bar spell=18560 src=craft unit=9000 } 2={key=900 n=10 src=ah unit=60 } } profit=15100 qty=50 sell=26000 sold12=54 usual=26000 }
+pick 5 runs = 1
+pick 5 score = 13703.88496
+pick 5 secs = 299
 pick 5 secsFixed = 280
-pick 5 secsGrow = 198
-pick 5 shopping = {1=900 2=901 }
+pick 5 secsGrow = 19
+pick 5 shopping = {1=912 2=900 }
 pick 5 since = 1791225600
-pick 5 snipeDyn = {div=9 earned=0 other=4418.1 spend=15640 units=9 v=6287.1 }
-pick 5 sold12 = 80
-pick 5 steps = {1=use 2 item:910 from your bags 2=buy 72 item:900 up to 1|cFFC7C7CFs|r 20|cFFEDA55Fc|r (+2 more) 3=make 9 4=list at 66|cFFC7C7CFs|r 18|cFFEDA55Fc|r for 8h }
+pick 5 snipeDyn = {div=1 earned=0 other=0 spend=10200 units=1 v=30230.9 }
+pick 5 sold12 = 54
+pick 5 steps = {1=buy 1 item:912 up to 90|cFFC7C7CFs|r 00|cFFEDA55Fc|r (+1 more) 2=make 1 3=list at 3|cFFFFD700g|r 18|cFFC7C7CFs|r for 8h }
 pick 5 stopWhy = gold
-pick 5 target = 9
-pick 5 took = {deposit=45 held=0 invest=17590 made={} stock={910=2 } used={900=72 901=7 } }
+pick 5 target = 1
+pick 5 took = {deposit=5 held=0 invest=10200 made={} stock={} used={900=10 912=1 } }
 pick 5 toolCost = 0
 pick 5 toolsToBuy = {}
-pick 5 unitCost = 2228.677778
-pick 5 unitProfit = 4058.422222
-pick 5 useStep = 1
-pick 5 waitListing = 28885.05145
-pick 6 amount = 4
+pick 5 unitCost = 10200
+pick 5 unitProfit = 20030.9
+pick 5 waitListing = 16567.64408
+pick 6 amount = 9
 pick 6 amountEdit = true
-pick 6 amountStep = 2
+pick 6 amountStep = 3
 pick 6 base = 0
-pick 6 batch = 5
-pick 6 brings = 28267.15783
-pick 6 buyStep = 1
+pick 6 batch = 9
+pick 6 brings = 28885.05145
+pick 6 buyStep = 2
 pick 6 buyTools = {}
-pick 6 buys = {1={ah=11 key=901 top=1150 } 2={ah=1 key=910 top=1300 } 3={ah=12 key=911 top=60 } 4={ah=4 key=900 top=120 } }
+pick 6 buys = {1={ah=72 key=900 top=120 } 2={ah=7 key=901 top=1000 } }
 pick 6 campSecs = {}
 pick 6 commodity = false
-pick 6 conf = 0.8021952926
+pick 6 conf = 0.7910696909
 pick 6 craftedHeld = 0
 pick 6 crafters = {1={char=Tester current=true learned=true name=Tester prof=Leatherworking } }
-pick 6 demand = {perDay=108 sold72=0 }
-pick 6 deposit = 25
-pick 6 expected = 28267.15783
+pick 6 demand = {perDay=168 sold72=0 }
+pick 6 deposit = 45
+pick 6 expected = 28885.05145
 pick 6 from = craft
 pick 6 goalFrom = 1791225600
-pick 6 held = 1
-pick 6 heldOwn = 1
-pick 6 invest = 16270
-pick 6 key = 203
+pick 6 held = 0
+pick 6 heldOwn = 0
+pick 6 invest = 17590
+pick 6 key = 201
 pick 6 kind = craft
 pick 6 learned = true
-pick 6 listAt = 11653
+pick 6 listAt = 6618
 pick 6 listHours = 8
-pick 6 listUnits = 5
-pick 6 made = 4
-pick 6 mainKey = 901
-pick 6 mainTop = 1150
-pick 6 makeStep = 2
+pick 6 listUnits = 9
+pick 6 made = 9
+pick 6 mainKey = 900
+pick 6 mainTop = 120
+pick 6 makeStep = 3
 pick 6 makes = 1
-pick 6 marketAt = 9800
-pick 6 matRuns = 4
-pick 6 mats = {900={ah=4 own=25 taken={1={n=25 rank=1 } } top=120 } 901={ah=11 own=3 taken={1={n=3 rank=3 } } top=1150 } 905={own=0 vendor=21 vendorUnit=50 } 906={own=4 taken={1={n=4 rank=1 } } vendor=2 vendorUnit=35 } 910={ah=1 buyWhy={at=1300 secs=3 vs=1300 } craft=7 craftWhy={at=1300 vs=1500 } own=2 taken={1={n=2 rank=5 } } top=1300 } 911={ah=12 buyWhy={at=91.66666667 secs=0.6666666667 vs=60 } craft=6 craftWhy={at=91.66666667 vs=150 } own=0 top=60 } }
+pick 6 marketAt = 5200
+pick 6 matRuns = 9
+pick 6 mats = {900={ah=72 own=25 taken={1={n=25 rank=1 } } top=120 } 901={ah=7 own=3 taken={1={n=3 rank=4 } } top=1000 } 905={own=0 vendor=39 vendorUnit=50 } 910={craft=7 craftWhy={at=1150 vs=1300 } own=2 stock=2 where=bags } }
 pick 6 own = 0
 pick 6 planAt = 1791225600
 pick 6 prof = lw
-pick 6 profitAll = 35243.41667
-pick 6 profitNew = 28194.73333
-pick 6 profitUnits = 5
-pick 6 purchases = {1={ah=11 cost=12650 key=901 spent=12650 top=1150 vendor=0 } 2={ah=1 cost=1300 key=910 spent=1300 top=1300 vendor=0 } 3={ah=0 key=905 spent=1050 vendor=21 } 4={ah=12 cost=720 key=911 spent=720 top=60 vendor=0 } 5={ah=4 cost=480 key=900 spent=480 top=120 vendor=0 } 6={ah=0 key=906 spent=70 vendor=2 } }
+pick 6 profitAll = 36525.8
+pick 6 profitNew = 36525.8
+pick 6 profitUnits = 9
+pick 6 purchases = {1={ah=72 cost=8640 key=900 spent=8640 top=120 vendor=0 } 2={ah=7 cost=7000 key=901 spent=7000 top=1000 vendor=0 } 3={ah=0 key=905 spent=1950 vendor=39 } }
 pick 6 qty = 50
 pick 6 rank = 6
-pick 6 rate = 40.73493583
-pick 6 reasons = {1={1=s 2=recipe } 2={1=h 2=One listing 3=listing } 3={1=p 2=Make } 4={1=l 2=You hold 3=1 in your bags, listed with them } 5={1=l 2=Deposit 3=25|cFFEDA55Fc|r|cFF9D9D9D  for 8h|r } 6={1=l 2=Worst case per item 3=52|cFFC7C7CFs|r 88|cFFEDA55Fc|r|cFF9D9D9D  at 98|cFFC7C7CFs|r 00|cFFEDA55Fc|r|r } 7={1=n 2=Stops there: your gold share ends there. 3=|cFF9D9D9D } 8={1=s 2=materials } 9={1=s 2=result } 10={1=s 2=sell } 11={1=s 2=market } 12={1=h 2=Room on the AH 3=room } 13={1=n 2=Proven: 24 sold within 8h (?), units were left: one listing 18 (x 0.75) 3=|cFFFFFFFF } 14={1=n 2=C/24h 108, cap 27 (25%), you list 0 -> make 4 3=|cFFFFFFFF } 15={1=n 2=Your auctions were never read: open the Auction House once. Until then only what you posted in the last 24h counts. 3=|cFFFF9933 seen=0 } 16={1=h 2=Confidence 3=conf } 17={1=n 2=80% at 1|cFFFFD700g|r 16|cFFC7C7CFs|r for 8h 3=|cFFFFFFFF } }
-pick 6 row = {cost=3840 craft={char=Tester learned=true makes=1 prof=lw profName=Leatherworking recipe=Recipe 203 } key=203 learned=true own=0 parts={1={key=910 makes=1 n=2 parts={1={key=901 n=1 src=ah unit=1000 } 2={key=905 n=3 src=vendor unit=50 } } recipe=Cured Hide secs=3 src=craft unit=1300 } 2={key=911 makes=3 n=4 parts={1={key=900 n=2 src=ah unit=60 } 2={key=906 n=1 src=vendor unit=35 } } recipe=Thread secs=2 src=craft unit=60 } 3={key=901 n=1 src=ah unit=1000 } } profit=5470 qty=50 sell=9800 sold12=54 usual=9800 }
-pick 6 runs = 4
-pick 6 score = 22675.78094
-pick 6 secs = 556.6666667
-pick 6 secsFixed = 440
-pick 6 secsGrow = 116.6666667
-pick 6 shopping = {1=901 2=910 3=911 4=900 }
+pick 6 rate = 47.80353289
+pick 6 reasons = {1={1=s 2=recipe } 2={1=h 2=One listing 3=listing } 3={1=p 2=Make } 4={1=l 2=Deposit 3=45|cFFEDA55Fc|r|cFF9D9D9D  for 8h|r } 5={1=l 2=Worst case per item 3=27|cFFC7C7CFs|r 11|cFFEDA55Fc|r|cFF9D9D9D  at 52|cFFC7C7CFs|r 00|cFFEDA55Fc|r|r } 6={1=n 2=Stops there: your gold share ends there. 3=|cFF9D9D9D } 7={1=s 2=materials } 8={1=s 2=result } 9={1=s 2=sell } 10={1=s 2=market } 11={1=h 2=Room on the AH 3=room } 12={1=n 2=Proven: 37 sold within 8h (?), units were left: one listing 28 (x 0.75) 3=|cFFFFFFFF } 13={1=n 2=C/24h 160, cap 40 (25%), you list 0 -> make 9 3=|cFFFFFFFF } 14={1=n 2=Your auctions were never read: open the Auction House once. Until then only what you posted in the last 24h counts. 3=|cFFFF9933 seen=0 } 15={1=h 2=Confidence 3=conf } 16={1=n 2=79% at 66|cFFC7C7CFs|r 18|cFFEDA55Fc|r for 8h 3=|cFFFFFFFF } }
+pick 6 row = {cost=1880 craft={char=Tester learned=true makes=1 prof=lw profName=Leatherworking recipe=Recipe 201 } key=201 learned=true own=0 parts={1={key=900 n=8 src=ah unit=60 } 2={key=910 makes=1 n=1 parts={1={key=901 n=1 src=ah unit=1000 } 2={key=905 n=3 src=vendor unit=50 } } recipe=Cured Hide secs=3 src=craft unit=1300 } 3={key=905 n=2 src=vendor unit=50 } } profit=3060 qty=50 sell=5200 sold12=80 usual=5200 }
+pick 6 runs = 9
+pick 6 score = 22850.08872
+pick 6 secs = 478
+pick 6 secsFixed = 280
+pick 6 secsGrow = 198
+pick 6 shopping = {1=900 2=901 }
 pick 6 since = 1791225600
-pick 6 snipeDyn = {div=4 earned=7048.683333 other=936.6666667 spend=15150 units=4 v=11070.35 }
-pick 6 sold12 = 54
-pick 6 steps = {1=buy 11 item:901 up to 11|cFFC7C7CFs|r 50|cFFEDA55Fc|r (+5 more) 2=make 4 3=list 5 at 1|cFFFFD700g|r 16|cFFC7C7CFs|r for 8h (1 you hold) }
+pick 6 snipeDyn = {div=9 earned=0 other=4418.1 spend=15640 units=9 v=6287.1 }
+pick 6 sold12 = 80
+pick 6 steps = {1=use 2 item:910 from your bags 2=buy 72 item:900 up to 1|cFFC7C7CFs|r 20|cFFEDA55Fc|r (+2 more) 3=make 9 4=list at 66|cFFC7C7CFs|r 18|cFFEDA55Fc|r for 8h }
 pick 6 stopWhy = gold
-pick 6 target = 4
-pick 6 took = {deposit=25 held=1 invest=16270 made={911=2 } stock={} used={900=4 901=11 910=1 911=12 } }
+pick 6 target = 9
+pick 6 took = {deposit=45 held=0 invest=17590 made={} stock={910=2 } used={900=72 901=7 } }
 pick 6 toolCost = 0
 pick 6 toolsToBuy = {}
-pick 6 unitCost = 4021.666667
-pick 6 unitProfit = 7048.683333
-pick 6 waitListing = 28267.15783
-pick 7 amount = 16
+pick 6 unitCost = 2228.677778
+pick 6 unitProfit = 4058.422222
+pick 6 useStep = 1
+pick 6 waitListing = 28885.05145
+pick 7 amount = 5
 pick 7 amountEdit = true
 pick 7 amountStep = 3
 pick 7 base = 0
-pick 7 batch = 16
-pick 7 brings = 24504.56413
+pick 7 batch = 6
+pick 7 brings = 33966.91254
 pick 7 buyStep = 2
 pick 7 buyTools = {}
-pick 7 buys = {1={ah=32 key=902 top=300 } 2={ah=31 key=900 top=95 } 3={ah=4 key=911 top=60 } }
+pick 7 buys = {1={ah=9 key=901 top=1150 } 2={ah=1 key=910 top=1300 } }
 pick 7 campSecs = {}
 pick 7 commodity = false
-pick 7 conf = 0.783438175
+pick 7 conf = 0.8099632752
 pick 7 craftedHeld = 0
 pick 7 crafters = {1={char=Tester current=true learned=true name=Tester prof=Leatherworking } }
-pick 7 demand = {perDay=240 sold72=0 }
-pick 7 deposit = 80
-pick 7 expected = 24504.56413
+pick 7 demand = {perDay=108 sold72=0 }
+pick 7 deposit = 30
+pick 7 expected = 33966.91254
 pick 7 extra = true
 pick 7 from = craft
 pick 7 goalFrom = 1791225600
-pick 7 held = 0
-pick 7 heldOwn = 0
-pick 7 invest = 13260
-pick 7 key = 202
+pick 7 held = 1
+pick 7 heldOwn = 1
+pick 7 invest = 11605
+pick 7 key = 203
 pick 7 kind = craft
 pick 7 learned = true
-pick 7 listAt = 3033
+pick 7 listAt = 11105
 pick 7 listHours = 8
-pick 7 listUnits = 16
-pick 7 made = 16
-pick 7 mainKey = 902
-pick 7 mainTop = 300
+pick 7 listUnits = 6
+pick 7 made = 5
+pick 7 mainKey = 901
+pick 7 mainTop = 1150
 pick 7 makeStep = 3
 pick 7 makes = 1
-pick 7 marketAt = 2300
-pick 7 matRuns = 16
-pick 7 mats = {900={ah=31 own=25 stock=25 top=95 where=bags } 902={ah=32 own=0 top=300 } 906={own=4 stock=4 where=bags } 911={ah=4 buyWhy={at=75 secs=0.6666666667 vs=60 } craft=12 craftWhy={at=51.66666667 vs=60 } own=0 top=60 } }
+pick 7 marketAt = 9800
+pick 7 matRuns = 5
+pick 7 mats = {900={own=25 stock=14 where=bags } 901={ah=9 own=3 stock=3 top=1150 where=bags } 905={own=0 vendor=21 vendorUnit=50 } 906={own=4 stock=4 vendor=3 vendorUnit=35 where=bags } 910={ah=1 buyWhy={at=1300 secs=3 vs=1300 } craft=7 craftWhy={at=1150 vs=1300 } own=2 stock=2 top=1300 where=bags } 911={craft=21 craftWhy={at=49.03333333 vs=60 } own=0 } }
 pick 7 outNotes = 1
 pick 7 own = 0
 pick 7 planAt = 1791225600
 pick 7 prof = lw
-pick 7 profitAll = 31300.35
-pick 7 profitNew = 31300.35
-pick 7 profitUnits = 16
-pick 7 purchases = {1={ah=32 cost=9920 key=902 spent=9600 top=300 vendor=0 } 2={ah=31 cost=3100 key=900 spent=2945 top=95 vendor=0 } 3={ah=4 cost=240 key=911 spent=240 top=60 vendor=0 } }
+pick 7 profitAll = 41943.4
+pick 7 profitNew = 34952.83333
+pick 7 profitUnits = 6
+pick 7 purchases = {1={ah=9 cost=9150 key=901 spent=10350 top=1150 vendor=0 } 2={ah=1 cost=1300 key=910 spent=1300 top=1300 vendor=0 } 3={ah=0 key=905 spent=1050 vendor=21 } 4={ah=0 key=906 spent=105 vendor=3 } }
 pick 7 qty = 50
 pick 7 rank = 7
-pick 7 rate = 28.45525346
-pick 7 reasons = {1={1=n 2=Not in the plan: its 6 picks earn more per hour. 3=|cFFFF9933 } 2={1=s 2=recipe } 3={1=h 2=One listing 3=listing } 4={1=p 2=Make } 5={1=l 2=Deposit 3=80|cFFEDA55Fc|r|cFF9D9D9D  for 8h|r } 6={1=l 2=Worst case per item 3=12|cFFC7C7CFs|r 60|cFFEDA55Fc|r|cFF9D9D9D  at 23|cFFC7C7CFs|r 00|cFFEDA55Fc|r|r } 7={1=n 2=Stops there: your gold share ends there. 3=|cFF9D9D9D } 8={1=s 2=materials } 9={1=s 2=result } 10={1=s 2=sell } 11={1=s 2=market } 12={1=h 2=Room on the AH 3=room } 13={1=n 2=Proven: 53 sold within 8h (?), units were left: one listing 40 (x 0.75) 3=|cFFFFFFFF } 14={1=n 2=C/24h 240, cap 60 (25%), you list 0 -> make 16 3=|cFFFFFFFF } 15={1=n 2=Your auctions were never read: open the Auction House once. Until then only what you posted in the last 24h counts. 3=|cFFFF9933 seen=0 } 16={1=h 2=Confidence 3=conf } 17={1=n 2=78% at 30|cFFC7C7CFs|r 33|cFFEDA55Fc|r for 8h 3=|cFFFFFFFF } }
-pick 7 row = {cost=740 craft={char=Tester learned=true makes=1 prof=lw profName=Leatherworking recipe=Recipe 202 } key=202 learned=true own=0 parts={1={key=902 n=2 src=vendor unit=250 } 2={key=911 makes=3 n=1 parts={1={key=900 n=2 src=ah unit=60 } 2={key=906 n=1 src=vendor unit=35 } } recipe=Thread secs=2 src=craft unit=60 } 3={key=900 n=3 src=ah unit=60 } } profit=1445 qty=50 sell=2300 sold12=120 usual=2300 }
-pick 7 runs = 16
-pick 7 score = 19197.811
-pick 7 secs = 674.6666667
-pick 7 secsFixed = 360
-pick 7 secsGrow = 314.6666667
-pick 7 shopping = {1=902 2=900 3=911 }
+pick 7 rate = 64.83570713
+pick 7 reasons = {1={1=n 2=Not in the plan: its 6 picks earn more per hour. 3=|cFFFF9933 } 2={1=s 2=recipe } 3={1=h 2=One listing 3=listing } 4={1=p 2=Make } 5={1=l 2=You hold 3=1 in your bags, listed with them } 6={1=l 2=Deposit 3=30|cFFEDA55Fc|r|cFF9D9D9D  for 8h|r } 7={1=l 2=Worst case per item 3=57|cFFC7C7CFs|r 51|cFFEDA55Fc|r|cFF9D9D9D  at 98|cFFC7C7CFs|r 00|cFFEDA55Fc|r|r } 8={1=n 2=Stops there: your gold share ends there. 3=|cFF9D9D9D } 9={1=s 2=materials } 10={1=s 2=result } 11={1=s 2=sell } 12={1=s 2=market } 13={1=h 2=Room on the AH 3=room } 14={1=n 2=Proven: 24 sold within 8h (?), units were left: one listing 18 (x 0.75) 3=|cFFFFFFFF } 15={1=n 2=C/24h 108, cap 27 (25%), you list 0 -> make 5 3=|cFFFFFFFF } 16={1=n 2=Your auctions were never read: open the Auction House once. Until then only what you posted in the last 24h counts. 3=|cFFFF9933 seen=0 } 17={1=h 2=Confidence 3=conf } 18={1=n 2=81% at 1|cFFFFD700g|r 11|cFFC7C7CFs|r for 8h 3=|cFFFFFFFF } }
+pick 7 row = {cost=3840 craft={char=Tester learned=true makes=1 prof=lw profName=Leatherworking recipe=Recipe 203 } key=203 learned=true own=0 parts={1={key=910 makes=1 n=2 parts={1={key=901 n=1 src=ah unit=1000 } 2={key=905 n=3 src=vendor unit=50 } } recipe=Cured Hide secs=3 src=craft unit=1300 } 2={key=911 makes=3 n=4 parts={1={key=900 n=2 src=ah unit=60 } 2={key=906 n=1 src=vendor unit=35 } } recipe=Thread secs=2 src=craft unit=60 } 3={key=901 n=1 src=ah unit=1000 } } profit=5470 qty=50 sell=9800 sold12=54 usual=9800 }
+pick 7 runs = 5
+pick 7 score = 27511.95173
+pick 7 secs = 424.3333333
+pick 7 secsFixed = 280
+pick 7 secsGrow = 144.3333333
+pick 7 shopping = {1=901 2=910 }
 pick 7 since = 1791225600
-pick 7 snipeDyn = {div=16 earned=0 other=1541.25 spend=12785 units=16 v=2881.35 }
-pick 7 sold12 = 120
-pick 7 steps = {1=use 25 item:900 from your bags (used by pick #1) (+1 more) 2=buy 32 item:902 up to 3|cFFC7C7CFs|r 00|cFFEDA55Fc|r (+2 more) 3=make 16 4=list at 30|cFFC7C7CFs|r 33|cFFEDA55Fc|r for 8h }
+pick 7 snipeDyn = {div=5 earned=6990.566667 other=7345.916667 spend=11650 units=5 v=10549.75 }
+pick 7 sold12 = 54
+pick 7 steps = {1=use 14 item:900 from your bags (used by pick #1) (+3 more) 2=buy 9 item:901 up to 11|cFFC7C7CFs|r 50|cFFEDA55Fc|r (+3 more) 3=make 5 4=list 6 at 1|cFFFFD700g|r 11|cFFC7C7CFs|r for 8h (1 you hold) }
 pick 7 stopWhy = gold
-pick 7 target = 16
+pick 7 target = 5
 pick 7 toolCost = 0
 pick 7 toolsToBuy = {}
-pick 7 unitCost = 925.078125
-pick 7 unitProfit = 1956.271875
+pick 7 unitCost = 3559.183333
+pick 7 unitProfit = 6990.566667
 pick 7 useStep = 1
-pick 7 waitListing = 24504.56413
-pick 8 amount = 6
+pick 7 waitListing = 33966.91254
+pick 8 amount = 16
 pick 8 amountEdit = true
 pick 8 amountStep = 3
 pick 8 base = 0
-pick 8 batch = 6
-pick 8 brings = 14174.0565
+pick 8 batch = 16
+pick 8 brings = 24504.56413
 pick 8 buyStep = 2
 pick 8 buyTools = {}
-pick 8 buys = {1={ah=9 key=901 top=1150 } 2={ah=6 key=902 top=250 } }
+pick 8 buys = {1={ah=32 key=902 top=300 } 2={ah=31 key=900 top=95 } 3={ah=4 key=911 top=60 } }
 pick 8 campSecs = {}
 pick 8 commodity = false
-pick 8 conf = 0.7481706134
+pick 8 conf = 0.783438175
 pick 8 craftedHeld = 0
 pick 8 crafters = {1={char=Tester current=true learned=true name=Tester prof=Leatherworking } }
-pick 8 demand = {perDay=108 sold72=0 }
-pick 8 deposit = 30
-pick 8 expected = 14174.0565
+pick 8 demand = {perDay=240 sold72=0 }
+pick 8 deposit = 80
+pick 8 expected = 24504.56413
 pick 8 extra = true
 pick 8 from = craft
 pick 8 goalFrom = 1791225600
 pick 8 held = 0
 pick 8 heldOwn = 0
-pick 8 invest = 10950
-pick 8 key = 208
+pick 8 invest = 13260
+pick 8 key = 202
 pick 8 kind = craft
 pick 8 learned = true
-pick 8 listAt = 5746
+pick 8 listAt = 3033
 pick 8 listHours = 8
-pick 8 listUnits = 6
-pick 8 made = 6
-pick 8 mainKey = 901
-pick 8 mainTop = 1150
+pick 8 listUnits = 16
+pick 8 made = 16
+pick 8 mainKey = 902
+pick 8 mainTop = 300
 pick 8 makeStep = 3
 pick 8 makes = 1
-pick 8 marketAt = 4100
-pick 8 matRuns = 6
-pick 8 mats = {901={ah=9 own=3 stock=3 top=1150 where=bags } 902={ah=6 own=0 top=250 } }
+pick 8 marketAt = 2300
+pick 8 matRuns = 16
+pick 8 mats = {900={ah=31 own=25 stock=25 top=95 where=bags } 902={ah=32 own=0 top=300 } 906={own=4 stock=4 where=bags } 911={ah=4 buyWhy={at=75 secs=0.6666666667 vs=60 } craft=12 craftWhy={at=51.66666667 vs=60 } own=0 top=60 } }
 pick 8 outNotes = 1
 pick 8 own = 0
 pick 8 planAt = 1791225600
 pick 8 prof = lw
-pick 8 profitAll = 18955.05
-pick 8 profitNew = 18955.05
-pick 8 profitUnits = 6
-pick 8 purchases = {1={ah=9 cost=9150 key=901 spent=10350 top=1150 vendor=0 } 2={ah=6 cost=1800 key=902 spent=1500 top=250 vendor=0 } }
+pick 8 profitAll = 31300.35
+pick 8 profitNew = 31300.35
+pick 8 profitUnits = 16
+pick 8 purchases = {1={ah=32 cost=9920 key=902 spent=9600 top=300 vendor=0 } 2={ah=31 cost=3100 key=900 spent=2945 top=95 vendor=0 } 3={ah=4 cost=240 key=911 spent=240 top=60 vendor=0 } }
 pick 8 qty = 50
 pick 8 rank = 8
-pick 8 rate = 26.91526027
-pick 8 reasons = {1={1=n 2=Not in the plan: its 6 picks earn more per hour. 3=|cFFFF9933 } 2={1=s 2=recipe } 3={1=h 2=One listing 3=listing } 4={1=p 2=Make } 5={1=l 2=Deposit 3=30|cFFEDA55Fc|r|cFF9D9D9D  for 8h|r } 6={1=l 2=Worst case per item 3=15|cFFC7C7CFs|r 95|cFFEDA55Fc|r|cFF9D9D9D  at 41|cFFC7C7CFs|r 00|cFFEDA55Fc|r|r } 7={1=n 2=Stops there: your gold share ends there. 3=|cFF9D9D9D } 8={1=s 2=materials } 9={1=s 2=result } 10={1=s 2=sell } 11={1=s 2=market } 12={1=h 2=Room on the AH 3=room } 13={1=n 2=Proven: 24 sold within 8h (?), units were left: one listing 18 (x 0.75) 3=|cFFFFFFFF } 14={1=n 2=C/24h 108, cap 27 (25%), you list 0 -> make 6 3=|cFFFFFFFF } 15={1=n 2=Your auctions were never read: open the Auction House once. Until then only what you posted in the last 24h counts. 3=|cFFFF9933 seen=0 } 16={1=h 2=Confidence 3=conf } 17={1=n 2=75% at 57|cFFC7C7CFs|r 46|cFFEDA55Fc|r for 8h 3=|cFFFFFFFF } }
-pick 8 row = {cost=2250 craft={char=Tester learned=true makes=1 prof=lw profName=Leatherworking recipe=Recipe 208 } key=208 learned=true own=0 parts={1={key=901 n=2 src=ah unit=1000 } 2={key=902 n=1 src=vendor unit=250 } } profit=1645 qty=50 sell=4100 sold12=54 usual=4100 }
-pick 8 runs = 6
-pick 8 score = 10604.61255
-pick 8 secs = 394
-pick 8 secsFixed = 280
-pick 8 secsGrow = 114
-pick 8 shopping = {1=901 2=902 }
+pick 8 rate = 28.45525346
+pick 8 reasons = {1={1=n 2=Not in the plan: its 6 picks earn more per hour. 3=|cFFFF9933 } 2={1=s 2=recipe } 3={1=h 2=One listing 3=listing } 4={1=p 2=Make } 5={1=l 2=Deposit 3=80|cFFEDA55Fc|r|cFF9D9D9D  for 8h|r } 6={1=l 2=Worst case per item 3=12|cFFC7C7CFs|r 60|cFFEDA55Fc|r|cFF9D9D9D  at 23|cFFC7C7CFs|r 00|cFFEDA55Fc|r|r } 7={1=n 2=Stops there: your gold share ends there. 3=|cFF9D9D9D } 8={1=s 2=materials } 9={1=s 2=result } 10={1=s 2=sell } 11={1=s 2=market } 12={1=h 2=Room on the AH 3=room } 13={1=n 2=Proven: 53 sold within 8h (?), units were left: one listing 40 (x 0.75) 3=|cFFFFFFFF } 14={1=n 2=C/24h 240, cap 60 (25%), you list 0 -> make 16 3=|cFFFFFFFF } 15={1=n 2=Your auctions were never read: open the Auction House once. Until then only what you posted in the last 24h counts. 3=|cFFFF9933 seen=0 } 16={1=h 2=Confidence 3=conf } 17={1=n 2=78% at 30|cFFC7C7CFs|r 33|cFFEDA55Fc|r for 8h 3=|cFFFFFFFF } }
+pick 8 row = {cost=740 craft={char=Tester learned=true makes=1 prof=lw profName=Leatherworking recipe=Recipe 202 } key=202 learned=true own=0 parts={1={key=902 n=2 src=vendor unit=250 } 2={key=911 makes=3 n=1 parts={1={key=900 n=2 src=ah unit=60 } 2={key=906 n=1 src=vendor unit=35 } } recipe=Thread secs=2 src=craft unit=60 } 3={key=900 n=3 src=ah unit=60 } } profit=1445 qty=50 sell=2300 sold12=120 usual=2300 }
+pick 8 runs = 16
+pick 8 score = 19197.811
+pick 8 secs = 674.6666667
+pick 8 secsFixed = 360
+pick 8 secsGrow = 314.6666667
+pick 8 shopping = {1=902 2=900 3=911 }
 pick 8 since = 1791225600
-pick 8 snipeDyn = {div=6 earned=0 other=2847.15 spend=11850 units=6 v=5458.7 }
-pick 8 sold12 = 54
-pick 8 steps = {1=use 3 item:901 from your bags (used by pick #3) 2=buy 9 item:901 up to 11|cFFC7C7CFs|r 50|cFFEDA55Fc|r (+1 more) 3=make 6 4=list at 57|cFFC7C7CFs|r 46|cFFEDA55Fc|r for 8h }
+pick 8 snipeDyn = {div=16 earned=0 other=1541.25 spend=12785 units=16 v=2881.35 }
+pick 8 sold12 = 120
+pick 8 steps = {1=use 25 item:900 from your bags (used by pick #1) (+1 more) 2=buy 32 item:902 up to 3|cFFC7C7CFs|r 00|cFFEDA55Fc|r (+2 more) 3=make 16 4=list at 30|cFFC7C7CFs|r 33|cFFEDA55Fc|r for 8h }
 pick 8 stopWhy = gold
-pick 8 target = 6
+pick 8 target = 16
 pick 8 toolCost = 0
 pick 8 toolsToBuy = {}
-pick 8 unitCost = 2299.525
-pick 8 unitProfit = 3159.175
+pick 8 unitCost = 925.078125
+pick 8 unitProfit = 1956.271875
 pick 8 useStep = 1
-pick 8 waitListing = 14174.0565
-pick 9 amount = 36
+pick 8 waitListing = 24504.56413
+pick 9 amount = 6
 pick 9 amountEdit = true
 pick 9 amountStep = 3
 pick 9 base = 0
-pick 9 batch = 36
-pick 9 brings = 24660.63578
+pick 9 batch = 6
+pick 9 brings = 14174.0565
 pick 9 buyStep = 2
 pick 9 buyTools = {}
-pick 9 buys = {1={ah=81 key=900 top=95 } 2={ah=56 key=913 top=80 } }
+pick 9 buys = {1={ah=9 key=901 top=1150 } 2={ah=6 key=902 top=250 } }
 pick 9 campSecs = {}
 pick 9 commodity = false
-pick 9 conf = 0.7772815487
+pick 9 conf = 0.7481706134
 pick 9 craftedHeld = 0
 pick 9 crafters = {1={char=Tester current=true learned=true name=Tester prof=Leatherworking } }
-pick 9 demand = {perDay=804 sold72=0 }
-pick 9 deposit = 180
-pick 9 expected = 24660.63578
+pick 9 demand = {perDay=108 sold72=0 }
+pick 9 deposit = 30
+pick 9 expected = 14174.0565
 pick 9 extra = true
 pick 9 from = craft
 pick 9 goalFrom = 1791225600
 pick 9 held = 0
 pick 9 heldOwn = 0
-pick 9 invest = 12580
-pick 9 key = 205
+pick 9 invest = 10950
+pick 9 key = 208
 pick 9 kind = craft
 pick 9 learned = true
-pick 9 listAt = 1338
+pick 9 listAt = 5746
 pick 9 listHours = 8
-pick 9 listUnits = 36
-pick 9 made = 36
-pick 9 mainKey = 900
-pick 9 mainTop = 95
+pick 9 listUnits = 6
+pick 9 made = 6
+pick 9 mainKey = 901
+pick 9 mainTop = 1150
 pick 9 makeStep = 3
-pick 9 makes = 2
-pick 9 marketAt = 900
-pick 9 matRuns = 18
-pick 9 mats = {900={ah=81 own=25 stock=25 top=95 where=bags } 913={ah=56 buyWhy={at=100 secs=3 vs=80 } craft=16 craftWhy={at=60 vs=80 } own=0 top=80 } }
+pick 9 makes = 1
+pick 9 marketAt = 4100
+pick 9 matRuns = 6
+pick 9 mats = {901={ah=9 own=3 stock=3 top=1150 where=bags } 902={ah=6 own=0 top=250 } }
 pick 9 outNotes = 1
 pick 9 own = 0
 pick 9 planAt = 1791225600
 pick 9 prof = lw
-pick 9 profitAll = 31778.35
-pick 9 profitNew = 31778.35
-pick 9 profitUnits = 36
-pick 9 purchases = {1={ah=81 cost=8100 key=900 spent=7695 top=95 vendor=0 } 2={ah=56 cost=4480 key=913 spent=4480 top=80 vendor=0 } }
+pick 9 profitAll = 18955.05
+pick 9 profitNew = 18955.05
+pick 9 profitUnits = 6
+pick 9 purchases = {1={ah=9 cost=9150 key=901 spent=10350 top=1150 vendor=0 } 2={ah=6 cost=1800 key=902 spent=1500 top=250 vendor=0 } }
 pick 9 qty = 50
 pick 9 rank = 9
-pick 9 rate = 26.25788654
-pick 9 reasons = {1={1=n 2=Not in the plan: its 6 picks earn more per hour. 3=|cFFFF9933 } 2={1=s 2=recipe } 3={1=h 2=One listing 3=listing } 4={1=p 2=Make } 5={1=l 2=Deposit 3=1|cFFC7C7CFs|r 80|cFFEDA55Fc|r|cFF9D9D9D  for 8h|r } 6={1=l 2=Worst case per item 3=4|cFFC7C7CFs|r 67|cFFEDA55Fc|r|cFF9D9D9D  at 9|cFFC7C7CFs|r 00|cFFEDA55Fc|r|r } 7={1=n 2=Stops there: your gold share ends there. 3=|cFF9D9D9D } 8={1=s 2=materials } 9={1=s 2=result } 10={1=s 2=sell } 11={1=s 2=market } 12={1=h 2=Room on the AH 3=room } 13={1=n 2=Proven: 178 sold within 8h (?), units were left: one listing 134 (x 0.75) 3=|cFFFFFFFF } 14={1=n 2=C/24h 800, cap 200 (25%), at most 100 per pick, you list 0 -> make 36 3=|cFFFFFFFF } 15={1=n 2=Your auctions were never read: open the Auction House once. Until then only what you posted in the last 24h counts. 3=|cFFFF9933 seen=0 } 16={1=h 2=Confidence 3=conf } 17={1=n 2=78% at 13|cFFC7C7CFs|r 38|cFFEDA55Fc|r for 8h 3=|cFFFFFFFF } }
-pick 9 row = {cost=310 craft={char=Tester learned=true makes=2 prof=lw profName=Leatherworking recipe=Recipe 205 } key=205 learned=true own=0 parts={1={craftAlt={makes=1 parts={1={key=900 n=1 src=ah unit=60 } } recipe=Patch secs=3 } key=913 n=4 src=ah unit=80 } 2={key=900 n=5 src=ah unit=60 } } profit=1090 qty=50 sell=900 sold12=400 usual=900 }
-pick 9 runs = 18
-pick 9 score = 19168.25717
-pick 9 secs = 730
+pick 9 rate = 26.91526027
+pick 9 reasons = {1={1=n 2=Not in the plan: its 6 picks earn more per hour. 3=|cFFFF9933 } 2={1=s 2=recipe } 3={1=h 2=One listing 3=listing } 4={1=p 2=Make } 5={1=l 2=Deposit 3=30|cFFEDA55Fc|r|cFF9D9D9D  for 8h|r } 6={1=l 2=Worst case per item 3=15|cFFC7C7CFs|r 95|cFFEDA55Fc|r|cFF9D9D9D  at 41|cFFC7C7CFs|r 00|cFFEDA55Fc|r|r } 7={1=n 2=Stops there: your gold share ends there. 3=|cFF9D9D9D } 8={1=s 2=materials } 9={1=s 2=result } 10={1=s 2=sell } 11={1=s 2=market } 12={1=h 2=Room on the AH 3=room } 13={1=n 2=Proven: 24 sold within 8h (?), units were left: one listing 18 (x 0.75) 3=|cFFFFFFFF } 14={1=n 2=C/24h 108, cap 27 (25%), you list 0 -> make 6 3=|cFFFFFFFF } 15={1=n 2=Your auctions were never read: open the Auction House once. Until then only what you posted in the last 24h counts. 3=|cFFFF9933 seen=0 } 16={1=h 2=Confidence 3=conf } 17={1=n 2=75% at 57|cFFC7C7CFs|r 46|cFFEDA55Fc|r for 8h 3=|cFFFFFFFF } }
+pick 9 row = {cost=2250 craft={char=Tester learned=true makes=1 prof=lw profName=Leatherworking recipe=Recipe 208 } key=208 learned=true own=0 parts={1={key=901 n=2 src=ah unit=1000 } 2={key=902 n=1 src=vendor unit=250 } } profit=1645 qty=50 sell=4100 sold12=54 usual=4100 }
+pick 9 runs = 6
+pick 9 score = 10604.61255
+pick 9 secs = 394
 pick 9 secsFixed = 280
-pick 9 secsGrow = 450
-pick 9 shopping = {1=900 2=913 }
+pick 9 secsGrow = 114
+pick 9 shopping = {1=901 2=902 }
 pick 9 since = 1791225600
-pick 9 snipeDyn = {div=36 earned=0 other=1401.25 spend=12175 units=36 v=1271.1 }
-pick 9 sold12 = 400
-pick 9 steps = {1=use 25 item:900 from your bags (used by pick #1) 2=buy 81 item:900 up to 95|cFFEDA55Fc|r (+1 more) 3=make 36 4=list at 13|cFFC7C7CFs|r 38|cFFEDA55Fc|r for 8h }
+pick 9 snipeDyn = {div=6 earned=0 other=2847.15 spend=11850 units=6 v=5458.7 }
+pick 9 sold12 = 54
+pick 9 steps = {1=use 3 item:901 from your bags (used by pick #4) 2=buy 9 item:901 up to 11|cFFC7C7CFs|r 50|cFFEDA55Fc|r (+1 more) 3=make 6 4=list at 57|cFFC7C7CFs|r 46|cFFEDA55Fc|r for 8h }
 pick 9 stopWhy = gold
-pick 9 target = 36
+pick 9 target = 6
 pick 9 toolCost = 0
 pick 9 toolsToBuy = {}
-pick 9 unitCost = 388.3680556
-pick 9 unitProfit = 882.7319444
+pick 9 unitCost = 2299.525
+pick 9 unitProfit = 3159.175
 pick 9 useStep = 1
-pick 9 waitListing = 24660.63578
+pick 9 waitListing = 14174.0565
+pick 10 amount = 36
+pick 10 amountEdit = true
+pick 10 amountStep = 3
+pick 10 base = 0
+pick 10 batch = 36
+pick 10 brings = 24660.63578
+pick 10 buyStep = 2
+pick 10 buyTools = {}
+pick 10 buys = {1={ah=81 key=900 top=95 } 2={ah=56 key=913 top=80 } }
+pick 10 campSecs = {}
+pick 10 commodity = false
+pick 10 conf = 0.7772815487
+pick 10 craftedHeld = 0
+pick 10 crafters = {1={char=Tester current=true learned=true name=Tester prof=Leatherworking } }
+pick 10 demand = {perDay=804 sold72=0 }
+pick 10 deposit = 180
+pick 10 expected = 24660.63578
+pick 10 extra = true
+pick 10 from = craft
+pick 10 goalFrom = 1791225600
+pick 10 held = 0
+pick 10 heldOwn = 0
+pick 10 invest = 12580
+pick 10 key = 205
+pick 10 kind = craft
+pick 10 learned = true
+pick 10 listAt = 1338
+pick 10 listHours = 8
+pick 10 listUnits = 36
+pick 10 made = 36
+pick 10 mainKey = 900
+pick 10 mainTop = 95
+pick 10 makeStep = 3
+pick 10 makes = 2
+pick 10 marketAt = 900
+pick 10 matRuns = 18
+pick 10 mats = {900={ah=81 own=25 stock=25 top=95 where=bags } 913={ah=56 buyWhy={at=100 secs=3 vs=80 } craft=16 craftWhy={at=60 vs=80 } own=0 top=80 } }
+pick 10 outNotes = 1
+pick 10 own = 0
+pick 10 planAt = 1791225600
+pick 10 prof = lw
+pick 10 profitAll = 31778.35
+pick 10 profitNew = 31778.35
+pick 10 profitUnits = 36
+pick 10 purchases = {1={ah=81 cost=8100 key=900 spent=7695 top=95 vendor=0 } 2={ah=56 cost=4480 key=913 spent=4480 top=80 vendor=0 } }
+pick 10 qty = 50
+pick 10 rank = 10
+pick 10 rate = 26.25788654
+pick 10 reasons = {1={1=n 2=Not in the plan: its 6 picks earn more per hour. 3=|cFFFF9933 } 2={1=s 2=recipe } 3={1=h 2=One listing 3=listing } 4={1=p 2=Make } 5={1=l 2=Deposit 3=1|cFFC7C7CFs|r 80|cFFEDA55Fc|r|cFF9D9D9D  for 8h|r } 6={1=l 2=Worst case per item 3=4|cFFC7C7CFs|r 67|cFFEDA55Fc|r|cFF9D9D9D  at 9|cFFC7C7CFs|r 00|cFFEDA55Fc|r|r } 7={1=n 2=Stops there: your gold share ends there. 3=|cFF9D9D9D } 8={1=s 2=materials } 9={1=s 2=result } 10={1=s 2=sell } 11={1=s 2=market } 12={1=h 2=Room on the AH 3=room } 13={1=n 2=Proven: 178 sold within 8h (?), units were left: one listing 134 (x 0.75) 3=|cFFFFFFFF } 14={1=n 2=C/24h 800, cap 200 (25%), at most 100 per pick, you list 0 -> make 36 3=|cFFFFFFFF } 15={1=n 2=Your auctions were never read: open the Auction House once. Until then only what you posted in the last 24h counts. 3=|cFFFF9933 seen=0 } 16={1=h 2=Confidence 3=conf } 17={1=n 2=78% at 13|cFFC7C7CFs|r 38|cFFEDA55Fc|r for 8h 3=|cFFFFFFFF } }
+pick 10 row = {cost=310 craft={char=Tester learned=true makes=2 prof=lw profName=Leatherworking recipe=Recipe 205 } key=205 learned=true own=0 parts={1={craftAlt={makes=1 parts={1={key=900 n=1 src=ah unit=60 } } recipe=Patch secs=3 } key=913 n=4 src=ah unit=80 } 2={key=900 n=5 src=ah unit=60 } } profit=1090 qty=50 sell=900 sold12=400 usual=900 }
+pick 10 runs = 18
+pick 10 score = 19168.25717
+pick 10 secs = 730
+pick 10 secsFixed = 280
+pick 10 secsGrow = 450
+pick 10 shopping = {1=900 2=913 }
+pick 10 since = 1791225600
+pick 10 snipeDyn = {div=36 earned=0 other=1401.25 spend=12175 units=36 v=1271.1 }
+pick 10 sold12 = 400
+pick 10 steps = {1=use 25 item:900 from your bags (used by pick #1) 2=buy 81 item:900 up to 95|cFFEDA55Fc|r (+1 more) 3=make 36 4=list at 13|cFFC7C7CFs|r 38|cFFEDA55Fc|r for 8h }
+pick 10 stopWhy = gold
+pick 10 target = 36
+pick 10 toolCost = 0
+pick 10 toolsToBuy = {}
+pick 10 unitCost = 388.3680556
+pick 10 unitProfit = 882.7319444
+pick 10 useStep = 1
+pick 10 waitListing = 24660.63578
 pickLevels = {}
 pickBudget = 80000
 pickSlots = 6
-pickWhy = {}
-pickRank = {201=5 202=7 203=6 204=4 205=9 206=2 207=1 208=8 209=3 }
-pickExtra = {202=true 205=true 208=true }
+pickWhy = {210=You hold materials for 2: sold back they bring 5|cFFC7C7CFs|r 61|cFFEDA55Fc|r a craft, crafted 4|cFFC7C7CFs|r 75|cFFEDA55Fc|r after the cut 211=no craft earns its margin with the materials on the AH now }
+pickRank = {201=6 202=8 203=7 204=5 205=10 206=3 207=1 208=9 209=4 301=2 }
+pickExtra = {202=true 203=true 205=true 208=true }
 pickPlan = 6
-pickNeed = 77145
-pickDeposits = 295
-pickExpected = 152090.5698
+pickNeed = 78775
+pickDeposits = 285
+pickExpected = 145963.3765
 pickGold = 3000000
 pickFunds = {all=false amount=80000 budget=80000 cap=3000000 chars={1={copper=3000000 current=true key=Tester name=Tester } } gold=3000000 manualBudget=80000 mode=manual over=false }
 pickProfit = {pct=10 }
@@ -1909,7 +2050,7 @@ pickListings = nil
 pickStock = nil
 pickRecipes = nil
 pickEdit = nil
-pickOwned = {201={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 202={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 203={1=1 2=1 3=1 4=1 5=0 6=0 7=0 8=0 9={} } 204={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 205={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 206={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 207={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 208={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 209={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 900={1=25 2=25 3=25 4=25 5=0 6=0 7=0 8=0 9={} } 901={1=3 2=3 3=3 4=3 5=0 6=0 7=0 8=0 9={} } 902={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 903={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 905={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 906={1=4 2=4 3=4 4=4 5=0 6=0 7=0 8=0 9={} } 910={1=2 2=2 3=2 4=2 5=0 6=0 7=0 8=0 9={} } 911={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 912={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 913={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 914={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } }
+pickOwned = {201={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 202={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 203={1=1 2=1 3=1 4=1 5=0 6=0 7=0 8=0 9={} } 204={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 205={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 206={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 207={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 208={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 209={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 210={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 211={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 301={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 900={1=25 2=25 3=25 4=25 5=0 6=0 7=0 8=0 9={} } 901={1=3 2=3 3=3 4=3 5=0 6=0 7=0 8=0 9={} } 902={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 903={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 905={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 906={1=4 2=4 3=4 4=4 5=0 6=0 7=0 8=0 9={} } 910={1=2 2=2 3=2 4=2 5=0 6=0 7=0 8=0 9={} } 911={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 912={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 913={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } 914={1=0 2=0 3=0 4=0 5=0 6=0 7=0 8=0 9={} } }
 pickFrozenNeed = 0
 pickNow = 1791225600
 pickCarry = nil
