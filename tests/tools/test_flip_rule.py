@@ -446,6 +446,30 @@ class FlipGuardsTest(unittest.TestCase):
         self.assertEqual(fa.flip_rule(ladder, dict(swung))[0]["kind"], "dip")
         self.assertEqual(fa.flip_rule(ladder, dict(swung), c=dict(fa.FLIP, SWING={False: 0.6, True: 0.6}))[:2],
                          (None, "the price swings too much for a usual price"))
+        # an item's gates (FRV-1286, FRV-1288): its Buy-out, a thin market's and its Dip from 7 buyers, each as until 1.267
+        swings = (None, "the price swings too much for a usual price")
+        item = {"commodity": False, "u72": 10000, "buyers": 30, "listed72": 10, "swing": 0.7, "fresh": True,
+                "med24": 10000, "conf": 0.80}
+        self.assertEqual(fa.flip_rule([(7000, 10)], dict(item))[0]["kind"], "buyout")
+        self.assertEqual(fa.flip_rule([(7000, 10)], dict(item), c=dict(fa.FLIP, BUYOUT_SWING=0.6))[:2], swings)
+        # a Dip's swing wider than the Buy-out's (the sweep of SWING): the Buy-out's gate refuses no Dip
+        wide = dict(item, swing=0.9, listed72=40)
+        wider = dict(fa.FLIP, SWING={False: 1.0, True: None})
+        for market in ([(7000, 20), (10000, 20)], [(7000, 10)]):   # the second is a Buy-out at a swing under 0.8
+            for strategies in (("under", "buyout", "dip"), ("dip",)):
+                self.assertEqual(fa.flip_rule(market, dict(wide), c=wider, strategies=strategies)[0]["kind"], "dip")
+                self.assertEqual(fa.flip_rule(market, dict(wide), strategies=strategies)[:2], swings)
+        thin = dict(item, buyers=5, listed72=2)
+        for swing in (0.7, None):
+            self.assertEqual(fa.flip_rule([(3000, 1)], dict(thin, swing=swing))[0]["thin"], True)
+            self.assertEqual(fa.flip_rule([(3000, 1)], dict(thin, swing=swing), c=dict(fa.FLIP, THIN_SWING=0.6))[:2],
+                             swings)
+        slow = dict(item, buyers=8, listed72=8, swing=0.3)
+        dip = [(7000, 3), (10000, 5)]
+        self.assertEqual(fa.flip_rule(dip, dict(slow))[0]["kind"], "dip")
+        self.assertEqual(fa.flip_rule(dip, dict(slow), strategies=("dip",))[0]["kind"], "dip", "on the hourly records")
+        self.assertEqual(fa.flip_rule(dip, dict(slow), c=dict(fa.FLIP, DIP_BUYERS=10))[:2],
+                         (None, "a thin market: no unit at 40% of the usual price or under"))
         # the slide guard the shallow Dip had until 1.135 (SHALLOW_SLIDE, the port's alone): after a day at 94% of
         # usual, and without a price of the day before, the rule's row stays, the variant refuses it
         slid = dict(st, med24=18800)

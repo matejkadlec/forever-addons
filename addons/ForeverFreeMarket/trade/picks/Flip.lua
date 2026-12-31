@@ -778,7 +778,8 @@ local function EvaluateFlip(c)
                 -- a Buy-out this pick's gold cannot pay for (FRV-279, review rounds 4 and 5 of PR 112): the market
                 -- passed the Dip's gates, so what you hold waits at the Dip's target as a Dip would, behind every unit of
                 -- others under it (the cheap ones and thin listings the Buy-out lists under), its cell by that depth;
-                -- over 24 hours of buyers no Dip waits (the rule's DEPTH_MAX), Picks' own wait stays
+                -- over 24 hours of buyers no Dip waits (the rule's DEPTH_MAX), nor where an item's price swings too much
+                -- for a Dip, which its Buy-out may (FRV-1286): Picks' own wait stays
                 local F = FM.FLIP
                 local U = rule.U or row.usual
                 local T = math_floor(F.TARGET * U)
@@ -788,7 +789,7 @@ local function EvaluateFlip(c)
                     depth = depth + level[2]
                 end
                 local cell, hours, depthHours = FM.FlipWait(st.commodity, depth, st.buyers, FM.FlipSlid(st, U), U)
-                if depthHours <= F.DEPTH_MAX then
+                if depthHours <= F.DEPTH_MAX and (want or not FM.FlipSwings(st)) then
                     w = { pays = true, dip = true, U = U, p = rule.rp or cheapest, T = T, P48 = cell.p48, hours = hours,
                         freshUntil = PP.P.now + 48 * 3600 }
                 end

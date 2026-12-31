@@ -3908,7 +3908,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     less what the rule would buy now), "A Dip (the Flip tab's rule): ..." in its tooltip (1.79, FRV-279: when the
     market is now a Buy-out the pick's gold pays for, they go with that buy and are listed now; units you hold of a
     Buy-out the gold cannot pay for wait at the Dip's target the same way, the cell of `FLIP.WAIT` by the units of others
-    under the target, none over 24 hours of buyers); once the market is out of
+    under the target, none over 24 hours of buyers, nor where an item's price swings 60% or more, 1.268, FRV-1286);
+    once the market is out of
     the dip the item is no Flip row; since 1.76 (FRV-248) they still wait as a Stock, wait at the Dip's target with the
     rule's chance once the item is off the Flip tab, while you hold them, the price is under the target and 48 hours
     since the plan that had the Dip pick have not passed ("Bought for a Dip pick of the plan at 14:05: ... until 14:05
@@ -4145,8 +4146,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   `settings.tablePlace` is removed at load. `trade/Places.lua` still finds a vendor's and a character's place on the
   game's map (a vendor without a map by its zone's name) for the order of the characters (the character dropdown, above)
 * **Flip** (1.73, FRV-135; until 1.10 "AH resell"; the Buy-out and the Dip's depth 1.79, FRV-279; the Dip of an item
-  over 5g and a commodity's shallow Dip 1.92, FRV-310, FRV-311, FRV-319; a thin market's Buy-out 1.96, FRV-336): the
-  flips of
+  over 5g and a commodity's shallow Dip 1.92, FRV-310, FRV-311, FRV-319; a thin market's Buy-out 1.96, FRV-336; the swing
+  of an item's Buy-out and the Dip from 7 buyers a day 1.268, FRV-1286, FRV-1288): the flips of
   **the flip rule** (`FM.FlipRule` in `trade/calc/FlipRule.lua`, one rule for this tab and for Flip picks), measured and
   backtested on the saved data in FRV-137, FRV-274 and FRV-308: the Confluence page [ForeverFreeMarket Flip: the
   strategies and the rule (Underpriced, Buy-out, Dip), with the
@@ -4173,37 +4174,40 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     From 1.101 to 1.261 its Expected counted a share of its own of the listing sold in 8h (FRV-356, measured in FRV-342:
     an item's 55%, a commodity's 80%, where the other flips listed now had 75% and 40%)
   * **Buy-out** (1.79, FRV-279; the maintainer's Thick War Axe, 4 listings at 11s and nothing else, where the Dip
-    bought 2 and waited for the 2 it left at 11s): the whole market is under its usual price (the Dip's gates, below)
+    bought 2 and waited for the 2 it left at 11s): the whole market is under its usual price (the Dip's gates, below, but
+    with a swing of its own for an item, up to 80% where its Dip has 60%: `FLIP.BUYOUT_SWING`, 1.268, FRV-1286)
     and every unit under its own price fits two listings (two batches): buy them all, the k cheapest levels in full,
     and list them **now** for 8h (How a flip listed now is listed, below). Its own price, which the buy clears the market
     to: 1c under the cheapest listing that stays, at most 110% of usual under a wall of the
     real market, else at most the Dip's target, 95% of usual; with nothing of others left, the target. Every unit earns the
     margin at it, the k of the highest Expected wins. A pick buys the Buy-out of the most Expected its gold pays for (fewer
     whole levels, so nothing of others stays under its own price either); when none fits it is no pick,
-    and no Dip takes its place. Backtest (FRV-1284's run on covered hours, 46.1 days): 239 rows, items +30% (strict
+    and no Dip takes its place. Backtest (FRV-1286's run on covered hours, 46.2 days): 320 rows, items +28% (strict
+    +17%), commodities +38% (+36%); 1.265 to 1.267 FRV-1284's on 46.1 days, 239 rows, items +30% (strict
     +18%), commodities +38% (+36%); 1.262 to 1.264 FRV-1025's on 45.8 days, 159 rows, commodities +42% (+42%); 1.140 to 1.261 FRV-487's on 25.8 days, 64 rows, items +52% (+49%), commodities +51%
     (+49%); 1.136 to 1.139 FRV-376's on 21.8 days, 50 rows, items +48% (+48%), commodities
     +52% (+50%); 1.101 to 1.135 FRV-355's on 20.8 days, 51 rows, commodities +45% (+43%); 1.97
     to 1.100 FRV-340's by the clock, items strict +41%; until 1.96 FRV-274's 32 rows, items +55% (+43%), commodities
     +33% (+34%)
     **A thin market's Buy-out** (1.96, FRV-336, measured in FRV-313): an item (not a commodity) with 3 to under 10
-    buyers a day (`FLIP.THIN_BUYERS` to `FLIP.MIN_BUYERS`), too few for any flip until then, gets the Buy-out alone,
-    never Underpriced or a Dip. It takes a price level only while its unit costs at most 40% of the usual price
+    buyers a day (`FLIP.THIN_BUYERS` to `FLIP.MIN_BUYERS`), too few for any flip until then, gets the Buy-out, never
+    Underpriced; from 7 buyers a day a Dip where that gives none (1.268, FRV-1288, below), until 1.267 no Dip at all. It takes a price level only while its unit costs at most 40% of the usual price
     (`FLIP.THIN_TOP`), and the whole buy costs 5g at most (`FLIP.THIN_GOLD`, on top of the pick's own limits); every
-    other gate of the Buy-out stays (the Dip's gates, the margin and 1s, fresh prices, two listings: under 10 buyers
-    a listing is one unit, so it buys two at most). Else it is no flip, with why: "a thin market: no unit at 40% of the usual price or
+    other gate of the Buy-out stays (the Dip's gates but the swing, the margin and 1s, fresh prices, two listings: under 10 buyers
+    a listing is one unit, so it buys two at most). Its price may swing as it likes, also by an amount that is not known
+    (1.268, FRV-1286; until 1.267 under 60%). Else it is no flip, with why: "a thin market: no unit at 40% of the usual price or
     under", "a thin market: a buy over 5g", "a thin market: more cheap units than two listings sell", "a thin
-    market: a Buy-out only, of a market at 75% of its usual price or under". FRV-313's backtest (the strict count):
+    market: a Buy-out only, of a market at 75% of its usual price or under" (from 7 buyers "a Buy-out or a Dip only"). FRV-313's backtest (the strict count):
     20 buy-outs on the full ladders, +219% on the gold, every one with a gain; under 3 buyers a day they lost or the
     halves of the days disagreed, the band from 40 to 50% of usual earned 12% on the ladders and lost by the lower
     bound, and without the 5g the dear ones lost it all (-28% on 229g). The row tooltip says "Thin market: 5 buyers a
-    day, bought at most at 40% of the usual price and for 5g at most." and its backtest line ("43 buy-outs, +207% by
-    the strict count, 95% with a gain": FRV-1284's run of the tool on 46.1 days, on covered hours, the same as FRV-1025's on 45.8 days 1.262 to 1.264; FRV-487's 25, +209% on
+    day, bought at most at 40% of the usual price and for 5g at most." and its backtest line ("150 buy-outs, +186% by
+    the strict count, 84% with a gain": FRV-1286's run of the tool on 46.2 days, on covered hours; FRV-1284's 43, +207% on 46.1 days 1.265 to 1.267, the same as FRV-1025's on 45.8 days 1.262 to 1.264; FRV-487's 25, +209% on
     25.8 days 1.140 to 1.261; FRV-376's 21,
     +220% on 21.8 days 1.136 to 1.139; FRV-355's 20, +234% on 20.8 days 1.101 to 1.135; FRV-340's 21, +206% by the clock 1.97 to 1.100; FRV-313's 20 until 1.96); an amount you set
     in Picks plans such an item as before, every strategy and no thin limit. `fm_analyze.py flips` reports these
     rows apart ("Buy-out, thin market") with a table of their variants (40% against 30, 50 and 60%, 5g against 1g, 10g
-    and any gold, 3 buyers against 2, 4 and 5, the swing gate off)
+    and any gold, 3 buyers against 2, 4 and 5, a swing under 60%)
   * **Dip**: the whole market is under its usual price: the robust price now (where 2% of the units listed, at least
     2, are reached) at most 75% of usual, above that within the last day (else it is a new price, not a dip), fewer
     than 1.5 times the usual units listed (else a flood), for an item a price that holds (the 72h robust prices' p90 - p10
@@ -4247,6 +4251,22 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     The three changes of 1.265 together (this, the units up to 84% and the 50 buyers), old rule against new on 46.1 days:
     +1065g in place of +730g on the full ladders by the strict count (+9% both), the commodity Dips of the hourly records
     +993g in place of +383g (+5%, +3%).
+    **An item's Buy-out may swing more than its Dip, and a thin market has a Dip from 7 buyers a day** (1.268, FRV-1286,
+    FRV-1288, found in FRV-377): the rule of 1.267 and the new one with the same tool on 46.2 days, 148 full ladders, by
+    the strict count and by the lower bound (the first buyers after the buy left out, as many as the units bought).
+    The whole rule of items earned +413g in place of +322g on the full ladders (+16% and +15%, 1,400 and 1,079 rows; the
+    lower bound +60g, a gain in both halves of the days and in 99% of 4,000 resamples of the items). By change:
+
+    | Change | Rows it adds | Against the rule of 1.267 | Lower bound |
+    | --- | --- | --- | --- |
+    | an item's Buy-out with a swing of 60 to 80% (`FLIP.BUYOUT_SWING`) | 79, +16% | +31.8g, both halves, 92% of the resamples | +9.3g; the second half of the days -0.2g, 66% |
+    | a thin market's Buy-out at any swing | 107, +176% | +33.3g, both halves, 100% | +23.9g, both halves, 100% |
+    | the Dip of an item with 7 to under 10 buyers a day (`FLIP.DIP_BUYERS`) | 146, +19% | +26.3g, both halves, 100% | a Dip has none |
+
+    On the hourly records the Dip of items earned +725g in place of +605g (+22% both; the 496 rows with 7 to 10 buyers +26%). An
+    item's Buy-outs with a swing of 80 to 100% earned +9%, but lost 8% by the lower bound, so 80% is the line; its Dip keeps
+    60%, and with a swing not known an item has neither. From 5 to 7 buyers a day the Dips earned +2% on the full ladders, their
+    first half of the days lost 6%, so 7 is the border.
     **An item over 5g** (its usual price over `FLIP.DEAR`; 1.92, FRV-310, FRV-311) is
     a Dip only with two more gates; a commodity, a cheaper item, and a dear item's Buy-out or Underpriced flip do not
     have them. Its robust price now is at most 70% of usual (`FLIP.DIP_DEAR`; else "an item over 5g: a Dip only at
@@ -4303,7 +4323,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     the cheapest when 2% of the listed, at least 2, are within 5% of it, else 1.1 x it with them within 20%, else 1.2 x
     it plus 0.3 of how far the median is above that; never under the cheapest of others in a record with yours). The
     buy earns 20% after the 5% cut on the dearest unit bought (buy <= list x 0.95 / 1.20) and 1s in all; the item needs
-    10 buyers a day (3 for a thin market's Buy-out, above; a commodity 50, 100 until 1.264: those from 50 to 100 earned +9% and +16%, FRV-1287; Picks' buyers, `FM.Buyers`), others list
+    10 buyers a day (3 for a thin market's Buy-out and 7 for a Dip, above; a commodity 50, 100 until 1.264: those from 50 to 100 earned +9% and +16%, FRV-1287; Picks' buyers, `FM.Buyers`), others list
     at most 2 days of them, and one listing
     is half the buyers of 8h (a commodity 6%).
     **How a flip listed now is listed** (1.262, FRV-1025; Underpriced, Buy-out, Vendor flip; `FM.FlipLister` in
@@ -4364,13 +4384,13 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     against 2 days of buyers), the backtest's line of its strategy and kind under the header "Backtest" with a grey
     "measured on the author's realm, Nov to Dec 2026" (1.131, FRV-428: on another realm an estimate, not a measurement
     of its market; the player README says the same) (rows with a gain, gold, strict count;
-    every line from one run of `fm_analyze.py flips`, since 1.265 FRV-1284's: 46.1 days to 31.12., 147 full ladders, the
-    strict count on the hours the records cover; 1.262 to 1.264 FRV-1025's on 45.8 days, 1.140 to 1.261 FRV-487's on 25.8 days, 1.136 to 1.139 FRV-376's on 21.8
+    every line from one run of `fm_analyze.py flips`, since 1.268 FRV-1286's: 46.2 days to 31.12., 148 full ladders, the
+    strict count on the hours the records cover; 1.265 to 1.267 FRV-1284's on 46.1 days, 1.262 to 1.264 FRV-1025's on 45.8 days, 1.140 to 1.261 FRV-487's on 25.8 days, 1.136 to 1.139 FRV-376's on 21.8
     days, 1.101 to 1.135 FRV-355's on 20.8 days, 1.97 to 1.100 FRV-340's by the clock, until 1.96 FRV-274's 15 days):
-    Underpriced items 86%, +21%, 79%, +16%, commodities 94%, +32%, 92%, +30%; Buy-out items 91%, +30%, 79%, +18%,
-    commodities 92%, +38%, 87%, +36%; Dip items 91%, +24%, 74%, +9%, commodities 82%, +10%, 78%, +7% (the ordinary
-    Dip; a shallow one has its own line, 80%, +10%, 78%, +8%; a thin market's Buy-out "43 buy-outs, +207% by the strict
-    count, 95% with a gain"), the market, and an orange note: "Cheap listings go fast: a click searches the AH.", or "Prices from 14:05: a
+    Underpriced items 86%, +21%, 79%, +16%, commodities 94%, +32%, 92%, +30%; Buy-out items 89%, +28%, 77%, +17%,
+    commodities 92%, +38%, 87%, +36%; Dip items 90%, +25%, 76%, +10%, commodities 82%, +10%, 78%, +7% (the ordinary
+    Dip; a shallow one has its own line, 80%, +10%, 78%, +8%; a thin market's Buy-out "150 buy-outs, +186% by the strict
+    count, 84% with a gain"), the market, and an orange note: "Cheap listings go fast: a click searches the AH.", or "Prices from 14:05: a
     click searches the AH." for a row with old prices. Since 1.152 (FRV-551) the tooltip leaves out what the row's
     columns show: Buy, Gold needed, Expected profit, Worst case and the Confidence, the deposit note of Min. price,
     the usual price's two parts and the Dip chance's "measured on the author's realm" (the Backtest header keeps it).
@@ -7388,7 +7408,7 @@ Watchlist is a list of the Items tab, in Marketplace above).
       Flip tab's (`FM.FlipUsual` on `FM.FlipSignals`: the lower of the median robust price of the last 72 hours and of
       the 7 days before today; an item needs 24 scans for it): the ladder's robust price (where max(2, 2 % of the
       listed) units of others wait: one cheap unit is no dip) at most (100 - N) % of usual, not under 75 % of usual for
-      over a day already, no flood, an item's price that does not swing (a commodity's may, 1.265, FRV-1285); the price that counts (Min. units) under it too. At
+      over a day already, no flood, an item's price that does not swing (a commodity's may, 1.265, FRV-1285; the wider swing of an item's Buy-out is the Flip tab's alone, 1.268); the price that counts (Min. units) under it too. At
       the default 25 % it is what the Flip tab calls a dip (`FLIP.DIP`) for the same item and data; the two gates the
       Flip tab's Dip has more for an item over 5g (1.92, FRV-310, FRV-311: 70% of usual, not after a slide) are that
       strategy's, a watch does not read them, and a commodity's shallow dip (1.92, FRV-319: over 75% of usual) is no
@@ -9177,7 +9197,8 @@ analysis FRV-274 measured the rule):
   the gold and both strict counts, against the rule's wait cells `FLIP.WAIT`; since 1.215.3 (FRV-831) the first 8 hours in
   two halves, each with the median of the hours the rule says for its Dips, since 1.246 (FRV-852) also with the average of
   the chances it says for them (a commodity's cells go by a slide and a dear price too)
-- each constant (margin, buyers a day and swing as pairs of an item's and a commodity's, days of stock, cap, dip line, the Buy-out's listings `BUYOUT`, the
+- each constant (margin, buyers a day and swing as pairs of an item's and a commodity's, since 1.268 the swing of an
+  item's Buy-out `BUYOUT_SWING` and the buyers of its Dip `DIP_BUYERS`, days of stock, cap, dip line, the Buy-out's listings `BUYOUT`, the
   Dip's depth `DEPTH_MAX`, since 1.262 the flips listed at the flip rule's own price as until 1.261, `LIST_OWN`, the
   tool's alone, and since 1.92 a dear item's three:
   from which usual price it is dear `DEAR`, its dip line `DIP_DEAR` and the slide guard `SLIDE`, and a commodity's
