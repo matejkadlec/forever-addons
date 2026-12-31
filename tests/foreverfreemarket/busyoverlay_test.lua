@@ -359,7 +359,7 @@ H.test("loader: a plan planned again with the places it filled goes on from wher
     FM.PlanPass = function(out, ctx)
         passes[#passes + 1] = ctx.again and ctx.again.pass or 1
         if not ctx.again then
-            local st = { u72 = 10000, buyers = 108, listed72 = 13, swing = 0.3, fresh = true, floor = 100 }
+            local st = { u72 = 10000, buyers = 108, listed72 = 13, swing = 0.3, fresh = true, conf = 0.8, floor = 100 }
             local flip = FM.FlipRule(flipLadder, st)
             flip.key, flip.st, flip.usual, flip.qty, flip.own, flip.sold12 = "810", st, flip.U, 13, 0, 20
             out.crafts = { { key = "100", craft = { makes = 1, prof = "lw", recipe = "Recipe 100",

@@ -393,7 +393,7 @@ H.test("picks: vendor resells are capped by the room, flips are sized by the fli
         own = 0, sold12 = 10 }
     -- the flip row as FM.FlipPlan makes it (FRV-172): the 5 cheap units of 60 listed, listed under the 1g that stays
     local flip = { key = "105", kind = "under", sell = 9999, usual = 10000, top = 4000, units = 5, support = 55, wall = 10000, qty = 60,
-        sold12 = 10, st = { u72 = 10000, buyers = 108, listed72 = 60, swing = 0.2, fresh = true } }
+        sold12 = 10, st = { u72 = 10000, buyers = 108, listed72 = 60, swing = 0.2, fresh = true, conf = 0.8 } }
     local view = View({
         ["104"] = { ladder = { { 10000, 200 } }, qty = 200, own = 0 },
         ["105"] = { ladder = { { 4000, 5 }, { 10000, 55 } }, qty = 60, own = 0 }
@@ -464,9 +464,14 @@ H.test("picks: the Flip tab's Vendor flips take a vendor pick's units, whatever 
         own = 0, sold12 = 10 }
     local f = size(vendor)
     H.eq(f.max, 5, "5, as the vendor resell pick buys with 100g (the room: 25% of C/24h 20)")
-    vendor.flipMax, vendor.flipDep, vendor.flipCommodity = f.max, f.dep, f.commodity
+    vendor.flipMax, vendor.flipDep, vendor.flipCommodity, vendor.flipAt, vendor.flipChance = f.max, f.dep, f.commodity, f.price, f.chance
     local row = FM.VendorFlipRow(vendor)
-    H.same({ row.units, row.cost, row.strategy }, { 5, 5000, "Vendor flip" }, "the Flip row buys them")
+    H.same({ row.units, row.cost, row.strategy, row.sell, row.chance }, { 5, 5000, "Vendor flip", f.price, f.chance }, "the Flip row buys them")
+    vendor.offer.limited = 3
+    H.eq(size(vendor).max, 3, "never more than the vendor's limited stock")
+    vendor.offer.limited = 0
+    H.same({ size(vendor) }, { nil, "the vendor has none" }, "a vendor with none left")
+    vendor.offer.limited = nil
     local slow = { key = "106", sell = 10000, usual = 10000, vendorUnit = 1000, offer = { where = "Vendor, Zone" }, qty = 3000,
         own = 0, sold12 = 1 }
     local none, why = size(slow)
@@ -502,7 +507,7 @@ H.test("picks: a flip with gold for one of four cheap units is no pick, the reas
     -- 50s and the 2 at 51s and lists under the 1g 05s that stays; 90s of gold buy one unit
     local FM, env = Setup({ ["105"] = 27 }, { tableInvestPicks = 1 }, 10000)
     local ladder = { { 5000, 2 }, { 5100, 2 }, { 10500, 16 } }
-    local flip = { key = "105", kind = "under", sell = 10499, usual = 10000, top = 5100, units = 4, support = 16, wall = 10500, qty = 20, sold12 = 10, st = { u72 = 10000, buyers = 108, listed72 = 20, swing = 0.2, fresh = true } }
+    local flip = { key = "105", kind = "under", sell = 10499, usual = 10000, top = 5100, units = 4, support = 16, wall = 10500, qty = 20, sold12 = 10, st = { u72 = 10000, buyers = 108, listed72 = 20, swing = 0.2, fresh = true, conf = 0.8 } }
     local out = { flips = { flip } }
     local picks = Compute(FM, env, out, View({ ["105"] = { ladder = ladder, qty = 20, own = 0 } }))
     H.eq(picks["105"], nil, "no pick: it would list at 1g 04s 99c over the 50s and the two at 51s it cannot buy")
@@ -521,7 +526,7 @@ H.test("picks: a flip that can buy only the cheapest level lists under the level
     -- 40s, 80s, then 18 at 1g 05s: the row buys both cheap units and lists under 1g 05s; 90s of gold buy the first
     local FM, env = Setup({ ["105"] = 27 }, { tableInvestPicks = 1 }, 10000)
     local ladder = { { 4000, 1 }, { 8000, 1 }, { 10500, 18 } }
-    local flip = { key = "105", kind = "under", sell = 10499, usual = 10000, top = 8000, units = 2, support = 18, wall = 10500, qty = 20, sold12 = 10, st = { u72 = 10000, buyers = 108, listed72 = 20, swing = 0.2, fresh = true } }
+    local flip = { key = "105", kind = "under", sell = 10499, usual = 10000, top = 8000, units = 2, support = 18, wall = 10500, qty = 20, sold12 = 10, st = { u72 = 10000, buyers = 108, listed72 = 20, swing = 0.2, fresh = true, conf = 0.8 } }
     local out = { flips = { flip } }
     local picks = Compute(FM, env, out, View({ ["105"] = { ladder = ladder, qty = 20, own = 0 } }))
     local pick = picks["105"]
@@ -544,7 +549,7 @@ H.test("picks: units of a flip's item you hold, with no gold to buy more, list u
     local FM, env = Setup({ ["105"] = 27 }, { tableInvestPicks = 1 }, 100) -- 1s of gold: nothing can be bought
     FM.Owned = function(key) if key == "105" then return 3, 3, 3, 3 end return 0, 0, 0, 0 end
     local ladder = { { 9000, 2 }, { 9100, 2 }, { 20000, 16 } }
-    local flip = { key = "105", kind = "under", sell = 11000, usual = 10000, top = 9100, units = 4, support = 16, wall = 20000, qty = 20, sold12 = 10, st = { u72 = 10000, buyers = 108, listed72 = 20, swing = 0.2, fresh = true } }
+    local flip = { key = "105", kind = "under", sell = 11000, usual = 10000, top = 9100, units = 4, support = 16, wall = 20000, qty = 20, sold12 = 10, st = { u72 = 10000, buyers = 108, listed72 = 20, swing = 0.2, fresh = true, conf = 0.8 } }
     local out = { flips = { flip } }
     local picks = Compute(FM, env, out, View({ ["105"] = { ladder = ladder, qty = 20, own = 0 } }))
     -- units without a known cost count at the 90s one more costs now: under the 90s of others they earn nothing
@@ -584,7 +589,7 @@ end
 -- C/24h of 8, whose 25% is 2. The row as the Flip tab makes it (FM.FlipRule on its signals)
 local AXE_LADDER = { { 1100, 4 } }
 local function AxeRow(FM)
-    local st = { u72 = 2921, buyers = 14, listed72 = 8, swing = 0.25, fresh = true, floor = 100 }
+    local st = { u72 = 2921, buyers = 14, listed72 = 8, swing = 0.25, fresh = true, conf = 0.8, floor = 100 }
     local f = FM.FlipRule(AXE_LADDER, st)
     f.key, f.st, f.usual, f.qty, f.own, f.sold12 = "120", st, f.U, 4, 0, 4
     return f
@@ -660,7 +665,7 @@ H.test("flip picks: a commodity whose first batch is under one unit is a pick of
     local FM, env = Setup({ ["106"] = 27 }, nil, 30000)
     FM.ItemStacks = function(key) return key == "106" end
     local ladder = { { 1094, 6 }, { 3200, 25 } }
-    local st = { commodity = true, u72 = 1682.5, u7d = 1847, buyers = 394.0799, listed72 = 305.5, swing = 0.529, fresh = true,
+    local st = { commodity = true, u72 = 1682.5, u7d = 1847, buyers = 394.0799, listed72 = 305.5, swing = 0.529, fresh = true, conf = 0.8,
         dep8 = 129.5 }
     local row = FM.FlipRule(ladder, st)
     row.key, row.st, row.usual, row.qty, row.own, row.sold12 = "106", st, row.U, 31, 0, 10
@@ -681,7 +686,7 @@ H.test("flip picks: a unit you hold of a commodity with a first batch under one 
         FM.Owned = function(key) if key == "106" then return 1, 1, 1, 1 end return 0, 0, 0, 0 end
         local ladder = { { 1094, 6 }, { 3200, 25 } }
         local st = { commodity = true, u72 = 1682.5, u7d = 1847, buyers = 394.0799, listed72 = 305.5, swing = 0.529,
-            fresh = true, dep8 = 129.5 }
+            fresh = true, conf = 0.8, dep8 = 129.5 }
         local row = FM.FlipRule(ladder, st)
         row.key, row.st, row.usual, row.qty, row.own, row.sold12 = "106", st, row.U, 31, 0, 10
         local out = { flips = { row } }
@@ -704,7 +709,7 @@ end)
 -- day = 10000: no slide before it, a clean Dip of two batches (8), 72 left (7.2 hours: 89%, 9 hours; FRV-853)
 local function DipCommodity(FM, day)
     local ladder = { { 7000, 30 }, { 8000, 50 } }
-    local st = { commodity = true, u72 = 10000, buyers = 240, listed72 = 80, swing = 0.3, fresh = true, dep8 = 665, med24 = day or 9400 }
+    local st = { commodity = true, u72 = 10000, buyers = 240, listed72 = 80, swing = 0.3, fresh = true, conf = 0.8, dep8 = 665, med24 = day or 9400 }
     local row = FM.FlipRule(ladder, st)
     row.key, row.st, row.usual, row.qty, row.own, row.sold12 = "107", st, row.U, 80, 0, 50
     return row, ladder
@@ -766,13 +771,13 @@ local function Rows282(FM)
     return {
         -- Glowing Green Talisman: 2 at 61s under 9 at 80s (his saved data)
         Row("5002", { { 6100, 2 }, { 8000, 9 }, { 10000, 1 } },
-            { u72 = 7240, u7d = 7020, buyers = 25.61, listed72 = 8, swing = 0.352, fresh = true, floor = 100 }, 12),
+            { u72 = 7240, u7d = 7020, buyers = 25.61, listed72 = 8, swing = 0.352, fresh = true, conf = 0.8, floor = 100 }, 12),
         -- Hunting Bow: 3 at 5s 55c and 5s 97c under 12s 97c
         Row("8180", { { 555, 2 }, { 597, 1 }, { 1297, 1 }, { 1298, 2 }, { 1299, 1 }, { 1300, 6 }, { 1500, 1 } },
-            { u72 = 1225, u7d = 930.87, buyers = 42.11, listed72 = 56.5, swing = 1.074, fresh = true, floor = 100 }, 14),
+            { u72 = 1225, u7d = 930.87, buyers = 42.11, listed72 = 56.5, swing = 1.074, fresh = true, conf = 0.8, floor = 100 }, 14),
         -- the sixth pick, searched: 3 at 10s under 20 at 20s
         Row("211855", { { 1000, 3 }, { 2000, 20 } },
-            { u72 = 2000, buyers = 30, listed72 = 23, swing = 0.3, fresh = true, floor = 100 }, 23),
+            { u72 = 2000, buyers = 30, listed72 = 23, swing = 0.3, fresh = true, conf = 0.8, floor = 100 }, 23),
     }
 end
 
@@ -2052,7 +2057,7 @@ H.test("wait: a Dip's units you hold wait behind every unit of others under the 
     FM.Deposit = function(_, n) return 665 * (n or 1) end
     local function Row(n)
         local ladder = { { 7000, n }, { 10000, 100 } }
-        local st = { commodity = true, u72 = 10000, buyers = 300, listed72 = 193, swing = 0.3, fresh = true, med24 = 10000, dep8 = 665 }
+        local st = { commodity = true, u72 = 10000, buyers = 300, listed72 = 193, swing = 0.3, fresh = true, conf = 0.8, med24 = 10000, dep8 = 665 }
         local row = FM.FlipRule(ladder, st)
         row.key, row.st, row.usual, row.qty, row.own, row.sold12 = "107", st, row.U, n + 100, 0, 50
         return row, ladder
@@ -2075,7 +2080,7 @@ H.test("wait: an item Dip's 18 units you hold: Stock, wait with the Dip's own Ex
     FM.FilterSet("picks").noDip = false
     FM.Deposit = function(_, n) return 400 * (n or 1) end
     -- 3 at 60s and 40 at 65s, usual 1g: a Dip of one listing (18), 25 of others under its 95s target (the near cell, 95%)
-    local st = { u72 = 10000, buyers = 108, listed72 = 43, swing = 0.3, fresh = true, floor = 100 }
+    local st = { u72 = 10000, buyers = 108, listed72 = 43, swing = 0.3, fresh = true, conf = 0.8, floor = 100 }
     local ladder = { { 6000, 3 }, { 6500, 40 } }
     local row = FM.FlipRule(ladder, st)
     row.key, row.st, row.usual, row.qty, row.own, row.sold12 = "810", st, row.U, 43, 0, 20
@@ -2102,7 +2107,7 @@ H.test("wait: a commodity shallow Dip's 12 units you hold: Stock, wait with the 
     local FM, env = DipSetup()
     FM.Deposit = function(_, n) return 665 * (n or 1) end
     local ladder = { { 8200, 10 }, { 8300, 40 }, { 10000, 100 } }
-    local st = { commodity = true, u72 = 10000, buyers = 300, listed72 = 150, swing = 0.3, fresh = true, med24 = 10000, dep8 = 665 }
+    local st = { commodity = true, u72 = 10000, buyers = 300, listed72 = 150, swing = 0.3, fresh = true, conf = 0.8, med24 = 10000, dep8 = 665 }
     local row = FM.FlipRule(ladder, st)
     row.key, row.st, row.usual, row.qty, row.own, row.sold12 = "107", st, row.U, 150, 0, 50
     H.same({ row.kind, row.shallow, row.units, row.p48, row.expected }, { "dip", true, 10, 0.97, 3994 }, "the row: 39s 94c")
@@ -2124,7 +2129,7 @@ H.test("wait: units bought for a commodity's shallow Dip pick keep its pair afte
     local FM, env = DipSetup({ tableProfitPct = 5 })
     FM.Deposit = function(_, n) return 665 * (n or 1) end
     local ladder = { { 8200, 10 }, { 8300, 40 }, { 10000, 100 } }
-    local st = { commodity = true, u72 = 10000, buyers = 300, listed72 = 150, swing = 0.3, fresh = true, med24 = 10000, dep8 = 665 }
+    local st = { commodity = true, u72 = 10000, buyers = 300, listed72 = 150, swing = 0.3, fresh = true, conf = 0.8, med24 = 10000, dep8 = 665 }
     local row = FM.FlipRule(ladder, st)
     row.key, row.st, row.usual, row.qty, row.own, row.sold12 = "107", st, row.U, 150, 0, 50
     local out = { flips = { row } }
@@ -3942,7 +3947,7 @@ local function AllKinds()
     local vendor = { key = "104", sell = 10000, usual = 10000, vendorUnit = 1000, offer = { where = "Vendor, Zone" }, qty = 200,
         own = 0, sold12 = 10 }
     local flip = { key = "105", kind = "under", sell = 9999, usual = 10000, top = 4000, units = 5, support = 55, wall = 10000, qty = 60,
-        sold12 = 10, st = { u72 = 10000, buyers = 108, listed72 = 60, swing = 0.2, fresh = true } }
+        sold12 = 10, st = { u72 = 10000, buyers = 108, listed72 = 60, swing = 0.2, fresh = true, conf = 0.8 } }
     local view = View({
         ["104"] = { ladder = { { 10000, 200 } }, qty = 200, own = 0 },
         ["105"] = { ladder = { { 4000, 5 }, { 10000, 55 } }, qty = 60, own = 0 }
@@ -4276,7 +4281,7 @@ end)
 -- A Stock pick lists what you hold: with less gold than its deposit it cannot be posted, so it is none and says why
 H.test("budget: units you hold whose deposit your gold does not pay are no pick", function()
     local ladder = { { 9000, 2 }, { 9100, 2 }, { 20000, 16 } }
-    local flip = { key = "105", kind = "under", sell = 11000, usual = 10000, top = 9100, units = 4, support = 16, wall = 20000, qty = 20, sold12 = 10, st = { u72 = 10000, buyers = 108, listed72 = 20, swing = 0.2, fresh = true } }
+    local flip = { key = "105", kind = "under", sell = 11000, usual = 10000, top = 9100, units = 4, support = 16, wall = 20000, qty = 20, sold12 = 10, st = { u72 = 10000, buyers = 108, listed72 = 20, swing = 0.2, fresh = true, conf = 0.8 } }
     local function Plan(gold)
         local FM, env = Setup({ ["105"] = 27 }, { tableInvestPicks = 1 }, gold)
         FM.Owned = function(key) if key == "105" then return 3, 3, 3, 3 end return 0, 0, 0, 0 end
@@ -4857,7 +4862,7 @@ local function FlipToday(ladder, usual, mins, settings, gold, under)
     r.items["500"] = { d = PricedRecords(27, mins) }
     local qty = 0
     for _, level in ipairs(ladder) do qty = qty + level[2] end
-    local st = { u72 = usual, buyers = 108, listed72 = qty, swing = 0.2, fresh = true, floor = 1, under = under }
+    local st = { u72 = usual, buyers = 108, listed72 = qty, swing = 0.2, fresh = true, conf = 0.8, floor = 1, under = under }
     local f = FM.FlipRule(ladder, st)
     local row = { key = "500", kind = f.kind, sell = f.sell, usual = usual, top = f.top, units = f.units, support = f.support,
         wall = f.wall, next = f.next, nextQty = f.nextQty, qty = qty, sold12 = 10, st = st, under = under }
@@ -4897,7 +4902,7 @@ end)
 H.test("empty places' gold: Picks 5, two cheap crafts and the Truesilver flip: the crafts first, the flip the third place", function()
     local FM, env, r = Setup({ ["601"] = 600, ["602"] = 600 }, { tableInvestPicks = 5 }, 303400)
     r.items["500"] = { d = PricedRecords(27, TRUESILVER_DAY) }
-    local st = { u72 = 108900, buyers = 108, listed72 = 8, swing = 0.2, fresh = true, floor = 1 }
+    local st = { u72 = 108900, buyers = 108, listed72 = 8, swing = 0.2, fresh = true, conf = 0.8, floor = 1 }
     local f = FM.FlipRule(TRUESILVER, st)
     local row = { key = "500", kind = f.kind, sell = f.sell, usual = 108900, top = f.top, units = f.units, support = f.support,
         wall = f.wall, next = f.next, nextQty = f.nextQty, qty = 8, sold12 = 10, st = st }

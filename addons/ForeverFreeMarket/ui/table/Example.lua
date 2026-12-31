@@ -20,7 +20,7 @@ local NAMES = { Item = true, Pick = true, Recipe = true, Area = true }
 local TEXTS = {
     ["#"] = "1", Type = GREEN .. "Craft and sell|r", Character = "You", Amount = "4", Invest = { 64000 }, Expected = { 88000 },
     ["On AH"] = "12", ["C/8h"] = "5", ["C/24h"] = "14", ["Conf."] = "90%", PPD = { 220000 }, PPG = { 22000 },
-    ["Max mat buy"] = { 16000 }, ["Min. price"] = { 25000 }, Buy = { 16000 }, ["List at"] = { 40000 }, Sells = "14 a day",
+    ["Max mat buy"] = { 16000 }, ["Min. price"] = { 25000 }, Buy = { 16000 }, ["List at"] = { 40000 },
     Profit = { 22000 }, Worst = { 9000 }, Gold = { 88000 }, Strategy = "Dip", ["Type / Slot"] = "Bag", Slot = "Bag",
     Price = { 40000 }, ["7d Avg"] = { 41000 }, ["7d Diff"] = "-2%", Bags = "2", ["Last seen"] = "5 min", Lvl = "52",
     Upgrade = "+3.5%", ["Cost-Benefit"] = "8.8", Skill = "260", Crafts = "4", Materials = { 64000 }, ["Comes back"] = { 152000 },

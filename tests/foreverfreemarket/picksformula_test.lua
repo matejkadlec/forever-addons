@@ -96,7 +96,7 @@ end
 -- The large quick flip: a Buy-out of all 13 for 8g 30s, its usual price 1g (flips_test.lua's market)
 local FLIP_LADDER = { { 6000, 3 }, { 6500, 10 } }
 local function QuickFlip(FM)
-    local st = { u72 = 10000, buyers = 108, listed72 = 13, swing = 0.3, fresh = true, floor = 100 }
+    local st = { u72 = 10000, buyers = 108, listed72 = 13, swing = 0.3, fresh = true, conf = 0.8, floor = 100 }
     local row = FM.FlipRule(FLIP_LADDER, st)
     row.key, row.st, row.usual, row.qty, row.own, row.sold12 = "810", st, row.U, 13, 0, 20
     return row

@@ -1,11 +1,14 @@
 # Changelog: Forever Free Market
 
-## 1.261.0
+## 1.262.0
 
 - **Selling:** List at and Length now come from the same rule as the item tooltip's prices with Shift: the price that brings the most for its Confidence, the real chance that it sells, for 2, 8 or 24 hours. A longer listing is chosen only when it earns its deposit. Until now List at was always one copper under the cheapest
 - **Selling:** what has no price worth a post is no longer offered one: the row says "no price that pays" or "no price with a fair chance", and after a post the selection goes past it. Click it to post it at a price of your own
 - **Selling:** the row's tooltip shows the price and the Confidence of 2, 8 and 24 hours, and under 50% what lowers it, in place of how long it takes to sell
 - **Cancelling:** "Repost at" follows the same rule and says when there is no price worth a repost
+- **Flip:** the new column Conf. takes the place of "Sells". It is the real chance that this very listing sells in 8 hours, as on Picks; until now every flip of a kind showed the same share. List at follows the same rule as Picks and Selling, and Profit counts with both, also for Vendor flips
+- **Flip:** a flip under 15% Confidence is no longer listed. More markets under their usual price are bought out and listed at once instead of waiting as a Dip
+- **Flip:** the backtest numbers in the tooltips now cover 46 days. For items that are sold per auction the Profit shown is higher than what such flips brought in the backtest, so read it as a good case
 
 ## 1.260.3
 

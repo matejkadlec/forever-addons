@@ -101,9 +101,17 @@ function FM.RepLine(craft)
     return string_format(fmt, rep.faction, FM.StandingName(rep.standing)) .. " (" .. you .. ")", met
 end
 
+-- The Confidence of a flip listed now (FRV-1025), where no column shows it (onList) or something lowers it: with what does the most
+local function FlipConfidence(row, onList)
+    local why = row.line and FM.ConfidenceWhy(row.line, row.chance)
+    if onList or why then
+        Line("Confidence", string_format("%d%%%s  %s|r", math_floor((row.chance or 0) * 100 + 0.5), GREY, why or "to sell in 8h"))
+    end
+end
+
 -- A Vendor flip's row tooltip (FRV-327; the Vendor tab's rows until 1.88): where to buy, the vendor (the cheapest one,
 -- its limited stock), the profit per unit and the break-even; Sell and Market as every row tooltip
--- has them (ui/RowTips.lua, FRV-68). What the Flip tab's columns show (Buy, Gold, Sells, Expected, Worst) and why that
+-- has them (ui/RowTips.lua, FRV-68). What the Flip tab's columns show (Buy, Gold, Conf., Expected, Worst) and why that
 -- many units (the help's Vendor flip, core/Guide.lua) are not repeated there (FRV-551); onList: a row of Favorites,
 -- Ignored or the Watchlist, whose columns show none of them, keeps the buy and the outcome
 local function VendorTooltip(row, onList)
@@ -125,28 +133,28 @@ local function VendorTooltip(row, onList)
     if o and o.limited then Note("Limited stock: " .. o.limited .. " at a time; the buy is never more.", ORANGE) end
     if others then Note(others) end
     if onList then
-        Line("Sells", string_format("about %d%% in 8h", math_floor((row.chance or 0) * 100 + 0.5)))
         Line("Expected profit", P1g(row.expected))
         Line("Worst case", P1g(row.worst) .. GREY .. "  nothing sells in 8h: listed again at 85%|r")
     end
     Line("Profit per unit", P1g(row.unitProfit))
     Line("Min. price", Money(row.minSell) .. GREY .. "  break-even|r" .. FM.TipDepNote(row))
-    FM.TipSell(TT, row, FM.TipSellText(row) .. GREY .. "  now, 8h|r")
+    FM.TipSell(TT, row, Money(row.sell) .. GREY .. "  now, 8h|r")
+    FlipConfidence(row, onList)
     if row.usual then
         Line("Usual price", Money(row.usual) .. GREY .. "  median daily low, last week" .. FM.UsualDaysText(row.usualDays) .. "|r")
     end
     FM.TipMarket(TT, row)
 end
 
--- The Flip tab's row tooltip (FRV-135, FRV-279): the break-even (a Dip: when the price is back; a Buy-out: how much of
--- one listing sells), the list price (Sell), then why (the usual price, the price now, the ladder's cheap levels and the
--- wall, what stays under the list price, the buyers and the batch, the units listed), the backtest's line of its
+-- The Flip tab's row tooltip (FRV-135, FRV-279): the break-even (a Dip: when the price is back), the list price and what lowers
+-- its Confidence (Sell), then why (the usual price, the price now, the ladder's cheap levels and the
+-- wall, what a Buy-out buys, a Dip's depth, the buyers and the batch, the units listed), the backtest's line of its
 -- strategy and kind, the market (Sell and Market as every row tooltip has them, ui/RowTips.lua, FRV-68; the buyers are
--- in Why). What the Flip tab's columns show (Buy, Gold, Expected, Worst, a plain flip's share that sells) is not
+-- in Why). What the Flip tab's columns show (Buy, Gold, Expected, Worst, the Confidence) is not
 -- repeated there (FRV-551); onList: a row of Favorites, Ignored or the Watchlist, whose columns show none of them,
 -- keeps them
 -- The Backtest header (FRV-428): its numbers and a Dip's chances were measured on the author's realm, an estimate on
--- another (FLIP.BACKTEST: tools/fm_analyze.py flips on 25.8 days to 2026-12-10)
+-- another (FLIP.BACKTEST: tools/fm_analyze.py flips on 45.8 days to 2026-12-30)
 local BACKTEST_HEAD = "Backtest" .. GREY .. "  measured on the author's realm, Nov to Dec 2026|r"
 local function FlipTooltip(row, onList)
     if row.kind == "vendor" then return VendorTooltip(row, onList) end -- a Vendor flip (FRV-327)
@@ -162,13 +170,6 @@ local function FlipTooltip(row, onList)
     if dip then
         Line("Back at it", string_format("about %d%% within 8h, %d%% within a day, %d%% within 2 days", pct(row.p8), pct(row.p24),
             pct(row.p48)))
-    elseif row.batch and row.units > row.batch then
-        -- a buy over one listing (a Buy-out, FRV-279): the share of one listing, the rest at half the list price; a plain
-        -- flip's share is the Sells column's alone (FRV-551)
-        Line("Sells", string_format("about %d%% of one listing (%s) in 8h; the rest counts at half the list price",
-            pct(row.chance), Count(row.batch)))
-    elseif onList then
-        Line("Sells", string_format("about %d%% in 8h", pct(row.chance)))
     end
     if onList then
         Line("Expected profit", P1g(row.expected))
@@ -179,11 +180,9 @@ local function FlipTooltip(row, onList)
     if dip then
         FM.TipSell(TT, row, Money(row.sell) .. GREY .. string_format("  once the price is back (95%% of usual), estimated %dh|r", row.hours or 0))
     else
-        -- the cheapest listing of others that stays after the buy (FRV-172: the list price is just under it)
+        -- the cheapest listing of others that stays after the buy (FRV-172)
         FM.TipSell(TT, row, Money(row.sell) .. GREY .. "  now, 8h;  " .. FM.FlipNextText(row) .. "|r")
-        -- why it lists under the cheapest listing that stays: the cap (a Buy-out: or the Dip's target)
-        local capText = FM.FlipCapText and FM.FlipCapText(row)
-        if capText then Note(capText) end
+        FlipConfidence(row, onList)
     end
     Sec("why")
     Header("Why")
@@ -204,9 +203,9 @@ local function FlipTooltip(row, onList)
         Note(string_format("Thin market: %s buyers a day, bought at most at %d%% of the usual price and for %s at most.",
             Count(row.buyers or 0), pct(FM.FLIP.THIN_TOP), FM.FormatMoney(FM.FLIP.THIN_GOLD)))
     end
-    -- what stays of others under the list price (FRV-279): none for a Buy-out, a Dip's depth with its hours of buyers
+    -- what a Buy-out buys (FRV-279), what stays of others under a Dip's list price with its hours of buyers
     if row.kind == "buyout" then
-        Line("Under your price", string_format("none of others: all %s are bought", Count(row.units)))
+        Line("Buys", string_format("every unit of others under %s", FM.FormatMoney(row.clear)))
     elseif dip then
         Line("Under your price", string_format("%s of others (about %dh of buyers)", Count(row.depth or 0),
             math_floor((row.depthHours or 0) + 0.5)))

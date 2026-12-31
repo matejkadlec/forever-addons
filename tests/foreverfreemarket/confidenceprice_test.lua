@@ -60,6 +60,40 @@ H.test("price rule: the item of FRV-1015 is listed between Sell at least and 45g
     H.eq(math.floor(FM.Confidence(KEY, 498997, 3, 8, { market = market, cost = COST }) * 100 + 0.5) < 10, true, "a copper under others: no chance")
 end)
 
+-- The shared cases of tests/fixtures/list_price_cases.txt: FM.ConfidencePrices gives each case's prices, as confidence_prices in
+-- tools/fm_analyze.py must (FRV-1025, tests/tools/test_confidence.py)
+H.test("price rule: the cases shared with the port of tools/fm_analyze.py", function()
+    local FM = Load()
+    local count = 0
+    for text in io.lines("tests/fixtures/list_price_cases.txt") do
+        local name = text:match("^case%s+(%S+)")
+        if name then
+            local w = {}
+            for k, v in text:gmatch("(%w+)=(%S+)") do w[k] = tonumber(v) or v ~= "none" and v or nil end
+            local ladder = {}
+            for unit, units in tostring(w.ladder):gmatch("(%d+)x(%d+)") do
+                ladder[#ladder + 1] = { tonumber(unit), tonumber(units) }
+            end
+            FM.MinListPrice = function() return w.least end
+            local market = { key = KEY, now = FM.EPOCH + NOW * 60, listed = 0, listings = {}, commodity = w.commodity == 1,
+                perDay = w.perDay, usual = w.usual, median = w.usual, bought = w.bought, answers = w.answers }
+            local lines = FM.ConfidencePrices(KEY, w.units, { market = market, ladder = ladder, cost = w.cost, floor = w.floor,
+                deposits = { [2] = w.d2, [8] = w.d8, [24] = w.d24 } })
+            H.eq(lines == nil, text:find("nothing$") ~= nil, name .. ": lines")
+            for _, hours in ipairs(lines and FM.LISTING_LENGTHS or {}) do
+                local line, of = lines[hours], name .. ", " .. hours .. "h: "
+                H.eq(line.price or line.why, w["p" .. hours], of .. "its price")
+                H.eq(math.abs((line.chance or 0) - (w["c" .. hours] or 0)) < 1e-6, true, of .. "its Confidence " .. tostring(line.chance))
+                if line.price then
+                    H.eq(math.abs(line.gain - w["g" .. hours]) < 0.01, true, of .. "its gain " .. tostring(line.gain))
+                end
+            end
+            count = count + 1
+        end
+    end
+    H.eq(count >= 40, true, "the cases are read")
+end)
+
 H.test("price rule: Sell at least is never undercut, and a market under it leaves no price that pays", function()
     local FM = Load()
     local under = Market(FM, { usual = 9000, ladder = { { 9500, 14 }, { 9900, 2 } } })

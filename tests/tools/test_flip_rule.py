@@ -55,6 +55,8 @@ def cases():
                 case["ladder"] = [tuple(int(x) for x in level.split("x")) for level in w[1:]]
             elif w[0] in ("st", "lim", "expect"):
                 case[w[0]] = values(w[1:])
+                if w[0] == "st":
+                    case["st"].setdefault("conf", 0.80)   # the Confidence of a flip listed now (FRV-1025)
             elif w[0] == "none":
                 case["none"] = text[len("none"):].strip()
     return out
@@ -85,31 +87,15 @@ class FlipRuleTest(unittest.TestCase):
         self.assertIsNone(fa.flip_robust({"qty": 100}))
 
     def test_outcome(self):
-        # FRV-356: an Underpriced item's listing sells 55% (SELLS_UNDER), a commodity's 80%; the worst case as before
-        e, w, chance, hours, _ = fa.flip_outcome({"kind": "under", "sell": 9999}, False, 700, 2, 8000)
+        # FRV-1025: a flip listed now by the Confidence of its listing: what sells earns the price after the cut less its
+        # cost, what does not loses its deposit; the worst case: nothing sells in 8h, all of it later at 85%
         late = 0.85 * 9999 * 0.95 - 700
-        self.assertAlmostEqual(e, 2 * (0.55 * 9999 * 0.95 + 0.45 * late) - 8000)
-        self.assertAlmostEqual(w, 2 * late - 8000)
-        self.assertEqual((chance, hours), (0.55, 0))
-        e, w, chance, hours, _ = fa.flip_outcome({"kind": "under", "sell": 9999}, True, 700, 2, 8000)
-        self.assertAlmostEqual(e, 2 * (0.80 * 9999 * 0.95 + 0.20 * late) - 8000)
-        self.assertAlmostEqual(w, 2 * late - 8000)
-        self.assertEqual((chance, hours), (0.80, 0))
-        self.assertEqual(fa.FLIP["SELLS_UNDER"], {False: 0.55, True: 0.80})
-        # the other flips listed now keep SELLS: a commodity's Buy-out 40%, a thin market's Buy-out THIN_SELLS
-        e, _, chance, _, _ = fa.flip_outcome({"kind": "buyout", "sell": 9999}, True, 700, 2, 8000)
-        self.assertAlmostEqual(e, 2 * (0.40 * 9999 * 0.95 + 0.60 * late) - 8000)
-        self.assertEqual(chance, 0.40)
-        e, _, chance, _, _ = fa.flip_outcome({"kind": "buyout", "sell": 9999, "batch": 1, "thin": True}, False, 700, 2,
-                                             4000)
-        self.assertAlmostEqual(e, 0.60 * 9999 * 0.95 + 0.40 * late + 0.5 * 9999 * 0.95 - 700 - 4000)
-        self.assertEqual(chance, 0.60)
-        # FRV-279: a buy over one batch: the units beyond it at half the list price, less their deposit
-        e, w, chance, hours, _ = fa.flip_outcome({"kind": "buyout", "sell": 9999, "batch": 2}, False, 700, 5, 20000)
-        half = 0.5 * 9999 * 0.95 - 700
-        self.assertAlmostEqual(e, 2 * (0.75 * 9999 * 0.95 + 0.25 * late) + 3 * half - 20000)
-        self.assertAlmostEqual(w, 2 * late + 3 * half - 20000)
-        self.assertEqual((chance, hours), (0.75, 0))
+        for kind, commodity, q in (("under", False, 0.55), ("buyout", True, 0.40), ("buyout", False, 0.9)):
+            e, w, chance, hours, _ = fa.flip_outcome({"kind": kind, "sell": 9999, "chance": q, "batch": 2}, commodity, 700, 5, 20000)
+            self.assertAlmostEqual(e, q * (5 * 9999 * 0.95 - 20000) - (1 - q) * 5 * 700)
+            self.assertAlmostEqual(w, 5 * late - 20000)
+            self.assertEqual((chance, hours), (q, 0))
+        self.assertEqual(fa.FLIP["LEAST"], fa.confidence_constants(os.path.join(ROOT, "addons", "ForeverFreeMarket"))["PRICE"]["LEAST"])
         # a Dip's cell by its depth: a commodity behind 8 to 12 hours of buyers after a slide, an item behind up to 8
         far = fa.FLIP["WAIT"][True]["slid"][4]
         e2, w2, c2, h2, cell = fa.flip_outcome({"kind": "dip", "sell": 9500, "rp": 6000, "wait": far}, True, 100, 10, 50000)
@@ -342,8 +328,8 @@ class CoveredHoursTest(unittest.TestCase):
         self.assertIsNone(s.strict_new(t1, 2, 999, 1000, 10))
         self.assertIsNotNone(out["g_clock"])
         # the strategies table counts it beside the strict rows: 1 row, 0 of them with the strict count, 1 left out
-        row = {"kind": "under", "units": 2, "cost": 1000, "expected": 100, "after": dict(out, g_new=None,
-                                                                                         norec=s.uncovered(t1, 24))}
+        row = {"kind": "under", "units": 2, "cost": 1000, "expected": 100, "chance": 0.8,
+               "after": dict(out, g_new=None, norec=s.uncovered(t1, 24))}
         cells = fa._flip_cell([row], 1)
         self.assertEqual(cells[fa.FLIP_CELL_HEAD.index("strict: gold, gain") + 2], "-")
         kept = dict(row, after=dict(row["after"], g_strict=500.0, g_clock=-200.0))

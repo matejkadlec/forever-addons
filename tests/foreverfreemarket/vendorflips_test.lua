@@ -1,9 +1,10 @@
 -- ForeverFreeMarket trade/calc/FlipTab.lua (FM.VendorFlipRow, FM.FlipTabRows), ui/table/*.lua: the Vendor tab's rows as the Flip tab's
 -- Vendor flips (FRV-327).
 -- Rules:
---   * a vendor row with units from a vendor pick's demand rules (row.flipMax, FM.VendorFlipSizer) is a Flip row of
---     strategy "Vendor flip": Buy = its units at the vendor's price, never more than the vendor's limited stock; Sells,
---     Profit and Worst by FM.FlipOutcome as for the AH flips; none without units or without Expected
+--   * a vendor row with units from a vendor pick's demand rules (row.flipMax, FM.VendorFlipSizer, which keeps to the vendor's
+--     limited stock: picks_test.lua) is a Flip row of strategy "Vendor flip": Buy = its units at the vendor's price; its List
+--     at and Confidence are the price rule's (row.flipAt, row.flipChance, FRV-1025), Profit and Worst by FM.FlipOutcome as
+--     for the AH flips; none without units or without Expected
 --   * Flip lists the AH flips and the Vendor flips; Exclude vendor flips and Exclude AH flips each leave out one kind,
 --     Exclude dip flips the Dips; the Vendor flips are made once per pass
 --   * the Buy cell reads "N at <price>" for a Vendor flip, "N up to <price>" for an AH flip; there is no Vendor column
@@ -41,11 +42,12 @@ local function Setup()
     return FM, env
 end
 
--- A Vendor tab row as the pass makes it (trade/calc/), sized by the demand rules (flipMax, flipDep, flipCommodity)
+-- A Vendor tab row as the pass makes it (trade/calc/), sized by the demand rules and listed by the price rule (flipMax,
+-- flipAt, flipChance, flipDep, flipCommodity)
 local function VendorRow(key, over)
     local row = { key = key, sell = 800, offer = DARKSHORE, offers = { DARKSHORE, DARNASSUS }, vendorUnit = 90,
         profit = 800 * 0.95 - 90, p1g = (800 * 0.95 - 90) / 90 * 10000, minSell = 90 / 0.95, usual = 800,
-        flipMax = 20, flipDep = 5, flipCommodity = true, qty = 60, own = 0 }
+        flipMax = 20, flipAt = 800, flipChance = 0.6, flipDep = 5, flipCommodity = true, qty = 60, own = 0 }
     for k, v in pairs(over or {}) do row[k] = v end
     return row
 end
@@ -67,22 +69,23 @@ local function Plain(text)
     return (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""))
 end
 
-H.test("vendor flips: a vendor row with units is a Flip row, its Buy at most the vendor's limited stock", function()
+H.test("vendor flips: a vendor row with units is a Flip row at the price rule's price, its Confidence and Profit from it", function()
     local FM = Setup()
     local row = FM.VendorFlipRow(VendorRow("500"))
     H.same({ row.kind, row.strategy, row.vendorFlip, row.units, row.top, row.cost }, { "vendor", "Vendor flip", true, 20, 90, 1800 },
         "20 at the vendor's 90c")
-    local expected = FM.FlipOutcome({ kind = "vendor", sell = 800, batch = 20 }, true, 5, 20, 1800)
-    H.same({ row.expected, row.profit, row.unitProfit }, { expected, expected, 800 * 0.95 - 90 },
-        "Profit by FM.FlipOutcome, the per unit kept")
-    H.eq(row.expected > 0, true, "it earns")
-    local limited = FM.VendorFlipRow(VendorRow("501", { offer = DARNASSUS, vendorUnit = 120 }))
-    H.eq(limited.units, 4, "never more than the vendor's limited stock")
+    -- 20 x (0.6 x (0.95 x 8s - 90c) - 0.4 x 5c)
+    H.eq(math.abs(row.expected - 20 * (0.6 * (760 - 90) - 0.4 * 5)) < 1e-6, true, "Expected as on Picks: " .. tostring(row.expected))
+    H.same({ row.sell, row.chance, row.profit, row.unitProfit }, { 800, 0.6, row.expected, 800 * 0.95 - 90 },
+        "its Confidence, the Profit its Expected, the per unit kept")
+    -- the row's own List at (8s) is no matter: what the units are listed at is the price rule's
+    local dearer = FM.VendorFlipRow(VendorRow("501", { flipAt = 1000, flipChance = 0.3 }))
+    H.same({ dearer.sell, dearer.chance, dearer.unitProfit }, { 1000, 0.3, 1000 * 0.95 - 90 }, "listed at 10s")
+    H.eq(math.abs(dearer.expected - 20 * (0.3 * (950 - 90) - 0.7 * 5)) < 1e-6, true, "its Expected: " .. tostring(dearer.expected))
     local unsized = VendorRow("502", { flipWhy = "too few buyers" })
     unsized.flipMax = nil
     H.eq(FM.VendorFlipRow(unsized), nil, "no units (the demand rules found none): no row")
-    H.eq(FM.VendorFlipRow(VendorRow("503", { flipMax = 0.6 })), nil, "under one unit: no row")
-    H.eq(FM.VendorFlipRow(VendorRow("504", { sell = 95, vendorUnit = 90 })), nil, "no Expected: no row")
+    H.eq(FM.VendorFlipRow(VendorRow("504", { flipAt = 95 })), nil, "no Expected: no row")
 end)
 
 H.test("vendor flips: Flip lists both kinds, each Exclude leaves one out", function()
@@ -101,7 +104,7 @@ H.test("vendor flips: the Flip tab's filters, Buy cell, outlier rule and footer"
     local FM = Setup()
     FM.IsExcluded = function() return false end -- trade/sources/Items.lua's, not loaded here
     FM.trade = { flips = { AHFlip("900", "under"), AHFlip("901", "dip") },
-        vendor = { VendorRow("500"), VendorRow("501", { sell = 20000, profit = 20000 * 0.95 - 90 }) } }
+        vendor = { VendorRow("500"), VendorRow("501", { sell = 20000, flipAt = 20000, profit = 20000 * 0.95 - 90 }) } }
     local tab
     for _, t in ipairs(FM.TableTabs) do
         if t.id == "flips" then tab = t end

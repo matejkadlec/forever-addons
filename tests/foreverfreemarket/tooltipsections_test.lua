@@ -24,7 +24,7 @@
 --     While Shift is held the sticky hint is the full one's. A sticky window's lines
 --     with full are the same full tooltip. The checkbox is clickable while some switch shortens a row tooltip
 --   * FRV-551, no line a column shows: a Farm row's Confidence line only for a guess (yours or rates is the Conf. column's),
---     on the Flip tab a flip's Sells line only for a Buy-out (a buy over one listing), never Buy, Gold needed, Expected
+--     on the Flip tab a flip's Confidence line only with what lowers it (FRV-1025), never Buy, Gold needed, Expected
 --     profit or Worst case; a flip on Favorites, Ignored or the Watchlist keeps them all (no column of a list shows
 --     them; review round 1 of PR 217). The Watchlist keeps the Best use note (it has no Best use column), Favorites
 --     and Ignored do not
@@ -587,11 +587,11 @@ H.test("tooltip sections: a Farm row's Confidence line only for an estimate; no 
     end
 end)
 
-H.test("tooltip sections: a flip's Sells line only for a Buy-out; no Buy, Gold needed, Expected profit, Worst case (FRV-551)", function()
+H.test("tooltip sections: a flip's Confidence line only with what lowers it; no Buy, Gold needed, Expected profit, Worst case (FRV-551)", function()
     local FM = Load()
     local function Flip(kind, units, batch)
         return { key = "800", kind = kind, strategy = kind == "buyout" and "Buy-out" or "Underpriced", units = units,
-            batch = batch, chance = 0.6, minSell = 6500, sell = 9999, usual = 10000, top = 6000, rp = 6000, wall = 10000,
+            batch = batch, chance = 0.6, minSell = 6500, sell = 9999, clear = 9999, usual = 10000, top = 6000, rp = 6000, wall = 10000,
             buyers = 20, listed = 30, qty = 60, buy = 30000, profit = 5000, expected = 4000, worst = -500 }
     end
     local function Lines(row) return Texts(FM.TableUI.RowLines({ flips = true, id = "flips" }, row)) end
@@ -599,9 +599,14 @@ H.test("tooltip sections: a flip's Sells line only for a Buy-out; no Buy, Gold n
         for _, line in ipairs(lines) do if line:find(start, 1, true) then return line end end
     end
     local plain = Lines(Flip("under", 5, 6))
-    H.eq(Find(plain, "Sells:"), nil, "a plain flip: the Sells column's share")
+    H.eq(Find(plain, "Confidence:"), nil, "a plain flip: the Conf. column's number")
     local buyout = Lines(Flip("buyout", 9, 3))
-    H.eq(Find(buyout, "Sells:") ~= nil, true, "a Buy-out: one listing's share and the rest at half price")
+    H.eq(Find(buyout, "Confidence:"), nil, "a Buy-out of more than one listing the same (FRV-1025)")
+    H.eq(Find(buyout, "Buys:"), "Buys:  every unit of others under " .. Uncolored(FM.FormatMoney(9999)), "what a Buy-out buys")
+    FM.ConfidenceWhy = function(line, chance) return line.low and chance == 0.32 and "few buyers for the units" or nil end
+    local low = Flip("under", 5, 6)
+    low.chance, low.line = 0.32, { low = true }
+    H.eq(Find(Lines(low), "Confidence:"), "Confidence:  32%  few buyers for the units", "with what lowers it the most")
     for _, gone in ipairs({ "Buy:", "Gold needed", "Expected profit", "Worst case" }) do
         H.eq(Find(plain, gone) or Find(buyout, gone), nil, "no " .. gone .. " line")
     end
@@ -610,7 +615,7 @@ H.test("tooltip sections: a flip's Sells line only for a Buy-out; no Buy, Gold n
 end)
 
 -- review round 1 of PR 217: a flip on a list keeps what the Flip tab's columns show and the list's do not
-H.test("tooltip sections: a flip on Favorites, Ignored or the Watchlist keeps Buy, Gold needed, Sells, Expected, Worst", function()
+H.test("tooltip sections: a flip on Favorites, Ignored or the Watchlist keeps Buy, Gold needed, Confidence, Expected, Worst", function()
     local FM, env = Load()
     local function Flip(kind)
         return { key = "800", kind = kind, strategy = kind == "vendor" and "Vendor flip" or "Underpriced", units = 5,
@@ -627,7 +632,7 @@ H.test("tooltip sections: a flip on Favorites, Ignored or the Watchlist keeps Bu
         local onTab = Hover(FM, env, "flips", flip).lines
         for _, tabId in ipairs({ "favs", "ignored", "watch" }) do
             local lines = Hover(FM, env, tabId, { key = "800", use = "flips", src = flip }).lines
-            for _, label in ipairs({ "Buy:", "Gold needed:", "Sells:", "Expected profit:", "Worst case:" }) do
+            for _, label in ipairs({ "Buy:", "Gold needed:", "Confidence:", "Expected profit:", "Worst case:" }) do
                 H.same({ Find(lines, label), Find(onTab, label) }, { true, false },
                     kind .. " on " .. tabId .. ": " .. label .. " on the list, not on the Flip tab")
             end

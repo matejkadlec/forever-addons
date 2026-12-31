@@ -6,8 +6,6 @@ local TC = FM.TradeCalc
 local type = type
 local pairs = pairs
 local ipairs = ipairs
-local math_floor = math.floor
-local math_min = math.min
 
 local Minutes, FpView = TC.Minutes, TC.FpView
 local SoldLatest = TC.SoldLatest
@@ -16,26 +14,24 @@ local FlipRowNow, AddDeposit = TC.FlipRowNow, TC.AddDeposit
 
 -- A Vendor flip of the Flip tab (FRV-327: the Vendor tab's rows since 1.89): a vendor row with the Flip columns' numbers. Buy = its units at the vendor's price
 -- (row.flipMax: the demand rules of a vendor pick, FM.VendorFlipSizer in trade/picks/Remake.lua; never more than the vendor's
--- limited stock), listed now for 8h at the row's List at; Sells, Profit and Worst by FM.FlipOutcome as for the AH
--- flips (one listing of all of it: its units are one batch at most). Returns a copy (kind "vendor", vendorFlip, profit =
--- the expected profit as on the tab's other rows, unitProfit = the row's per unit), or nil when it buys or earns nothing
+-- limited stock), listed now for 8h as a vendor pick lists them (FRV-1025: row.flipAt, row.flipChance, the price rule's price
+-- and its Confidence); Profit and Worst by FM.FlipOutcome as for the AH flips. Returns a copy (kind "vendor", vendorFlip,
+-- profit = the expected profit as on the tab's other rows, unitProfit = one unit's at its list price), or nil when it buys or
+-- earns nothing
 function FM.VendorFlipRow(row)
-    if type(row) ~= "table" or type(row.flipMax) ~= "number" or type(row.sell) ~= "number" or type(row.vendorUnit) ~= "number" then
+    if type(row) ~= "table" or type(row.flipMax) ~= "number" or type(row.flipAt) ~= "number" or type(row.vendorUnit) ~= "number" then
         return nil
     end
     local units = row.flipMax
-    local limited = row.offer and row.offer.limited
-    if type(limited) == "number" then units = math_min(units, limited) end
-    units = math_floor(units)
-    if units < 1 then return nil end
     local copy = {}
     for k, v in pairs(row) do copy[k] = v end
     copy.kind, copy.strategy, copy.vendorFlip = "vendor", FLIP.NAME.vendor, true
     copy.units, copy.top, copy.cost, copy.batch = units, row.vendorUnit, units * row.vendorUnit, units
-    local expected, worst, chance = FM.FlipOutcome(copy, row.flipCommodity, row.flipDep, units, copy.cost)
+    copy.sell, copy.chance, copy.line = row.flipAt, row.flipChance, row.flipLine
+    local expected, worst = FM.FlipOutcome(copy, row.flipCommodity, row.flipDep, units, copy.cost)
     if expected <= 0 then return nil end
-    copy.expected, copy.worst, copy.chance, copy.hours, copy.score = expected, worst, chance, 0, expected
-    copy.unitProfit, copy.profit = row.profit, expected
+    copy.expected, copy.worst, copy.hours, copy.score = expected, worst, 0, expected
+    copy.unitProfit, copy.profit = copy.sell * (1 - TC.AH_CUT) - row.vendorUnit, expected
     copy.p1g = copy.cost > 0 and expected / copy.cost * 10000 or 0
     return copy
 end
