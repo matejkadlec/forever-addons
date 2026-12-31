@@ -14,8 +14,8 @@
 --     R.expected[char], replaced through the day, never by a reading the guard left out ("x")
 --   * the one-time fill estimates the days before from your posts (b lines), once (R.expectedFill), keeping days that
 --     have a line
---   * the Expected view: each dot = its Realized value + the saved gain at the period's end (a day without a line takes
---     the newest before it); the Realized numbers do not change
+--   * the Expected view: the last dot = its Realized value + the live gain, or the newest saved one; the dots before it are
+--     expectedline_test.lua's; the Realized numbers do not change
 
 local H = require("harness")
 local F = require("fixtures")
@@ -393,54 +393,43 @@ local function Values(series)
     return out
 end
 
-H.test("expected view: Realized plus the saved gain at each period's end, the day before where a day has none", function()
+H.test("expected view: the last dot is Realized plus the newest saved gain while nothing is read, in every view", function()
     local FM, env, _, r = History()
     FM.FillExpected(r, true)
-    -- day 2's own reading, later replaced by a real one
-    r.expected.Ada[2] = FM.Stamp(DAY1 + DAY + 23 * HOUR) .. "," .. B(5000) .. "," .. B(6000) .. "," .. B(4000) .. "," .. B(5500)
-    local series = FM.PerfSeries("day", env.clock, "Ada", false)
-    series.live = false -- the saved part only (the live one is ExpectedNow's)
-    local v = FM.PerfExpectedValues(series, "Ada", false, env.clock)
-    local n = #series.periods
-    local function At(i) return (FM.ExpectedAt(series.periods[i].to - 1, "Ada", false)) or 0 end
-    for i, p in ipairs(series.periods) do
-        if i < n then
-            H.eq(v.values[i], p.value + At(i), "dot " .. i .. ": Realized plus the gain at its end")
+    r.expected.Ada[3] = FM.Stamp(DAY1 + 3 * DAY + HOUR) .. "," .. B(5000) .. "," .. B(6000) .. "," .. B(4000) .. "," .. B(5500)
+    for _, mode in ipairs({ "day", "week", "month" }) do
+        for _, case in ipairs({ { "Ada", false, 5000 }, { "Ada", true, 4000 }, { "*", false, 6000 }, { "*", true, 5500 } }) do
+            local who, own, gain = case[1], case[2], case[3]
+            local what = mode .. " " .. who .. " " .. tostring(own)
+            local series = FM.PerfSeries(mode, env.clock, who, own)
+            series.live = false -- the saved part only (the live one is ExpectedNow's)
+            local v = FM.PerfExpectedValues(series, who, own, env.clock)
+            local n = #series.periods
+            H.eq(v.gains[n], gain, what .. ": the newest line before now")
+            H.eq(v.values[n], series.periods[n].value + gain, what .. ": on top of Realized")
+            Near(v.change, v.values[n] - v.startGain, what .. ": the big number, over the dots shown")
+            for i = 1, n do
+                Near(v.changes[i], v.values[i] - (v.values[i - 1] or v.startGain), what .. " " .. i .. ": against the one before")
+            end
         end
     end
-    -- the days: day 1's estimate, day 2's own line, day 3's estimate; today takes day 3's (the newest before now)
-    local today = n
-    H.eq(v.gains[today], (FM.ExpectedAt(env.clock, "Ada", false)), "today: the newest line before now")
-    H.eq(v.gains[today - 2], 5000, "day 2: its own line")
-    H.eq(v.estimated[today - 2], false, "not estimated")
-    H.eq(v.estimated[today - 1], true, "day 3: estimated")
-    H.eq(v.changes[today - 2], v.values[today - 2] - v.values[today - 3], "a dot's change against the one before")
-    H.eq(v.change, v.values[today] - v.startGain, "the big number: over the dots shown")
-    H.eq(v.startGain, 0, "nothing saved before the first dot")
-    -- checked "Ignore non-profit purchases": the numbers without own use
-    local own = FM.PerfExpectedValues(FM.PerfSeries("day", env.clock, "Ada", false), "Ada", true, env.clock)
-    H.eq(own.gains[today - 2], 4000, "own use left out")
-    -- all characters: the all field
-    local all = FM.PerfSeries("day", env.clock, "*", false)
-    all.live = false
-    H.eq(FM.PerfExpectedValues(all, "*", false, env.clock).gains[today - 2], 6000, "all characters")
-    H.eq(FM.PerfExpectedValues(all, "*", true, env.clock).gains[today - 2], 5500, "all characters, own use left out")
 end)
 
-H.test("expected view: weeks and months take the gain at each period's end", function()
+H.test("expected view: the saved days move no dot of the past (FRV-1128)", function()
     local FM, env, _, r = History()
-    FM.FillExpected(r, true)
-    for _, mode in ipairs({ "week", "month" }) do
-        local series = FM.PerfSeries(mode, env.clock, "Ada", false)
-        series.live = false
+    local function Dots()
+        local series = FM.PerfSeries("day", env.clock, "Ada", false)
         local v = FM.PerfExpectedValues(series, "Ada", false, env.clock)
-        local n = #series.periods
-        for i = 1, n - 1 do
-            local p = series.periods[i]
-            H.eq(v.values[i], p.value + ((FM.ExpectedAt(p.to - 1, "Ada", false)) or 0), mode .. " " .. i)
-        end
-        H.eq(v.gains[n], (FM.ExpectedAt(env.clock, "Ada", false)), mode .. ": the last one now")
+        local out = {}
+        for i = 1, #series.periods - 1 do out[i] = v.values[i] end
+        return out
     end
+    local before = Dots()
+    FM.FillExpected(r, true)
+    for i in ipairs(r.expected.Ada) do
+        r.expected.Ada[i] = r.expected.Ada[i]:gsub(",.*", "," .. B(i * 7000) .. "," .. B(1) .. "," .. B(1) .. "," .. B(1))
+    end
+    H.same(Dots(), before, "whatever a day's own guess was")
 end)
 
 H.test("expected view: the switch changes no Realized number, in both views of own use", function()

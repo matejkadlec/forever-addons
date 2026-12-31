@@ -72,7 +72,8 @@ end
 -- against your AH mail (trade/PurchaseMail.lua, FRV-914) follows the log, out of whose file it came; the rollups (core/Rollups.lua, FRV-1020) and
 -- the append-only logs (core/Logs.lua, FRV-926) follow the store and the gold log (scan/GoldLog.lua, FRV-913) the ledger, out of whose files they came;
 -- when what you hold is read (scan/WorthTimes.lua, FRV-1217) follows the reading (scan/worth/), and what your AH logs say
--- since a moment (trade/Intake.lua, FRV-1217) the Profit tab's numbers, out of whose files they came; how gear ranks for its
+-- since a moment (trade/Intake.lua, FRV-1217) the Profit tab's numbers, out of whose files they came; the past of the
+-- Expected line (trade/ExpectedLine.lua, FRV-1128) follows the estimate it is worked out with; how gear ranks for its
 -- price (trade/CostBenefit.lua, FRV-1208) follows the scoring (trade/Upgrades.lua), out of whose file it came; the Confidence
 -- of a listing and the price rule (trade/Confidence.lua, FRV-1022) follow the Picks plan's first file, and every pick asks them
 local FOLLOWS = { ["addons/ForeverFreeMarket"] = { ["core/Core.lua"] = "core/Defaults.lua",
@@ -110,6 +111,7 @@ local FOLLOWS = { ["addons/ForeverFreeMarket"] = { ["core/Core.lua"] = "core/Def
     ["ui/MaterialTips.lua"] = "ui/PickTips.lua",
     ["trade/Cost.lua"] = "trade/PurchaseMail.lua",
     ["trade/Performance.lua"] = "trade/Intake.lua",
+    ["trade/Expected.lua"] = "trade/ExpectedLine.lua",
     ["trade/picks/Base.lua"] = "trade/Confidence.lua",
     ["trade/Pool.lua"] = "trade/Units.lua",
     ["ui/table/Frame.lua"] = "ui/RowTips.lua", ["trade/picks/Remake.lua"] = "trade/PickLinks.lua",

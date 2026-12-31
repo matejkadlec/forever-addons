@@ -559,6 +559,7 @@ local function Build(r, char, mode, now, own)
     end
     local series = { mode = mode, all = all, periods = {}, heldSince = earliest, golds = golds, ignoreOwn = own and true or nil }
     local intake = FM.PerfIntake(r, char, cover)
+    intake.takes = true
     local nameKeys, buys, posts, invoices = intake.nameKeys, intake.buys, intake.posts, intake.invoices
     -- any AH purchase, post or AH mail logged of the character (or of any): without one the tab says what it will show
     -- in the graph's place (FRV-425)
@@ -817,6 +818,8 @@ local function Build(r, char, mode, now, own)
         series.periods = kept
         series.startFlow, series.startGold = prevFlow, GoldAt(golds, kept[1].from)
     end
+    -- the sums of the Expected line's past (trade/ExpectedLine.lua, FRV-1128)
+    series.line = FM.ExpectedRead and FM.ExpectedRead(r, char, series, intake, book, owned, now) or nil
     for _, p in ipairs(periods) do
         p.sold, p.bought, p.expired = Sorted(p.sold), Sorted(p.bought), Sorted(p.expired)
         p.losses.under, p.losses.over, p.losses.deposit = Sorted(p.losses.under), Sorted(p.losses.over), Sorted(p.losses.deposit)
@@ -900,6 +903,7 @@ local function OwnHeld(parts)
     end
     return held
 end
+FM.PerfFlowAt = FlowAt -- trade/ExpectedLine.lua
 FM.PerfOwnHeld = OwnHeld -- trade/Expected.lua (FRV-473): your own use among the units waiting for a post
 
 -- "Ignore non-profit purchases" (FRV-467): the logged-in character's own choice like the character dropdown's

@@ -744,8 +744,8 @@ end
 
 -- Forgets a character that was deleted, renamed or moved away: its records and readings (the mail on its way to
 -- it too), not its logs (posts, invoices, events, purchases) and not its Profit history (worth, expected, the mails it
--- sent to your other characters: mailed), by design. Since 1.137 (FRV-435) also its first held reading, its held log,
--- its last mailbox visit, its set and frozen picks and its sniper budget; since 1.145 (FRV-520) its recipe cooldowns; since 1.197 (FRV-704) its dungeon runs;
+-- sent to your other characters: mailed), by design. Since 1.137 (FRV-435) also its first held reading, its held log (since
+-- 1.274 its goods found gone, FRV-1128), its last mailbox visit, its set and frozen picks and its sniper budget; since 1.145 (FRV-520) its recipe cooldowns; since 1.197 (FRV-704) its dungeon runs;
 -- since 1.203 (FRV-740) when it placed its crafting stations; since 1.245.17 (FRV-891) the plan it logged last.
 -- Returns false and why for the logged-in character. The character dropdowns follow at once, the rows and the plan with
 -- the next pass (FRV-631, FRV-673: a change of the data); one that logs in again is recorded anew (Touch)
@@ -754,7 +754,7 @@ function FM.ForgetCharacter(key)
     local r = FM.R()
     local fields = { "chars", "charInfo", "bags", "bank", "gearBank", "bankBagSlots", "windowRecipes", "windowCrafts",
         "mailbox", "mailboxFull", "mailboxLate", "owned", "goldLast", "sent", "pool", "settings", "settingsScope", "charFilters", "legacy", "vendorRep",
-        "heldBase", "heldLog", "mailVisit", "setPicks", "frozenPicks", "savedPlans", "planLast", "standings", "cooldowns", "runs", "stationPlaced", "snipeHeld", "queueAsked" }
+        "heldBase", "heldLog", "missing", "mailVisit", "setPicks", "frozenPicks", "savedPlans", "planLast", "standings", "cooldowns", "runs", "stationPlaced", "snipeHeld", "queueAsked" }
     for _, field in ipairs(fields) do
         if type(r[field]) == "table" then r[field][key] = nil end
     end

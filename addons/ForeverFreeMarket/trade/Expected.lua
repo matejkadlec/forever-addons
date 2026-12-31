@@ -1,7 +1,8 @@
 local _, FM = ...
 
 -- The Profit tab's Expected result (FRV-473, FRV-474; the rule measured in FRV-466): what the items you have for sale
--- should still bring, on top of the Realized result (trade/Performance.lua). A unit for sale is one held from the AH
+-- should still bring, on top of the Realized result (trade/Performance.lua). The line's past is worked out in
+-- trade/ExpectedLine.lua (FRV-1128); this file gives its last dot, the estimate of what is for sale now. A unit for sale is one held from the AH
 -- (it has a cost in your lots, trade/Basis.lua) that is
 --   * running: in one of your auctions, at its price and with its post's deposit, or
 --   * waiting: held (bags, bank, mailbox, coming back by mail) of an item your characters posted within WAIT_DAYS:
@@ -19,7 +20,8 @@ local _, FM = ...
 -- last counted reading (scan/worth/ FM.RecordWorth calls FM.ExpectedRecord; a reading left out, "x", writes
 -- nothing), own = this character's units, all = every character's, then the two with your own use left out (signed
 -- base36 copper). b = estimated by the one-time fill from your posts (FM.FillExpected, R.expectedFill): the market of
--- that day is not saved, so its share is the rule's share without buyers.
+-- that day is not saved, so its share is the rule's share without buyers. The line reads only the newest of them, for a
+-- character you are not logged in with; the days measure how well the estimate came true (FRV-475).
 
 local type = type
 local ipairs = ipairs
@@ -334,6 +336,18 @@ function FM.ExpectedNow(scope, ignoreOwn, parts)
     return ignoreOwn and s.ignore or s.gain, Top(s, ignoreOwn)
 end
 
+-- Every item of the answer FM.ExpectedNow gives for a series read right now: { { key, units, gain }, ... }; nil while
+-- nothing can be read (trade/ExpectedLine.lua)
+function FM.ExpectedItems(all, ignoreOwn, parts)
+    local result = Live(parts)
+    if not result then return nil end
+    local list = {}
+    for i, item in ipairs((all and result.all or result.own).items) do
+        list[i] = { key = item.key, units = item.units, gain = ignoreOwn and item.ignore or item.gain }
+    end
+    return list
+end
+
 -- A day's key: its local date
 local function Day(t)
     return date("%Y-%m-%d", t)
@@ -428,39 +442,42 @@ end
 
 ---------------------------------------------------------------- the Expected view (FRV-474)
 
--- The Expected view of a Profit series (FM.PerfSeries): each dot = its Realized value plus what was for sale at the
--- period's end should still bring (FM.ExpectedAt of the period's last moment; a day without a line takes the newest
--- before it), the last one live (FM.ExpectedNow) when the series is read right now. who / ignoreOwn as the series'.
--- Returns { values, changes, pcts, gains, estimated, startGain, change (over the dots shown), items (the last dot's,
--- live only), gainChanges (each gain against the one before) }: values[i] = p.value + gains[i] on the same base as the series' values (the range's start at 0 for the
--- Realized result), so the line starts at startGain = the gain at the range's start
+-- The Expected view of a Profit series (FM.PerfSeries): each dot = the result of the goods put up for sale by the period's
+-- end, whenever they sell (FM.ExpectedPast, trade/ExpectedLine.lua, FRV-1128); the last one = its Realized value plus what is
+-- for sale now should still bring, live (FM.ExpectedNow) when the series is read right now, else the last saved day's.
+-- who / ignoreOwn as the series'. Returns { values, changes, pcts, startGain (the line's value at the range's start, on
+-- the base of the series' values), change (over the dots shown), items (the last dot's, live only) } and what the dots are
+-- made of, with their changes: sold, soldChanges (since the start of tracking), later, laterChanges, gains, gainChanges
+-- (still for sale); units[i] = the units first put up in the period that are still for sale
 function FM.PerfExpectedValues(series, who, ignoreOwn, now)
     now = now or FM.Now()
     local periods = series.periods or {}
-    local out = { values = {}, changes = {}, pcts = {}, gains = {}, gainChanges = {}, estimated = {}, items = {} }
-    local first = periods[1]
-    local startGain = first and FM.ExpectedAt(first.from - 1, who, ignoreOwn) or nil
-    out.startGain = startGain or 0
-    local prevGain, prevValue = out.startGain, out.startGain
+    local out = { values = {}, changes = {}, pcts = {}, sold = {}, soldChanges = {}, later = {}, laterChanges = {},
+        gains = {}, gainChanges = {}, units = {}, items = {} }
+    local before, first = series.before or 0, periods[1]
+    local gain, items
+    if series.live then gain, items = FM.ExpectedNow(who, ignoreOwn, series.liveParts) end
+    gain = gain or FM.ExpectedAt(now, who, ignoreOwn) or 0
+    out.items = items or {}
+    local past = first and FM.ExpectedPast and FM.ExpectedPast(series, ignoreOwn, gain, now)
+    local sold, later, still = before, 0, 0
+    if past then sold, later, still = past.At(first.from) end
+    out.startGain = sold + later + still - before
+    local prevValue = out.startGain
     for i, p in ipairs(periods) do
-        local gain, estimated
-        if i == #periods and series.live then
-            local items
-            gain, items = FM.ExpectedNow(who, ignoreOwn, series.liveParts)
-            out.items = items or {}
-            if gain == nil then gain, estimated = FM.ExpectedAt(now, who, ignoreOwn) end
-        elseif i == #periods then
-            gain, estimated = FM.ExpectedAt(now, who, ignoreOwn)
-        else
-            gain, estimated = FM.ExpectedAt(p.to - 1, who, ignoreOwn)
+        local s, l, g = before + (p.value or 0), 0, 0
+        if i == #periods then
+            g = gain
+        elseif past then
+            s, l, g = past.At(p.to)
         end
-        gain = gain or 0
-        local value = (p.value or 0) + gain
-        out.gains[i], out.values[i], out.estimated[i] = gain, value, estimated or false
+        local value = s + l + g - before
+        out.sold[i], out.later[i], out.gains[i], out.values[i] = s, l, g, value
+        out.soldChanges[i], out.laterChanges[i], out.gainChanges[i] = s - sold, l - later, g - still
+        out.units[i] = past and past.Units(p.from, p.to) or 0
         out.changes[i] = value - prevValue
-        out.pcts[i] = FM.PerfPercent(out.changes[i], (series.before or 0) + prevValue)
-        out.gainChanges[i] = gain - prevGain
-        prevGain, prevValue = gain, value
+        out.pcts[i] = FM.PerfPercent(out.changes[i], before + prevValue)
+        sold, later, still, prevValue = s, l, g, value
     end
     out.change = prevValue - out.startGain
     return out

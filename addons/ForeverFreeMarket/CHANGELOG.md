@@ -1,5 +1,12 @@
 # Changelog: Forever Free Market
 
+## 1.274.2
+
+- **Profit, Expected:** the line no longer falls because your goods are at the Auction House and not sold yet. A day now counts the goods you put up for sale by then, whenever they sell: with what they really brought, or with what they should still bring. It falls only when something is really lost: sold under cost, a lost deposit, goods used up
+  - The past days are drawn anew from your logs, so they differ from before. The last dot and the Realized result are the same
+  - An item listed several times counts on the day you first put it up, its lost deposits with it
+  - A dot's tooltip shows "Sold by then", "Sold later" and "Still for sale, expected", and how many items of that day are still for sale
+
 ## 1.273.2
 
 - **Buying, several units of one row:** when you select units of a row of equal auctions, the rest of the row stays selected after each purchase. Until now the selection was lost after the first one, and the next click bought an auction you did not select. If the rest is gone or cannot be told from another auction, Buy takes nothing until you choose again, and the bar says so

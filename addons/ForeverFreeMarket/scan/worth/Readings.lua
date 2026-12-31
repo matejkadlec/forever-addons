@@ -215,7 +215,7 @@ function FM.RecordWorth(force, atLogout)
     local list = r.worth[char]
     -- the first reading of what you really hold, of this character and of all of them: what it did not find of your
     -- lots is gone (trade/Basis.lua). Under a new rule it is taken again, and the readings' parts start again
-    if r.heldRule ~= RULE then r.heldBase, r.heldLog, r.heldRule = {}, {}, RULE end
+    if r.heldRule ~= RULE then r.heldBase, r.heldLog, r.missing, r.heldRule = {}, {}, {}, RULE end
     if type(r.heldBase) ~= "table" then r.heldBase = {} end
     do
         local wrote = false
@@ -303,6 +303,8 @@ function FM.RecordWorth(force, atLogout)
     while #log > HELD_LOG do table.remove(log, 1) end
     -- the Profit tab's Expected result of the day (FRV-473, trade/Expected.lua): from a reading that counts
     if mark ~= "x" and FM.ExpectedRecord then FM.ExpectedRecord(r, char, now, parts) end
+    -- and the units of your lots it did not find, for the Expected line (FRV-1128, trade/ExpectedLine.lua)
+    if mark ~= "x" and FM.MissingRecord then FM.MissingRecord(r, char, now, parts) end
 end
 
 -- The one-time repair of the guard's marks (FRV-468, R.heldRepair; a bucket at this number or above is left alone):
