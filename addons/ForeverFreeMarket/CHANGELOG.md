@@ -1,5 +1,10 @@
 # Changelog: Forever Free Market
 
+## 1.270.3
+
+- **Learn, Level up, Picks, Track:** with characters of both factions on one account, the other faction's trainers and recipe vendors are no longer offered as ways to learn a recipe. Neutral ones, in Booty Bay or Gadgetzan for example, still are, whichever of your characters opened them last
+- **Learn:** a vendor's "You must be Honored with this faction." no longer counts as a faction named "this faction", which kept that way to learn over your reputation level whatever your standing was
+
 ## 1.270.1
 
 - **Learn, Level up:** Ctrl+click adds the row to Forever Craft Queue, as on Picks. A Level up row goes in with its crafts. A row of Recipes asks how many items to make first. The bars, bolts and other materials you craft for it go before it

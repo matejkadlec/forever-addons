@@ -288,6 +288,14 @@ local function MyFaction()
     return (faction == "Alliance" and "A") or (faction == "Horde" and "H") or nil
 end
 
+-- Whether an NPC is friendly to your faction; nil when QuestieDB does not say (FRV-898)
+function FM.QuestieFriendly(npcId)
+    local lib, mine = Lib(), MyFaction()
+    local friendly = lib and mine and npcId and Field(lib.Npc, "friendlyToFaction", npcId)
+    if type(friendly) ~= "string" then return nil end
+    return friendly:find(mine, 1, true) ~= nil
+end
+
 local vendorCache = {}
 
 function FM.QuestieVendor(npcId)

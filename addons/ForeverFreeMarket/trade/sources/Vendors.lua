@@ -202,6 +202,8 @@ end
 -- partial: an item missing there says nothing), and an offer's id, sub, side, by
 -- and reaction (its NPC ID, its subzone, the visitor's faction and first name, its reaction to it): for the nearest
 -- vendor of an item (FRV-650, trade/Places.lua)
+-- A trainer of the other faction (FM.OtherSides, trade/Places.lua, FRV-898) is no way to learn; a vendor's pattern of it is
+-- marked otherSide and left out of a recipe's ways (BuildSources): its lines still tell of a recipe learned otherwise
 -- An offer with a stock limit that was sold out at your visit (limited 0, FRV-714) is in offers, never in unlimited, and
 -- best only when the item has no other
 local function ReadContacts(profSkill, keyOf)
@@ -210,7 +212,8 @@ local function ReadContacts(profSkill, keyOf)
     local entries = type(db) == "table" and db.entries
     if type(entries) ~= "table" then return vendors, routes, opened end
     for _, entry in pairs(entries) do
-        if type(entry) == "table" and entry.kind == "trainer" then
+        local otherSide = type(entry) == "table" and FM.OtherSides and FM.OtherSides(entry) or nil
+        if type(entry) == "table" and entry.kind == "trainer" and not otherSide then
             for _, skill in ipairs(List(entry.skills)) do
                 -- the profession as the client names it (FRV-433: "Lederverarbeitung 150" on a German client)
                 local prof, req = string_match(tostring(skill.skillReq or ""), "^(.-)%s+(%d+)$")
@@ -308,7 +311,7 @@ local function ReadContacts(profSkill, keyOf)
                                         npc = entry.name, mapID = entry.mapID or entry.m, x = entry.x, y = entry.y,
                                         level = tonumber(it.levelReq) or ItemLevelReq(id) or RecipeOwnLevel(List(it.tooltip)),
                                         spec = spec, prof = prof, pattern = key, spell = spell,
-                                        lines = lines, knownTo = knownTo,
+                                        lines = lines, knownTo = knownTo, otherSide = otherSide,
                                         -- what your standing and Bartering changed: the gold only
                                         repFrom = gold and adj and adj.rep or nil, barter = gold and adj and adj.barter or nil,
                                         repPct = paid and repPct or nil }
