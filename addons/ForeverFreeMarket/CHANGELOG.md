@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.274.6
+## 1.274.7
 
 - **Profit, Expected:** while two auctions of the same item were out, a past day could be a little wrong until both were settled
   - The deposit of an auction that still runs no longer counts as lost when a newer auction of the item sells first

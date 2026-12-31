@@ -401,22 +401,36 @@ end)
 H.test("expected line: an expired mail goes to the auction no sale was of, whichever stands first", function()
     -- two stacks up for 8 hours, minutes apart at most: the one at 900 sells, the one at 950 comes back, the sale's mail is
     -- read the next day; the expired mail's time is not exact
-    for _, case in ipairs({ { 900, 950, 0, 0 }, { 950, 900, 0, 0 }, { 900, 950, 5, -4 }, { 950, 900, 5, 6 } }) do
-        local FM, env, state, r = Session(DAY1 + DAY + 14 * HOUR)
+    -- next = the one that came back is up again at 900 the next morning, before that mail is read: it still runs, or expired too
+    local cases = {}
+    for _, c in ipairs({ { 900, 950, 0, 0 }, { 950, 900, 0, 0 }, { 900, 950, 5, -4 }, { 950, 900, 5, 6 } }) do
+        for _, again in ipairs({ "", "runs", "expired" }) do cases[#cases + 1] = { c[1], c[2], c[3], c[4], next = again } end
+    end
+    for _, case in ipairs(cases) do
+        local FM, env, state, r = Session(DAY1 + DAY + (case.next == "expired" and 20 or 14) * HOUR)
         local mail = DAY1 + DAY + 9 * HOUR
         Buy(r, DAY1 + 8 * HOUR, LEATHER, 10, 4000)
         ReadAt(FM, env, state, DAY1 + 9 * HOUR, LEATHER, 10)
-        state.bags[LEATHER] = 5
+        state.bags[LEATHER] = case.next ~= "runs" and 5 or nil
         r.mailbox.Ada = FM.Stamp(mail) .. "|0|"
         for i = 1, 2 do
             r.posts[#r.posts + 1] = table.concat({ FM.Stamp(DAY1 + 10 * HOUR + (i - 1) * case[3] * 60), "Ada", LEATHER, B(5),
                 B(case[i]), "2", "c", "" }, ",")
         end
         r.events[#r.events + 1] = FM.Stamp(DAY1 + 18 * HOUR + case[4] * 60) .. ",Ada,mexpired," .. NAMES[LEATHER] .. " (5)"
+        local lost = 500
+        if case.next ~= "" then
+            r.posts[#r.posts + 1] = table.concat({ FM.Stamp(mail - 600), "Ada", LEATHER, B(5), B(900), "2", "c", "" }, ",")
+        end
+        if case.next == "expired" then
+            r.events[#r.events + 1] = FM.Stamp(mail - 600 + 8 * HOUR) .. ",Ada,mexpired," .. NAMES[LEATHER] .. " (5)"
+            lost = 1000
+        end
         Sale(FM, r, LEATHER, 5, 4500, mail)
         local at = Line(FM, env)
-        local what = string.format("%d first, %d minutes apart: ", case[1], case[3])
-        Near(at[21].sold + at[21].later, 4500 * 0.95 - 2000 - 500, what .. "the sale and the other one's deposit on their day")
+        local what = string.format("%d first, %d minutes apart, the next one %s: ", case[1], case[3], case.next)
+        Near(at[21].sold + at[21].later, 4500 * 0.95 - 2000 - lost, what .. "the sale and the lost deposits on their day")
+        H.eq(at[21].units, 5, what .. "the other one's goods are for sale")
         Near(at[22].change - at[22].still + at[21].still, 0, what .. "nothing on the day the mail was read")
     end
 end)
