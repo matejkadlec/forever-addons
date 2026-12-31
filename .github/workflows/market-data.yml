@@ -2,14 +2,15 @@ name: Market Data
 
 # Builds the data AddOn "Forever Free Market [Market Data]" from the feed server's Market Data packs and uploads it to
 # its CurseForge project (.github/scripts/release_market_data.py, FRV-818, tested by tests/run.sh; the maintainer's
-# guide is docs/releasing.md, Market Data). Without "Upload" ticked it is a dry run: the same packs, checks and zip, the
-# zip as the run's artifact, nothing uploaded. Any step that fails ends the run before the upload, so the last good file
-# stays on CurseForge. Agents only ever start the dry run.
-#
-# No schedule yet: the marketplace reads the data since the version of FRV-817 (named in its CHANGELOG.md), and switching
-# it on is the maintainer's step.
+# guide is docs/releasing.md, Market Data). The schedule uploads a Release (FRV-1172). The button without "Upload" ticked
+# is a dry run: the same packs, checks and zip, the zip as the run's artifact, nothing uploaded. Any step that fails ends
+# the run before the upload, so the last good file stays on CurseForge. Agents only ever start the dry run.
 
 on:
+  schedule:
+    # 4 files a day (the maintainer chose 2 to 4), before the evenings of Asia, Europe and America. GitHub starts a run
+    # later than planned, now and then by hours, and can leave one out
+    - cron: '41 2,8,14,20 * * *'
   workflow_dispatch:
     inputs:
       upload:
@@ -39,8 +40,9 @@ jobs:
     permissions:
       contents: read
     env:
-      UPLOAD: ${{ inputs.upload == true }}
-      RELEASE_TYPE: ${{ inputs.type }}
+      # A scheduled run has no inputs
+      UPLOAD: ${{ github.event_name == 'schedule' || inputs.upload == true }}
+      RELEASE_TYPE: ${{ github.event_name == 'schedule' && 'release' || inputs.type }}
     steps:
       # The upload runs the reviewed code of master alone
       - name: Only master uploads
