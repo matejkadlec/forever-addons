@@ -7,7 +7,7 @@ local H = require("harness")
 local FOLDER = "addons/ForeverEnhancedMailbox"
 local FILES = { "JimsForeverAddOns.lua", "JimsForeverSettings.lua", "Locale.lua", "Core.lua",
     "CoreSelection.lua", "CoreRun.lua", "CoreInbox.lua", "RecipientList.lua", "SettingsList.lua",
-    "ForeverEnhancedMailbox.lua", "Inbox.lua", "Collect.lua", "Commands.lua", "MailButton.lua",
+    "ForeverEnhancedMailbox.lua", "Inbox.lua", "Collect.lua", "Letters.lua", "Commands.lua", "MailButton.lua",
     "Selection.lua", "RowColors.lua", "Recipients.lua", "GoldSubject.lua", "SettingsPanel.lua" }
 
 -- Load the AddOn with Send Mail open; late: OnTextChanged waits for env.Settle()

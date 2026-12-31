@@ -60,7 +60,7 @@ end
 local DEFAULTS = { enabled = true, keepFree = 5, stacks = true, refresh = true, autoItems = true, autoGold = true,
     hint = true, rowColors = true, rowColorsExpiring = false, expireDays = 3, recipients = true, recipientsAlts = true,
     recentCount = 5, goldSubject = true, kinds = { sold = true, won = true, expired = true, cancelled = true,
-        outbid = true, other = true }, rightClick = "none", endSound = false, selectBoxes = true }
+        outbid = true, other = true }, rightClick = "none", endSound = false, selectBoxes = true, deleteLetters = false }
 
 -- A set as saved, without the characters' own ones
 local function Saved(set)
@@ -78,9 +78,9 @@ end)
 H.test("the settings of an earlier version load unchanged (FRV-583)", function()
     local saved = P.Copy(DEFAULTS)
     saved.keepFree, saved.stacks, saved.expireDays, saved.recentCount, saved.kinds.won = 0, false, 12, 9, false
-    saved.rightClick, saved.endSound, saved.selectBoxes = nil, nil, nil
+    saved.rightClick, saved.endSound, saved.selectBoxes, saved.deleteLetters = nil, nil, nil, nil
     local ns = Login(P.Copy(saved))
-    saved.rightClick, saved.endSound, saved.selectBoxes = "none", false, true
+    saved.rightClick, saved.endSound, saved.selectBoxes, saved.deleteLetters = "none", false, true, false
     H.same(ns.GetDB(), saved, "as saved, the new settings at their defaults")
 end)
 
@@ -160,11 +160,13 @@ H.test("the wording of the page (FRV-583, FRV-593)", function()
         refresh = "Wait for the next mails when the inbox holds more than it shows",
         hint = "Show the click hints in mail tooltips",
         selectBoxes = "Show the selection boxes on the mail rows",
-        endSound = "Play a sound when a collection ends"
+        endSound = "Play a sound when a collection ends",
+        deleteLetters = "Automatically delete empty letters"
     }) do
         H.eq(Control(path).Text:GetText(), label, path)
     end
     Has(P.Tip(env, Control("enabled")), "no automatic subject")
+    Has(P.Tip(env, Control("deleteLetters")), "Never mail from players, a GM or the Auction House.")
     Has(P.Tip(env, Control("endSound")), "also the one that starts by itself when the mailbox opens")
     for key, text in pairs(ns.L) do
         H.eq(tostring(text):lower():find("kinds? of mail") or tostring(text):find("ForeverEnhancedMailbox"), nil, key)
@@ -197,7 +199,7 @@ end)
 
 H.test("a setting that does not count now is greyed and its tooltip says why", function()
     local ns, env, Control = Login(nil)
-    local all = { "stacks", "keepFreeInput", "keepFreeSlider", "rightClick", "endSound", "kinds.sold", "selectBoxes",
+    local all = { "stacks", "keepFreeInput", "keepFreeSlider", "deleteLetters", "rightClick", "endSound", "kinds.sold", "selectBoxes",
         "rowColors", "rowColorsExpiring", "expireDaysInput", "expireDaysSlider", "hint", "recipients", "recipientsAlts",
         "recentCountInput", "recentCountSlider" }
     local function Greyed()

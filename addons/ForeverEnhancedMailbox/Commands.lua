@@ -53,8 +53,8 @@ local function PrintHelp()
     end
 end
 
--- One mail as text (/fem debug)
-local function MailText(mail, why)
+-- One mail as text (/fem debug); letter: whether it is an empty letter that goes (ns.LetterText)
+local function MailText(mail, why, letter)
     local items = {}
     for _, item in ipairs(mail.items) do
         items[#items + 1] = string_format("%s x%d [%d]", tostring(item.name or item.itemID), item.count, item.slot)
@@ -67,7 +67,7 @@ local function MailText(mail, why)
     return string_format("%d. %s | %s | money %s | %s | %s | %s%s%s", mail.index, tostring(mail.sender),
         tostring(mail.subject), ns.FormatMoney(mail.money), #items > 0 and table_concat(items, ", ") or "no items",
         state, ns.KindLabel(mail.kind), ns.IsKindOn(mail.kind) and "" or " (switched off)",
-        why and " | last run: " .. why or "")
+        (why and " | last run: " .. why or "") .. (letter and " | empty letter: " .. letter or ""))
 end
 
 -- Why the last run left each mail of the inbox (/fem debug), matched by the mail's identity as the selection does:
@@ -162,16 +162,17 @@ local function PrintDebug()
             pending, ns.FreeSlots(), db.keepFree, S.run and S.run.mode or "nothing", tostring(db.hint),
             ShowValue(GetModifiedClick and GetModifiedClick("MAILAUTOLOOTTOGGLE"))),
         string_format("options (%s): top up stacks %s, wait for the next mails %s; when the mailbox opens: items %s, "
-            .. "gold %s; selection boxes %s, right-click %s, end sound %s",
+            .. "gold %s; delete empty letters %s; selection boxes %s, right-click %s, end sound %s",
             db == ns.settings.saved and "All characters" or "the character's own", OnOffText(db.stacks),
-            OnOffText(db.refresh), OnOffText(db.autoItems), OnOffText(db.autoGold), OnOffText(db.selectBoxes),
-            db.rightClick, OnOffText(db.endSound)),
+            OnOffText(db.refresh), OnOffText(db.autoItems), OnOffText(db.autoGold), OnOffText(db.deleteLetters),
+            OnOffText(db.selectBoxes), db.rightClick, OnOffText(db.endSound)),
         "bags: " .. BagsText(),
         ns.RecipientDebug and ns.RecipientDebug() or "recipients: missing",
         "mail types: " .. KindsText(),
         "last step: " .. (S.lastStep or "none"),
         "last run: " .. (S.lastLine or "none"),
-        "its answers: " .. (S.lastRun and S.lastRun.answers or "none")
+        "its answers: " .. (S.lastRun and S.lastRun.answers or "none"),
+        "empty letters: " .. (S.lastLetters or "none deleted")
     }
     if S.run then
         lines[#lines + 1] = string_format("this run: %d steps, %s and %d items (%d into stacks) from %d mails, %d "
@@ -205,7 +206,7 @@ local function PrintDebug()
                 lines[#lines + 1] = string_format("... %d more", snapshot.shown - DEBUG_MAILS)
                 break
             end
-            lines[#lines + 1] = MailText(mail, reasons[mail])
+            lines[#lines + 1] = MailText(mail, reasons[mail], ns.LetterText(index))
         end
     else
         lines[#lines + 1] = "inbox: not open"

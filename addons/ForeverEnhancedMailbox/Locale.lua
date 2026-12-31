@@ -91,6 +91,11 @@ L.STOP_CHANGED = "the mail changed before the call"
 L.STOP_REFRESH = "the inbox did not refresh"
 L.STOP_LIST = "a new inbox list came in which not every selected mail could be told for sure"
 
+-- Empty letters from the game deleted (Letters.lua, FRV-1259)
+L.LETTERS_ONE = "Deleted %s empty letter (%s)"
+L.LETTERS_MANY = "Deleted %s empty letters (%s)"
+L.LETTERS_NONE = "No empty letter deleted"
+
 -- Errors (after "Failed to")
 L.ERROR_UNKNOWN_COMMAND = "find subcommand '%s'. Use %s help to see available commands"
 L.ERROR_ARGUMENT_COUNT = "execute command. Wrong number of arguments for '%s' (expected %s)"
@@ -164,6 +169,8 @@ L.ARROW_STOP_GOLD = "Collect gold runs: click to stop it."
 L.ARROW_STOP_ITEMS = "Collect items runs: click to stop it."
 L.ARROW_STOP_ALL = "Collect gold and items runs: click to stop it."
 L.ARROW_STOP_SELECTED = "Collect selected runs: click to stop it."
+L.ARROW_STOP_LETTERS_TITLE = "Stop deleting"
+L.ARROW_STOP_LETTERS = "Empty letters are being deleted: click to stop it."
 L.ARROW_WAITING = "Waiting for the inbox to refresh."
 L.ARROW_OPEN_ALL = "Open All is running."
 
@@ -230,6 +237,9 @@ L.SETTINGS_AUTO_ITEMS_TIP = "Takes the items of your mails without a click, from
 L.SETTINGS_AUTO_GOLD = "Automatically collect gold when the mailbox opens"
 L.SETTINGS_AUTO_GOLD_TIP = "Takes the gold of your mails without a click, from the mail types that are on, also with full "
     .. "bags: gold needs no bag slot. The stop sign on Open All stops it like any run."
+L.SETTINGS_LETTERS = "Automatically delete empty letters"
+L.SETTINGS_LETTERS_TIP = "Deletes letters from the game that hold no gold and no item, for example thanks from a quest "
+    .. "giver, also unread ones. Never mail from players, a GM or the Auction House."
 L.SETTINGS_RIGHT_CLICK = "Right-click the arrow"
 L.SETTINGS_RIGHT_CLICK_TIP = "What a right-click on the arrow on Open All starts at once, without the menu: the same "
     .. "collection as its entry in the menu. While a collection runs, the right-click stops it."

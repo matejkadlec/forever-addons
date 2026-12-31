@@ -30,6 +30,10 @@ local LIST = {
         tip = L.SETTINGS_AUTO_ITEMS_TIP },
     { path = "autoGold", kind = "boolean", default = true, label = L.SETTINGS_AUTO_GOLD,
         tip = L.SETTINGS_AUTO_GOLD_TIP },
+    -- letters from the game that hold nothing go by themselves (FRV-1259; Letters.lua). Off by default: a deleted letter
+    -- does not come back
+    { path = "deleteLetters", kind = "boolean", default = false, label = L.SETTINGS_LETTERS,
+        tip = L.SETTINGS_LETTERS_TIP },
     -- the run a right-click on the arrow starts, and the sound at the end of a run (FRV-593)
     { path = "rightClick", kind = "choice", default = ns.CLICK_NOTHING, label = L.SETTINGS_RIGHT_CLICK,
         tip = L.SETTINGS_RIGHT_CLICK_TIP, choices = {

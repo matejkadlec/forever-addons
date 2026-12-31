@@ -82,6 +82,21 @@ function ns.FindAlt(alts, name)
     return found or nil
 end
 
+-- Whether a mail's sender may be one of your characters. own: { [name key] = true }, whole names, and first names alone where
+-- the game told no more. A sender by the first name alone is any character of that first name
+function ns.IsOwnName(own, sender)
+    local key = ns.NameKey(sender)
+    if not key or own[key] or own[ns.FirstName(key)] then
+        return true
+    end
+    for name in pairs(own) do
+        if ns.FirstName(name) == key then
+            return true
+        end
+    end
+    return false
+end
+
 -- Add the characters the game lists as yours ({ { name, sameRealm }, ... }) to the recorded alts, each one once.
 -- Those the game names with another realm ("Name-Realm", not sameRealm) stay out, and the names in skip
 -- ({ [name key] = true })

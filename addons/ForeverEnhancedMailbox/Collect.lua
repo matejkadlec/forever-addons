@@ -40,6 +40,8 @@ local AUTO_SETTLE, AUTO_POLL, AUTO_LIMIT = 1, 0.2, 30
 -- doing, which stay silent
 local END_SOUND = "IG_QUEST_LIST_COMPLETE"
 local SILENT_ENDS = { stopped = true, closed = true, inbox = true, off = true, openAll = true, world = true }
+-- The other ends after which no empty letter is deleted either: the game or the server refused the calls (FRV-1259)
+local FAILED_ENDS = { timeout = true, blocked = true, error = true }
 
 --------------------------------------------------------------------------------
 -- The collection (one take per step, from OnUpdate)
@@ -423,17 +425,29 @@ local function Finish(reason)
     end
     if not S.run then
         PlayEndSound(reason)
+        -- the empty letters go after a collection, unless the player or a failed call ended it (Letters.lua)
+        if reason and (SILENT_ENDS[reason] or FAILED_ENDS[reason]) then
+            ns.EndLetters(reason)
+        else
+            ns.ArmLetters()
+        end
     end
 end
 
--- Stop the running collection (the stop sign, /fem stop, /fem off, the mailbox closing, ...); false when none ran
+-- Stop the running collection, or the deleting of empty letters (the stop sign, /fem stop, /fem off, the mailbox closing,
+-- ...); false when neither ran
 function ns.Stop(reason)
     -- Open All takes everything itself
     if reason == "openAll" then
         S.auto = nil
     end
     if not S.run then
-        return false
+        -- the inbox hides for a moment while the mailbox opens (MailFrame_Show), and Send Mail may be looked at before
+        -- anything goes: only a deleting that has begun ends with it
+        if reason == "inbox" and not ns.IsClearing() then
+            return false
+        end
+        return ns.EndLetters(reason or "stopped")
     end
     Finish(reason or "stopped")
     return true
@@ -659,7 +673,7 @@ local function AutoStep(now)
         S.auto = nil
         return
     end
-    if not ns.InboxOpen() or ns.CommandPending() then
+    if not ns.InboxOpen() or ns.CommandPending() or (S.letters and S.letters.last) then
         return
     end
     -- (for the gold alone the headers are enough) no mail shown: the list has not come yet
@@ -668,6 +682,8 @@ local function AutoStep(now)
         return
     end
     local mode, unread = AutoMode(snapshot)
+    -- (the empty letters wait for the first look that finds nothing to collect)
+    S.auto.looked = S.auto.looked or not (mode or unread)
     if mode then
         S.auto = nil
         ns.Start(mode)
@@ -689,7 +705,10 @@ OnUpdate = function()
         if S.auto then
             AutoStep(now)
         end
-        if not (S.run or S.auto) then
+        if S.letters and not S.run then
+            ns.LettersStep(now)
+        end
+        if not (S.run or S.auto or ns.LettersAwake()) then
             SetTicking(false)
         end
         return
@@ -844,6 +863,7 @@ function ns.Start(mode)
     end
     -- the player started a collection: the automatic one is not needed in this visit any more
     S.auto = nil
+    ns.PauseLetters()
     S.run = ns.NewRun(mode)
     -- the settings as they are at the start hold for the whole run; the selected mails are the player's pick, so
     -- the kinds do not apply to them, and they are all in the list shown (no waiting for the next one)
@@ -864,3 +884,6 @@ end
 
 -- Handed on to the events (ForeverEnhancedMailbox.lua calls them when they come)
 S.ArmAuto, S.AutoUpdated = ArmAuto, AutoUpdated
+-- ... and to the empty letters (Letters.lua), which go at the same pace
+S.SetTicking, S.STOP_TEXTS = SetTicking, STOP_TEXTS
+S.STEP_DELAY, S.ANSWER_TIMEOUT, S.LATE_POLL = STEP_DELAY, ANSWER_TIMEOUT, LATE_POLL
