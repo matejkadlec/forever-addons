@@ -247,7 +247,8 @@ end
 -- post -> { { n, inv }, ... }. The logs' own book gives a sale to the oldest post that could still run (trade/Basis.lua);
 -- here the price tells first:
 --   * a cancel: the post of its auction, else one that ran at its price, else any that ran
---   * an expired mail: its units came back from the post that ended nearest to it, no sale takes them
+--   * an expired mail: its units came back from the post that ended nearest to it, no sale takes them. The mail names no
+--     auction and its time is not exact, so a post without which a sale at its price finds no goods comes after the others
 --   * a sale: the oldest post at its price that could still run when the mail went out; else (a bid) the oldest that could
 --     still run. A commodity's mail has the minute you read it, so first comes the newest post at its price that had ended and
 --     whose goods did not come back; where the logs no longer tell what came back (ended before since, ExpiredSince) it comes
@@ -255,61 +256,80 @@ end
 local function Match(posts, sales, cancels, expired, since)
     local free, back, sold = {}, {}, {}
     for _, post in ipairs(posts) do free[post] = post.qty end
-    local function Give(to, post, n, entry)
-        n = math_min(free[post], n)
-        free[post] = free[post] - n
-        entry.n = n
-        to[post] = to[post] or {}
-        to[post][#to[post] + 1] = entry
-        return n
-    end
     for _, c in ipairs(cancels or {}) do
         local left = c.qty
         for pass = 1, 3 do
             for _, post in ipairs(posts) do
                 if left > TINY and free[post] > TINY and post.t <= c.t + MINUTE and post.ends > c.t
                     and (pass == 3 or pass == 2 and post.unit == c.unit or pass == 1 and c.aid ~= "" and post.aid == c.aid) then
-                    left = left - Give(back, post, left, { t = c.t })
+                    local n = math_min(free[post], left)
+                    free[post], left = free[post] - n, left - n
+                    back[post] = back[post] or {}
+                    back[post][#back[post] + 1] = { n = n, t = c.t }
                 end
             end
         end
+    end
+    -- The sales take their units off units ({ [post] = n }); each(post, n, inv) sees them. only = a price: just the sales at
+    -- it, without the last pass. Returns the units of the sales that found no post
+    local function Sell(units, each, only)
+        local unmet = 0
+        for _, inv in ipairs(sales or {}) do
+            local unit = inv.money / math_max(inv.qty, 1)
+            local left, sent = (not only or math_abs(only - unit) < 1) and inv.qty or 0, inv.sent or inv.t
+            for pass = 1, left > 0 and (only and 3 or 4) or 0 do
+                local from, to, step = 1, #posts, 1
+                if pass == 1 or pass == 3 then from, to, step = #posts, 1, -1 end
+                for i = from, to, step do
+                    local post = posts[i]
+                    if left > TINY and units[post] > TINY and post.t <= sent then
+                        local runs = post.ends + MAIL_LATE >= sent
+                        local priced = post.unit and math_abs(post.unit - unit) < 1
+                        local ended = priced and post.kind == "c" and post.ends < sent and sent - post.ends <= MAIL_KEPT
+                        if pass == 1 and ended and post.ends >= since or pass == 2 and runs and priced or pass == 3 and ended
+                            or pass == 4 and runs then
+                            local n = math_min(units[post], left)
+                            units[post], left = units[post] - n, left - n
+                            if each then each(post, n, inv) end
+                        end
+                    end
+                end
+            end
+            unmet = unmet + left
+        end
+        return unmet
+    end
+    -- Whether a sale at the post's price finds no goods once n units of the post came back
+    local function Needed(post, n)
+        if not post.unit then return false end
+        local with, without = {}, {}
+        for p, u in pairs(free) do with[p], without[p] = u, u end
+        without[post] = without[post] - n
+        return Sell(without, nil, post.unit) > Sell(with, nil, post.unit) + TINY
     end
     for _, x in ipairs(expired or {}) do
         local left = x.qty
         while left > TINY do
-            local best, bestGap
+            local near = {}
             for _, post in ipairs(posts) do
-                if free[post] > TINY and x.t >= post.ends - MAIL_EARLY and x.t <= post.ends + MAIL_LATE then
-                    -- a post with all the units comes first
-                    local gap = math_abs(x.t - post.ends) + (free[post] < left and 2 * MAIL_LATE or 0)
-                    if not bestGap or gap < bestGap then best, bestGap = post, gap end
-                end
+                if free[post] > TINY and x.t >= post.ends - MAIL_EARLY and x.t <= post.ends + MAIL_LATE then near[#near + 1] = post end
             end
-            if not best then break end
+            if not near[1] then break end
+            local best, bestGap = near[1], math_huge
+            for _, post in ipairs(near[2] and near or {}) do
+                -- a post with all the units comes first, then one no sale needs
+                local gap = math_abs(x.t - post.ends) + (free[post] < left and 4 * MAIL_LATE or 0)
+                    + (Needed(post, math_min(free[post], left)) and 2 * MAIL_LATE or 0)
+                if gap < bestGap then best, bestGap = post, gap end
+            end
             local n = math_min(free[best], left)
             free[best], left = free[best] - n, left - n
         end
     end
-    for _, inv in ipairs(sales or {}) do
-        local left, sent = inv.qty, inv.sent or inv.t
-        local unit = inv.money / math_max(inv.qty, 1)
-        for pass = 1, 4 do
-            local first, last, step = 1, #posts, 1
-            if pass == 1 or pass == 3 then first, last, step = #posts, 1, -1 end
-            for i = first, last, step do
-                local post = posts[i]
-                if left > TINY and free[post] > TINY and post.t <= sent then
-                    local runs = post.ends + MAIL_LATE >= sent
-                    local priced = post.unit and math_abs(post.unit - unit) < 1
-                    local ended = priced and post.kind == "c" and post.ends < sent and sent - post.ends <= MAIL_KEPT
-                    if pass == 1 and ended and post.ends >= since or pass == 2 and runs and priced or pass == 3 and ended
-                        or pass == 4 and runs then
-                        left = left - Give(sold, post, left, { inv = inv })
-                    end
-                end
-            end
-        end
-    end
+    Sell(free, function(post, n, inv)
+        sold[post] = sold[post] or {}
+        sold[post][#sold[post] + 1] = { n = n, inv = inv }
+    end)
     return back, sold
 end
 
