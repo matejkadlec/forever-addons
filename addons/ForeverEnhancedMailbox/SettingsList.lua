@@ -44,6 +44,9 @@ local LIST = {
         } },
     { path = "endSound", kind = "boolean", default = false, label = L.SETTINGS_END_SOUND,
         tip = L.SETTINGS_END_SOUND_TIP },
+    -- the "#" button left of Open All, which collects what a pick of Forever Free Market needs (FRV-1247)
+    { path = "pickButton", kind = "boolean", default = true, label = L.SETTINGS_PICK_BUTTON,
+        tip = L.SETTINGS_PICK_BUTTON_TIP },
 
     -- the checkboxes on the inbox rows and Collect selected with them (FRV-593)
     { path = "selectBoxes", kind = "boolean", default = true, label = L.SETTINGS_BOXES, tip = L.SETTINGS_BOXES_TIP },

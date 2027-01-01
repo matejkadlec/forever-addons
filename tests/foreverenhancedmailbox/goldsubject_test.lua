@@ -6,13 +6,16 @@ local H = require("harness")
 
 local FOLDER = "addons/ForeverEnhancedMailbox"
 local FILES = { "JimsForeverAddOns.lua", "JimsForeverSettings.lua", "Locale.lua", "Core.lua",
-    "CoreSelection.lua", "CoreRun.lua", "CoreInbox.lua", "RecipientList.lua", "SettingsList.lua",
-    "ForeverEnhancedMailbox.lua", "Inbox.lua", "Collect.lua", "Letters.lua", "Commands.lua", "MailButton.lua",
+    "CoreSelection.lua", "CoreRun.lua", "CoreInbox.lua", "CorePick.lua", "RecipientList.lua", "SettingsList.lua",
+    "ForeverEnhancedMailbox.lua", "Inbox.lua", "Collect.lua", "Letters.lua", "Commands.lua", "MailButton.lua", "Picks.lua", "PickButton.lua",
     "Selection.lua", "RowColors.lua", "Recipients.lua", "GoldSubject.lua", "SettingsPanel.lua" }
 
 -- Load the AddOn with Send Mail open; late: OnTextChanged waits for env.Settle()
 local function Load(late, settings)
     local ns, env = H.LoadAddon(FOLDER, FILES)
+    -- (Forever Free Market is not installed: PickButton.lua asks)
+    env.C_AddOns.IsAddOnLoaded = function() return false, false end
+    env.C_AddOns.DoesAddOnExist = function() return false end
     local pending = {}
     local function Box(name)
         local box = env.CreateFrame(nil, name)

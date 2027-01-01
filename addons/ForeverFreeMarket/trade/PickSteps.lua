@@ -152,6 +152,7 @@ end
 
 -- The tools a pick's plan buys (not its stations)
 local function ToolsOf(pick) return pick.buyTools or pick.toolsToBuy or EMPTY end
+FM.PickTools, FM.PickToolAt = ToolsOf, ToolAt -- (for trade/Api.lua)
 
 -- The buy steps of a craft pick: the AH's, then one per vendor, the biggest purchase named; "Buy the materials", done, once
 -- nothing is left to buy. Nothing when its plan buys nothing (all of it is yours or your other picks make it)

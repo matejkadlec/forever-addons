@@ -36,6 +36,7 @@ local After = S.After
 --   took: mail key -> how many targets the run counted (ns.WatchOpenTakes, ns.FollowTicks)
 --   ticks: the ticked mails when a run of another mode than "selected" started (ns.NoteTicks), nil without any
 --   gave: the mails that gave something and still hold more, each { place, group = its mail key } (CountTaken)
+--   pick: what a run of mode "pick" is for and the units it took (CorePick.lua: ns.NewPick)
 --   asTheyAre: the last pass was reached, so attachments the game has not named are taken as they are from now on
 --   answers: what the answers were (/fem debug)
 function ns.NewRun(mode)
@@ -271,6 +272,7 @@ local function CountTaken(run, last, emptied)
         run.gold = run.gold + last.money
     else
         run.items = run.items + 1
+        ns.PickTaken(run, last)
     end
     local group, known = MailKey(last), nil
     run.took[group] = (run.took[group] or 0) + 1
@@ -570,6 +572,8 @@ function ns.Unread(snapshot, mode, run)
     local count = 0
     if mode == "gold" then
         return count
+    elseif mode == "pick" then
+        return ns.PickUnread(snapshot, run)
     end
     for _, mail in ipairs(snapshot.mails) do
         if Usable(mail) and Wanted(mode, run.kinds, mail) then
@@ -593,7 +597,7 @@ function ns.RetryWait(run, snapshot, freeSlots, keep, room)
     end
     local look = ns.NewRun(run.mode)
     look.kinds, look.asTheyAre, look.hold, look.dead = run.kinds, run.asTheyAre, run.hold, run.dead
-    look.owned = run.owned
+    look.owned, look.pick = run.owned, run.pick
     local step = ns.NextStep(snapshot, run.mode, look, freeSlots, keep, room)
     -- (a take that cannot be tried again now, at the bag limit say, may still show its effect)
     if step.action == "money" or step.action == "item" or run.hold or (step.action == "bags" and #run.open > 0)
@@ -653,6 +657,7 @@ local WHY_TEXTS = {
 
 function ns.WhyLeft(snapshot, run, ended)
     local list, seen = {}, {}
+    local chosen = run.pick and ns.PickChoice(snapshot, run).set
     for _, mail in ipairs(snapshot.mails) do
         if Usable(mail) and (mail.money > 0 or mail.itemCount > 0) then
             local parts = {}
@@ -660,12 +665,14 @@ function ns.WhyLeft(snapshot, run, ended)
                 parts[1] = run.mode == "selected" and "not selected" or "mail type switched off"
             else
                 if mail.money > 0 then
-                    parts[1] = "money: " .. (run.mode == "items" and "not taken by this kind of collection"
+                    parts[1] = "money: " .. ((run.mode == "items" or chosen) and "not taken by this kind of collection"
                         or WHY_TEXTS[MoneyLeft(run, mail, seen)] or ended)
                 end
                 for _, item in ipairs(mail.items) do
-                    parts[#parts + 1] = string_format("slot %d: %s", item.slot, run.mode == "gold"
-                        and "not taken by this kind of collection" or WHY_TEXTS[ItemLeft(run, mail, item, seen)] or ended)
+                    local why = run.mode == "gold" and "not taken by this kind of collection"
+                        or WHY_TEXTS[ItemLeft(run, mail, item, seen)]
+                    parts[#parts + 1] = string_format("slot %d: %s", item.slot, why
+                        or chosen and not chosen[item] and "the pick does not need it" or ended)
                 end
                 if (mail.unread or 0) > 0 then
                     parts[#parts + 1] = string_format("%d of %d items: %s", mail.unread, mail.itemCount, WHY_TEXTS.unread)

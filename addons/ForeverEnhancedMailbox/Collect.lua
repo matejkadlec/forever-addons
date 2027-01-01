@@ -79,7 +79,7 @@ local STOP_TEXTS = {
     list = L.STOP_LIST
 }
 
--- True while a collection runs; its mode ("gold", "items", "all" or "selected")
+-- True while a collection runs; its mode ("gold", "items", "all", "selected" or "pick")
 function ns.IsRunning()
     return S.run ~= nil
 end
@@ -233,11 +233,12 @@ local function FollowList(current, snapshot, signals)
         current.unclear = current.unclear or new.unclear
         return true
     end
-    local waiting = ns.Waiting({ mails = new.fresh or snapshot.mails }, current.mode, nil, current.kinds).mails
+    local look = current.pick and ns.PickLook(current.pick) or nil
+    local waiting = ns.Waiting({ mails = new.fresh or snapshot.mails }, current.mode, look, current.kinds).mails
     if new.fresh then
         -- (those pushed out wait on the server again)
         current.startMails = current.startMails + waiting
-            - ns.Waiting({ mails = new.out }, current.mode, nil, current.kinds).mails
+            - ns.Waiting({ mails = new.out }, current.mode, look, current.kinds).mails
     else
         current.startMails = math_max(current.startMails, current.mails + waiting)
     end
@@ -303,7 +304,7 @@ local function Finish(reason)
     local snapshot = current.snapshot
     local open = ns.InboxOpen()
     if open then
-        snapshot = ns.ReadInbox()
+        snapshot = ns.ReadInbox(false, current.pick)
     end
     snapshot = snapshot or ns.AddPlaces({ shown = 0, total = 0, mails = {} })
     -- a take made before the stop: count its answer when there is one (else the line says it is missing)
@@ -399,6 +400,7 @@ local function Finish(reason)
     end
     local line = ns.SummaryLine({
         mode = current.mode,
+        pick = current.pick,
         gold = current.gold,
         items = current.items,
         mails = current.mails,
@@ -408,7 +410,8 @@ local function Finish(reason)
         keep = current.keep,
         left = ns.Waiting(snapshot, current.mode, current, nil, room),
         shown = snapshot.shown,
-        total = snapshot.total,
+        -- (what the server still holds is no news for a pick that has all it needs)
+        total = ns.PickCovered(current) and snapshot.shown or snapshot.total,
         unanswered = unanswered,
         stacked = current.stacked,
         stacks = current.stacks,
@@ -497,6 +500,8 @@ local function Take(step, snapshot, targets)
     S.run.last = {
         kind = step.action, index = step.index, slot = step.slot, key = step.key, money = mail.money,
         itemID = step.item and step.item.itemID, count = step.item and step.item.count,
+        -- (a run for a pick counts its units by the key it chose the item by)
+        itemKey = S.run.pick and step.item and (step.item.key or tostring(step.item.itemID)) or nil,
         sender = mail.sender, subject = mail.subject, at = GetTime(), moneyBefore = Money(),
         text = text, topUp = step.topUp,
         place = mail.place, holding = #snapshot.full,
@@ -566,11 +571,16 @@ local function WaitStep(now)
     end
     wait.updated = false
     wait.nextLook = now + WAIT_POLL
-    local snapshot = ns.ReadInbox()
+    local snapshot = ns.ReadInbox(false, S.run.pick)
     S.run.snapshot = snapshot
     local came = FollowList(S.run, snapshot)
     CountLate(S.run, snapshot, ns.ListTargets(snapshot), now, false)
     KeepFull(S.run, snapshot)
+    -- (a take that showed late was the last thing its pick needed)
+    if ns.PickCovered(S.run) then
+        Finish(nil)
+        return
+    end
     local free
     if S.run.mode ~= "gold" then
         free = ns.FreeSlots()
@@ -689,6 +699,8 @@ local function AutoStep(now)
         ns.Start(mode)
         if S.run then
             S.run.auto = true
+            -- (the "#" button stays usable while this one runs)
+            RefreshButton()
         end
     elseif unread then
         S.auto.nextLook = now + AUTO_SETTLE
@@ -730,7 +742,7 @@ OnUpdate = function()
         return
     end
     S.run.pendingSince = nil
-    local snapshot = ns.ReadInbox()
+    local snapshot = ns.ReadInbox(false, S.run.pick)
     S.run.snapshot = snapshot
     if last then
         S.run.signals.moneyDelta = Money() - last.moneyBefore
@@ -794,7 +806,7 @@ OnUpdate = function()
             Finish("bags")
         elseif S.run.lost then
             Finish("list")
-        elseif not S.run.lastList and ns.ShouldWait(snapshot, S.run.refresh) then
+        elseif not S.run.lastList and ns.ShouldWait(snapshot, S.run.refresh) and not ns.PickCovered(S.run) then
             StartWait(snapshot, now)
         else
             Finish(nil)
@@ -812,8 +824,9 @@ OnUpdate = function()
     end
 end
 
--- Start a collection ("gold", "items", "all" or "selected") from the menu or /fem gold, items, all, selected
-function ns.Start(mode)
+-- Start a collection ("gold", "items", "all" or "selected") from the menu or /fem gold, items, all, selected; "pick" with what
+-- it is for (CorePick.lua: ns.NewPick) from the "#" button's menu or /fem pick
+function ns.Start(mode, pick)
     if not ns.settings then
         return
     end
@@ -842,7 +855,7 @@ function ns.Start(mode)
         ns.PrintError(L.ERROR_START_PENDING)
         return
     end
-    local snapshot = ns.ReadInbox()
+    local snapshot = ns.ReadInbox(false, pick)
     -- Collect selected: the selection matched to the inbox now (entries whose mail is gone drop out; not on a list in
     -- transit, where the run then finds nothing to take and the selection stays)
     if mode == "selected" then
@@ -866,8 +879,10 @@ function ns.Start(mode)
     ns.PauseLetters()
     S.run = ns.NewRun(mode)
     -- the settings as they are at the start hold for the whole run; the selected mails are the player's pick, so
-    -- the kinds do not apply to them, and they are all in the list shown (no waiting for the next one)
-    S.run.kinds = ns.CleanKinds(db.kinds)
+    -- the kinds do not apply to them, and they are all in the list shown (no waiting for the next one); nor do the kinds apply
+    -- to what a pick of Forever Free Market needs
+    S.run.kinds = mode ~= "pick" and ns.CleanKinds(db.kinds) or nil
+    S.run.pick = pick
     S.run.stacks = mode ~= "gold" and db.stacks
     S.run.refresh = db.refresh and mode ~= "selected"
     S.run.snapshot = snapshot

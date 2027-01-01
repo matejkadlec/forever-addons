@@ -4,7 +4,7 @@
 ## Category: Jim's Forever AddOns
 ## IconTexture: Interface\Icons\INV_Misc_Coin_02
 ## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 1.285.1
+## Version: 1.286.2
 ## X-License: All Rights Reserved
 ## X-Repository: https://github.com/matejkadlec/forever-addons
 ## X-Curse-Project-ID: 1903561
@@ -190,6 +190,7 @@ trade\BuyDisenchant.lua
 trade\BuyLists.lua
 trade\ItemLists.lua
 trade\Purchase.lua
+trade\Api.lua
 ui\Layers.lua
 ui\Tooltip.lua
 ui\AHButton.lua

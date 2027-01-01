@@ -391,6 +391,7 @@ end
 --   left = ns.Waiting at the end, shown, total, unanswered, stacked (items that went into stacks at the limit),
 --   stacks (the stack rule was on for the run), netted (its safety net turned it off), lists (inbox lists gone
 --   through), lost (a selected mail was not found again in a new list, and the reason does not say so) }
+--   pick: what a run of mode "pick" was for and took (CorePick.lua: ns.NewPick); its line names the items
 --   The modes "all" and "selected" name the gold and the items ("12g and 18 items"); "selected" counts its mails as
 --   "selected mails"
 function ns.SummaryLine(info)
@@ -410,7 +411,7 @@ function ns.SummaryLine(info)
         gold = Value(ns.FormatMoney(info.gold))
     end
     if mode ~= "gold" and (info.items or 0) > 0 then
-        items = Count(info.items, L.ITEM, L.ITEMS)
+        items = info.pick and ns.PickCollected(info.pick) or Count(info.items, L.ITEM, L.ITEMS)
         if (info.stacked or 0) > 0 then
             items = items .. " " .. string_format(L.INTO_STACKS, Value(info.stacked))
         end
@@ -440,6 +441,9 @@ function ns.SummaryLine(info)
         local kept = (left.failed or 0) + (left.failedMoney or 0) + (left.failedItems or 0) + (left.unread or 0)
             + (left.alikeMoney or 0) + (left.alikeItems or 0)
         line = (info.reason or kept > 0) and L.NOTHING_COLLECTED or L.NOTHING_TO_COLLECT
+        if info.pick then
+            line = string_format(L.PICK_FOR, line, ns.PickName(info.pick))
+        end
     end
 
     local clauses = {}
@@ -452,7 +456,9 @@ function ns.SummaryLine(info)
     if (left.off or 0) > 0 then
         clauses[#clauses + 1] = string_format(left.off == 1 and L.TYPES_OFF_ONE or L.TYPES_OFF, Value(left.off))
     end
-    if info.reason == "bags" then
+    if info.pick and info.reason then
+        clauses[#clauses + 1] = ns.PickStopped(info, left)
+    elseif info.reason == "bags" then
         local itemsLeft = Count(leftAmount, L.ITEM, L.ITEMS)
         local mails = Count(leftMails, mailOne, mailMany)
         local verb = leftAmount == 1 and L.IS_LEFT or L.ARE_LEFT

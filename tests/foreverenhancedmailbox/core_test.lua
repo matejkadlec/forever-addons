@@ -8,7 +8,7 @@ local H = require("harness")
 -- Since 1.5.6 (FRV-932): what was not taken is tried again, what shows late is counted, why a mail was left.
 
 local ns = H.LoadAddon("addons/ForeverEnhancedMailbox", { "Locale.lua", "Core.lua", "CoreSelection.lua",
-    "CoreRun.lua", "CoreInbox.lua" })
+    "CoreRun.lua", "CoreInbox.lua", "CorePick.lua" })
 
 -- A mail as ns.ReadMail gives it: items = { { slot, itemID, count, name } }, listed slot 16 down to 1
 local function Mail(index, fields)

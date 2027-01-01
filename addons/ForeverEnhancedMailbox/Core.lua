@@ -6,7 +6,8 @@ local _, ns = ...
 -- the inbox, which bags count as normal bags, the color of an inbox row by the days its mail has left, and the texts
 -- (money, the click hints). Three files hold the rest of the pure logic (FRV-1076): CoreSelection.lua (the selection,
 -- waiting for the next inbox list), CoreRun.lua (a run and the answers to its steps), CoreInbox.lua (a new inbox list
--- while a run goes, the chat line of a run). The inbox comes in as a snapshot read by Inbox.lua:
+-- while a run goes, the chat line of a run); CorePick.lua has the choice of attachments for a pick (FRV-1247).
+-- The inbox comes in as a snapshot read by Inbox.lua:
 --   { shown, total, mails = { { index, sender, subject, money, cod, isGM, itemCount, daysLeft, firstLink,
 --     firstQuantity, unsafe, noIdentity, kind, selected, items = { { slot, itemID, count, name }, ... } (slot 16 down to 1),
 --     slots = { [slot] = item }, unread }, ... } }
@@ -15,7 +16,8 @@ local _, ns = ...
 -- days left or first item (its link or count) could not be read, so it cannot be selected. "selected": its entry in the selection, set by
 -- ns.PruneSelection.
 -- The modes of a run: "gold" (the money), "items" (the items), "all" (the money, then the items of each mail; FRV-351)
--- and "selected" (everything of the selected mails; FRV-352).
+-- "selected" (everything of the selected mails; FRV-352) and "pick" (the items a pick of Forever Free Market still needs;
+-- CorePick.lua, FRV-1247).
 
 local L = ns.L
 
@@ -382,9 +384,13 @@ end
 --     fits whole into one stack the bags hold (room, nil while that rule is off: FRV-349), then topUp is true; the
 --     money of the mails below is still taken (gold needs no slot)
 --   { action = "bags" } items are left but none may be taken at the limit; { action = "done" } nothing left
+-- Mode "pick" takes what its pick needs, wherever it lies (CorePick.lua: ns.PickStep)
 function ns.NextStep(snapshot, mode, run, freeSlots, keep, room)
     local kinds = run and run.kinds
     local atLimit = type(freeSlots) ~= "number" or freeSlots <= (keep or 0)
+    if mode == "pick" then
+        return ns.PickStep(snapshot, run, atLimit, room)
+    end
     local takesMoney, takesItems = mode ~= "items", mode ~= "gold"
     local left = false
     local seen = {}
@@ -482,7 +488,11 @@ end
 --   the modes "all" and "selected" (amount, failed and refused stay 0): gold, items, itemMails (the mails that hold the
 --   items), failedMoney, refusedMoney (mails), failedItems, refusedItems; mails: the mails that hold either;
 --   alikeMoney (mails), alikeItems: not tried because of a take that was given up (LikeGivenUp), nil for none
+--   the mode "pick": CorePick.lua, ns.PickWaiting (it needs a run: ns.PickLook)
 function ns.Waiting(snapshot, mode, run, kinds, room)
+    if mode == "pick" then
+        return ns.PickWaiting(snapshot, run, room)
+    end
     kinds = kinds or (run and run.kinds)
     local result = { amount = 0, mails = 0, cod = 0, gm = 0, off = 0, failed = 0, refused = 0, unread = 0, needSlot = 0 }
     if mode == "all" or mode == "selected" then

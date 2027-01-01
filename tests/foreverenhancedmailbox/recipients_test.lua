@@ -180,10 +180,13 @@ local CLASSES = { HUNTER = "Hunter", PRIEST = "Priest", PALADIN = "Paladin", MAG
 -- tables of the session before ({ settings, db })
 local function Login(me, saved, before)
     local FILES = { "JimsForeverAddOns.lua", "JimsForeverSettings.lua", "Locale.lua", "Core.lua",
-        "CoreSelection.lua", "CoreRun.lua", "CoreInbox.lua", "RecipientList.lua", "SettingsList.lua",
-        "ForeverEnhancedMailbox.lua", "Inbox.lua", "Collect.lua", "Letters.lua", "Commands.lua", "MailButton.lua",
+        "CoreSelection.lua", "CoreRun.lua", "CoreInbox.lua", "CorePick.lua", "RecipientList.lua", "SettingsList.lua",
+        "ForeverEnhancedMailbox.lua", "Inbox.lua", "Collect.lua", "Letters.lua", "Commands.lua", "MailButton.lua", "Picks.lua", "PickButton.lua",
         "Selection.lua", "RowColors.lua", "Recipients.lua", "GoldSubject.lua", "SettingsPanel.lua" }
     local addon, env = H.LoadAddon(FOLDER, FILES, before)
+    -- (Forever Free Market is not installed: PickButton.lua asks)
+    env.C_AddOns.IsAddOnLoaded = function() return false, false end
+    env.C_AddOns.DoesAddOnExist = function() return false end
     env.clock = saved and saved.clock or 1000
     env.issecretvalue = function(value) return value == SECRET end
     env.units = { player = me }

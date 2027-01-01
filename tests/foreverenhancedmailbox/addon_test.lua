@@ -12,14 +12,14 @@ local H = require("harness")
 -- a selected mail that changed). Since 1.3: Collect gold by itself when the mailbox opens (FRV-603), free room only in
 -- normal bags (FRV-656), the rows' background colors (FRV-657) and the settings page (FRV-659). Since 1.6: a
 -- right-click on the arrow, a sound at the end, the boxes' switch (FRV-593). Since 1.7: empty letters from the game
--- deleted (FRV-1259). The client's answers
+-- deleted (FRV-1259). Since 1.8.2: the "#" button and its collection for a pick of Forever Free Market (FRV-1247). The client's answers
 -- are faked here; whether the live client answers like this is the in-game test's job.
 
 local FOLDER = "addons/ForeverEnhancedMailbox"
 local FILES = { "JimsForeverAddOns.lua", "JimsForeverSettings.lua", "Locale.lua", "Core.lua",
-    "CoreSelection.lua", "CoreRun.lua", "CoreInbox.lua", "RecipientList.lua", "SettingsList.lua",
+    "CoreSelection.lua", "CoreRun.lua", "CoreInbox.lua", "CorePick.lua", "RecipientList.lua", "SettingsList.lua",
     "ForeverEnhancedMailbox.lua", "Inbox.lua", "Collect.lua", "Letters.lua", "Commands.lua", "MailButton.lua",
-    "Selection.lua", "RowColors.lua", "Recipients.lua", "GoldSubject.lua", "SettingsPanel.lua" }
+    "Picks.lua", "PickButton.lua", "Selection.lua", "RowColors.lua", "Recipients.lua", "GoldSubject.lua", "SettingsPanel.lua" }
 
 -- A value the fake client hides (issecretvalue is true only for it)
 local SECRET = setmetatable({}, { __tostring = function() return "SECRET" end })
@@ -362,6 +362,7 @@ local function Load(options)
                 initializers = {} })
             function button:SetEnabled(on) self.enabled = on end
             function button:AddInitializer(fn) self.initializers[#self.initializers + 1] = fn end
+            function button:SetTooltip(fn) self.tooltip = fn end
             self.entries[#self.entries + 1] = button
             return button
         end
@@ -380,7 +381,21 @@ local function Load(options)
             env.menu = root.entries
         end
     }
-    env.C_AddOns.IsAddOnLoaded = function() return true end
+    -- Forever Free Market (FRV-1247): not installed unless a test says so (env.market: PickWorld below)
+    env.C_AddOns.IsAddOnLoaded = function(name)
+        if name == "ForeverFreeMarket" then
+            return env.market ~= nil and env.market.loaded == true, env.market ~= nil and env.market.loaded == true
+        end
+        return true, true
+    end
+    env.C_AddOns.DoesAddOnExist = function(name) return name ~= "ForeverFreeMarket" or env.market ~= nil end
+    env.C_AddOns.GetAddOnEnableState = function() return env.market and env.market.state or 0 end
+    env.UnitName = function() return "Elfiehu" end
+    env.GetInboxItemLink = function(index, slot)
+        seen.links = (seen.links or 0) + 1
+        local item = env.mails[index] and env.mails[index].items[slot]
+        return item and (item.link or "item:" .. item.itemID) or nil
+    end
     -- the tests of the runs keep no free slot and start every run themselves, unless they say otherwise ({}: a player
     -- without saved settings)
     env.ForeverEnhancedMailboxSettings = options.settings or { keepFree = 0, autoItems = false, autoGold = false }
@@ -388,6 +403,10 @@ local function Load(options)
     env.FireEvent("PLAYER_LOGIN")
     if env.ForeverEnhancedMailboxButton then
         Extend(env.ForeverEnhancedMailboxButton)
+        ns.RefreshButton()
+    end
+    if env.ForeverEnhancedMailboxPickButton then
+        Extend(env.ForeverEnhancedMailboxPickButton)
         ns.RefreshButton()
     end
     -- the selection's checkboxes, made the same way
@@ -1445,7 +1464,7 @@ H.test("/fem shows the help; keep, gold, items, stop and wrong input", function(
     H.eq(#Printed(env, "/fem keep <n> - Set Keep free bag slots"), 1, "keep in the help")
     local order = {}
     for i = 2, #env.printed do order[#order + 1] = Plain(env.printed[i]):match("^  /fem ?(%l*)") end
-    H.eq(table.concat(order, " "), " on off gold items all selected clear stop options keep stacks refresh types type debug "
+    H.eq(table.concat(order, " "), " on off gold items all selected pick clear stop options keep stacks refresh types type debug "
         .. "help", "what does something first, then what sets an option")
     H.eq(Plain(env.printed[#env.printed]), "  /fem help - Show this help", "help last")
     env.printed = {}
@@ -1487,12 +1506,13 @@ H.test("/fem debug prints the state, the last step and the inbox", function()
     H.eq(#Printed(env, "1. Tester | COD | money 0c | Linen x5 [1] | COD 90s, left alone"), 1, "the COD mail")
 end)
 
--- The settings of a player who changed nothing (1.3; since 1.6 with the three of FRV-593, since 1.7 with FRV-1259's)
+-- The settings of a player who changed nothing (1.3; since 1.6 with the three of FRV-593, since 1.7 with FRV-1259's,
+-- since 1.8 with FRV-1247's)
 local function Defaults(changes)
     local settings = { enabled = true, keepFree = 5, stacks = true, refresh = true, autoItems = true, autoGold = true,
         hint = true, rowColors = true, rowColorsExpiring = false, expireDays = 3, recipients = true, recipientsAlts = true,
         recentCount = 5, goldSubject = true, rightClick = "none", endSound = false, selectBoxes = true,
-        deleteLetters = false }
+        deleteLetters = false, pickButton = true }
     for key, value in pairs(changes) do settings[key] = value end
     return settings
 end
@@ -4082,4 +4102,328 @@ H.test("/fem debug says of each empty mail whether it goes and why not", functio
     H.eq(#Printed(env, "empty letter:"), 2, "nothing on the gold")
     H.eq(#Printed(env, "delete empty letters on"), 1, "the setting")
     H.eq(ns.IsClearing(), false, "it only reads")
+end)
+
+--------------------------------------------------------------------------------
+-- The "#" button: collecting what a pick of Forever Free Market needs (FRV-1247)
+--------------------------------------------------------------------------------
+
+local RUGGED, RUNE, WARBEAR = 8170, 14341, 15419
+
+-- A mailbox beside Forever Free Market with these picks ({ rank, itemID, name, amount, needs = { { itemID, count, name }, ... } });
+-- asked: how often its picks were asked for
+local function PickWorld(options, picks)
+    local ns, env, seen = Load(options)
+    env.market = { loaded = true, state = 2, asked = 0, on = true, picks = picks }
+    env.ForeverFreeMarketAPI = {
+        IsEnabled = function() return env.market.on end,
+        HasPicks = function() return #env.market.picks > 0, env.market.scanned end,
+        GetPickNeeds = function()
+            env.market.asked = env.market.asked + 1
+            local list = {}
+            for i, pick in ipairs(env.market.picks) do
+                local needs = {}
+                for j, need in ipairs(pick.needs) do
+                    needs[j] = { itemID = need[1], key = need.key or tostring(need[1]), count = need[2], name = need[3] }
+                end
+                list[i] = { rank = pick.rank, itemID = pick.itemID, name = pick.name, quality = 3, amount = pick.amount, needs = needs }
+            end
+            return list
+        end,
+        ItemKey = function(itemID, link) return link:match("^var:(.+)$") or tostring(itemID) end
+    }
+    ns.RefreshButton()
+    return ns, env, seen
+end
+
+local function Leggings(needs)
+    return { rank = 4, itemID = 15062, name = "Devilsaur Leggings", amount = 5,
+        needs = needs or { { RUGGED, 180, "Rugged Leather" }, { RUNE, 5, "Rune Thread" } } }
+end
+
+-- Mails of stacks: { itemID, count, count, ... } each, AH mail as it comes
+local function StackMails(...)
+    local mails = {}
+    for i, list in ipairs({ ... }) do
+        local items = {}
+        for slot = 2, #list do items[slot - 1] = { itemID = list[1], count = list[slot] } end
+        mails[i] = Mail({ subject = "Auction won: " .. i, invoice = "buyer", items = items })
+    end
+    return mails
+end
+
+-- Hover the button, its tooltip's lines
+local function PickTip(env)
+    local button = env.ForeverEnhancedMailboxPickButton
+    button.scripts.OnEnter(button)
+    return table.concat(env.GameTooltip.lines, " / ")
+end
+
+-- Open the "#" menu and, with a prefix, click the entry that starts with it
+local function PickMenu(env, prefix)
+    local button = env.ForeverEnhancedMailboxPickButton
+    assert(button.enabled, "the button is greyed")
+    button.scripts.OnClick(button)
+    for _, entry in ipairs(env.menu) do
+        if prefix and entry.text and Plain(entry.text):sub(1, #prefix) == prefix then
+            assert(entry.enabled, "menu entry is greyed: " .. entry.text)
+            entry.callback()
+            return entry
+        end
+    end
+    assert(not prefix, "no menu entry " .. tostring(prefix))
+    return Plain(EntryTexts(env.menu))
+end
+
+local function Units(seen, itemID)
+    local units = 0
+    for _, take in ipairs(seen.takes) do
+        H.eq(take.kind, "item", "only items are taken")
+        units = units + (take.itemID == itemID and take.count or 0)
+    end
+    return units
+end
+
+-- The units of an item in the bags
+local function InBags(env, itemID)
+    local units = 0
+    for _, stack in ipairs(env.bagItems) do
+        if stack.itemID == itemID then units = units + stack.count end
+    end
+    return units
+end
+
+H.test("the # button: each reason it is greyed for has its tooltip, a click then does nothing", function()
+    local ns, env = PickWorld({ mails = StackMails({ RUGGED, 20 }) }, { Leggings() })
+    local button, market, api = env.ForeverEnhancedMailboxPickButton, env.market, env.ForeverFreeMarketAPI
+    H.same({ button:IsShown(), button.enabled }, { true, true }, "usable")
+    local function Greyed(what, text)
+        local tip = PickTip(env)
+        H.same({ button:IsShown(), button.enabled, tip }, { true, false, "Collect items for a pick / " .. text }, what)
+        env.menu, env.printed = nil, {}
+        button.scripts.OnClick(button)
+        H.same({ env.menu == nil, #env.printed, ns.IsRunning() }, { true, 0, false }, what .. ": a click does nothing")
+    end
+    env.market = nil
+    Greyed("not installed", "Install Forever Free Market to enable collecting by item materials. You can also hide this button in options.")
+    env.market = { loaded = false, state = 0 }
+    Greyed("not enabled", "Forever Free Market is not enabled in the AddOns list.")
+    env.market = { loaded = false, state = 2 }
+    Greyed("enabled, not loaded", "Forever Free Market is enabled, but the game did not load it.")
+    env.market, env.ForeverFreeMarketAPI = market, nil
+    Greyed("too old", "Update Forever Free Market to collect items by pick.")
+    env.ForeverFreeMarketAPI = { IsEnabled = api.IsEnabled }
+    Greyed("an API without the picks", "Update Forever Free Market to collect items by pick.")
+    env.ForeverFreeMarketAPI, market.on = api, false
+    Greyed("switched off", "The marketplace of Forever Free Market is switched off.")
+    market.on, market.picks = true, {}
+    Greyed("no plan", "Free Market has no picks yet: scan the AH once.")
+    market.scanned = true
+    Greyed("no picks in the plan", "Free Market has no picks right now: look at its Picks tab.")
+    market.picks = { Leggings() }
+    env.OpenAllMail:StartOpening()
+    Greyed("Open All", "Open All is running.")
+    env.OpenAllMail:StopOpening()
+    H.eq(PickTip(env):find("Takes what a pick", 1, true) ~= nil, true, "usable again")
+    H.eq(button.enabled, true, "not greyed")
+end)
+
+H.test("the # button: its setting and the AddOn's switch hide it at once; hidden or alone it costs nothing", function()
+    local ns, env, seen = PickWorld({ mails = StackMails({ RUGGED, 20 }) }, { Leggings() })
+    local button = env.ForeverEnhancedMailboxPickButton
+    ns.SetOption("pickButton", false)
+    H.eq(button:IsShown(), false, "the setting")
+    env.C_AddOns.IsAddOnLoaded = function(name) error("asked for " .. tostring(name)) end
+    ns.RefreshButton()
+    env.C_AddOns.IsAddOnLoaded = function() return true, true end
+    ns.SetOption("pickButton", true)
+    H.eq(button:IsShown(), true, "back")
+    Slash(env, "off")
+    H.eq(button:IsShown(), false, "the AddOn off")
+    Slash(env, "on")
+    env.FireEvent("MAIL_SHOW")
+    env.FireEvent("MAIL_INBOX_UPDATE")
+    Run(ns, env, 3, true)
+    H.same({ env.market.asked, seen.links or 0 }, { 0, 0 }, "opening the mailbox asks for no picks and reads no link")
+end)
+
+H.test("the # menu: every pick with what waits, in the order of the Picks tab, those without anything greyed at the end", function()
+    local gloves = { rank = 2, itemID = 7349, name = "Herbalist's Gloves", amount = 9, needs = { { 999, 3, "Kingsblood" } } }
+    local other = { rank = 7, itemID = 15063, name = "Devilsaur Gauntlets", amount = 1, needs = { { RUGGED, 20, "Rugged Leather" } } }
+    local ns, env = PickWorld({ mails = StackMails({ RUGGED, 20, 20, 20 }, { RUNE, 3 }) }, { gloves, Leggings({ { RUGGED, 30, "Rugged Leather" },
+        { RUNE, 5, "Rune Thread" }, { WARBEAR, 2, "Warbear Leather" } }), other })
+    H.eq(PickMenu(env), "Collect items for all picks: 4 items | - | #4 Collect items for Devilsaur Leggings (5): 3 items | #7 Collect items for "
+        .. "Devilsaur Gauntlets (1): 1 item | #2 Collect items for Herbalist's Gloves (9): nothing waiting (off) | - | Settings", "the menu")
+    H.eq(env.menu[3].text:find("|c", 1, true) ~= nil or env.ITEM_QUALITY_COLORS == nil, true, "the name in its quality's color")
+    env.menu[3].tooltip(env.GameTooltip)
+    H.eq(Plain(table.concat(env.GameTooltip.lines, " / ")), "Devilsaur Leggings / Rugged Leather 30 of 30 / Rune Thread: 3 of 5 in the mail / "
+        .. "Warbear Leather: 0 of 2 in the mail", "what it takes")
+    env.mails = {}
+    H.eq(PickMenu(env), "No items for your picks in the mail (off) | - | Settings", "nothing for any pick")
+    ns.Stop("stopped")
+end)
+
+H.test("collect for a pick: 180 of 320 Rugged Leather and the thread, then the line; COD, GM and other mail stay", function()
+    local mails = StackMails({ RUGGED, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20, 20 }, { RUNE, 5 }, { 1234, 1 })
+    mails[#mails + 1] = Mail({ subject = "c", cod = 500, items = { { itemID = RUNE, count = 5 } } })
+    mails[#mails + 1] = Mail({ subject = "g", gm = true, items = { { itemID = RUGGED, count = 20 } } })
+    local settings = { keepFree = 0, autoItems = false, autoGold = false, kinds = { won = false } }
+    local ns, env, seen = PickWorld({ mails = mails, free = 40, settings = settings }, { Leggings() })
+    PickMenu(env, "#4 Collect items for Devilsaur Leggings (5): 10 items")
+    H.eq(env.ForeverEnhancedMailboxPickButton.enabled, false, "greyed while it runs")
+    H.eq(PickTip(env), "Collect items for a pick / A collection is running.", "its tooltip")
+    Run(ns, env)
+    H.same({ InBags(env, RUGGED), InBags(env, RUNE), InBags(env, 1234), #seen.violations }, { 180, 5, 0, 0 }, "only what it needs, also of a mail type "
+        .. "that is off")
+    H.same(Summaries(env), { "[FEM] Collected 180 Rugged Leather and 1 more for Devilsaur Leggings from 2 mails." }, "the line")
+    H.eq(env.ForeverEnhancedMailboxPickButton.enabled, true, "usable again")
+end)
+
+H.test("collect for all picks: the sum of what they need", function()
+    local other = { rank = 7, itemID = 15063, name = "Devilsaur Gauntlets", amount = 1, needs = { { RUGGED, 40, "Rugged Leather" } } }
+    local ns, env = PickWorld({ mails = StackMails({ RUGGED, 20, 20, 20, 20, 20, 20 }) }, { Leggings({ { RUGGED, 30, "Rugged Leather" } }), other })
+    PickMenu(env, "Collect items for all picks: 4 items")
+    Run(ns, env)
+    H.same(Summaries(env), { "[FEM] Collected 80 Rugged Leather for all picks from 1 mail." }, "70 of them: four stacks")
+end)
+
+H.test("collect for a pick: the free slots limit stops it with what is missing, the same entry goes on later", function()
+    local needs = { { RUGGED, 60, "Rugged Leather" }, { RUNE, 5, "Rune Thread" } }
+    local ns, env = PickWorld({ mails = StackMails({ RUGGED, 20, 20, 20 }, { RUNE, 5 }), free = 6, settings = { keepFree = 4, autoItems = false,
+        autoGold = false } }, { Leggings(needs) })
+    PickMenu(env, "#4 ")
+    Run(ns, env)
+    H.same({ env.free, Summaries(env)[1] }, { 4, "[FEM] Collected 40 Rugged Leather for Devilsaur Leggings from 1 mail, stopped with 4 bag slots free, still "
+        .. "missing: 20 Rugged Leather and 1 more." }, "at the limit")
+    -- (Free Market counts the bags: 20 and the thread are left)
+    env.free, needs[1][2] = 20, 20
+    PickMenu(env, "#4 Collect items for Devilsaur Leggings (5): 2 items")
+    Run(ns, env)
+    H.same({ InBags(env, RUGGED), InBags(env, RUNE) }, { 60, 5 }, "the rest")
+end)
+
+H.test("collect for a pick: the next inbox list is waited for only while something is missing", function()
+    local function World(need)
+        local ns, env = PickWorld({ mails = StackMails({ RUGGED, 20 }), serverQueue = StackMails({ RUGGED, 20 }) }, { Leggings({ { RUGGED, need, "Rugged Leather" } }) })
+        PickMenu(env, "#4 ")
+        Run(ns, env, 10)
+        return ns, env
+    end
+    local ns, env = World(20)
+    H.same({ ns.IsRunning(), Summaries(env)[1] }, { false, "[FEM] Collected 20 Rugged Leather for Devilsaur Leggings from 1 mail." }, "covered: no wait, no "
+        .. "word of the mail on the server")
+    ns, env = World(40)
+    H.eq(ns.IsWaiting(), true, "20 are missing")
+    env.DeliverList()
+    Run(ns, env)
+    H.eq(Summaries(env)[1], "[FEM] Collected 40 Rugged Leather for Devilsaur Leggings from 2 mails in 2 inbox lists.", "from the next list")
+end)
+
+H.test("collect for a pick: a refused stack is replaced; a take the inbox shows late is counted once", function()
+    local ns, env = PickWorld({ mails = StackMails({ RUGGED, 20 }, { RUGGED, 20 }, { RUGGED, 20 }) }, { Leggings({ { RUGGED, 40, "Rugged Leather" } }) })
+    env.mails[1].refused = true
+    PickMenu(env, "#4 ")
+    Run(ns, env)
+    H.same({ InBags(env, RUGGED), Summaries(env) }, { 40, { "[FEM] Collected 40 Rugged Leather for Devilsaur Leggings from 2 mails." } }, "the other two")
+    ns, env = PickWorld({ mails = StackMails({ RUGGED, 20 }, { RUGGED, 20 }, { RUGGED, 20 }) }, { Leggings({ { RUGGED, 40, "Rugged Leather" } }) })
+    env.lateTakes[1] = { after = 3, says = true }
+    PickMenu(env, "#4 ")
+    Run(ns, env)
+    H.same({ InBags(env, RUGGED), Summaries(env) }, { 40, { "[FEM] Collected 40 Rugged Leather for Devilsaur Leggings from 2 mails." } }, "no third one")
+end)
+
+H.test("collect for a pick: gear with other stats than the pick's is left", function()
+    local mails = { Mail({ items = { { itemID = 9999, count = 1, link = "var:9999:1700" }, { itemID = 9999, count = 1, link = "var:9999:1701" } } }) }
+    local ns, env = PickWorld({ mails = mails }, { { rank = 1, itemID = 9999, name = "Bandit Cloak", amount = 1, needs = { { 9999, 2, "Bandit Cloak", key = "9999:1701" } } } })
+    PickMenu(env, "#1 Collect items for Bandit Cloak (1): 1 item")
+    Run(ns, env)
+    H.same({ mails[1].items[1] ~= nil, mails[1].items[2] }, { true, nil }, "its own variant alone")
+end)
+
+H.test("the # button while the automatic collection runs: a click stops it and opens the menu; the arrow's own run greys it", function()
+    local ns, env = PickWorld({ mails = StackMails({ 1234, 1, 1, 1, 1, 1, 1, 1, 1 }, { RUGGED, 20 }), settings = { keepFree = 0, autoItems = true, autoGold = false } },
+        { Leggings({ { RUGGED, 20, "Rugged Leather" } }) })
+    env.FireEvent("MAIL_SHOW")
+    for _ = 1, 60 do if not ns.IsRunning() then Run(ns, env, 0.05, true) end end
+    H.same({ ns.IsRunning(), env.ForeverEnhancedMailboxPickButton.enabled }, { true, true }, "it started by itself: usable")
+    H.eq(PickTip(env):find("A click stops the collection that started by itself", 1, true) ~= nil, true, "the tooltip says what a click does")
+    PickMenu(env)
+    H.same({ ns.IsRunning(), env.menu ~= nil }, { false, true }, "stopped, the menu is open")
+    Run(ns, env, 1, true)
+    MenuClick(env, "Collect items")
+    H.eq(env.ForeverEnhancedMailboxPickButton.enabled, false, "a run of yours")
+end)
+
+H.test("the # button before the automatic collection starts: the open menu holds it back, the entry then collects", function()
+    local function World()
+        local ns, env = PickWorld({ mails = StackMails({ 1234, 1, 1, 1, 1, 1, 1, 1, 1 }, { RUGGED, 20 }), settings = { keepFree = 0, autoItems = true, autoGold = false } },
+            { Leggings({ { RUGGED, 20, "Rugged Leather" } }) })
+        env.FireEvent("MAIL_SHOW")
+        return ns, env
+    end
+    local ns, env = World()
+    Run(ns, env, 0.5, true)
+    PickMenu(env)
+    Run(ns, env, 5, true)
+    env.FireEvent("MAIL_INBOX_UPDATE")
+    Run(ns, env, 5, true)
+    H.same({ ns.IsRunning(), #env.bagItems }, { false, 0 }, "nothing starts under the menu")
+    PickMenu(env, "#4 ")
+    Run(ns, env)
+    H.same({ InBags(env, RUGGED), InBags(env, 1234) }, { 20, 0 }, "the pick's alone")
+    -- /fem pick while it runs, no take open: it gives way
+    ns, env = World()
+    for _ = 1, 60 do if not ns.IsRunning() then Run(ns, env, 0.05, true) end end
+    H.eq(ns.IsRunning(), true, "the automatic one runs")
+    -- a take waits for its answer, or the pick does not exist: the automatic one goes on
+    for _ = 1, 60 do if not env.pending then Run(ns, env, 0.05, true) end end
+    H.eq(env.pending and true or false, true, "a take is open")
+    Slash(env, "pick 4")
+    H.same({ #Printed(env, "The last mail command has no answer yet"), ns.IsRunning() }, { 1, true }, "not now")
+    while env.pending do Run(ns, env, 0.05, true) end
+    Slash(env, "pick 9")
+    H.same({ #Printed(env, "No pick number 9"), ns.IsRunning() }, { 1, true }, "no such pick")
+    Slash(env, "pick 4")
+    Run(ns, env)
+    H.eq(InBags(env, RUGGED), 20, "/fem pick")
+    H.eq(InBags(env, 1234) < 8, true, "the automatic one stopped")
+end)
+
+H.test("/fem pick: a number, all, and what is wrong", function()
+    local ns, env = PickWorld({ mails = StackMails({ RUGGED, 20, 20 }) }, { Leggings({ { RUGGED, 20, "Rugged Leather" } }) })
+    Slash(env, "pick 4")
+    Run(ns, env)
+    H.eq(Summaries(env)[1], "[FEM] Collected 20 Rugged Leather for Devilsaur Leggings from 1 mail.", "pick 4")
+    Slash(env, "pick all")
+    Run(ns, env)
+    H.eq(Summaries(env)[2], "[FEM] Collected 20 Rugged Leather for all picks from 1 mail.", "pick all")
+    env.printed = {}
+    Slash(env, "pick 9")
+    Slash(env, "pick x")
+    local api = env.ForeverFreeMarketAPI
+    local Told = api.GetPickNeeds
+    api.GetPickNeeds = function() return {} end
+    Slash(env, "pick all")
+    H.same({ #Printed(env, "Free Market has no picks right now"), ns.IsRunning() }, { 1, false }, "all of none")
+    api.GetPickNeeds = Told
+    env.market = nil
+    Slash(env, "pick 4")
+    H.same({ #Printed(env, "No pick number 9 of this character is open."), #Printed(env, "Invalid value 'x' for 'pick' (expected a pick's number or all)"),
+        #Printed(env, "Forever Free Market is not installed."), ns.IsRunning() }, { 1, 1, 1, false }, "errors")
+end)
+
+H.test("the # button trusts no answer: an error or nonsense of the other AddOn is no Lua error here", function()
+    local ns, env = PickWorld({ mails = StackMails({ RUGGED, 20 }) }, { Leggings() })
+    local api = env.ForeverFreeMarketAPI
+    for _, answer in ipairs({ function() return nil end, function() return "x" end,
+        function() return { 5, { rank = 1, name = "A", needs = { 3, { key = "1" } } }, { name = "B" } } end }) do
+        api.GetPickNeeds = answer
+        local told = type(answer()) == "table" and "No items for your picks in the mail" or "Free Market has no picks right now: look at its Picks tab."
+        H.eq(PickMenu(env), told .. " (off) | - | Settings", "one pick without a whole need, or none")
+    end
+    api.GetPickNeeds = function() error("broken") end
+    H.eq(PickMenu(env), "Free Market has no picks right now: look at its Picks tab. (off) | - | Settings", "an error")
+    api.HasPicks = function() error("broken") end
+    ns.RefreshButton()
+    H.eq(env.ForeverEnhancedMailboxPickButton.enabled, false, "greyed")
 end)

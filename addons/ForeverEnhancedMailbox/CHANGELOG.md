@@ -1,5 +1,11 @@
 # Changelog: Forever Enhanced Mailbox
 
+## 1.8.2
+
+- New: a "#" button left of Open All, for players who also use Forever Free Market: its menu lists your picks there, for example "Collect items for Devilsaur Leggings (5): 9 items", and takes only what that pick still needs out of the mail, as few whole stacks as cover it. "Collect items for all picks" does it for all of them. Hover an entry to see what is in the mail
+- New: `/fem pick <n>` does the same for the pick with that number, `/fem pick all` for all of them
+- Without Forever Free Market the button is grey, and its tooltip says why. The new setting "Show the pick button" hides it
+
 ## 1.7.2
 
 - Internal: two comments in the code

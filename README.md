@@ -48,6 +48,7 @@ Tells you when a camp object is near (an Iron Oven, a Tanning Rack, a forge, a c
 Collects your mail for you, in the default inbox.
 
 - Gold, items or both: by itself when you open the mailbox, by mail type, or only the mails you tick
+- With Forever Free Market: only what one of your picks still needs
 - Colors the mails that are about to expire
 - A list of your alts and last recipients when you send mail
 
