@@ -1,5 +1,12 @@
 # Changelog: Forever Free Market
 
+## 1.274.8
+
+- **Profit, Expected:** while two auctions of the same item were out, a past day could be a little wrong until both were settled
+  - The deposit of an auction that still runs no longer counts as lost when a newer auction of the item sells first
+  - A stack that sold counts on its own day again when you read its mail only after you put up the next one at the same price. Mails of expired auctions now tell which goods came back
+  - The last dot and the Realized result are the same
+
 ## 1.274.6
 
 - **Item tooltips** appear faster, above all the first time you point at an item and on the rows of Items with Shift held. A new price, a purchase or a post still shows at once
