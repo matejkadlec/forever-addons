@@ -641,6 +641,7 @@ local function RowRecipe(row, tab)
     if stretch and not stretch.craft then
         return nil, string_format("no recipe from skill %d to %d", stretch.from or 0, stretch.to or 0)
     end
+    if stretch and (row.crafts or 0) <= 0 then return nil, "no craft is left for it there" end
     local craft, why = Queueable(stretch and stretch.craft or row.craft)
     if not craft then return nil, why end
     local api = Queue()

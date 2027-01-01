@@ -44,9 +44,11 @@ end
 -- The numbers of a stretch st ({ from, to }) crafted with candidate c in so many crafts, written onto it: { cand, key,
 -- craft, crafts, materials, back, sold (units on the AH), vendorUnits, recipe (its price, the first stretch of a recipe),
 -- learnUnknown, result, seconds, trip (of them, the way to who teaches it), secondsEst (an estimate), chanceFrom,
--- chanceTo }; had: the units of it the route sold on the AH before (nil: its first stretch, which pays for the recipe)
+-- chanceTo }; had: the units of it the route sold on the AH before (nil: its first stretch, which pays for the recipe; not
+-- when no craft is left for it there)
 function FM.LevelStretch(st, c, crafts, had, vendorOnly)
     local net, back, ah = FM.LevelNet(c, crafts, vendorOnly, c.cap and c.cap - (had or 0))
+    if crafts <= 0 then had = 0 end
     st.cand, st.key, st.craft, st.crafts = c, c.key, c.craft, crafts
     st.materials, st.back, st.sold = crafts * c.cost, back, ah
     st.vendorUnits = crafts * c.makes - ah
@@ -85,8 +87,10 @@ function FM.LevelSum(route)
                 local had = sold[c]
                 local st = span.shares and { from = span.from, to = span.to } or span
                 FM.LevelStretch(st, c, crafts[i], had, route.vendorOnly)
-                sold[c] = (had or 0) + st.sold
-                if c.learn and not had then total.learn = total.learn + 1 end
+                if crafts[i] > 0 then
+                    sold[c] = (had or 0) + st.sold
+                    if c.learn and not had then total.learn = total.learn + 1 end
+                end
                 if span.shares then span.shares[i] = st end
             end
             if span.shares then
@@ -152,7 +156,9 @@ function FM.LevelOptions(route, count, mode)
                 end
                 if st then span.options[#span.options + 1] = { st = st, ticked = ticked[c] ~= nil } end
             end
-            for _, st in ipairs(shares) do sold[st.cand] = (sold[st.cand] or 0) + st.sold end
+            for _, st in ipairs(shares) do
+                if st.crafts > 0 then sold[st.cand] = (sold[st.cand] or 0) + st.sold end
+            end
         end
     end
 end

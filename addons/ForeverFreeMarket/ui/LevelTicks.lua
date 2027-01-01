@@ -80,9 +80,11 @@ function FM.LevelUpShowBox(b, row)
     end
 end
 
--- "Reset choices" of the Level up filters: whether there are any, and the best recipe ticked on every span again
+-- "Reset choices" of the Level up filters, for the profession the list shows (another one chosen can wait for Refresh):
+-- whether there are any, and the best recipe ticked on every span again
 function FM.LevelUpHasChoices()
-    return FM.LevelPicked(FM.LevelUpProf())
+    local _, p = FM.LevelUpRoute()
+    return FM.LevelPicked(p or FM.LevelUpProf())
 end
 
 function FM.LevelUpResetChoices()

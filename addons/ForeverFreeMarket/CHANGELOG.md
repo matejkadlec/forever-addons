@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.279.0
+## 1.279.1
 
 - **Learn, Level up crafts one item for a good while before the next one**, as a leveling guide does: at least 15 crafts, then after about 30 (50 while your skill is under 75) it compares every recipe again. Fewer only where the route ends, or for the last points before the next recipe can be learned. So you buy the materials of a few items in place of a dozen
 - **A new recipe is a trip:** each one to learn from a trainer or vendor adds 3 minutes to the time, and where two routes cost nearly the same, Cheapest and Profitable take the one with fewer recipes to learn

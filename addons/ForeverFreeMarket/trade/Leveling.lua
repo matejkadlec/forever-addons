@@ -286,7 +286,6 @@ local function Net(c, crafts, vendorOnly, left)
     return crafts * c.cost - back, back, sold
 end
 FM.LevelNet = Net -- for the spans (trade/LevelSpans.lua)
-FM.LevelNet = Net -- for the tests
 
 -- What the dynamic program of each mode makes small: first the stretches that are too short (S, below), then t = loss x
 -- its weight + seconds x its weight (+ learn per recipe to learn, FewerNext), totals within tie equal; then fewer points
@@ -300,8 +299,8 @@ local RULES = {
 
 -- The candidates made ready for the routes of a search: each one's chance per skill from where it may start (its way's
 -- skill, the route's start) to gray, its crafts from there to a skill (sum), the units it makes from a skill on to its
--- end (rest), the seconds a craft counts with (timeEst: the profession's median, its cast time is not known) and those of
--- the way to who teaches it (away)
+-- end (rest), the seconds a craft counts with (timeEst: the profession's median, its cast time is not known), those of
+-- the way to who teaches it (away), and whether it can earn gold, its price paid (earns)
 local function Ready(search)
     local cands, from, target = search.cands, search.from, search.target
     local known = {}
@@ -324,6 +323,10 @@ local function Ready(search)
             c.sum[s + 1] = c.sum[s] + (chance > 0 and 1 / chance or 0)
         end
         for s = last - 1, c.lo, -1 do c.rest[s] = (c.sum[last] - c.sum[s]) * c.makes end
+        local crafts = c.sum[last] or 0
+        -- (what its AH share does not take may cost gold: only the crafts within the share then)
+        if c.cap and Unsold(c, search.vendorOnly) * c.makes < c.cost then crafts = math_min(crafts, c.cap / c.makes) end
+        c.earns = Net(c, crafts, search.vendorOnly) + (c.learnCost or 0) <= -PLUS
     end
 end
 
@@ -395,7 +398,8 @@ end
 --   * neither the recipe before it could go on through its skills nor the one after it start before its end (a recipe
 --     taught at 215: whatever comes before may end there), nor is it the second short one in a row where one recipe covers both
 --   * the last stretch of the route, of a recipe that is learned where it starts
---   * in Profitable one next to a gap that other recipes could fill is always too short: a gap is no way around the rule
+--   * in Profitable one next to a gap where a recipe earns gold is always too short: a gap is no way around the rule. Where
+--     none does, the gap is as the end of the route
 -- Whether one recipe gives a point at every skill from a to b
 local function OneCovers(search, a, b)
     local key = a * 1000 + b
@@ -410,9 +414,22 @@ local function OneCovers(search, a, b)
     return found
 end
 
+-- Whether a recipe that earns gold gives a point at skill a (a to a + 1)
+local function EarnsAt(search, a)
+    local found = search.earnsAt[a]
+    if found == nil then
+        found = false
+        for _, c in ipairs(search.cands) do
+            if c.earns and (c.ch[a] or 0) > 0 then found = true break end
+        end
+        search.earnsAt[a] = found
+    end
+    return found
+end
+
 -- 1 when a stretch of c with so few crafts from the state p (where it starts) to skill b is too short by what is before it
 local function Pend(search, run, p, c, b)
-    if p.k == 0 then return run.rule.plus and OneCovers(search, p.at - 1, p.at) and 1 or 0 end
+    if p.k == 0 then return run.rule.plus and EarnsAt(search, p.at - 1) and 1 or 0 end
     if p.k < 0 then return 0 end
     if p.crafts < search.min and OneCovers(search, p.pred.at, b) then return 1 end
     local before = search.cands[p.k]
@@ -612,7 +629,7 @@ local function RunStep(search, run, budget)
             -- gap before it)
             local p = (plus or not run.any) and BestOf(states[b - 1], run.rule.tie)
             if p then
-                local short = p.short + (run.any and p.k > 0 and p.crafts < search.min and 1 or p.pend)
+                local short = p.short + (plus and p.k > 0 and p.crafts < search.min and EarnsAt(search, b - 1) and 1 or p.pend)
                 Insert(run, list, b, { pred = p, own = 0, t = p.t, u = p.u, gaps = p.gaps + 1, e = p.e + (p.k == 0 and 0 or 1),
                     seconds = p.seconds, sold = 0, crafts = math_huge, short = short, pend = 0, S = short }, 0)
             end
@@ -650,8 +667,8 @@ local function TooShort(search, parts)
         if Brief(part) then
             local before, after, c, b = parts[i - 1], parts[i + 1], part.c, part.to
             local taught = b == search.target and c.lo == part.from
-            local hole = search.runMode == "profitable" and (before and not before.c and not before.pin and OneCovers(search, before.to - 1, before.to)
-                or after and not after.c and not after.pin and OneCovers(search, after.from, after.from + 1))
+            local hole = search.runMode == "profitable" and (before and not before.c and not before.pin and EarnsAt(search, before.to - 1)
+                or after and not after.c and not after.pin and EarnsAt(search, after.from))
             if hole or after and after.c and after.c.lo < b or Brief(before) and OneCovers(search, before.from, b)
                 or before and before.c and not taught and (before.c.ch[b - 1] or 0) > 0 then n = n + 1 end
         end
@@ -878,7 +895,7 @@ function FM.LevelSearch(cands, from, target, opts)
     local mode = (RULES[opts.mode] or opts.mode == "balanced") and opts.mode or "cheapest"
     local search = { cands = cands, from = from, target = target, vendorOnly = opts.vendorOnly and true or false,
         bonus = opts.bonus or 0, mode = mode, ends = opts.ends or {}, runs = 0, ran = 0, cuts = opts.cuts or {},
-        min = math_max(1, tonumber(opts.min) or 1), covers = {}, pinAt = {}, inPin = {} }
+        min = math_max(1, tonumber(opts.min) or 1), covers = {}, earnsAt = {}, pinAt = {}, inPin = {} }
     search.plain = search.min <= 1
     search.mostRuns = search.plain and BALANCE.RUNS or BALANCE.LONG_RUNS
     search.usual = tonumber(opts.usual) and math_max(opts.usual, search.min) or nil
@@ -962,10 +979,15 @@ local shown = { sig = nil, routes = {}, mode = nil, job = nil }
 -- A mode's route when it is there, with what every mode's has alike (FM.LevelRoute gives routes out only through here: the
 -- two Balanced starts from are kept before it is ready, FRV-630): the rank of Working Overtime its footer names, the
 -- profession's ranks still to train (FM.ProfessionRanksAhead) and what those cost together, what the filters left out
--- (one { lo, gray } per recipe) and the character's level
-local function Kept(mode)
+-- (one { lo, gray } per recipe) and the character's level. Its first span is the one p crafts through from now on
+-- (FM.LevelKeepFirst), also when Balanced worked the route out
+local function Kept(p, mode)
     local route = shown.routes[mode]
     if route then
+        if not route.first then
+            route.first = true
+            FM.LevelKeepFirst(p, route, mode)
+        end
         route.rank, route.ranks, route.training = shown.rank, shown.ranks, shown.training
         route.left, route.level, route.lost = shown.left, shown.level, shown.lost
     end
@@ -997,7 +1019,7 @@ function FM.LevelRoute(p, target, vendorOnly, mode, there, filters, level)
     mode = mode or "cheapest"
     local sig = table_concat({ tostring(p.char), tostring(p.name), tostring(p.skill), tostring(p.max), tostring(target),
         vendorOnly and "1" or "0", FiltersKey(filters), tostring(level), tostring(trade) }, "|")
-    if there then return shown.sig == sig and Kept(mode) or nil, "stopped" end
+    if there then return shown.sig == sig and Kept(p, mode) or nil, "stopped" end
     local cause = "inputs" -- what starts its search, for the loader (FRV-950): another mode, or as follows
     if shown.sig ~= sig then
         if shown.trade ~= trade then cause = shown.trade and FM.TradeCause() or "tab" end -- new numbers, or its first look
@@ -1013,7 +1035,7 @@ function FM.LevelRoute(p, target, vendorOnly, mode, there, filters, level)
         end
     end
     shown.mode = mode
-    local kept = Kept(mode)
+    local kept = Kept(p, mode)
     if kept then return kept end
     if shown.job and shown.job.mode == mode then return nil, "busy" end
     local state = shown
@@ -1039,12 +1061,18 @@ function FM.LevelRoute(p, target, vendorOnly, mode, there, filters, level)
             if not job.search then
                 local pins
                 pins, state.lost = FM.LevelPins(p, state.cands, math_max(1, p.skill or 1), state.target, mode)
-                -- (the two routes Balanced starts from: those kept only while no span of theirs, or of this one, is its own)
-                local ends = state.routes
-                local inside = pins[1] and pins[1].own ~= nil
-                for _, kept in pairs(state.routes) do inside = inside or kept.touched or kept.inside end
-                if inside then ends = {} end
+                -- (the two routes Balanced starts from are kept as those modes' own, and theirs taken, only while neither
+                -- they nor this one are within a span to keep: theirs have another one then)
                 job.inside = pins[1] and pins[1].own ~= nil
+                local ends, apart = state.routes, job.inside
+                if mode == "balanced" then
+                    for _, other in ipairs({ "fastest", "cheapest" }) do
+                        local first = FM.LevelPins(p, state.cands, math_max(1, p.skill or 1), state.target, other)[1]
+                        apart = apart or first and first.own ~= nil
+                    end
+                end
+                for _, kept in pairs(state.routes) do apart = apart or kept.touched or kept.inside end
+                if apart then ends = {} end
                 job.search = FM.LevelSearch(state.cands, p.skill, state.target, { mode = mode, vendorOnly = vendorOnly,
                     bonus = state.bonus, ends = ends, cuts = state.cuts, pins = pins, min = filters and filters.min,
                     usual = filters and filters.usual, usualLow = filters and filters.usualLow })
@@ -1053,7 +1081,7 @@ function FM.LevelRoute(p, target, vendorOnly, mode, there, filters, level)
                 local route = job.search.route
                 route.inside = job.inside
                 state.routes[mode] = route
-                FM.LevelKeepFirst(p, route, mode)
+                Kept(p, mode)
                 state.job = nil
                 if not inline and state.mode == mode and FM.RefreshTable then FM.RefreshTable() end
                 return
@@ -1063,7 +1091,7 @@ function FM.LevelRoute(p, target, vendorOnly, mode, there, filters, level)
     end
     Step()
     inline = false
-    kept = Kept(mode)
+    kept = Kept(p, mode)
     if kept then return kept end
     return nil, "busy"
 end

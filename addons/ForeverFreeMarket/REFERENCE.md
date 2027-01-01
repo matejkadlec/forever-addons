@@ -2178,7 +2178,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   * **Modes** (`levelUpMode`, `FM.LEVEL_MODES`; each character's own, Cheapest by default).
     The total of a route is materials - comes back + recipes:
     * **Profitable:** only stretches whose result is in plus after the recipe's price, and of those the best total
-      result. The skills none of them covers are rows of their own, "No profitable recipe from 136 to 175", and the
+      result. The skills none of them covers are rows of their own, "No profitable run from 136 to 175" ("No profitable recipe" until 1.278), and the
       line above the list counts their points. A recipe that earns may be missing there because other stretches use up
       its buyers on the AH
     * **Cheapest:** the smallest total; equal totals take less crafting time
@@ -2195,7 +2195,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     guides do it). Settings > Learn > Level up, following the Settings scope; a change counts as another filter does:
     * **Min. crafts per item** (`levelUpMin`, 15): a run of one recipe has at least that many crafts. Fewer only where the
       route ends, or between two others that cannot take its skills: the one before gives no point there any more, the
-      one after cannot be learned earlier (one taught at 215); two short runs in a row where one recipe covers both never pass. The number of short runs counts right
+      one after cannot be learned earlier (one taught at 215); two short runs in a row where one recipe covers both never pass. On Profitable a
+      short run next to skills without a recipe stays only where no recipe earns gold there. The number of short runs counts right
       after the points without a recipe and before gold and time, in every mode. A rank's cap cuts the rows, not the run.
       1 gives the routes of until 1.278
     * **Usual crafts per item** (`levelUpUsual`, 30; `levelUpUsualLow`, 50, while the skill is under 75): after that many
@@ -2215,7 +2216,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       the last one of a span stays. Only the box ticks: a click on the row opens Buying and Ctrl+click the craft queue, as
       on every tab. A row not ticked is dimmed and shows what it would be alone
     * **Several ticked** craft an equal part each of what they would take alone, in whole crafts (25 among 2: 13 and 12),
-      priced for the smaller amounts. The line above the list follows at once, and so do the later spans: a recipe bought
+      priced for the smaller amounts; one that gets no craft (three ticked, two left) costs nothing. The line above the list follows at once, and so do the later spans: a recipe bought
       for an earlier one is free there, its AH share used up. Every click on a row goes by its part
     * **Your choices stay** (`levelPicks`, Data model): per character and profession, until the skill is at the span's
       end. The next route, in every mode, keeps the span, its end and its recipes; from a skill within it the crafts left
@@ -2223,7 +2224,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       Soul Pouch (215 - 240) is not possible now", and it counts again once it is back. **Reset choices** in the Filters
       dialog ticks the best ones again
     * **The span you are in stays too**, without a choice: once the skill is past its start, the next route of that mode
-      keeps its recipe and its end
+      keeps its recipe and its end; each mode you look at has its own, also one worked out while Balanced was
     * A span's rows stay together: another column sorts the spans by what is ticked on them, and the search shows the whole
       span of a match
   * **Filters** (1.276, FRV-1322): the **Filters** button right of the list's dropdown opens "Level up filters", a set

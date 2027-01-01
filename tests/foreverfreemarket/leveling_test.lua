@@ -536,6 +536,21 @@ H.test("level up lengths: shorter only where the route ends or nothing else lead
     H.eq(Shape(route), "100-110 C, 110-130 B", "no two short runs where one recipe covers both")
 end)
 
+H.test("level up lengths: Profitable keeps a short run that earns where nothing else does, and no gaps to get around the rule", function()
+    local FM = Load()
+    local loses = function() return Sure("B", 200, 10) end
+    -- A earns from 110 to 122; before and after it nothing does
+    local a = Sure("A", 122, 10, { learnAt = 110, vendor = 20 })
+    local route = Plan(FM, { a, loses() }, 100, 130, { mode = "profitable" })
+    H.same({ Shape(route), route.total.result, route.total.short }, { "100-110 gap, 110-122 A, 122-130 gap", 120, 0 }, "12 crafts between two gaps")
+    route = Plan(FM, { Sure("A", 112, 10, { vendor = 20 }), loses() }, 100, 130, { mode = "profitable" })
+    H.eq(Shape(route), "100-112 A, 112-130 gap", "as from the start")
+    -- C earns everywhere: no 5 crafts of the dearer D behind a gap of a point
+    local c, d = Sure("C", 200, 10, { vendor = 11 }), Sure("D", 116, 10, { learnAt = 111, vendor = 50 })
+    route = Plan(FM, { c, d }, 100, 130, { mode = "profitable" })
+    H.same({ Shape(route), route.total.short }, { "100-130 C", 0 }, "no gap as a way around")
+end)
+
 H.test("level up lengths: a rank's cap does not cut a run, and the span ends after 30 or 50 crafts (FRV-1338)", function()
     local FM = Load()
     local route = Plan(FM, { Sure("A", 200, 10), Sure("B", 300, 20) }, 140, 165, { cuts = { [150] = true } })
@@ -609,6 +624,11 @@ H.test("level up options: several ticked share the crafts, and the sums follow",
     H.same({ span.materials, span.recipe, span.back, route.total.recipes }, { 13 * 10 + 12 * 20, 500, 5 * 30 + 8 * 2, 500 }, "priced for the smaller amounts")
     FM.LevelTick(p, route, span, c)
     H.same({ span.shares[1].crafts, span.shares[2].crafts, span.shares[3].crafts }, { 9, 8, 8 }, "a third each")
+    -- two crafts left for three: the third is not paid for
+    local list = { Sure("A", 200, 10), Sure("C", 200, 30), Sure("B", 200, 20, { learnCost = 500, trip = 180 }) }
+    local few = Plan(FM, list, 100, 102, { pins = { { from = 100, to = 102, list = list } } })
+    local last = few.stretches[1].shares[3]
+    H.same({ last.key, last.crafts, last.recipe, last.seconds, few.total.recipes }, { "B", 0, 0, 0, 0 }, "no craft, no recipe to buy")
     FM.LevelTick(p, route, span, c, true)
     H.same({ span.key, span.crafts, span.shares == nil, route.total.materials }, { "C", 25, true, 750 }, "C alone")
     H.eq(FM.LevelTick(p, route, span, c), false, "the last one stays")
@@ -987,7 +1007,7 @@ H.test("level up list: the mode picks the route, is saved, and a mode looked at 
     local rows = FM.TableTabRows("levelup")
     H.eq(rows[#rows].key, nil, "the Mace and the Boots lose gold: a gap")
     H.eq(Plain(FM.LEVEL_COLUMNS[2].text(rows[#rows])),
-        string.format("No profitable recipe from %d to 80", rows[#rows].stretch.from), "and the row says so")
+        string.format("No profitable run from %d to 80", rows[#rows].stretch.from), "and the row says so")
     local summary = Plain(FM.LevelUpSummary())
     H.eq(summary:find("Blacksmithing 1 - 80 (Profitable):", 1, true), 1, "the summary: " .. summary)
     H.eq(summary:find(string.format("%d points without a profitable recipe", 80 - rows[#rows].stretch.from), 1, true) ~= nil,
@@ -1063,6 +1083,31 @@ H.test("level up list: every mode's route has Working Overtime's rank, also one 
     FM.LevelRoute(p, 80, false, "balanced")
     while #timers > 0 do table.remove(timers, 1)() end
     H.eq((FM.LevelRoute(p, 80, false, "balanced") or {}).rank, 3, "Balanced once it is ready")
+end)
+
+H.test("level up list: a mode whose route Balanced worked out keeps its own span you are in (FRV-1339)", function()
+    local FM = Table()
+    local p = FM.sources.profs[1]
+    local function Own(mode)
+        for _, e in ipairs(((FM.R().levelPicks or {}).Smith or {}).Blacksmithing or {}) do if e.m == mode then return e end end
+    end
+    local function At(skill)
+        p.skill = skill
+        FM.trade = setmetatable({}, { __index = FM.trade })
+    end
+    At(1)
+    FM.LevelRoute(p, 80, false, "balanced")
+    H.same({ FM.LevelRouteKept("cheapest"), Own("balanced") ~= nil, Own("cheapest") }, { true, true, nil }, "Balanced: only its own span is kept")
+    FM.LevelRoute(p, 80, false, "cheapest")
+    local first = Own("cheapest")
+    H.same({ first and first.f, first and first.t }, { 1, FM.LevelRoute(p, 80, false, "cheapest").stretches[1].to }, "looked at: Cheapest's too")
+    -- within it, Balanced first: Cheapest still comes with the span it is in
+    FM.R().levelPicks.Smith.Blacksmithing = { { f = 1, t = 17, s = { first.s[1] }, m = "cheapest" } }
+    At(9)
+    FM.LevelRoute(p, 80, false, "balanced")
+    H.eq(FM.LevelRouteKept("cheapest"), false, "not the one Balanced worked out")
+    local route = FM.LevelRoute(p, 80, false, "cheapest")
+    H.same({ route.stretches[1].from, route.stretches[1].to, route.inside }, { 9, 17, true }, "its span, to its end")
 end)
 
 H.test("level up list: the route is worked out in slices and the table drawn again when it is ready", function()

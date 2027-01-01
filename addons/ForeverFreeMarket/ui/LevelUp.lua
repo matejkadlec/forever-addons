@@ -366,7 +366,7 @@ local function RecipeCell(row)
     if st.gap then
         local filters = (row.leftOut or 0) > 0 and " with your filters|r" or "|r"
         if row.mode == "profitable" then
-            return GREY .. string_format("No profitable recipe from %d to %d", st.from, st.to) .. filters
+            return GREY .. string_format("No profitable run from %d to %d", st.from, st.to) .. filters
         end
         return GREY .. "no recipe gives a point here" .. filters
     end
@@ -512,9 +512,10 @@ function FM.LevelUpRowId(row)
     return "levelup:" .. tostring(row.key or row.stretch.rank and "rank" or "gap") .. ":" .. tostring(row.stretch.from)
 end
 
--- What "Add item to Picks..." asks for: the items the stretch's crafts make
+-- What "Add item to Picks..." asks for: the items the stretch's crafts make; nil when none is left for it (more recipes
+-- ticked than crafts)
 function FM.LevelUpAmount(row)
-    if type(row) ~= "table" or type(row.crafts) ~= "number" then return nil end
+    if type(row) ~= "table" or type(row.crafts) ~= "number" or row.crafts <= 0 then return nil end
     return math_max(1, math_ceil(row.crafts - 1e-6)) * (row.makes or 1)
 end
 
@@ -708,7 +709,7 @@ function FM.LevelUpTooltipLines(tip, row)
                 row.leftOut == 1 and "" or "s"))
         end
         if row.mode == "profitable" then
-            Note("No recipe you know or can learn earns gold here after its price; one that does may have all its AH buyers used up by other stretches. Cheapest shows what loses the least here.")
+            Note("No recipe you know or can learn earns gold here after its price in a run that fits the route. One that does may have all its AH buyers used up by other stretches, or get fewer crafts here than Min. crafts per item (Settings > Learn). Cheapest shows what loses the least here.")
             return
         end
         Note("No recipe you know or can learn gives a skill point here: a recipe from a trainer you have not opened yet, a pattern not on the AH or a quest may. Recipes with a cooldown (transmutes, Mooncloth) are never on a route.")
