@@ -20,7 +20,7 @@
 
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "trade/SkillUp.lua", "trade/Leveling.lua" }
+local FILES = { "core/Core.lua", "trade/SkillUp.lua", "trade/Ranks.lua", "trade/Leveling.lua" }
 
 local function Load()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
@@ -497,7 +497,7 @@ end)
 
 local TABLE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua", "trade/SkillUpData.lua",
     "trade/SkillUp.lua", "trade/sources/", "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/",
-    "trade/AddPick.lua", "trade/Leveling.lua", "ui/LevelUp.lua", H.MARKET_TABLE }
+    "trade/AddPick.lua", "trade/Ranks.lua", "trade/Leveling.lua", "ui/LevelUp.lua", H.MARKET_TABLE }
 
 local function Plain(text) return text and (tostring(text):gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")) end
 
@@ -954,4 +954,321 @@ H.test("level up list: a row's menu adds the stretch's items to Picks, its click
     H.eq(text:find("Chance:  100% at 1, 45% at 31", 1, true) ~= nil, true, "the chance: " .. text)
     H.eq(text:find("x 5c  AH", 1, true) ~= nil, true, "a material and its source")
     H.eq(text:find("AH:  20 at 95c after the cut", 1, true) ~= nil, true, "half a day's buyers on the AH")
+end)
+
+---------------------------------------------------------------- the ranks to train (FRV-1307)
+
+-- "Journeyman@75 Expert@150!" per rank ahead (! = the route ends there), and the skill the route reaches
+local function Ranks(FM, p, target, level, limit)
+    local list, to = FM.ProfessionRanksAhead(p, target, level, limit)
+    local out = {}
+    for i, rank in ipairs(list) do out[i] = rank.name .. "@" .. rank.at .. (rank.stop and "!" or rank.low and "?" or "") end
+    return table.concat(out, " "), to, list
+end
+
+H.test("ranks: those ahead up to the target, none already trained, none past it", function()
+    local FM = Load()
+    local function P(skill, max, name) return { name = name or "Alchemy", skill = skill, max = max, char = "Smith", current = true } end
+    H.same({ (Ranks(FM, P(58, 75), 300)) }, { "Journeyman@75 Expert@150 Artisan@225" }, "58 of 75: all three")
+    H.same({ (Ranks(FM, P(140, 225), 300)) }, { "Artisan@225" }, "140 of 225: Expert is trained")
+    H.same({ (Ranks(FM, P(150, 150), 300)) }, { "Expert@150 Artisan@225" }, "150 of 150")
+    H.same({ (Ranks(FM, P(58, 75), 75)), (Ranks(FM, P(58, 75), 60)), (Ranks(FM, P(58, 75), 76)) }, { "", "", "Journeyman@75" },
+        "Target at or under the cap: none")
+    H.same({ (Ranks(FM, P(290, 300), 300)), (Ranks(FM, P(58), 300)) }, { "", "" }, "nothing left, and a cap not known")
+    -- the level
+    H.same({ Ranks(FM, P(130, 150), 300, 18) }, { "Expert@150? Artisan@225?", 300, select(3, Ranks(FM, P(130, 150), 300, 18)) }, "18: both too high")
+    H.same({ select(2, Ranks(FM, P(130, 150), 300, 18, true)), (Ranks(FM, P(130, 150), 300, 18, true)) }, { 150, "Expert@150!" }, "limited: to 150")
+    H.same({ select(2, Ranks(FM, P(130, 150), 300, 20, true)), (Ranks(FM, P(130, 150), 300, 20, true)) }, { 225, "Expert@150 Artisan@225!" }, "20: to 225")
+    H.same({ select(2, Ranks(FM, P(130, 150), 300, 35, true)) }, { 300, select(3, Ranks(FM, P(130, 150), 300, 35, true)) }, "35: all the way")
+    H.eq(select(2, Ranks(FM, P(130, 225), 200, 5, true)), 200, "a rank held already counts at any level")
+    H.eq(select(2, Ranks(FM, P(130, 150), 300, nil, true)), 300, "a level not known limits nothing")
+    H.eq(select(2, Ranks(FM, P(1, 75, "Mining"), 300, 1, true)), 300, "Mining's ranks ask for no level")
+end)
+
+H.test("ranks: what each asks for and costs; books and quests; a trainer you opened", function()
+    local FM, env = Load()
+    env.UnitFactionGroup = function() return "Alliance" end
+    local function Of(name, max)
+        return FM.ProfessionRanksAhead({ name = name, skill = 1, max = max or 75, char = "Smith", current = true }, 300)
+    end
+    local function Short(e) return { e.title, e.kind, e.skill, e.level or "-", e.cost or "-", e.place or "-" } end
+    local r = Of("Tailoring")
+    H.same(Short(r[1]), { "Journeyman Tailoring", "trainer", 50, 10, 500, "-" }, "Journeyman")
+    H.same(Short(r[2]), { "Expert Tailoring", "trainer", 125, 20, 5000, "-" }, "Expert")
+    H.same(Short(r[3]), { "Artisan Tailoring", "trainer", 200, 35, 50000, "-" }, "Artisan")
+    H.same({ Of("Mining")[2].level or "-", Of("Cooking")[1].level or "-" }, { "-", "-" }, "no level")
+    r = Of("Cooking")
+    H.same(Short(r[2]), { "Expert Cooking", "book", 125, "-", 10000, "Shandrina, Mystral Lake, Ashenvale" }, "the book, its level not known")
+    H.same(Short(r[3]), { "Artisan Cooking", "quest", 225, 35, "-", "Dirge Quikcleave, Gadgetzan, Tanaris" }, "the quest, no price")
+    H.eq(Of("First Aid")[2].book, "Expert First Aid - Under Wraps", "First Aid's book")
+    env.UnitFactionGroup = function() return nil end
+    H.eq(Of("First Aid")[3].place, nil, "no faction known: no place guessed")
+    -- the vendor nearest to you that sells the book, at its price
+    FM.VendorFor = function(key) return key == "16072" and { npc = "Cooky", label = "Elsewhere", offer = { unit = 9000 } } or nil end
+    r = Of("Cooking")
+    H.same({ r[2].place, r[2].cost }, { "Cooky, Elsewhere", 9000 }, "the book's vendor")
+    -- trainers opened: the cheapest, its own skill, level and price; not the other faction's, not a class trainer
+    local function Line(name, skill, price, level, status)
+        return { name = name, skillReq = skill, priceCopper = price, levelReq = level, status = status or "available" }
+    end
+    FM.OtherSides = function(entry) return entry.faction == "Horde" end
+    env.ForeverArtisanContactsDB = { entries = {
+        a = { kind = "trainer", name = "Dear", skills = { Line("Expert Alchemist", "Alchemy 125", 5000, 20) } },
+        b = { kind = "trainer", name = "Cheap", skills = { Line("Expert Alchemist", "Alchemy 100", 4500, 20, "used"),
+            Line("Elixir of Wisdom", "Alchemy 90", 100, 0) } },
+        c = { kind = "trainer", name = "Foe", faction = "Horde", skills = { Line("Expert Alchemist", "Alchemy 125", 100, 20) } },
+        d = { kind = "trainer", name = "Class", skills = { Line("Expert Something", nil, 1, 20) } },
+        e = { kind = "vendor", name = "Shop" } } }
+    r = Of("Alchemy")
+    H.same(Short(r[2]), { "Expert Alchemy", "trainer", 100, 20, 4500, "Cheap" }, "the cheapest of yours, also one that knows it was learned")
+    H.same({ r[1].place or "-", r[1].usual, r[2].usual or "-" }, { "-", true, "-" }, "nobody opened teaches Journeyman: the usual price")
+end)
+
+H.test("level up: a stretch is cut at a cap, with the same totals, in every mode", function()
+    local FM = Load()
+    local function Cands()
+        return { Cand("A", { yellow = 60, gray = 140, cost = 20, vendor = 3, seconds = 4, ahNet = 30, cap = 20, learnCost = 70 }),
+            Cand("B", { yellow = 90, gray = 160, cost = 31, vendor = 2, seconds = 2, learnAt = 40 }) }
+    end
+    for _, mode in ipairs(FM.LEVEL_MODES) do
+        local whole = FM.LevelPlan(Cands(), 50, 150, { mode = mode })
+        local cut = FM.LevelPlan(Cands(), 50, 150, { mode = mode, cuts = { [75] = true, [149] = true } })
+        for _, field in ipairs({ "materials", "back", "recipes", "result", "seconds", "gaps" }) do
+            H.eq(math.abs(whole.total[field] - cut.total[field]) < 1e-3, true, mode .. ": " .. field)
+        end
+        local crosses, starts = false, {}
+        for _, st in ipairs(cut.stretches) do
+            starts[st.from] = true
+            if st.from < 75 and st.to > 75 then crosses = true end
+        end
+        H.same({ crosses, starts[75], starts[149] }, { false, true, true }, mode .. ": none across a cap")
+    end
+    local one = FM.LevelPlan({ Cand("A", { yellow = 200, gray = 200, learnCost = 70 }) }, 58, 100, { cuts = { [75] = true } })
+    H.same({ Shape(one), one.stretches[1].recipe, one.stretches[2].recipe }, { "58-75 A, 75-100 A", 70, 0 }, "its price once")
+    H.eq(Shape(FM.LevelPlan({}, 58, 100, { cuts = { [75] = true } })), "58-75 gap, 75-100 gap", "a gap too")
+end)
+
+-- The rows of the list as "skill:what"
+local function RowShape(FM)
+    local out = {}
+    for i, row in ipairs(FM.TableTabRows("levelup")) do
+        out[i] = Plain(FM.LEVEL_COLUMNS[1].text(row)) .. " " .. (row.key or row.stretch.rank and row.stretch.rank.name or "gap")
+    end
+    return table.concat(out, ", ")
+end
+
+H.test("level up list: a rank has a row of its own before the stretch at its cap; its cost counts", function()
+    local FM, env = Table({ skill = 1 })
+    local p = FM.sources.profs[1]
+    local function At(skill, max, level, target)
+        p.skill, p.max = skill, max
+        FM.PlayerLevel = function() return level end
+        FM.GetSettings().levelUpTarget = target or 80
+        NextPass(FM)
+    end
+    At(1, 300, 60)
+    FM.TableTabRows("levelup")
+    local result = FM.LevelRoute(p, 80, false, "cheapest", nil, FM.LevelUpFilters(), 60).total.result
+    At(1, 75, 60)
+    H.eq(RowShape(FM), "1 - 32 901, 32 - 60 902, 60 - 75 903, 75 Journeyman, 75 - 80 903", "the Boots cut at 75")
+    local rows = FM.TableTabRows("levelup")
+    local rank, cols = rows[4], FM.LEVEL_COLUMNS
+    H.eq(Plain(cols[2].text(rank)), "Train Journeyman Blacksmithing  a Blacksmithing trainer 5s 00c", "what, where, its price")
+    H.eq(cols[2].text(rank):sub(1, 10), "|cFFFFFFFF", "the normal color while the cap is ahead")
+    H.same({ cols[3].text(rank), cols[4].text(rank), cols[5].text(rank), cols[7].text(rank) }, { "", "", "", "" }, "no crafts, no materials")
+    H.eq(cols[6].text(rank), FM.P1gText(-500), "its cost in Result")
+    local summary = Plain(FM.LevelUpSummary())
+    H.eq(summary:find("ranks 5s", 1, true) ~= nil, true, "the line above: " .. summary)
+    H.eq(summary:find("result " .. Plain(FM.P1gText(result - 500)), 1, true) ~= nil, true, "its result with the rank: " .. summary)
+    H.eq(Plain(FM.TableFooterText(#rows, "levelup")):find("of 5 stretches and ranks", 1, true) ~= nil, true, "the footer")
+    -- sorted down: the rank between the same two stretches; a search leaves it out; its sticky window's own id
+    local down = FM.LevelUpTabRows(nil, { { col = 1, desc = true } }, cols)
+    H.same({ down[1].stretch.from, down[2].stretch.rank ~= nil, down[3].stretch.from }, { 75, true, 60 }, "the other way round")
+    H.eq(#FM.LevelUpTabRows("no such recipe", nil, cols), 0, "a search")
+    H.eq(FM.LevelUpRowId(rank), "levelup:rank:75", "its id")
+    -- clicks as on a stretch without a recipe
+    local T = FM.TableUI
+    H.same({ (FM.RowClickAction("BUTTON1", rank, T.TAB_BY_ID.levelup) or {}).id, FM.LevelUpAmount(rank), (FM.LevelUpCrafter(rank)) }, {}, "nothing to do")
+    local lines = {}
+    FM.LevelUpTooltipLines({ AddLine = function(_, text) lines[#lines + 1] = Plain(text) end }, rank)
+    local tip = table.concat(lines, "\n")
+    H.eq(tip:find("From:  Blacksmithing 50 and level 10", 1, true) ~= nil, true, "the tooltip: " .. tip)
+    H.eq(tip:find("You can do it on the way: until then crafts past 75 give no skill.", 1, true) ~= nil, true, "until when: " .. tip)
+    -- at the cap: orange, first
+    At(75, 75, 60)
+    rows = FM.TableTabRows("levelup")
+    H.same({ RowShape(FM), cols[2].text(rows[1]):sub(1, 10) }, { "75 Journeyman, 75 - 80 903", "|cFFFF9933" }, "75 of 75")
+    -- each mode
+    for _, mode in ipairs(FM.LEVEL_MODES) do
+        At(1, 75, 60)
+        FM.GetSettings().levelUpMode = mode
+        H.eq(RowShape(FM):find("75 Journeyman", 1, true) ~= nil, true, mode)
+    end
+    FM.GetSettings().levelUpMode = "cheapest"
+    -- the target under the cap, or the rank trained
+    At(1, 75, 60, 75)
+    H.eq(RowShape(FM):find("Journeyman", 1, true), nil, "Target skill 75")
+    At(1, 150, 60)
+    H.eq(RowShape(FM):find("Journeyman", 1, true), nil, "trained")
+end)
+
+H.test("level up list: a level too low ends the route at its cap, with Learn over character level it goes on in red", function()
+    local FM = Table({ skill = 1 })
+    local p, s = FM.sources.profs[1], FM.GetSettings()
+    p.max = 75
+    FM.PlayerLevel = function() return 8 end
+    NextPass(FM)
+    H.eq(RowShape(FM), "1 - 32 901, 32 - 60 902, 60 - 75 903, 75 Journeyman", "off: to 75")
+    local cell = FM.LEVEL_COLUMNS[2].text(FM.TableTabRows("levelup")[4])
+    H.same({ Plain(cell), cell:sub(1, 10) }, { "Journeyman Blacksmithing needs level 10 (you are 8)  the route ends here", "|cFFFF5555" }, "and why")
+    H.eq(Plain(FM.LevelUpSummary()):find("ranks", 1, true), nil, "not trained: no cost")
+    p.skill = 75
+    NextPass(FM)
+    H.same({ RowShape(FM), FM.TableEmptyText("levelup", 1), Plain(FM.LevelUpSummary()) },
+        { "75 Journeyman", nil, "Blacksmithing: Journeyman Blacksmithing needs level 10 (you are 8)." }, "at the cap: the row alone")
+    FM.FilterSet("levelup").levelLearnOver = true
+    NextPass(FM)
+    H.eq(RowShape(FM), "75 Journeyman, 75 - 80 903", "on: to Target skill")
+    cell = FM.LEVEL_COLUMNS[2].text(FM.TableTabRows("levelup")[1])
+    H.same({ Plain(cell), cell:sub(1, 10) }, { "Train Journeyman Blacksmithing  needs level 10, you are 8  a Blacksmithing trainer 5s 00c",
+        "|cFFFF5555" }, "red, over the cap's orange")
+    -- another character's route goes by its own level
+    FM.FilterSet("levelup").levelLearnOver = false
+    p.current, p.char, s.tableChar = nil, "Alt", "Alt"
+    FM.CraftCharacters = function() return { { key = "Smith", current = true }, { key = "Alt" } } end
+    FM.sources.byChar.Alt, FM.sources.laterByChar.Alt = FM.sources.byChar.Smith, FM.sources.laterByChar.Smith
+    FM.R().charInfo = { Alt = { level = 9 } }
+    NextPass(FM)
+    H.eq(Plain(FM.LEVEL_COLUMNS[2].text(FM.TableTabRows("levelup")[1])):find("(Alt is 9)", 1, true) ~= nil, true, "Alt's level")
+    FM.R().charInfo.Alt.level = 10
+    NextPass(FM)
+    H.eq(RowShape(FM), "75 Journeyman, 75 - 80 903", "level 10 trains it")
+    FM.R().charInfo.Alt.level = nil
+    NextPass(FM)
+    H.eq(RowShape(FM), "75 Journeyman, 75 - 80 903", "not known: no limit")
+end)
+
+---------------------------------------------------------------- the filters (FRV-1322)
+
+H.test("level up: each way to learn counts only while its box is ticked; a recipe with two ways takes the one left", function()
+    local FM = Load()
+    FM.LatestRecord = function(key) return key == "50" and { 0, 900 } or nil end
+    FM.Dec = function(v) return v end
+    local trainer, ah = { kind = "trainer", price = 100, req = 30, level = 12 }, { kind = "ah", key = "50", req = 25 }
+    local vendor = { kind = "vendor", price = 400, req = 20, level = 25 }
+    local function Way(ways, o, level, learned)
+        o = o or {}
+        local way, left = FM.LevelLearnWay({ learnAll = ways, learned = learned },
+            { vendor = o.vendor, trainer = o.trainer, ah = o.ah, learnOver = o.learnOver }, level)
+        return way and way.cost or false, left or false
+    end
+    local all = { trainer, ah, vendor }
+    H.same({ Way(all) }, { 100, false }, "all: the cheapest")
+    H.same({ Way(all, { trainer = false, vendor = false }) }, { 900, false }, "AH only: the pattern's price")
+    H.same({ Way(all, { ah = false, vendor = false }) }, { 100, false }, "trainers only")
+    H.same({ Way(all, { ah = false, trainer = false }) }, { 400, false }, "vendors only")
+    H.same({ Way({ trainer, vendor }, { trainer = false, vendor = false }) }, { false, 20 }, "none left: from the lowest skill of them")
+    H.same({ Way(all, { trainer = false, vendor = false, ah = false }, nil, true) }, { 0, false }, "a known recipe always")
+    H.same({ Way({ { kind = "drop" } }, { ah = false }) }, { false, false }, "one that only drops is not left out by a filter")
+    H.same({ Way({ { kind = "trainer", unvisited = true, req = 5 } }, { trainer = false }) }, { false, 5 }, "a trainer not opened yet")
+    -- the level
+    H.same({ Way({ trainer }, { learnOver = false }, 11) }, { false, 30 }, "level 11 for a way from 12")
+    H.same({ Way({ trainer }, { learnOver = false }, 12), }, { 100, false }, "level 12")
+    H.same({ Way({ trainer }, {}, 11) }, { 100, false }, "Learn over character level on")
+    H.same({ Way({ trainer }, { learnOver = false }) }, { 100, false }, "a level not known")
+    H.same({ Way(all, { learnOver = false }, 11) }, { 900, false }, "the pattern's level is not known: it stays")
+end)
+
+H.test("level up list: the filters decide what is on the route, say so, and wait for the next pass", function()
+    local FM = Table()
+    local set = FM.FilterSet("levelup")
+    local plain = RowShape(FM)
+    H.eq(plain, "1 - 32 901, 32 - 60 902, 60 - 80 903", "the defaults: as before")
+    set.levelTrainer = false
+    H.same({ RowShape(FM), FM.LevelWaits() }, { plain, true }, "changed: it waits")
+    NextPass(FM)
+    H.same({ RowShape(FM), FM.LevelWaits() }, { "1 - 40 901, 40 - 80 gap", false }, "no trainer: the known Stone alone")
+    local gap = FM.TableTabRows("levelup")[2]
+    H.eq(Plain(FM.LEVEL_COLUMNS[2].text(gap)), "no recipe gives a point here with your filters", "the row says why")
+    H.eq(Plain(FM.TableFooterText(2, "levelup")):find("2 recipes left out by filters", 1, true) ~= nil, true, "the footer counts them")
+    local lines = {}
+    FM.LevelUpTooltipLines({ AddLine = function(_, text) lines[#lines + 1] = Plain(text) end }, gap)
+    H.eq(table.concat(lines, "\n"):find("Your filters leave out 2 recipes that would give points here", 1, true) ~= nil, true, "the tooltip")
+    set.levelVendor, set.levelAH = false, false
+    NextPass(FM)
+    H.eq(RowShape(FM), "1 - 40 901, 40 - 80 gap", "all three off: what you know")
+    set.levelVendor, set.levelTrainer, set.levelAH = true, true, true
+    NextPass(FM)
+    H.eq(RowShape(FM), plain, "all on again")
+    H.eq(Plain(FM.TableFooterText(3, "levelup")):find("left out", 1, true), nil, "nothing left out")
+    -- a gap no filter made says nothing of them
+    FM.GetSettings().levelUpTarget = 100
+    NextPass(FM)
+    local rows = FM.TableTabRows("levelup")
+    H.eq(Plain(FM.LEVEL_COLUMNS[2].text(rows[#rows])), "no recipe gives a point here", "past every recipe")
+    -- Craft over character level: products by their own level
+    FM.GetSettings().levelUpTarget = 80
+    FM.PlayerLevel = function() return 20 end
+    FM.TradeSources.ItemLevelReq = function(key) return ({ ["901"] = 0, ["902"] = 21 })[key] end
+    set.levelCraftOver = false
+    NextPass(FM)
+    H.eq(RowShape(FM):find("902", 1, true), nil, "the Mace needs 21")
+    H.eq(RowShape(FM):find("903", 1, true) ~= nil and RowShape(FM):find("901", 1, true) ~= nil, true, "no level and one not known stay")
+    FM.PlayerLevel = function() return 21 end
+    NextPass(FM)
+    H.eq(RowShape(FM), plain, "at 21")
+    -- Learn > Recipes keeps its own set
+    H.same({ FM.FilterSet("learn").levelCraftOver, FM.FilterSet("learn").learnNoBop }, { true, true }, "its own values")
+end)
+
+-- Review round 1 of PR 587: a level gained is no change of a choice, but the route goes by it
+H.test("level up list: a level gained is followed with its trigger ticked, else it waits for Refresh", function()
+    local FM, env = Table({ skill = 1 })
+    local p, level = FM.sources.profs[1], 8
+    p.max = 75
+    FM.PlayerLevel = function() return level end
+    NextPass(FM)
+    local short, long = "1 - 32 901, 32 - 60 902, 60 - 75 903, 75 Journeyman", "1 - 32 901, 32 - 60 902, 60 - 75 903, 75 Journeyman, 75 - 80 903"
+    H.same({ RowShape(FM), FM.LevelWaits() }, { short, false }, "level 8")
+    local ticked = false
+    FM.AutoTrigger = function(why) return ticked and why == "level" end
+    level = 10
+    H.same({ RowShape(FM), FM.LevelWaits() }, { short, true, "your level changed" }, "unticked: the route stays, Refresh glows")
+    H.eq(FM.TabWaits(FM.TableUI.TAB_BY_ID.levelup), "your level changed", "and says why")
+    level = nil
+    H.eq((FM.LevelWaits()), false, "a level that cannot be read now says nothing")
+    level = 10
+    FM.FilterSet("levelup").levelAH = false
+    H.same({ FM.LevelWaits() }, { true }, "a filter changed too: the settings")
+    FM.FilterSet("levelup").levelAH = true
+    NextPass(FM)
+    H.same({ RowShape(FM), FM.LevelWaits() }, { long, false }, "Refresh")
+    level, ticked = 9, true
+    H.same({ RowShape(FM), FM.LevelWaits() }, { short, false }, "ticked: at once, without a pass")
+    -- another character chosen is a choice, not a level gained: the route shown keeps its own (review round 2)
+    local s = FM.GetSettings()
+    FM.CraftCharacters = function() return { { key = "Smith", current = true }, { key = "Alt" } } end
+    FM.sources.profs[2] = { name = "Blacksmithing", short = "BS", skill = 1, max = 75, char = "Alt", value = "BS" }
+    FM.R().charInfo = { Alt = { level = 60 } }
+    s.tableChar = "Alt"
+    local first = FM.TableTabRows("levelup")[4]
+    H.same({ RowShape(FM), first.level, FM.LevelWaits() }, { short, 9, true }, "ticked, Alt of level 60 chosen: it waits")
+    s.tableChar = nil
+    H.same({ RowShape(FM), FM.LevelWaits() }, { short, false }, "back: nothing waits")
+    -- a rank trained with its trigger unticked: the sources are built anew, the route stays and says that it waits
+    local trained = {}
+    for k, v in pairs(p) do trained[k] = v end
+    trained.max = 150
+    FM.sources.profs[1] = trained
+    H.same({ RowShape(FM), FM.LevelWaits() }, { short, true, "your skill changed" }, "trained, no pass")
+    H.eq(FM.TabWaits(FM.TableUI.TAB_BY_ID.levelup), "your skill changed", "Refresh says why")
+    NextPass(FM)
+    H.same({ RowShape(FM), FM.LevelWaits() }, { "1 - 32 901, 32 - 60 902, 60 - 80 903", false }, "Refresh: no row for it")
+    -- the event draws the list again a moment later
+    local drawn = 0
+    FM.RefreshTable = function() drawn = drawn + 1 end
+    env.FireEvent("PLAYER_LEVEL_UP", 10)
+    H.eq(drawn, 0, "not at the event itself")
+    env.FlushTimers()
+    H.eq(drawn, 1, "a second later")
 end)

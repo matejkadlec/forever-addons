@@ -54,6 +54,7 @@ local function Load(without)
     files[#files + 1] = "trade/Crafts.lua"
     files[#files + 1] = "ui/OpenRecipe.lua"
     files[#files + 1] = "ui/CraftQueue.lua"
+    files[#files + 1] = "trade/Ranks.lua"
     files[#files + 1] = "trade/Leveling.lua"
     files[#files + 1] = "ui/LevelUp.lua"
     files[#files + 1] = H.MARKET_TABLE

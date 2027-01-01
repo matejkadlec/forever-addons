@@ -13,7 +13,7 @@ local PROFESSIONS, CharData, SameRecipe = TS.PROFESSIONS, TS.CharData, TS.SameRe
 local knownAsked, awaitedItems, KnownNow, learnedNow = TS.knownAsked, TS.awaitedItems, TS.KnownNow, TS.learnedNow
 local WindowRecipes = TS.WindowRecipes
 
----------------------------------------------------------------- your skill changed (FRV-291)
+---------------------------------------------------------------- your skill or its cap changed (FRV-291, FRV-1307)
 -- The skill-up colors of Craft, Learn and Picks are at your skill now (trade/SkillUp.lua), and a craft carries the skill
 -- ForeverArtisan held when the sources were built (craft.skillNow). ForeverArtisan keeps its skill live on the same
 -- events, so after a skill-up (SKILL_LINES_CHANGED, CHAT_MSG_SKILL; SkillInfoDocumentation, ChatInfoDocumentation) and a
@@ -23,7 +23,8 @@ local WindowRecipes = TS.WindowRecipes
 local SKILL_SETTLE, SKILL_GAP = 1, 10
 local skillPending, skillPassAt = false, nil
 
--- The skill ForeverArtisan holds in each profession, in one text; Mining's as the client tells it (FRV-537); last how many
+-- The skill ForeverArtisan holds in each profession and its cap, which a trained rank raises at the same skill (Level up's
+-- ranks, FRV-1307), in one text; Mining's as the client tells it (FRV-537); last how many
 -- crafts only your windows list, fewer once a profession of theirs is unlearned (FRV-638)
 function FM.SkillSignature()
     local parts = {}
@@ -33,7 +34,7 @@ function FM.SkillSignature()
             local live = FM.MiningRead()
             if type(live) == "table" then data = live elseif live == false then data = nil end
         end
-        parts[i] = tostring(data and tonumber(data.skill) or 0)
+        parts[i] = (data and tonumber(data.skill) or 0) .. "/" .. (data and tonumber(data.skillMax or data.max) or 0)
     end
     FM.DropWindowCrafts()
     local own = 0
@@ -41,6 +42,9 @@ function FM.SkillSignature()
     parts[#parts + 1] = tostring(own)
     return table.concat(parts, ",")
 end
+
+-- The caps alone of such a text
+local function Caps(sig) return (sig:gsub("%d+/", "")) end
 
 local function SkillChanged()
     if skillPending then return end
@@ -57,6 +61,8 @@ local function SkillChanged()
         skillPassAt = GetTime()
         FM.ForgetSources()
         if FM.DataMoved then FM.DataMoved("skill") end
+        -- a rank trained, and no trigger ticked for it: no pass comes, an open Level up says that it waits (FRV-1307)
+        if Caps(sig) ~= Caps(built.skillSig) and FM.RefreshTable and not FM.AutoTrigger("skill") then FM.RefreshTable() end
     end)
 end
 FM.On("SKILL_LINES_CHANGED", SkillChanged)

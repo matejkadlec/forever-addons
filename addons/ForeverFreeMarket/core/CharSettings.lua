@@ -98,7 +98,8 @@ FM.CHAR_FILTERS = {
     tablePicksLockManual = true,
     -- the profession and the character dropdown (FRV-622), the Rarities of Picks, Craft, Flip, Learn and Items (FRV-278)
     tableProf = true, tableChar = true, tableRarities = true,
-    -- Learn's Level up (FRV-539): its Target skill, Vendor only, mode (FRV-629) and profession (FRV-1260)
+    -- Learn's Level up (FRV-539): its Target skill, the filter Sell products to vendors only, mode (FRV-629) and
+    -- profession (FRV-1260)
     levelUpTarget = true, levelUpVendorOnly = true, levelUpMode = true, levelUpProf = true,
     -- the Upgrades tab's rarities, slots, "Upgrade" (FRV-244), "BIS", "BCS" (FRV-605) and "Set" (FRV-289; its Level
     -- range and scale are the character's already, R.charInfo)

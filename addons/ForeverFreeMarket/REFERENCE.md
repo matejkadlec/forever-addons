@@ -2160,7 +2160,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   list, chosen in the dropdown right of its search box (Recipes or Level up, account-wide like Items' list). It shows
   a route from the skill of a profession, as the character chosen has it (with All characters the one
   you play, else the highest skill; 1.164), to **Target skill**
-  (a box right of the dropdown, 1 to 300, the profession's cap by default), one row per stretch of one recipe, picked by
+  (a box right of the Filters button, 1 to 300, the profession's cap by default), one row per stretch of one recipe, picked by
   the **mode** in the dropdown left of the profession's (1.166, FRV-629; the cheapest route only until 1.165):
   * **The profession** (1.264, FRV-1260; until 1.263 the one of the other tabs, and no route without one): the dropdown
     lists only those the character chosen has (with All characters those of any), without the two "Any profession"
@@ -2184,6 +2184,40 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     * **Fastest:** the least crafting time; equal times take the better total
     * A recipe whose cast time is not known counts with the median of the profession's others and is not dropped; its
       time and the route's have a "~"
+  * **Filters** (1.276, FRV-1322): the **Filters** button right of the list's dropdown opens "Level up filters", a set
+    of its own (`tableFilters.levelup`; Recipes keeps its own), each character's. The level they go by is that of the
+    character the route is for; while it is not known they limit nothing:
+    * **Recipes from**, Vendor, Trainer and AH recipes (all on): which ways to learn a recipe count. A recipe with
+      several stays while one of them is ticked, at that one's price (taught by a cheap trainer and dear on the AH, with
+      AH alone it costs the pattern); Trainer recipes takes a trainer not opened yet too. What the character knows always
+      counts: with all three off the route uses only that
+    * **Craft over character level** (on): unticked, only products the character could use itself. A product without a
+      level, or whose level the client has not given yet, stays
+    * **Learn over character level** (off): a way to learn that asks for a higher level does not count (one whose level
+      the client has not given yet stays), and the route ends at the skill the character's level can train to: in most
+      professions 150 until level 20, 225 until level 35 (Ranks, below). A rank it holds already always counts. Ticked,
+      the level limits neither and the route goes to Target skill
+    * A level gained works the route out again with the trigger "Level, gear and farming" ticked, else Refresh glows
+      ("your level changed"). A rank trained is a changed skill (`FM.SkillSignature` holds the cap too): a pass with the
+      trigger "Recipes, skills and characters" ticked, else Refresh glows ("your skill changed")
+    * **Sell products to vendors only** (off; the checkbox "Vendor only" in the filter row until 1.275, with its saved
+      value `levelUpVendorOnly`): everything at the vendor, in every mode
+    * Where they leave out a recipe that would give a point, the row without a recipe says "with your filters" and its
+      tooltip how many; the footer counts all of them, "12 recipes left out by filters"
+  * **Ranks** (1.276, FRV-1307, `trade/Ranks.lua`): a profession stops at 75, 150 and 225 until Journeyman, Expert and
+    Artisan are trained. Each one still to train between the skill and Target skill has a row of its own right before
+    the stretch that starts at that cap, and a stretch that would cross it is cut there:
+    * The row: "Train Expert Alchemy", then grey the trainer, place and price. The price counts in Result and in the
+      line above the list ("ranks 55s"). A search hides it, and a click on it does no more than on a row without a recipe
+    * Its color: white while the cap is ahead, orange once the skill stands at it, red while the character's level is
+      too low ("needs level 20, you are 18"). Where the route ends for that (Learn over character level off), the row
+      says "Expert Tailoring needs level 20 (you are 18)"
+    * Its tooltip: from which skill and level, where, the price, and that it can be done on the way
+    * What they ask for: skill 50, 125 and 200, level 10, 20 and 35, usually 5s, 50s and 5g. Mining asks for no level,
+      nor do Journeyman Cooking and First Aid. Those two learn Expert from a book (Expert Cookbook, Expert First Aid -
+      Under Wraps; 1g at one vendor per faction, its level not known) and Artisan by a quest from skill 225
+    * The trainer is the cheapest one opened that teaches it (ForeverArtisan's Trade Contacts, with its own price, skill
+      and level), else "an Alchemy trainer" at the usual price. What is not known (a level, a quest's price) is left out
   * **Candidates:** every recipe of that profession the character knows (nothing to learn) or can learn through a way
     to learn it: a trainer or vendor at its price, a pattern on the AH at its latest price, a trainer not opened yet
     (FRV-534) at no price (its row says so, the footer counts them), each from the skill its way asks. Not a vendor
@@ -2208,9 +2242,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     vendor until 1.165). The 8: of the maintainer's own gear listings of at most half a day's buyers, 59 to 77% of the
     units sold within one 8h listing from 8 bought a day on, 40% at 4 to 8, 4 to 18% under 4; and the next day's
     buyers took 88 to 91% of such a lot. The units above the share and every other product go at the vendor's price, or since 1.256 (FRV-550) at what disenchanting
-    gives when that is more and one of your characters can (Disenchant, In game tooltip; not with "Vendor only");
-    gear the AH would pay more for but too few buy says so in the row tooltip. **Vendor only** (a checkbox right of
-    Target skill): everything at the vendor, in every mode
+    gives when that is more and one of your characters can (Disenchant, In game tooltip; not with "Sell
+    products to vendors only"); gear the AH would pay more for but too few buy says so in the row tooltip
   * **The recipe's price** counts once, on the first stretch that crafts it
   * **Search:** dynamic programming over the skill points (`FM.LEVEL_KEEP`, four ways kept per skill with different
     last recipes, each with what its recipes sold on the AH and which it bought), one point of one recipe at a time: of
@@ -2220,7 +2253,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     recipe gives a point here" (a trainer or pattern not seen yet, a quest, only recipes with a cooldown)
   * It is worked out in slices (`FM.LEVEL_BUDGET` steps a frame, about 4 ms; Balanced from 1 to 300 up to 140 frames),
     the loader over the list meanwhile, "Working out the route... 43%", and every mode's route is kept until the
-    marketplace computes again. Another profession, character, Target skill or Vendor only, or a mode not looked at
+    marketplace computes again. Another profession, character, Target skill or filter, or a mode not looked at
     yet, is saved and waits for that or for Refresh, which glows (1.175, FRV-673, `FM.LevelWaits`); the route shown
     stays, with the choices it was made for. A mode looked at before shows at once
   * **Columns:** Skill (from - to; the default sort, the route's order), Recipe (icon, name, then grey where it is
@@ -2229,7 +2262,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     materials - the recipe, green or red), Time (the crafts' cast time plus half a second each). Above the header one
     line sums the route: "Blacksmithing 1 - 300 (Cheapest): materials ... · comes back ... · recipes ... · result ... ·
     casting time 3.2 h", on Profitable also "· 129 points without a profitable recipe"; too long for the window, it
-    leaves out the materials, comes back and recipes. Footer "1-12 of 12 stretches"
+    leaves out the materials, comes back, recipes and ranks. Footer "1-12 of 12 stretches" ("stretches and ranks" with a
+    rank among them)
   * **Row tooltip:** the skill, how it is learned, the chance at the stretch's start and end with the yellow and gray
     points, the crafts, one craft's materials with their source (AH, vendor, crafted, last seen), where the products go
     (units on the AH after the cut with the buyers a day, units at the vendor), and the stretch's materials, comes back,
@@ -2243,8 +2277,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     profession yet.", or, when ForeverArtisan never read its recipes, whose profession's window to open once. At Target
     skill already the list says so too
 * **Filters** (1.29, FRV-89; `ui/Filters.lua`, the values in `core/TabFilters.lua`): Picks, Craft, Flip (1.74, FRV-259),
-  Learn and Farm (1.86, FRV-298) each have their own set (`settings.tableFilters.picks` / `.latest` / `.flips` /
-  `.learn` / `.farm`); Picks, Craft, Learn and Farm have a **Filters** button (Flip none since 1.89). Changing one tab's set never changes another's (until 1.28 "Not learned" was shared by Craft and
+  Learn, Farm (1.86, FRV-298) and Learn's list Level up (1.276, FRV-1322; its options above) each have their own set
+  (`settings.tableFilters.picks` / `.latest` / `.flips` / `.learn` / `.farm` / `.levelup`); Picks, Craft, Learn, Level up and Farm
+  have a **Filters** button (Flip none since 1.89). Changing one tab's set never changes another's (until 1.28 "Not learned" was shared by Craft and
   Picks, "Above current skill" by Craft and Learn).
   * **The filter row** (1.89, FRV-326, `FM.FILTER_ROW` and `FM.FilterRowCreate` in `ui/Filters.lua`): the filters a tab
     is used with most sit in the table's filter row, right of Rarities, in this order, and no longer in its dialog:
@@ -2292,10 +2327,10 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     of a main whose professions are at 300): what the tabs list or plan belongs to the logged-in character, whatever
     the Settings scope; until 1.174 the scope decided, so on All characters a filter set on one was set on all. They are
     the keys of `FM.CHAR_FILTERS` (`core/CharSettings.lua`):
-    * every set of a Filters dialog and of the filter rows (`tableFilters`: Picks, Craft, Flip, Learn, Farm), the
+    * every set of a Filters dialog and of the filter rows (`tableFilters`: Picks, Craft, Flip, Learn, Level up, Farm), the
       boxes of the thresholds of "Exclude already listed items" and Keep edits
     * the profession and the character dropdown, the Rarities of Picks, Craft, Flip, Learn and Items, Level up's
-      Target skill, Vendor only, mode and profession
+      Target skill, Sell products to vendors only, mode and profession
     * the Upgrades tab's Rarities, Slots, Upgrade, BIS, BCS and Set (its Level and scale were the character's already)
     * the Profit tab's character dropdown and "Ignore non-profit purchases"
     * **A character's first load** with 1.175 copies the values it used until then (`SettleFilters`: those of its own
@@ -3626,7 +3661,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       | Your auctions | `tableAutoAuctions` | a post, a cancel, a sale or an ended auction; the AH's opening reads your auction list and can find one |
       | Bags and bank (holds the plan) | `tableAutoStock` | units of an item the numbers read came or left, or your gold changed alone (1.211, FRV-769: a vendor sale, a repair, a quest reward, loot, a trade; not at the AH or the mailbox, those have their own). The gold a purchase, a bid, a post or a cancel takes is none of it, also when it leaves you after the AH window closed (1.226, FRV-950, `WaitForGold` in scan/Ledger.lua: each such request explains one fall of your gold within 30 s) |
       | **Recipes, skills and characters** | `tableAutoRecipes` | a recipe, skill, reputation, specialization or Legacy perk, or a character forgotten; a layer change can make the game send your recipes again, which counts when they changed |
-      | Level, gear and farming (1.226, FRV-950) | `tableAutoCharacter` | Farm and Upgrades alone, no plan, while you look at them: Upgrades after a level-up, another piece of gear worn or gear that came or left; Farm after a level-up, a gather, a dungeon run, and your kills once its rows are 10 minutes old |
+      | Level, gear and farming (1.226, FRV-950) | `tableAutoCharacter` | Farm, Upgrades and Level up alone, no plan, while you look at them: Level up after a level-up (1.276, FRV-1322), Upgrades after a level-up, another piece of gear worn or gear that came or left; Farm after a level-up, a gather, a dungeon run, and your kills once its rows are 10 minutes old |
       | **Data loaded late** (1.226, FRV-950) | `tableAutoLate` | the client loaded an item's data after the numbers were made (mostly in the first minutes of a session): the rows once more, no plan; Farm's second pass for it (FRV-757) or once Questie has read its mobs and drops (FRV-701), and Upgrades' items given up without an answer. With Auto-refresh off Farm's and Upgrades' still come: they end what you asked for |
     * **Closing the Auction House or the mailbox computes nothing** (FRV-950). What computes just after a visit is a change
       made in it: a purchase, a craft, a post, mail and your bags wait 10 s for the next change, at most two minutes, and a

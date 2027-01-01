@@ -331,7 +331,8 @@ function FM.TabWaits(tab)
     if not (tab.crafts or tab.learn or tab.levelUp or tab.id == "flips" or tab.watch or tab.favs) then return nil end
     local trade = FM.trade
     if type(trade) ~= "table" or trade.empty or trade.busy then return FM.CancelWaits(tab) end
-    if FM.RowSettingsChanged() or tab.levelUp and FM.LevelWaits and FM.LevelWaits() then return SETTINGS end
+    if FM.RowSettingsChanged() then return SETTINGS end
+    if tab.levelUp and FM.LevelWaits and FM.LevelWaits() then return select(2, FM.LevelWaits()) or SETTINGS end
     return NewerData(trade.t, (tab.crafts or tab.learn or tab.levelUp) and trade.recipesVersion or nil) or FM.CancelWaits(tab)
 end
 

@@ -272,7 +272,9 @@ local DEFAULTS = { learn = true, overLevel = false, overLevelCap = 5, overSkill 
     farmNodes = true, -- herb nodes from your own gathers (FRV-525)
     farmSession = 2, -- a session of 2 hours (FRV-599)
     farmZone = "", farmByZone = false, -- every zone, its areas one by one (FRV-701)
-    farmMeasured = false } -- measured or not (FRV-702)
+    farmMeasured = false, -- measured or not (FRV-702)
+    -- Level up's filters (FRV-1322): every way to learn, products over the character's level, no way to learn over it
+    levelVendor = true, levelTrainer = true, levelAH = true, levelCraftOver = true, levelLearnOver = false }
 
 local function With(changes)
     local set = {}
@@ -283,7 +285,7 @@ end
 
 H.test("settings: a new install has every set at the defaults and no global set", function()
     local s = Load(nil).GetSettings()
-    for _, name in ipairs({ "picks", "latest", "flips", "learn", "farm" }) do H.same(s.tableFilters[name], DEFAULTS, name) end
+    for _, name in ipairs({ "picks", "latest", "flips", "learn", "farm", "levelup" }) do H.same(s.tableFilters[name], DEFAULTS, name) end
     H.eq(s.tableFilters.global, nil, "no global set")
     H.eq(s.tableUseGlobal, nil, "no Use global filters")
 end)

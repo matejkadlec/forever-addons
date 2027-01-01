@@ -503,7 +503,7 @@ H.test("filters: every setting a Filters dialog holds is the character's own, as
     for _, field in ipairs({ "use", "setting" }) do
         for name in text:gmatch("[%s{]" .. field .. ' = "([%w]+)"') do names[#names + 1] = name end
     end
-    H.eq(#names, 5, "the boxes of the four thresholds and Keep edits")
+    H.eq(#names, 6, "the boxes of the four thresholds, Keep edits and Level up's Sell products to vendors only")
     for _, name in ipairs(names) do H.eq(FM.CHAR_FILTERS[name], true, name) end
 end)
 

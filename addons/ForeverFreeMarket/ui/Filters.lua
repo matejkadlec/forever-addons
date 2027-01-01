@@ -1,7 +1,7 @@
 local _, FM = ...
 
 -- The filters dialog of the market table (FRV-89): one window for the filters of Picks, Craft, Flip (1.74, FRV-259),
--- Learn and Farm (1.86, FRV-298). It shows the set of the current tab (title "Picks filters"), only the options that
+-- Learn, Farm (1.86, FRV-298) and Learn's list Level up (FRV-1322). It shows the set of the current tab (title "Picks filters"), only the options that
 -- tab has; the global set and "Use global filters" are gone since 1.78 (FRV-277). ui/table/ opens it with its
 -- "Filters" button and keeps it in step on every render (FM.FiltersDialogSync): a tab switch shows the new tab's set, a
 -- tab without filters hides it until you are back, closing the table closes it. No change starts a computation itself
@@ -45,7 +45,8 @@ local ROW_H = 26
 local INDENT = 18
 local COLUMN_ROWS = 12 -- more rows than this: two columns (FRV-456)
 local COLUMN_GAP = 10  -- between the two columns
-local TAB_NAME = { picks = "Picks", latest = "Craft", flips = "Flip", learn = "Learn", farm = "Farm" }
+local TAB_NAME = { picks = "Picks", latest = "Craft", flips = "Flip", learn = "Learn", farm = "Farm",
+    levelup = "Level up" }
 local BOX_W = { [1] = 20, [2] = 20, [3] = 28 } -- a number box as wide as its digits
 local USE_W = 22       -- a row's own checkbox before its label (FRV-587)
 local DROPDOWN_W = 110 -- a dropdown's width (Skill up)
@@ -53,6 +54,7 @@ local COIN = { "|cFFFFD700g|r", "|cFFC7C7CFs|r", "|cFFEDA55Fc|r" }
 local CLOSE_W = 24     -- the X (UIPanelCloseButtonNoScripts), 3 px in from the corner
 local RESTORE_GAP = 2  -- Restore defaults right of the title, this far left of the X (FRV-385)
 local RESTORE_TIP = "Every filter in this window and in the tab's filter row back to its default. Rarities, the profession and the character stay."
+local RESTORE_TIP_LEVEL = "Every filter in this window back to its default. Target skill, the route's mode, the profession and the character stay."
 
 -- Skill up's choices (FRV-291): at least this color at your skill now (trade/SkillUp.lua), each in its color
 local function SkillUpChoices()
@@ -68,9 +70,10 @@ local PROFITABLE_TIP = "Only what earns: %s Unchecked%s: %s"
 -- of its number box; money = a value in gold, silver and copper boxes; choices = a dropdown of these values;
 -- craftOnly = it only matters for crafting: greyed out in Picks' dialog while Exclude crafting is checked there (FRV-209);
 -- use = a setting with a checkbox of its own before the label: unticked, the row's value is not used and its box is grey
--- (FRV-587), title = its tooltip's title; note = a line of text without a control (shown with its parent);
+-- (FRV-587), title = its tooltip's title; note = a line of text without a control (shown with its parent,
+-- or a heading of its own on its tabs, FRV-1322);
 -- setting = a checkbox of this setting (FM.GetSettings), not of the tab's set, and tabs = the tabs that show it (Picks' Keep
--- edits, FRV-621); bottom = in two columns it stands at the bottom of its column (left = of the left one);
+-- edits, FRV-621), input = one that is off by default and read by what the tab computes (Level up's, FRV-1322); bottom = in two columns it stands at the bottom of its column (left = of the left one);
 -- to = a second box on the same row for this key (Farm's Mob level from / to, FRV-298); suffix = a text after the box
 -- (the thresholds' units, FRV-389)
 local OPTIONS = {
@@ -176,6 +179,20 @@ local OPTIONS = {
     -- FRV-702: the rows whose pace is measured at their very place, at once too
     { key = "farmMeasured", label = "Only what I measured",
         tip = "Only the areas where you have killed for 30 minutes or more, with your own kills per hour there, the herb nodes and ore veins with your gathers per hour, and your dungeon runs (default off)." },
+    -- Level up (FRV-1322): which ways to learn count, and what the character's level allows (trade/Leveling.lua)
+    { key = "levelFrom", note = true, tabs = { levelup = true }, label = "Recipes from" },
+    { key = "levelVendor", under = "levelFrom", label = "Vendor recipes",
+        tip = "Recipes you do not know may be bought from a vendor (default on). A recipe with several ways to learn it stays while one of them is ticked, at that one's price. What you know always counts." },
+    { key = "levelTrainer", under = "levelFrom", label = "Trainer recipes",
+        tip = "Recipes you do not know may be learned from a trainer, also one you have not opened yet (default on). With all three unticked, the route uses only what you know." },
+    { key = "levelAH", under = "levelFrom", label = "AH recipes",
+        tip = "Recipes you do not know may come from a pattern on the AH, at its latest price (default on)." },
+    { key = "levelCraftOver", label = "Craft over character level",
+        tip = "Also products that need a higher level to use than the character has (default on). Unticked: only what it could use itself. A product without a level always stays." },
+    { key = "levelLearnOver", label = "Learn over character level",
+        tip = "Also recipes and ranks that need a higher level than the character has: the route goes on to Target skill. Unticked (default): only what its level can learn, and the route ends at the skill its level can train to (in most professions 150 until level 20, 225 until level 35)." },
+    { key = "levelVendorOnly", label = "Sell products to vendors only", setting = "levelUpVendorOnly", input = true,
+        tabs = { levelup = true }, tip = "Counts every product at what a vendor pays, none on the AH (default off)." },
 }
 
 -- Zone's choices (FRV-701): all, then the zones and dungeons of Farm's rows by name; the one chosen stays in the list
@@ -420,10 +437,15 @@ local function ApplyUse(key, on)
     FM.TableFiltersChanged(dialog.setName)
 end
 
--- A checkbox that is a setting (opt.setting, Keep edits): it decides what the next new plan does, so the table is drawn
--- again and nothing is planned
-local function ApplySetting(key, on)
-    Settings()[key] = on
+-- A checkbox that is a setting (opt.setting). Keep edits decides what the next new plan does, so the table is drawn
+-- again and nothing is planned; one the tab computes with (opt.input) changes it like a filter, and is saved only while on
+local function ApplySetting(opt, on)
+    if opt.input then
+        Settings()[opt.setting] = on or nil
+        FM.TableFiltersChanged(dialog.setName)
+        return
+    end
+    Settings()[opt.setting] = on
     FM.RefreshTable()
 end
 
@@ -522,6 +544,7 @@ local function CreateRow(w, opt)
     local row = { opt = opt }
     if opt.note then
         row.label = w:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        row.label:SetText(opt.label)
         row.width = 4
     elseif opt.money then
         row.label = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -676,7 +699,7 @@ local function CreateRow(w, opt)
         row.label = row.check.label
         row.check:SetScript("OnClick", function(self)
             local on = self:GetChecked() and true or false
-            if opt.setting then ApplySetting(opt.setting, on) else Apply(opt.key, on) end
+            if opt.setting then ApplySetting(opt, on) else Apply(opt.key, on) end
         end)
         Tip(row.check, opt)
         -- greyed out by Exclude crafting (FRV-209) or by the option it names (offBy), its tooltip still says why
@@ -800,7 +823,7 @@ local function Create()
     FM.TableTip(restore, function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine("Restore defaults")
-        GameTooltip:AddLine(RESTORE_TIP, 1, 1, 1, true)
+        GameTooltip:AddLine(w.tabId == "levelup" and RESTORE_TIP_LEVEL or RESTORE_TIP, 1, 1, 1, true)
         GameTooltip:Show()
     end, "shift") -- a button (FRV-937)
     w.restore = restore
@@ -818,11 +841,11 @@ local function Create()
 end
 
 -- Whether a tab's dialog holds an option's row: the tab has the option (FM.FILTER_TABS) and it is not in the tab's
--- filter row (FRV-326); a note goes with its parent. The one rule for what the dialog holds: Layout and whatever acts on
+-- filter row (FRV-326); a note goes with its parent, one without stands on its tabs. The one rule for what the dialog holds: Layout and whatever acts on
 -- its rows (FRV-385's Restore defaults resets only these)
 function FM.FilterRowPresent(tabId, key)
     local opt = OPTION_BY_KEY[key]
-    if opt and opt.note then return FM.FilterRowPresent(tabId, opt.parent) end
+    if opt and opt.note and opt.parent then return FM.FilterRowPresent(tabId, opt.parent) end
     local tabs = tabId and (opt and opt.tabs or FM.FILTER_TABS[key])
     if not (tabs and tabs[tabId]) then return false end
     if RowKeys(tabId)[key] then return false end
@@ -857,7 +880,7 @@ function FM.FiltersRestoreDefaults(tabId)
     for _, opt in ipairs(OPTIONS) do
         if opt.setting and FM.FilterRowPresent(tabId, opt.key) and settings[opt.setting] ~= FM.DEFAULTS[opt.setting] then
             settings[opt.setting] = FM.DEFAULTS[opt.setting]
-            redraw = redraw + 1
+            if opt.input then changed = changed + 1 else redraw = redraw + 1 end
         end
     end
     if changed > 0 then FM.TableFiltersChanged(setName) elseif redraw > 0 then FM.RefreshTable() end
@@ -961,7 +984,9 @@ local function Refresh(w)
             and not (row.opt.offBy and set[row.opt.offBy] == true)
         enabled[key] = on
         if row.check then
-            if row.opt.setting then row.check:SetChecked(settings[row.opt.setting] ~= false) else row.check:SetChecked(set[key] == true) end
+            local value = set[key]
+            if row.opt.setting then value = settings[row.opt.setting] end
+            row.check:SetChecked(value == true or value == nil and row.opt.setting ~= nil and not row.opt.input)
         elseif row.box then
             if not row.box:HasFocus() then row.box:SetText(tostring(set[key])) end
         elseif row.boxes then
@@ -978,7 +1003,7 @@ local function Refresh(w)
     end
 end
 
--- ui/table/Render.lua on every render: tabId = the tab shown when it has filters (Picks, Craft, Flip, Learn, Farm), else
+-- ui/table/Render.lua on every render: tabId = the tab shown when it has filters (Picks, Craft, Flip, Learn, Level up, Farm), else
 -- nil. The dialog is shown while the table wants it (FM.FiltersWanted: its button was clicked, not closed since) on such a
 -- tab
 function FM.FiltersDialogSync(tabId)

@@ -33,6 +33,11 @@ local _, FM = ...
 --       balanced    as far from the fastest route's time as from the cheapest one's result (BALANCE below)
 --   * Two neighbouring stretches never use one recipe (one recipe's run is one stretch, its AH share counted once); a
 --     skill where no recipe gives a point is a stretch of its own without a recipe (gap) in every mode
+--   * Filters (FRV-1322, the "Level up filters" dialog): the ways to learn that count (vendor, trainer, AH), ways and
+--     products over the character's level. They decide what is a candidate; what they leave out is counted
+--   * Ranks (FRV-1307, trade/Ranks.lua): a stretch is cut in two at every cap the character still trains past; with
+--     ranks over its level left out the route ends at the cap before. What the ranks cost is one sum for every route
+--     (route.training), so no mode's choice reads it and it stays out of route.total
 --   * Only recipes that still give a point at a stretch's start are tried; the search is sliced (FM.LEVEL_BUDGET steps
 --     of work a frame), and each mode's result is kept until the prices, the recipes, the skill or the choices change
 
@@ -96,11 +101,19 @@ end
 
 ---------------------------------------------------------------- the candidates
 
+-- Whether the filters take a way to learn (FRV-1322): its kind is ticked, and its level is not over the character's
+-- (a level not known, the way's or the character's, leaves nothing out)
+local function WayAllowed(route, filters, level)
+    if filters[route.kind] == false then return false end
+    return filters.learnOver ~= false or not level or type(route.level) ~= "number" or route.level <= level
+end
+
 -- The cheapest way to learn a recipe the character can use: { cost, req, where, unknown (no price yet: a trainer not
--- opened yet), ah (the pattern's key) }, nil when none is usable. A known recipe costs nothing
-local function LearnWay(craft)
+-- opened yet), ah (the pattern's key) }, nil when none is usable. A known recipe costs nothing. filters and level:
+-- FM.LevelCandidate's; second result: the filters alone left every usable way out, the lowest skill one of those asks
+local function LearnWay(craft, filters, level)
     if craft.learned then return { cost = 0, req = 0 } end
-    local best
+    local best, left
     for _, route in ipairs(craft.learnAll or craft.learn or {}) do
         local price, unknown
         if route.kind == "ah" then
@@ -113,12 +126,15 @@ local function LearnWay(craft)
         end
         local locked = FM.RouteRepLocked and FM.RouteRepLocked(craft, route)
         if type(price) == "number" and type(route.req) == "number" and not locked then
-            local way = { cost = price, req = route.req, unknown = unknown, route = route,
-                ah = route.kind == "ah" and route.key or nil }
-            if not best or price < best.cost or (price == best.cost and route.req < best.req) then best = way end
+            if filters and not WayAllowed(route, filters, level) then
+                left = math_min(left or route.req, route.req)
+            elseif not best or price < best.cost or (price == best.cost and route.req < best.req) then
+                best = { cost = price, req = route.req, unknown = unknown, route = route,
+                    ah = route.kind == "ah" and route.key or nil }
+            end
         end
     end
-    return best
+    return best, not best and left or nil
 end
 FM.LevelLearnWay = LearnWay -- for the tests
 
@@ -133,8 +149,11 @@ end
 -- One candidate of a craft, or nil when it cannot level (no bands, no usable way, no price of its materials, a
 -- specialization or a crafting station missing, a spell focus in one place only: the Black Anvil, FRV-532, as the
 -- measured route left them out; a cooldown, FRV-922: one craft in hours or days levels nothing). row: the recipe's own
--- row of the marketplace's pass (its materials' prices)
-function FM.LevelCandidate(craft, row, nowMinutes)
+-- row of the marketplace's pass (its materials' prices). filters (FRV-1322, nil: none): { vendor, trainer, ah = false where
+-- that way to learn does not count, craftOver = false: no product over the character's level, learnOver = false: no way
+-- over it }, level = the character's (nil: not known, it limits nothing). Second result: what the filters alone left out,
+-- { lo, gray } = the skills it would give points at
+function FM.LevelCandidate(craft, row, nowMinutes, filters, level)
     if type(craft) ~= "table" or type(row) ~= "table" or craft.specNeed then return nil end
     if type(craft.focusPlaces) == "table" and next(craft.focusPlaces) ~= nil then return nil end
     if FM.RecipeCooldownData and FM.RecipeCooldownData(craft.spell) then return nil end
@@ -144,9 +163,13 @@ function FM.LevelCandidate(craft, row, nowMinutes)
     for _, s in ipairs(FM.CraftStations and FM.CraftStations(craft) or {}) do
         if not s.have then return nil end
     end
-    local way = LearnWay(craft)
-    if not way then return nil end
+    local way, left = LearnWay(craft, filters, level)
+    if not way then return nil, left and { lo = left, gray = gray } or nil end
     local key = craft.key
+    if filters and filters.craftOver == false and level then
+        local needs = FM.TradeSources and FM.TradeSources.ItemLevelReq and FM.TradeSources.ItemLevelReq(key)
+        if needs and needs > level then return nil, { lo = way.req, gray = gray } end -- (not known yet: it stays)
+    end
     local makes = FM.CraftYield(craft)
     local vendor = FM.VendorPays and FM.VendorPays(key) or nil
     local c = { key = key, craft = craft, row = row, yellow = yellow, gray = gray, learnAt = way.req,
@@ -220,14 +243,16 @@ local function Recipes(p)
     return crafts, rows
 end
 
--- The candidates of a character's profession at once (the tests; FM.LevelRoute reads them in slices)
-function FM.LevelCandidates(p, nowMinutes)
+-- The candidates of a character's profession at once, and what the filters left out (the tests; FM.LevelRoute reads them
+-- in slices)
+function FM.LevelCandidates(p, nowMinutes, filters, level)
     local crafts, rows = Recipes(p)
-    local out = {}
+    local out, leftOut = {}, {}
     for _, craft in ipairs(crafts) do
-        out[#out + 1] = FM.LevelCandidate(craft, rows[craft], nowMinutes) -- nil: nothing added
+        local c, left = FM.LevelCandidate(craft, rows[craft], nowMinutes, filters, level)
+        if c then out[#out + 1] = c else leftOut[#leftOut + 1] = left end -- nil: nothing added
     end
-    return out
+    return out, leftOut
 end
 
 ---------------------------------------------------------------- the route
@@ -449,19 +474,30 @@ local function RunParts(search, run)
     return parts
 end
 
--- The route of some stretches in order (neighbours of one recipe, and of gaps, joined): { from, to, mode, stretches,
+-- The route of some stretches in order (neighbours of one recipe, and of gaps, joined, but for a cut at each skill of
+-- search.cuts, the caps of the ranks still to train, FRV-1307): { from, to, mode, stretches,
 -- total = { materials, back, recipes, result, seconds, secondsEst, crafts, gaps }, bonus, vendorOnly }. A stretch: {
 -- from, to, gap, cand, key, craft, crafts, materials, back, sold (units on the AH), vendorUnits, recipe (its price, the
 -- first stretch of a recipe), learnUnknown, result, seconds, secondsEst (an estimate), chanceFrom, chanceTo }
 local function RouteOf(search, parts)
     local stretches = {}
-    for _, part in ipairs(parts) do
+    local function Add(from, to, c)
         local prev = stretches[#stretches]
-        if prev and prev.cand == part.c then
-            prev.to = part.to
+        if prev and prev.cand == c and not search.cuts[from] then
+            prev.to = to
         else
-            stretches[#stretches + 1] = { from = part.from, to = part.to, gap = part.c == nil or nil, cand = part.c }
+            stretches[#stretches + 1] = { from = from, to = to, gap = c == nil or nil, cand = c }
         end
+    end
+    for _, part in ipairs(parts) do
+        local from = part.from
+        for s = part.from + 1, part.to - 1 do
+            if search.cuts[s] then
+                Add(from, s, part.c)
+                from = s
+            end
+        end
+        Add(from, part.to, part.c)
     end
     local total = { materials = 0, back = 0, recipes = 0, result = 0, seconds = 0, crafts = 0, gaps = 0 }
     local sold = {}
@@ -630,14 +666,14 @@ end
 
 -- A search for the route of a mode over candidates from skill `from` to `target`; opts: mode (FM.LEVEL_MODES, Cheapest
 -- by default), vendorOnly, bonus (Working Overtime's), ends (Balanced: the Fastest and Cheapest routes of the same
--- inputs where known, { fastest, cheapest }; those it works out are added)
+-- inputs where known, { fastest, cheapest }; those it works out are added), cuts ({ [skill] = true }: RouteOf)
 function FM.LevelSearch(cands, from, target, opts)
     opts = opts or {}
     from = math_max(1, math_floor(tonumber(from) or 1))
     target = math_floor(tonumber(target) or FM.PROFESSION_MAX_SKILL)
     local mode = (RULES[opts.mode] or opts.mode == "balanced") and opts.mode or "cheapest"
     local search = { cands = cands, from = from, target = target, vendorOnly = opts.vendorOnly and true or false,
-        bonus = opts.bonus or 0, mode = mode, ends = opts.ends or {}, runs = 0, ran = 0 }
+        bonus = opts.bonus or 0, mode = mode, ends = opts.ends or {}, runs = 0, ran = 0, cuts = opts.cuts or {} }
     Ready(cands, from, target, search.bonus)
     return search
 end
@@ -702,27 +738,43 @@ end
 -- that runs: { mode, next = the recipe to read, search, since }
 local shown = { sig = nil, routes = {}, mode = nil, job = nil }
 
--- A mode's route when it is there, with the rank of Working Overtime its footer names (FM.LevelRoute gives routes out only
--- through here: the two Balanced starts from are kept before it is ready, FRV-630)
+-- A mode's route when it is there, with what every mode's has alike (FM.LevelRoute gives routes out only through here: the
+-- two Balanced starts from are kept before it is ready, FRV-630): the rank of Working Overtime its footer names, the
+-- profession's ranks still to train (FM.ProfessionRanksAhead) and what those cost together, what the filters left out
+-- (one { lo, gray } per recipe) and the character's level
 local function Kept(mode)
     local route = shown.routes[mode]
-    if route then route.rank = shown.rank end
+    if route then
+        route.rank, route.ranks, route.training = shown.rank, shown.ranks, shown.training
+        route.left, route.level = shown.left, shown.level
+    end
     return route
 end
+
+-- The filters as a part of a route's key
+local function FiltersKey(filters)
+    local parts = {}
+    for i, name in ipairs({ "vendor", "trainer", "ah", "craftOver", "learnOver" }) do
+        parts[i] = filters and filters[name] == false and "0" or "1"
+    end
+    return table_concat(parts)
+end
+FM.LevelFiltersKey = FiltersKey
 
 -- The route of a character's profession (p: an entry of FM.sources.profs) to a target skill in a mode (FM.LEVEL_MODES,
 -- Cheapest by default): the route when it is ready, else nil and "busy" while it is worked out in slices (the table is
 -- drawn again when it is ready). Every mode's route is kept until the marketplace's pass (which reads the recipes and the
--- skill), the profession, Target skill or Vendor only asked for change; Balanced keeps the two it starts from too. It
+-- skill), the profession, Target skill, a filter or Vendor only asked for change; Balanced keeps the two it starts from too. It
 -- computes whatever it is asked for: the list asks only for what Auto-refresh or Refresh let through (FRV-673,
--- ui/LevelUp.lua). there: only a route that is ready, no search starts (you cancelled it, FRV-1208)
-function FM.LevelRoute(p, target, vendorOnly, mode, there)
+-- ui/LevelUp.lua). there: only a route that is ready, no search starts (you cancelled it, FRV-1208). filters and level:
+-- FM.LevelCandidate's (FRV-1322); with learnOver false the route ends at the cap its level can train to
+function FM.LevelRoute(p, target, vendorOnly, mode, there, filters, level)
     if type(p) ~= "table" then return nil, "none" end
     local trade = FM.trade
     if type(trade) ~= "table" or trade.empty or trade.busy then return nil, "busy" end
     mode = mode or "cheapest"
-    local sig = table_concat({ tostring(p.char), tostring(p.name), tostring(p.skill), tostring(target),
-        vendorOnly and "1" or "0", tostring(trade) }, "|")
+    local sig = table_concat({ tostring(p.char), tostring(p.name), tostring(p.skill), tostring(p.max), tostring(target),
+        vendorOnly and "1" or "0", FiltersKey(filters), tostring(level), tostring(trade) }, "|")
     if there then return shown.sig == sig and Kept(mode) or nil, "stopped" end
     local cause = "inputs" -- what starts its search, for the loader (FRV-950): another mode, or as follows
     if shown.sig ~= sig then
@@ -730,7 +782,13 @@ function FM.LevelRoute(p, target, vendorOnly, mode, there)
         shown = { sig = sig, routes = {}, cands = {}, trade = trade }
         shown.bonus, shown.rank = FM.LevelBonus(p) -- Working Overtime's
         shown.crafts, shown.rows = Recipes(p)
-        shown.next = 1
+        shown.next, shown.left, shown.level = 1, {}, level
+        shown.ranks, shown.target = FM.ProfessionRanksAhead(p, target, level, filters and filters.learnOver == false)
+        shown.training, shown.cuts = 0, {}
+        for _, rank in ipairs(shown.ranks) do
+            shown.cuts[rank.at] = true
+            if not rank.stop then shown.training = shown.training + (rank.cost or 0) end
+        end
     end
     shown.mode = mode
     local kept = Kept(mode)
@@ -747,7 +805,8 @@ function FM.LevelRoute(p, target, vendorOnly, mode, there)
         while state.crafts and budget > 0 do
             local craft = state.crafts[state.next]
             if craft then
-                state.cands[#state.cands + 1] = FM.LevelCandidate(craft, state.rows[craft], trade.nowMinutes) -- the pass's time
+                local c, left = FM.LevelCandidate(craft, state.rows[craft], trade.nowMinutes, filters, level) -- the pass's time
+                if c then state.cands[#state.cands + 1] = c else state.left[#state.left + 1] = left end
                 state.next = state.next + 1
                 budget = budget - FM.LEVEL_RECIPE_STEPS
             else
@@ -755,8 +814,8 @@ function FM.LevelRoute(p, target, vendorOnly, mode, there)
             end
         end
         if not state.crafts and budget > 0 then
-            job.search = job.search or FM.LevelSearch(state.cands, p.skill, target, { mode = mode, vendorOnly = vendorOnly,
-                bonus = state.bonus, ends = state.routes })
+            job.search = job.search or FM.LevelSearch(state.cands, p.skill, state.target, { mode = mode,
+                vendorOnly = vendorOnly, bonus = state.bonus, ends = state.routes, cuts = state.cuts })
             if FM.LevelSearchStep(job.search, budget) then
                 state.routes[mode] = job.search.route
                 state.job = nil

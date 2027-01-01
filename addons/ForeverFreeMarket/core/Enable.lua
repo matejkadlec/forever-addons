@@ -61,7 +61,7 @@ FM.AUTO_TRIGGERS = {
         next = "a change of your recipes", why = { "recipes", "skill", "spec", "reputation", "legacy", "forget" }, settles = true,
         tip = "You learned a recipe or a specialization, your skill, a reputation or a Legacy perk changed, or you removed a character from the data. A layer change can count as one when the game reads your recipes again." },
     { id = "character", key = "tableAutoCharacter", label = "Level, gear and farming", why = { "level", "gear", "farm" }, tabs = true, noPlan = true,
-        tip = "Farm and Upgrades alone, while you look at them; the Picks plan stays.\n- Upgrades: your level went up, you put on other gear, or gear came into your bags or bank or left them\n- Farm: your level went up, you gathered a herb or a vein, finished a dungeon run, or killed something (at most every 10 minutes)\nUnticked: Refresh on that tab." },
+        tip = "Farm, Upgrades and Level up alone, while you look at them; the Picks plan stays.\n- Upgrades: your level went up, you put on other gear, or gear came into your bags or bank or left them\n- Farm: your level went up, you gathered a herb or a vein, finished a dungeon run, or killed something (at most every 10 minutes)\n- Level up: your level went up\nUnticked: Refresh on that tab." },
     { id = "late", key = "tableAutoLate", label = "Data loaded late", why = { "late", "questie" }, settles = true, tabs = true, noPlan = true,
         tip = "Data the numbers need was there only after they were made, mostly in the first minutes after a login: they are computed once more with it. The Picks plan stays.\n- Every tab: an item's data from the game (its vendor price, level or rarity)\n- Farm: Questie's mobs and drops" },
 }

@@ -612,3 +612,54 @@ H.test("filters dialog: the title, Restore defaults and the X fit side by side o
     H.eq(w.w >= need, true, "no overlap: " .. tostring(w.w) .. " against " .. need)
     H.eq(w.restore.w, w.restoreW, "the button as wide as measured")
 end)
+
+-- FRV-1322: Level up's own dialog: a heading with its three boxes, two of its set, and Vendor only, a setting off by default
+H.test("filters dialog: Level up has a set of its own, with Sell products to vendors only", function()
+    local FM, env, view = LoadMeasured()
+    local calls = {}
+    FM.TableFiltersChanged = function(setName)
+        calls[#calls + 1] = setName
+        FM.FiltersDialogSync(view.tab)
+    end
+    view.open, view.tab = true, "levelup"
+    H.eq(FM.FiltersInDialog("levelup"), true, "a Filters button")
+    FM.FiltersDialogSync("levelup")
+    local w, s = env.ForeverMarketFilters, FM.GetSettings()
+    H.eq(w.title:GetText(), "Level up filters", "its title")
+    H.same(Shown(env), { "levelFrom", "levelVendor", "levelTrainer", "levelAH", "levelCraftOver", "levelLearnOver", "levelVendorOnly" },
+        "its rows in order")
+    local edge = RowOf(env, "levelFrom").label.pt[4]
+    H.same({ RowOf(env, "levelVendor").label.pt[4], RowOf(env, "levelAH").label.pt[4], RowOf(env, "levelCraftOver").label.pt[4] },
+        { edge + 18, edge + 18, edge }, "the three under Recipes from")
+    local function Checked()
+        local out = {}
+        for i, key in ipairs({ "levelVendor", "levelTrainer", "levelAH", "levelCraftOver", "levelLearnOver", "levelVendorOnly" }) do
+            out[i] = RowOf(env, key).check.checked
+        end
+        return out
+    end
+    H.same(Checked(), { true, true, true, true, false, false }, "the defaults")
+    H.eq(Enabled(RowOf(env, "levelVendor")), true, "clickable")
+    local function Click(key, on)
+        local c = RowOf(env, key).check
+        c:SetChecked(on)
+        c.scripts.OnClick(c)
+    end
+    Click("levelVendorOnly", true)
+    H.same({ s.levelUpVendorOnly, calls[1] }, { true, "levelup" }, "saved where it was, the route follows")
+    Click("levelVendorOnly", false)
+    H.eq(s.levelUpVendorOnly, nil, "off: nothing saved")
+    Click("levelAH", false)
+    Click("levelLearnOver", true)
+    Click("levelVendorOnly", true)
+    H.same(Checked(), { true, true, false, true, true, true }, "changed")
+    calls = {}
+    H.eq(FM.FiltersRestoreDefaults("levelup"), 3, "Restore defaults: three values")
+    H.same({ calls, Checked(), s.levelUpVendorOnly or false }, { { "levelup" }, { true, true, true, true, false, false }, false }, "at once, one change")
+    -- the other dialogs show none of it
+    for _, tab in ipairs({ "learn", "picks", "latest", "farm" }) do
+        view.tab = tab
+        FM.FiltersDialogSync(tab)
+        for _, key in ipairs(Shown(env)) do H.eq(key:find("^level"), nil, tab .. ": " .. key) end
+    end
+end)
