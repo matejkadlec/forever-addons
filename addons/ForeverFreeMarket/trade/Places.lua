@@ -680,9 +680,11 @@ function FM.LearnMark(craft)
     return near.ways
 end
 
--- The NPCs of a way's kind, nearest first (FM.VendorsNear's form, an entry also with its route); nil for a way without one.
+-- The NPCs of a way's kind, nearest first (FM.VendorsNear's form, an entry also with its route); nil for a way without one to
+-- choose: the AH, and what drops a pattern (its route names the first mob).
 -- way: one of the craft's, or of the craft as it was before its sources were built again: then its kind counts
 function FM.LearnNear(craft, way)
+    if way.kind ~= "trainer" and way.kind ~= "vendor" then return nil end
     local ways = WaysOf(craft)
     local near = ways.near[way]
     for _, route in ipairs(not near and way.npc and ways.list or EMPTY) do

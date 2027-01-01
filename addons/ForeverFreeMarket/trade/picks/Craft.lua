@@ -725,7 +725,7 @@ local function EvaluateCraft(c, half, fewer)
         -- (at a vendor with your Bartering: "(43g, -5%)", FRV-477)
         steps[#steps + 1] = string_format("%s (%s%s) and learn it", l.ah
             and string_format("buy %s on the AH", Name(l.pattern)) or string_format("buy Blueprint: %s at %s", bp.name,
-            ShortWhere(l.where)), M(bp.price), l.paidIn and (", " .. l.paidIn) or not l.ah and FM.BarterSuffix
+            ShortWhere(l.where)), (l.route and l.route.approx and "~" or "") .. M(bp.price), l.paidIn and (", " .. l.paidIn) or not l.ah and FM.BarterSuffix
             and FM.BarterSuffix(l) or "")
     end
     if st.made[1] then pick.stationsMade = st.made end -- (from its Blueprint, or by its learned recipe, FRV-740)
@@ -798,7 +798,7 @@ local function EvaluateCraft(c, half, fewer)
         list[#list + 1] = { "l", "Where", c.where }
         -- a way that needs a standing you lack, taken with "Over reputation level" checked (FRV-325): in red
         if c.repNeed then list[#list + 1] = { "l", "Reputation", "|cFFFF5555" .. FM.RepNeedText(c.repNeed) .. "|r" } end
-        list[#list + 1] = { "l", "Price", M(c.learnCost) .. (c.paidIn and (" (" .. c.paidIn .. ")") or "") }
+        list[#list + 1] = { "l", "Price", (c.route and c.route.approx and "~" or "") .. M(c.learnCost) .. (c.paidIn and (" (" .. c.paidIn .. ")") or "") }
         -- another character's recipe (FRV-12): who learns it, at its skill and level
         local who = FM.CraftOtherChar(row.craft)
         if who then list[#list + 1] = { "l", "Who", FM.CraftCharLabel(row.craft) } end
