@@ -15,6 +15,7 @@
 --   * Learn (FRV-1306): Ctrl+click on a Level up stretch queues its crafts, rounded up, the materials you craft for them
 --     first; a recipe of Recipes asks how many items to make. A second click sets that stretch's number, a recipe in two
 --     stretches gets the sum, also after a /reload. Without Forever Craft Queue the click opens the recipe
+--   * a material crafted for a stretch is the stretch's, not that of a pick queued after it (FRV-1308)
 --   * the row menu's Add plan to queue right under Freeze this plan does the same (FRV-651), greyed with the reason when
 --     the click would queue nothing
 --   * Forever Craft Queue not installed, not enabled in the AddOns list, or too old for its API: the click says which in
@@ -588,6 +589,104 @@ H.test("learn queue: the materials crafted for one stretch are not free for the 
     -- its own stretch again: what was made for it is there
     w.Click(Stretch(w, M.VEST, 104, 110, 6), true)
     H.eq(w.q.Rows(), CURED .. " x15, " .. VEST .. " x11", "nothing more for the first one")
+end)
+
+H.test("learn queue: what was crafted for a stretch is not the pick's queued after it (FRV-1308)", function()
+    -- a stretch of 10 vests, its 30 leather crafted, no vest yet
+    local function Crafted(belt)
+        local w = Load()
+        w.at = w.FM.trade.pickAt
+        if belt then w.Pick(M.BELT).mats[M.CURED] = belt end
+        -- (the plan's vests, not clicked, would take the leather first)
+        for i = #w.FM.trade.picks, 1, -1 do
+            if belt and w.FM.trade.picks[i].key == M.VEST then table.remove(w.FM.trade.picks, i) end
+        end
+        for _, r in ipairs(belt and w.FM.sources.byKey[M.BELT].reagents or {}) do r.key = M.CURED end
+        w.env.clock = w.at + 30
+        Learn(w, "levelup")
+        w.Click(Stretch(w, M.VEST, 100, 110, 10), true)
+        w.Crafted(M.CURED, 30)
+        w.held = 30
+        w.FM.Owned = function(key) return key == M.CURED and w.held or 0 end
+        w.q.ns.RemoveRow(w.q.ns.Queue(), 1)
+        w.env.clock = w.at + 120
+        w.FM.TableSelectTab("picks")
+        return w
+    end
+    local w = Crafted()
+    w.Click(M.VEST, true)
+    H.eq(w.q.Rows(), CURED .. " x90, " .. VEST .. " x40", "the pick of the same recipe: its 90, the stretch keeps its 30")
+    w.Click(M.VEST, true)
+    H.eq(w.q.Rows(), CURED .. " x90, " .. VEST .. " x40", "a second click changes nothing")
+    -- what is crafted from then on is the pick's, also over a /reload
+    w.env.clock = w.at + 180
+    table.insert(w.FM.R().crafts, string.format("%d,%s,20,20,%s,%s,", w.at + 150, M.CURED, w.FM.PlayerName(), M.CURED))
+    w.held = 50
+    w.Click(M.VEST, true)
+    H.eq(w.q.Rows(), CURED .. " x70, " .. VEST .. " x40", "20 of its 90 made")
+    -- the stretch's row clicked again takes its leather over
+    Learn(w, "levelup")
+    w.Click(Stretch(w, M.VEST, 100, 110, 10), true)
+    w.Click(Stretch(w, M.VEST, 100, 110, 10), true)
+    H.eq(w.q.Rows(), CURED .. " x70, " .. VEST .. " x40", "the stretch again: the same")
+    -- broken saved data of what was crafted is left out, the rest stays
+    w.FM.R().queueAsked[w.FM.PlayerName()].list[1].c = { [M.CURED] = { 5 }, x = 1 }
+    w.Click(Stretch(w, M.VEST, 100, 110, 10), true)
+    H.eq(#w.FM.R().queueAsked[w.FM.PlayerName()].list, 1, "no error")
+    -- a pick of another recipe that takes the leather: 40 belts of 2, all crafted
+    w = Crafted({ craft = 80 })
+    w.Click(M.BELT, true)
+    H.eq(w.q.Rows(), VEST .. " x10, " .. CURED .. " x80, " .. BELT .. " x40", "another recipe's pick: its 80")
+    -- 30 of them bought: the stretch's leather is not the pick's made, nor the bought ones twice
+    w = Crafted({ craft = 50, ah = 30 })
+    w.held = 60
+    w.Click(M.BELT, true)
+    H.eq(w.q.Rows(), VEST .. " x10, " .. CURED .. " x50, " .. BELT .. " x40", "the 50 its plan crafts")
+    Learn(w, "levelup")
+    w.Click(Stretch(w, M.VEST, 100, 110, 10), true)
+    w.FM.TableSelectTab("picks")
+    w.Click(M.BELT, true)
+    H.eq(w.q.Rows(), VEST .. " x10, " .. CURED .. " x50, " .. BELT .. " x40", "also after its stretch is clicked again")
+    -- a plan made since counts the stretch's leather as yours
+    w = Crafted()
+    w.FM.RequestPass("refresh")
+    M.Settle(w.FM, w.env)
+    H.eq(w.Pick(M.VEST).mats[M.CURED].stock, 30, "its plan uses the 30")
+    w.Click(M.VEST, true)
+    H.eq(w.q.Rows(), CURED .. " x90, " .. VEST .. " x40", "they are crafted again for it")
+    w = Crafted()
+    w.Pick(M.VEST).runs, w.Pick(M.VEST).target, w.Pick(M.VEST).planAt = 10, 10, w.at + 90
+    w.Pick(M.VEST).mats[M.CURED] = { stock = 30 }
+    w.Click(M.VEST, true)
+    H.eq(w.q.Rows(), CURED .. " x30, " .. VEST .. " x20", "also when the plan crafts none")
+    w = Crafted()
+    w.Pick(M.VEST).runs, w.Pick(M.VEST).target, w.Pick(M.VEST).planAt = 10, 10, w.at + 90
+    w.Pick(M.VEST).mats[M.CURED] = { stock = 30 }
+    table.insert(w.FM.trade.picks, { key = M.CURED, kind = "craft", runs = 7, target = 7, since = w.at + 90, planAt = w.at + 90 })
+    w.Click(M.VEST, true)
+    w.Click(M.VEST, true)
+    H.eq(w.q.Rows(), CURED .. " x30, " .. VEST .. " x20", "a pick of the leather that was never clicked stays out")
+    -- 4 of the stretch's vests made, then its row clicked again: the 12 leather in them are still no pick's
+    w = Crafted({ craft = 50, ah = 30 })
+    w.Crafted(M.VEST, 4)
+    w.held = 48
+    Learn(w, "levelup")
+    w.Click(Stretch(w, M.VEST, 104, 110, 6), true)
+    w.FM.TableSelectTab("picks")
+    w.Click(M.BELT, true)
+    H.eq(w.q.Rows(), VEST .. " x6, " .. CURED .. " x50, " .. BELT .. " x40", "the 50 the belts' plan crafts")
+    -- replaced by a shorter stretch: the leather it does not use is free
+    w = Crafted()
+    Learn(w, "levelup")
+    w.Click(Stretch(w, M.VEST, 100, 110, 5), true)
+    w.FM.TableSelectTab("picks")
+    w.Click(M.VEST, true)
+    H.eq(w.q.Rows(), CURED .. " x75, " .. VEST .. " x35", "15 of the 30 are the pick's")
+    -- the stretch's row removed: its leather is free
+    w = Crafted()
+    w.q.ns.ClearQueue()
+    w.Click(M.VEST, true)
+    H.eq(w.q.Rows(), CURED .. " x60, " .. VEST .. " x30", "the pick uses it then")
 end)
 
 H.test("learn queue: a recipe of Recipes asks how many items to make", function()

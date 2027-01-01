@@ -123,28 +123,57 @@ local function CraftPicks()
     return list
 end
 
+-- The units of yours that what Learn's clicks asked for keeps of an item, and how many of them were crafted for it
+local function KeptForList(list, key)
+    local kept, made = 0, 0
+    for _, e in ipairs(list) do
+        local own, units = e.h[key] or 0, 0
+        for _, c in ipairs(e.c and e.c[key] or {}) do units = units + c.n end
+        kept, made = kept + own, made + math_min(own, units)
+    end
+    return kept, made
+end
+
+-- The units of an item crafted since a pick's plan that were crafted for what Learn's clicks asked for (e.c): no pick's
+local function MadeForList(list, key, since)
+    local units = 0
+    for _, e in ipairs(list) do
+        for _, c in ipairs(e.c and e.c[key] or {}) do
+            -- (a plan made in between: only the crafts after it, up to that click)
+            units = units + math_min(c.n, math_max(0, FM.CraftedSince(key, since) - FM.CraftedSince(key, c.t + 1)))
+        end
+    end
+    return units
+end
+
 -- The units of a crafted material each pick still needs made: pick -> units. What its plan crafts of it, less what you
 -- crafted of it since, shared among the picks in their order. A pick whose number you changed midway has a plan for the
--- crafts left only: there what its crafts left take beyond what you hold and what it gets elsewhere counts when that is more
-local function MaterialLeft(key, picks)
+-- crafts left only: there what its crafts left take beyond what you hold and what it gets elsewhere counts when that is more.
+-- list: what Learn's clicks asked for. What was crafted for it and what it keeps of yours is not the picks' (FRV-1308), also
+-- when a plan made since counts it as units you have: those are crafted again
+local function MaterialLeft(key, picks, list)
     local left, crafted, held = {}, {}, nil
+    local kept, again = KeptForList(list, key)
+    if again > 0 and not RecipeOf(key) then again = 0 end
     for _, p in ipairs(picks) do
         local m = type(p.mats) == "table" and p.mats[key]
         local planned = type(m) == "table" and tonumber(m.craft) or 0
-        local runs = planned > 0 and RunsLeft(p) or 0
+        local most = planned + (type(m) == "table" and math_min(tonumber(m.stock) or 0, again) or 0)
+        local runs = most > 0 and RunsLeft(p) or 0
         if runs > 0 then
             local since = tonumber(p.planAt) or tonumber(p.since)
             local made = since and FM.CraftedSince and FM.CraftedSince(key, since, nil, nil, p.char) or 0
+            if made > 0 and (not p.char or p.char == FM.PlayerName()) then made = made - MadeForList(list, key, since) end
             -- what the picks before it took of the crafts since its own plan
             for _, c in ipairs(crafted) do made = made - c end
             made = math_min(planned, math_max(0, made))
             crafted[#crafted + 1] = made
-            held = held or tonumber((FM.Owned and FM.Owned(key))) or 0
+            held = held or math_max(0, (tonumber((FM.Owned and FM.Owned(key))) or 0) - kept)
             local need = runs * PerCraft(FM.sources and FM.sources.byKey and FM.sources.byKey[p.key], key)
             local own = math_min(held, need)
             held = held - own
             local short = need - own - (m.mail or 0) - (m.chars or 0) - (m.ah or 0) - (m.vendor or 0)
-            local units = math_max(planned - made, math_min(planned, short))
+            local units = math_max(planned - made, math_min(most, short))
             if need > 0 then units = math_min(units, need) end
             left[p] = math_max(0, units)
         end
@@ -158,7 +187,7 @@ end
 --   list = the route's stretches by their skill, then the numbers you typed: { k = the item, s = its recipe, n = crafts left,
 --     y = units one makes, a and b = the skill its stretch goes from and to (nil: a number you typed), m = { [material] = { n =
 --     units left to craft on the way, y = units a craft takes } }, h = { [material] = units of yours it uses, those
---     crafted for it too } }
+--     crafted for it too }, c = { [material] = { { t, n }, ... } }, of those the units crafted for it: n found by the click at t }
 --   from = { [item] = { t, c, p } }, what the list's numbers count from: c = the units of it crafted since t, p = the units
 --     the queued picks had left of it. What was crafted after that is the picks' first, then the list's in its order
 --   picks = { [item] = true }, the queued picks, which a /reload would forget
@@ -176,7 +205,7 @@ local function PicksLeft(ctx, key)
     for _, p in ipairs(ctx.picks) do
         if p.key == key and ctx.queued[p] then own = own + RunsLeft(p) end
     end
-    for p, n in pairs(MaterialLeft(key, ctx.picks)) do
+    for p, n in pairs(MaterialLeft(key, ctx.picks, ctx.list)) do
         if ctx.queued[p] then units = units + n end
     end
     return own, units
@@ -231,6 +260,11 @@ local function Settle(ctx)
             for key, units in pairs(e.h) do e.h[key] = math_ceil(units * left / e.n - 1e-9) end
             for key, m in pairs(e.m) do
                 m.n = mats[e][key]
+                if crafted[e][key] > 0 then
+                    e.c = e.c or {}
+                    e.c[key] = e.c[key] or {}
+                    table_insert(e.c[key], { t = now, n = crafted[e][key] })
+                end
                 -- what was crafted for the crafts left is yours now, and theirs
                 local held = math_min((e.h[key] or 0) + crafted[e][key], left * m.y - m.n)
                 e.h[key] = held > 0 and held or nil
@@ -270,6 +304,8 @@ local function QueuedPicks(ctx, pick)
     for _, e in ipairs(ctx.list) do
         learn[e.k] = true
         for key in pairs(e.m) do learn[key] = true end
+        -- (crafted already: a pick's plan that counts on those units has them crafted again)
+        for key in pairs(e.c or {}) do learn[key] = true end
     end
     for _, p in ipairs(ctx.picks) do
         local c = p ~= pick and RecipeOf(p.key)
@@ -297,6 +333,18 @@ local function IsEntry(e)
     return true
 end
 
+-- Drops what is broken of an entry's crafted units (none in an entry saved before 1.275.1)
+local function CheckCrafted(e)
+    if type(e.c) ~= "table" then e.c = nil end
+    for key, list in pairs(e.c or {}) do
+        local ok = type(list) == "table"
+        for _, c in ipairs(ok and list or {}) do
+            ok = ok and type(c) == "table" and type(c.t) == "number" and type(c.n) == "number"
+        end
+        if not ok then e.c[key] = nil end
+    end
+end
+
 -- What a click works with: the queue's API, the plan's picks and which of them are queued, and what Learn's clicks asked
 -- for, settled. pick: the one being queued now
 local function Open(api, pick)
@@ -311,7 +359,7 @@ local function Open(api, pick)
     end
     all.queueAsked[me] = saved
     for i = #saved.list, 1, -1 do
-        if not IsEntry(saved.list[i]) then table_remove(saved.list, i) end
+        if IsEntry(saved.list[i]) then CheckCrafted(saved.list[i]) else table_remove(saved.list, i) end
     end
     for key, f in pairs(saved.from) do
         if type(f) ~= "table" or type(f.t) ~= "number" or type(f.c) ~= "number" or type(f.p) ~= "number" then saved.from[key] = nil end
@@ -384,6 +432,31 @@ local function PlanMaterials(entry, craft, kept)
         if held > 0 then entry.h[key] = held end
     end
     return nil
+end
+
+-- An entry that replaces others takes over what was crafted for them, the units used already too; those you still have and
+-- it does not use are free
+local function TakeOver(entry, replaced)
+    local all = {}
+    for _, e in ipairs(replaced) do
+        for key, list in pairs(e.c or {}) do
+            all[key] = all[key] or {}
+            for _, c in ipairs(list) do table_insert(all[key], { t = c.t, n = c.n }) end
+        end
+    end
+    for key, list in pairs(all) do
+        local _, held = KeptForList(replaced, key)
+        local free = math_max(0, held - (entry.h[key] or 0))
+        for i = #list, 1, -1 do
+            local n = math_min(list[i].n, free)
+            list[i].n, free = list[i].n - n, free - n
+            if list[i].n <= 0 then table_remove(list, i) end
+        end
+        if list[1] then
+            entry.c = entry.c or {}
+            entry.c[key] = list
+        end
+    end
 end
 
 -- The crafts wanted of a recipe: what Learn's clicks asked for, the queued picks' own and what both need of it as a material
@@ -521,7 +594,9 @@ function FM.QueuePick(pick, beforeID)
     added[pick.key] = true
     local keys = {}
     for key, n in pairs(type(pick.mats) == "table" and pick.mats or {}) do
-        if type(n) == "table" and (tonumber(n.craft) or 0) > 0 then keys[#keys + 1] = key end
+        if type(n) == "table" and ((tonumber(n.craft) or 0) > 0 or (MaterialLeft(key, ctx.picks, ctx.list)[pick] or 0) > 0) then
+            keys[#keys + 1] = key
+        end
     end
     QueueMaterials(ctx, name, craft, keys)
     local linked = {}
@@ -578,16 +653,17 @@ local function QueueCrafts(craft, runs, stretch)
     local key = craft.key
     local name = FM.GetName(key)
     local ctx = Open(Queue())
-    local list, before = ctx.list, {}
+    local list, before, replaced = ctx.list, {}, {}
     for i = #list, 1, -1 do
         local e = list[i]
         before[i] = e
         local same = not stretch and not e.a or stretch and e.a and e.a < stretch.to and stretch.from < e.b
-        if e.s == craft.spell and same then table_remove(list, i) end
+        if e.s == craft.spell and same then replaced[#replaced + 1] = table_remove(list, i) end
     end
     local entry = { k = key, s = craft.spell, n = runs, y = math_max(1, tonumber(craft.makes) or 1),
         a = stretch and stretch.from, b = stretch and stretch.to, m = {}, h = {} }
     local unknown = PlanMaterials(entry, craft, AskedKept(ctx))
+    TakeOver(entry, replaced)
     list[#list + 1] = entry
     table_sort(list, ByRoute)
     local count = Wanted(ctx, key, craft)
