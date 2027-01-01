@@ -450,6 +450,7 @@ end
 local function Build(pause)
     local me = FM.PlayerName()
     local chars = FM.CraftCharacters and FM.CraftCharacters() or { { key = me, name = me, current = true } }
+    local others = FM.OtherCharsOn and FM.OtherCharsOn() or false -- whether chars holds them (FM.WhoCrafts)
     local mySpecs = FM.SettledSpecs()
     local charRecipes, profs, profNames, unread = {}, {}, {}, {}
     for _, c in ipairs(chars) do
@@ -801,7 +802,7 @@ local function Build(pause)
 
     pause()
     local out = OnePerProduct(chars, perChar)
-    out.met = met -- the trainers you opened (FRV-1321)
+    out.met, out.others = met, others -- met: the trainers you opened (FRV-1321)
     out.vendors, out.opened, out.profs, out.unread, out.me, out.specs = vendors, opened, profs, unread, me, mySpecs
     return out
 end

@@ -303,7 +303,7 @@ GUIDE.clicks = {
     { id = "upgrade.tryOn", section = "rows", where = "An Upgrades row", action = "upgrade.tryOn", hint = "try it on",
         tabs = { "upgrades" }, text = "Shows it in the Dressing Room." },
     { id = "upgrade.compare", section = "rows", where = "An Upgrades row", keys = "Shift held", tabs = { "upgrades" },
-        text = "Shows the item you wear beside the tooltip." },
+        text = "Shows the item you wear beside the tooltip, and names every character of yours that can craft or learn the item." },
     { id = "buy.select", section = "rows", where = "A row of Buying", keys = "LMB", click = "BUTTON1", hint = "select it: its listings on the right, the bar under them",
         tabs = { "buy" }, text = "Selects the row for the listings panel and the bar; at the Auction House its price is checked, unless it was within the last minute." },
     { id = "sell.select", section = "rows", where = "A row of Selling", keys = "LMB", click = "BUTTON1", hint = "select it for the post bar",

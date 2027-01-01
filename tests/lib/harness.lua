@@ -109,6 +109,7 @@ local FOLLOWS = { ["addons/ForeverFreeMarket"] = { ["core/Core.lua"] = "core/Def
     ["scan/OwnedList.lua"] = "scan/OpenCancels.lua",
     ["scan/OpenCancels.lua"] = "scan/AnsweredLog.lua",
     ["scan/worth/Held.lua"] = "scan/WorthTimes.lua",
+    ["ui/Upgrades.lua"] = "ui/CraftedLine.lua",
     ["ui/Filters.lua"] = "ui/RowFilters.lua",
     ["ui/RowTips.lua"] = "ui/MaterialTips.lua",
     ["ui/MaterialTips.lua"] = "ui/PickTips.lua",

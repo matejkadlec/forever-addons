@@ -1,5 +1,9 @@
 # Changelog: Forever Free Market
 
+## 1.285.1
+
+- **Upgrades, who can make it:** the tooltip of a crafted item says which of your characters can craft it or can learn to now: "Crafted · Elfiehu (+1) can craft it, Shapri can learn it". Hold Shift to see every name. Gear on Favorites and Ignored says it too
+
 ## 1.284.3
 
 - **Items no longer costs a short hitch in the background:** some seconds after a login, after a deep scan and at the end of a Data Feed import, its list of items is now made over many frames instead of in one

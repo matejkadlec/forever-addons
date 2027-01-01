@@ -937,7 +937,7 @@ function FM.UpgradeTooltipLines(tip, row, withTitle)
         end
         tip:AddLine((icon and ("|T" .. icon .. ":16:16|t ") or "") .. QualityHex(RowQuality(row)) .. RowName(row) .. "|r")
     end
-    tip:AddLine(" ")
+    FM.UpgradeLinesHead(tip, row, withTitle) -- a blank line, then who of your characters can craft it (ui/CraftedLine.lua)
     if row.notListed then
         Line(tip, "Price", GREY .. "not listed in the latest snapshot|r")
     end -- a listed item's price: the Price column's (FRV-551)
