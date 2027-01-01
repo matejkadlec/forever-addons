@@ -57,11 +57,16 @@ local function Unselect()
     UpdateBar()
 end
 
+-- The clock of Tick (below)
+local clock = CreateFrame("Frame")
+clock:Hide()
+
 FM.On("AUCTION_HOUSE_CLOSED", Unselect) -- (a post on its way goes on: the bags tell)
 
 FM.On("AUCTION_HOUSE_SHOW", function()
     FM.SellNoteVisit()
     Unselect()
+    clock:Show()
 end)
 
 for _, event in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "PLAYER_MONEY" }) do
@@ -85,13 +90,14 @@ local function Tick()
 end
 FM.SellTick = Tick -- for the tests
 
+-- It runs while the AH is open, and after its close until the bags told of the last post on its way (FRV-1221)
 local elapsed = 0
-local clock = CreateFrame("Frame")
-clock:SetScript("OnUpdate", function(_, dt)
+clock:SetScript("OnUpdate", function(self, dt)
     elapsed = elapsed + dt
     if elapsed < 1 then return end
     elapsed = 0
     Tick()
+    if not FM.ahOpen and not FM.SellSentWaits() then self:Hide() end
 end)
 
 ---------------------------------------------------------------- the AH's Sell page

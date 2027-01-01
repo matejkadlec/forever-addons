@@ -278,6 +278,11 @@ function FM.SellAskTouched()
     FM.SearchRequest(h.key, kind, "sell", true, told, true, bonus)
 end
 
+-- Whether a post is not forgotten yet
+function FM.SellSentWaits()
+    return T.sent[1] ~= nil
+end
+
 -- Once a second (Events.lua): a post whose units are still in the bags after its time
 function FM.SellSentTick()
     FM.SellAskTouched()

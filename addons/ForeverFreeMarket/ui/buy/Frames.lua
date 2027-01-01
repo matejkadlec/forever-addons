@@ -920,7 +920,7 @@ function FM.BuyShow(f, on)
         if on then
             c.leftOnly:SetChecked(Settings().buyLeftOnly ~= false)
             if c.leftOnly.Fit then c.leftOnly.Fit() end
-            if c.list.GenerateMenu then c.list:GenerateMenu() end
+            FM.MenuFollow(c.list)
             ShowFilter(f)
         end
     end

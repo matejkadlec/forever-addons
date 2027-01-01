@@ -369,6 +369,40 @@ function FM.TableTipHook(frame, show, kind)
     frame:HookScript("OnLeave", TipLeave)
 end
 
+-- Stands in for the root of a dropdown's menu, and for its entries: notes what it is given, whether an entry is selected
+-- included, and makes none
+local noted
+local Noted = setmetatable({}, { __index = function(self, name)
+    if type(name) ~= "string" or not name:find("^%u") then return nil end
+    return function(_, text, isSelected, _, data)
+        noted[#noted + 1] = name
+        for _, what in ipairs({ text or false, data == nil and "" or data }) do
+            if type(what) ~= "function" then noted[#noted + 1] = tostring(what) end
+        end
+        if (name == "CreateRadio" or name == "CreateCheckbox") and isSelected(data) then noted[#noted + 1] = "on" end
+        return self
+    end
+end })
+
+-- A dropdown drawn: Blizzard's menu is made again, which also writes the button's text, only when an entry, the selection or
+-- that text is another one than at the last draw, whoever changed it (FRV-1218). The dropdown's own functions tell, as they
+-- tell the menu itself; a menu the player opens is made anew by Blizzard's code anyway
+function FM.MenuFollow(dd)
+    if not dd.GenerateMenu then return end
+    local shows
+    if dd.menuGenerator then -- (Blizzard's SetupMenu keeps it there, SetSelectionText the other)
+        noted = {}
+        local ok = pcall(function()
+            dd.menuGenerator(dd, Noted)
+            noted[#noted + 1] = dd.selectionFunc and tostring(dd.selectionFunc()) or nil
+        end)
+        shows = ok and table.concat(noted, "\n") or nil
+    end
+    if shows and dd.menuShows == shows then return end
+    dd.menuShows = shows
+    dd:GenerateMenu()
+end
+
 -- The element means something else now: the tooltip under a resting mouse is made again, or goes (FRV-1232)
 function FM.TableTipAgain(frame)
     if tipOwner ~= frame then return end
@@ -1058,8 +1092,8 @@ local function Refresh(w)
             if not typing then ShowMoney(row, set[key]) end
         elseif row.pair then
             if row.on then ShowPair(row) end -- only on its own tab
-        elseif row.dropdown and row.dropdown.GenerateMenu and row.dropdown:IsShown() then
-            row.dropdown:GenerateMenu() -- the selection text of the set shown
+        elseif row.dropdown and row.dropdown:IsShown() then
+            FM.MenuFollow(row.dropdown) -- the selection text of the set shown
         end
         local used = row.use and settings[row.opt.use] == true
         if row.use then row.use:SetChecked(used) end

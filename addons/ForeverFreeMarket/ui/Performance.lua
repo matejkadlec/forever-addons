@@ -380,7 +380,7 @@ local function Render()
     FM.ChartShowMode(p.modes, mode)
     -- all your characters or one of them (FRV-231): the dropdown shows the choice, its list the characters known now
     local who = FM.PerfWho()
-    if p.who.GenerateMenu then p.who:GenerateMenu() end
+    FM.MenuFollow(p.who)
     p.own:SetChecked(FM.PerfIgnoreOwn())
     local view = FM.PerfView()
     FM.ChartShowMode(p.views, view)

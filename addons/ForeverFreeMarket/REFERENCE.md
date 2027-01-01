@@ -6257,7 +6257,8 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
 * **Clicks:** a click selects the row (its listings, the bar), Shift+click links the item, Ctrl+Alt+click keeps its tooltip
   open, right-click the menu; a click on a line of the listings panel: see there
 * **The search queue** (scan/SearchQueue.lua) since 1.148: the Sell tab, Undercut scan and the Buy tab ask through
-  one short list, never an item twice, since 1.186 (FRV-728) also the live check of flips. It has two classes:
+  one short list, never an item twice, since 1.186 (FRV-728) also the live check of flips. It works only while a request
+  waits, is on its way or is read (1.283.2, FRV-1221). It has two classes:
   * **Asked**, the price somebody waits for: the selected row of Buying and of Selling, Refresh, the check after a purchase. The newest goes first and replaces its tab's older one
   * **Background**: Check all of the Buy tab, Undercut scan, the live check of flips. First in first out, at most 8, only
     while no asked one waits, and never on the bar of Buy or Sell: each bar tells its own tab's check only
@@ -6591,7 +6592,8 @@ Blizzard's own Auctions tab is the reference (1.88.1, the maintainer's in-game t
   the tooltip, a column Total until 1.217) | **Undercut** | **Ahead** | **Lowest** | **Profit** | **Cancel** (1.88, a ban icon in each running row, see Cancelling
   below)
   * **Time left** counts down from the seconds left the AH gave at the read (an auction posted since: its post time
-    plus its length, 2/8/24h), redrawn every 30 seconds; "?" when the AH gave none. An ended auction shows only what is
+    plus its length, 2/8/24h), redrawn every 30 seconds; "?" when the AH gave none. The rows themselves are made again only
+    when something they say changed, and once a minute (1.283.2, FRV-1221, `ui/AuctionsKept.lua`). An ended auction shows only what is
     known, never a guess:
     * **Sold** (the whole row green, as in Auctionator's Auctions tab): the AH lists it sold, a read found it gone
       before it could run out, a part of it was bought, or the AH told you it sold (the chat line "A buyer has been
@@ -6690,7 +6692,8 @@ come back by mail; a new listing pays a new deposit. Only the idea of Auctionato
   is left. A row whose Yes is older it leaves alone, since the others may be gone and a cancel costs the deposit: the button
   counts those apart, "Cancel undercut (2, 1 old)", its tooltip and the chat say "1 older than 5 minutes: scan first."
   Undercut scan makes them count again; the row's own ban icon cancels one whatever its age.
-  The button counts exactly these: rows on their way, cancelled ones and those a search in the table hides are not in the
+  The button counts from the rows kept since the last change; a click makes them anew first and takes its auction from
+  those (1.283.2, FRV-1221). The button counts exactly these: rows on their way, cancelled ones and those a search in the table hides are not in the
   number (with a search on its tooltip says so), nor are those whose Undercut is "?"; with none chat says why. A bid on it asks once more, as above. Sort by the
   Cancel column to see them first
 * **When you open the AH** (1.227.2, FRV-1007) the ban icons and Cancel undercut stay grey while your auctions are read and

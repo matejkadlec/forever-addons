@@ -1,8 +1,11 @@
 # Changelog: Forever Free Market
 
-## 1.283.1
+## 1.283.2
 
-- Internal: when the rows of the Cancelling tab are made again has a file of its own
+- **Cancelling no longer costs a short hitch every second:** while nothing about your auctions changes, the tab works out nothing again. What Cancel undercut cancels is still looked up at your click
+- The marketplace window opens faster, and each of its redraws does less
+- With the Auction House closed, Selling, Cancelling and the price checks do nothing in the background any more
+- Closing the Auction House while Undercut scan runs no longer costs a short hitch. The scan button's tooltip then says how many items were checked, without the number of undercut auctions
 
 ## 1.283.0
 

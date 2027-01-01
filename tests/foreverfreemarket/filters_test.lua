@@ -454,6 +454,41 @@ H.test("filters dialog: Skill up's dropdown lists Gray to Orange and a choice ap
     H.eq(FM.FilterSet("latest").skillUp, 0, "Craft keeps its own")
 end)
 
+H.test("a dropdown's menu is made again only when an entry, the selection or the button's text changed (FRV-1218)", function()
+    local FM = Load()
+    local made, text = 0, "Mine"
+    local entries, on = { "Gray", "Green" }, 1
+    local dd = { GenerateMenu = function() made = made + 1 end }
+    dd.menuGenerator = function(_, root)
+        if root.SetScrollMode then root:SetScrollMode(400) end
+        for i, entry in ipairs(entries) do
+            local radio = root:CreateRadio(entry, function(value) return value == on end, function() error("never called") end, i)
+            if radio and radio.SetTooltip then radio:SetTooltip(function() end) end
+        end
+        root:CreateButton("Forget"):CreateTitle("Sure?")
+    end
+    dd.selectionFunc = function() return text end
+    local function Made()
+        local before = made
+        FM.MenuFollow(dd)
+        return made - before
+    end
+    H.same({ Made(), Made(), Made() }, { 1, 0, 0 }, "made once")
+    on = 2 -- a setting changed elsewhere
+    H.same({ Made(), Made() }, { 1, 0 }, "another selection")
+    entries = { "Gray", "Green", "Yellow" }
+    H.same({ Made(), Made() }, { 1, 0 }, "one entry more")
+    entries[3] = "Orange"
+    H.same({ Made(), Made() }, { 1, 0 }, "an entry's text")
+    text = "Theirs"
+    H.same({ Made(), Made() }, { 1, 0 }, "the button's own text")
+    -- a menu that cannot be told beforehand is made each time, as before
+    dd.menuGenerator = function() error("unknown") end
+    H.same({ Made(), Made() }, { 1, 1 }, "in doubt made again")
+    dd.GenerateMenu = nil
+    FM.MenuFollow(dd) -- (a client without it)
+end)
+
 -- FRV-326: the main filters of Craft, Learn and Flip sit in the table's filter row, right of Rarities in their order;
 -- the same keys and sets as the dialog, a change applies at once to the tab shown; a tab without them shows none
 local function FilterRow(FM, env)

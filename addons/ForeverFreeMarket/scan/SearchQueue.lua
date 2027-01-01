@@ -927,9 +927,14 @@ local function Tick()
     if i then SendRequest(i) end
 end
 
+-- The ticker, from a request (FM.SearchRequest) until none waits, is on its way or is read: only those come back into the list
 local function SafeTick()
     local ok, err = pcall(Tick)
     if not ok and geterrorhandler then geterrorhandler()(err) end
+    if Q.ticker and not (Q.requests[1] or Q.waiting or next(Q.reading)) then
+        Q.ticker:Cancel()
+        Q.ticker = nil
+    end
 end
 
 T.Wake(Q, SafeTick)

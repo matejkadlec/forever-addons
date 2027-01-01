@@ -1188,6 +1188,7 @@ H.test("upgrades tab: the Spec dropdown names the spec only, a custom scale in f
     -- the widgets: Upgrade, BIS, BCS, no Owned (ui/Filters.lua's number box is not loaded here)
     FM.NumberBox = FM.NumberBox or function() return env.CreateFrame() end
     FM.TableTipHook = FM.TableTipHook or function() end
+    FM.MenuFollow = FM.MenuFollow or function() end
     local f = env.CreateFrame()
     f.search = env.CreateFrame()
     FM.UpgradesCreateFilters(f)

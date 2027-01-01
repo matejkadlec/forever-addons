@@ -300,3 +300,31 @@ H.test("selling, sent posts: part of a stack the client did not take keeps its u
     H.eq(w.FM.sellState.form.units, 15, "not the 5 that would be left")
     Clean(w)
 end)
+
+-- FRV-1221: Selling's clock stops with the AH, but not before the last post on its way is known
+H.test("sell: a post sent right before the AH closes is still followed, then the clock stops", function()
+    local w = require("test_ah").New({ strict = true, money = 1000000 })
+    local FM = w.FM
+    local ticks, Tick = 0, FM.SellSentTick
+    FM.SellSentTick = function(...)
+        ticks = ticks + 1
+        return Tick(...)
+    end
+    local function Ticks(seconds)
+        ticks = 0
+        w.Run(seconds)
+        return ticks
+    end
+    H.eq(Ticks(5), 0, "the AH never opened: no clock")
+    w.Give(2589, 20)
+    w.Open("sell")
+    H.eq(Ticks(5) >= 4, true, "once a second at the AH")
+    FM.SellSent({ id = "2589", key = "2589", name = "Linen Cloth", units = 20, kind = "c", price = 50, hours = "8h" })
+    w.Close()
+    w.Run(6.5)
+    H.eq(FM.sellSent[1] ~= nil and FM.sellSent[1].still, true, "the units stayed: found out after the close")
+    w.Run(62)
+    H.eq(FM.sellSent[1], nil, "forgotten after its time")
+    w.Run(2)
+    H.eq(Ticks(5), 0, "and the clock stands")
+end)

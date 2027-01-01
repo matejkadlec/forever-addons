@@ -107,6 +107,7 @@ local MAIL_DELAY = 3600       -- a sale's mail goes out at most an hour after th
 local SAME_MAIL = 2 * 60      -- two sold lines whose mail times are this close are one row logged twice (scan/worth/)
 local OLD_VIEW = 300          -- an Undercut of a view older than this is drawn grey, and Cancel undercut leaves it alone (FRV-1040)
 local FRESH_NO = 300          -- a view that knows nobody before yours tells so for this long: others go on posting (FRV-1016)
+FM.AUCTIONS_VIEW_AGES = { OLD_VIEW, FRESH_NO } -- when a row says something else of itself (ui/AuctionsKept.lua)
 
 -- the order of the states in Time left's sort, under the running rows when it sorts longest first (the default); the
 -- row tint of a sold row (Auctionator's green)
