@@ -119,8 +119,41 @@ H.test("crafted line: who can learn it now", function()
     H.eq(Can("Shapri", { skill = 100, learn = { { kind = "ah", req = 100, level = 25 } } }), false, "your level too low")
     env.UnitLevel = function() return 25 end
     H.eq(FM.WhoCrafts(ITEM) ~= nil, true, "after the level-up")
+    FM.RouteRepLocked = function() return true end
+    H.eq(FM.WhoCrafts(ITEM) ~= nil, true, "kept")
+    FM.itemsVersion = FM.itemsVersion + 1
+    H.eq(FM.WhoCrafts(ITEM), nil, "the client told of a pattern's reputation late")
     FM.sources = nil
     H.eq(FM.WhoCrafts(ITEM), nil, "the recipes not read")
+end)
+
+H.test("crafted line: Count my other characters, off and on again, with the sources as they were", function()
+    local FM = Load()
+    Learns(FM, "Shapri", 60)
+    Has(FM, "Elfiehu", { learned = true })
+    FM.sources.others = true
+    local forgot = 0
+    FM.ForgetSources = function() forgot = forgot + 1 end
+    H.eq(Text(FM), "Elfiehu can craft it, Shapri can learn it", "on")
+    FM.GetSettings().stockOtherChars = false
+    H.eq(Text(FM), "Shapri can learn it", "off: only the logged-in one, at once")
+    FM.GetSettings().stockOtherChars = true
+    H.eq(Text(FM), "Elfiehu can craft it, Shapri can learn it", "on again")
+    H.eq(forgot, 0, "the sources hold both")
+    FM.sources.byChar.Elfiehu, FM.sources.others, FM.sources.who = nil, false, nil -- (made while it was off)
+    FM.GetSettings().stockOtherChars = false
+    H.eq(Text(FM), "Shapri can learn it", "off")
+    H.eq(forgot, 0, "nothing to make again")
+    FM.GetSettings().stockOtherChars = true
+    H.eq(Text(FM), "Shapri can learn it", "on: this drawing has what there is")
+    H.eq(forgot, 1, "and the sources are made again, with the others")
+end)
+
+H.test("crafted line: the sources say whether your other characters were counted", function()
+    local FM = Load()
+    H.eq(FM.BuildSources().others, true, "on by default")
+    FM.GetSettings().stockOtherChars = false
+    H.eq(FM.BuildSources().others, false, "off")
 end)
 
 -- GameTooltip with the item's own lines: second = the line under the name { type, text, color }

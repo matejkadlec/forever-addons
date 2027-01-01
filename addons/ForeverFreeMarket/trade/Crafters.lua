@@ -432,21 +432,25 @@ end
 -- The characters that can make an item (key: its plain item ID, a variant's too) and those that can learn to now: { can, learn },
 -- two lists of entries (FM.CrafterEntry) in the order of FM.SortCrafters without the place; a name is the first name, with the
 -- surname where two of your characters share it. nil when nobody can, and while the recipes are not read. Worked out once per
--- item and kept with the sources (sources.who), until they are others (a recipe learned, a skill-up, the setting "Count my
--- other characters"), your level or a standing of yours is
+-- item and kept with the sources (sources.who), until they are others (a recipe learned, a skill-up), your level, a standing of
+-- yours, what the client knows of the items or "Count my other characters" is. That setting alone builds no new sources: off,
+-- only the logged-in character of these counts; on again with sources made without the others, they are made again
 function FM.WhoCrafts(key)
     local sources = FM.sources
     if not (sources and type(sources.byChar) == "table" and key) then return nil end
-    local level, reputation = FM.PlayerLevel(), FM.reputationVersion
+    local others = FM.OtherCharsOn()
+    if others and sources.others == false then FM.ForgetSources() end -- (in the background; the next drawing has them)
+    local level, reputation, told = FM.PlayerLevel(), FM.reputationVersion, FM.itemsVersion
     local who = sources.who
-    if not who or who.level ~= level or who.reputation ~= reputation then
-        who = { level = level, reputation = reputation, items = {} }
+    if not who or who.level ~= level or who.reputation ~= reputation or who.told ~= told or who.others ~= others then
+        who = { level = level, reputation = reputation, told = told, others = others, items = {} }
         sources.who = who
     end
     local found = who.items[key]
     if found ~= nil then return found or nil end
     local can, learn, shared = {}, {}, {}
-    for char, crafts in pairs(sources.byChar) do
+    local me = sources.me or FM.PlayerName()
+    for char, crafts in pairs(others and sources.byChar or { [me] = sources.byChar[me] }) do
         local first = FirstName(char)
         shared[first] = (shared[first] or 0) + 1
         local craft = crafts[key]

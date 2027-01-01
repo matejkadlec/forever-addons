@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.285.0
+## 1.285.1
 
 - **Upgrades, who can make it:** the tooltip of a crafted item says which of your characters can craft it or can learn to now: "Crafted · Elfiehu (+1) can craft it, Shapri can learn it". Hold Shift to see every name. Gear on Favorites and Ignored says it too
 
