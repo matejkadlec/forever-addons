@@ -18,6 +18,8 @@
 --   * while the pass runs only the rows in view and the footer are drawn, once a second; the list is made once, at its end,
 --     with every row at the place its numbers give it. Without a search the tab gets the kept list itself, a new one only
 --     when what it depends on changed (FRV-1219)
+--   * for the pass in the background the rows are made in pieces (FRV-1312): the same rows as in one go, those of the newest
+--     data when it changes meanwhile, and all of them for whoever reads them before they are done
 --   * FM.DatabaseFind (the click on an item anywhere, itemclicks_test.lua) finds the item: the Database tab, its name in
 --     the search box, its row lit
 
@@ -493,7 +495,10 @@ H.test("database: the pass waits in combat and while another pass runs, and keep
     H.eq(FM.DatabaseHeld(), "pass", "the trade pass runs: it waits")
     H.eq((FM.DatabaseProgress()), 0, "nothing worked out beside it")
     trade = false
-    env.Step()
+    for _ = 1, 20 do -- (the rows are made first, FRV-1312)
+        if FM.DatabaseProgress() > 0 then break end
+        env.Step()
+    end
     H.eq((FM.DatabaseProgress()), 2, "one frame: two rows")
     RunPass(FM, env)
     H.same({ FM.DatabaseProgress() }, { 5, 5 }, "then the rest, frame by frame")
@@ -503,6 +508,181 @@ H.test("database: the pass waits in combat and while another pass runs, and keep
     local row = FM.DatabaseRow(BOLT)
     FM.DatabaseFresh(row)
     H.eq(row.price, 900, "the bolt on screen: worked out in combat")
+end)
+
+---------------------------------------------------------------- the rows in pieces (FRV-1312)
+
+-- 205 more items, a frame that is over at every look, and the names read in the longest frame so far
+local function Many()
+    local FM, env, r = Setup()
+    Stepper(env)
+    FM.RequestPass = function() end
+    for i = 1, 205 do
+        local key = tostring(50000 + i)
+        r.names[key], r.items[key] = "Item " .. i, { d = Deep(FM, env.clock - 3600, 100 + i, 5, 60, 0) }
+    end
+    local now, ms = 100, 0
+    env.GetTime = function() return now end
+    env.debugprofilestop = function()
+        ms = ms + 10
+        return ms
+    end
+    local seen = { reads = 0, longest = 0 }
+    local GetName = FM.GetName
+    FM.GetName = function(...)
+        seen.reads = seen.reads + 1
+        return GetName(...)
+    end
+    -- one frame: every timer that waited at its start
+    function seen.Frame()
+        now = now + 1
+        seen.reads = 0
+        env.Step()
+        seen.longest = math.max(seen.longest, seen.reads)
+    end
+    return FM, env, r, seen
+end
+
+-- Frames until the pass is through; each(n) after the n-th
+local function Through(FM, seen, each)
+    for n = 1, 5000 do
+        if not FM.DatabaseBusy() then return n end
+        seen.Frame()
+        if each then each(n) end
+    end
+    error("the pass never ended")
+end
+
+-- The rows are those of R.items as it is now, each once, with its name and its numbers
+local function CheckRows(FM, r, text)
+    local expected, names = {}, {}
+    for key in pairs(r.items) do expected[#expected + 1] = key end
+    local keys = Keys(FM.DatabaseRows())
+    for _, row in ipairs(FM.DatabaseRows()) do
+        names[row.key] = row.name
+        H.eq(FM.DatabaseRow(row.key) == row, true, text .. ": " .. row.key .. " is found by its key")
+        H.eq(row.price, FM.DatabaseNumbers(row.key).price, text .. ": the price of " .. row.key)
+    end
+    table.sort(expected)
+    table.sort(keys)
+    H.same(keys, expected, text .. ": every item once")
+    for _, key in ipairs(keys) do H.eq(names[key], r.names[key], text .. ": the name of " .. key) end
+end
+
+H.test("database: the rows are made in pieces in the background, the same as in one go (FRV-1312)", function()
+    local FM, env, r, seen = Many()
+    H.eq(FM.DatabaseStartPass("scan"), true, "asked for")
+    H.same({ FM.DatabaseBusy(), seen.reads }, { true, 0 }, "at work, nothing in the frame that asked")
+    H.eq(FM.DatabaseWaits(), nil, "nothing waits for Refresh")
+    Through(FM, seen)
+    H.eq(seen.longest, 40, "40 names a frame at most (its first look at the clock never ends it)")
+    local order = {}
+    for key in pairs(r.items) do order[#order + 1] = key end
+    H.same(Keys(FM.DatabaseRows()), order, "in the order of the data, as in one go")
+    CheckRows(FM, r, "first call")
+    -- later: a name that came, nothing else
+    local _, names = FM.DatabaseVersion()
+    r.names["50007"] = "Another name"
+    FM.dataVersion = (FM.dataVersion or 0) + 1
+    r.last = { t = env.clock, fp = r.last.fp }
+    seen.longest = 0
+    FM.DatabaseStartPass("scan")
+    H.eq(seen.reads <= 20, true, "a later call: nothing in the frame that asked either")
+    Through(FM, seen)
+    H.eq(seen.longest, 40, "and in pieces")
+    H.eq(select(2, FM.DatabaseVersion()), names + 1, "the names' version tells of it once")
+    CheckRows(FM, r, "later call")
+end)
+
+H.test("database: data that changes while the rows are made ends in the rows of the newest (FRV-1312)", function()
+    -- an item more, one less, another name
+    local FM, _, r, seen = Many()
+    FM.DatabaseStartPass("scan")
+    Through(FM, seen, function(n)
+        if n ~= 4 then return end
+        for i = 1, 60 do r.names["6" .. i], r.items["6" .. i] = "New " .. i, { d = r.items["50001"].d } end
+        r.items["50002"], r.items[CLOTH] = nil, nil
+        r.names["50003"] = "Renamed"
+        FM.dataVersion = (FM.dataVersion or 0) + 1
+    end)
+    CheckRows(FM, r, "changed")
+    H.eq(FM.DatabaseRow(CLOTH), nil, "a gone item has no row")
+    -- the realm's data deleted
+    local env
+    FM, env, r, seen = Many()
+    FM.DatabaseStartPass("scan")
+    local other = { items = { [BOLT] = r.items[BOLT] }, names = { [BOLT] = NAMES[BOLT] }, last = r.last }
+    local R = FM.R
+    Through(FM, seen, function(n)
+        if n ~= 4 then return end
+        setmetatable(other, { __index = r })
+        FM.R = function() return other end
+        FM.dataVersion = (FM.dataVersion or 0) + 1
+    end)
+    H.same(Keys(FM.DatabaseRows()), { BOLT }, "another bucket: its rows alone")
+    -- back to the first one without a change of it
+    FM.R = R
+    H.eq(#FM.DatabaseRows(), 210, "and the first one's again")
+    -- a change at every look: after three tries at once, never without an end
+    FM, env, r, seen = Many()
+    FM.DatabaseStartPass("scan")
+    local frames = 0
+    Through(FM, seen, function()
+        frames = frames + 1
+        if #env.asked == 0 and FM.DatabaseProgress() == 0 then FM.dataVersion = (FM.dataVersion or 0) + 1 end
+    end)
+    CheckRows(FM, r, "always changing")
+end)
+
+H.test("database: the tab opened while the rows are made shows every item and starts the pass (FRV-1312)", function()
+    local FM, _, r, seen = Many()
+    FM.DatabaseStartPass("scan")
+    for _ = 1, 4 do seen.Frame() end
+    H.eq(#FM.TableRowsOf("database", ""), 210, "every item at once")
+    H.eq(FM.DatabaseFooterNote():find("prices of 0 of 210 items", 1, true) ~= nil, true, "the pass has begun")
+    Through(FM, seen)
+    CheckRows(FM, r, "opened")
+    -- a row asked for meanwhile, then asked for again
+    FM, _, r, seen = Many()
+    FM.DatabaseStartPass("scan")
+    for _ = 1, 4 do seen.Frame() end
+    H.eq(FM.DatabaseRow("50205").name, "Item 205", "a row nobody has made yet")
+    H.eq(FM.DatabaseBusy(), true, "the pass still comes")
+    FM.DatabaseStartPass("feed")
+    Through(FM, seen)
+    CheckRows(FM, r, "a row asked for")
+    -- twice before the first one is done
+    FM, _, r, seen = Many()
+    FM.DatabaseStartPass("scan")
+    for _ = 1, 4 do seen.Frame() end
+    FM.DatabaseStartPass("feed")
+    Through(FM, seen)
+    CheckRows(FM, r, "asked for twice")
+end)
+
+H.test("database: the rows wait in a fight, also in the middle, and a pass that runs waits for them (FRV-1312)", function()
+    local FM, env, r, seen = Many()
+    local combat = false
+    env.InCombatLockdown = function() return combat end
+    FM.DatabaseStartPass("scan")
+    for _ = 1, 4 do seen.Frame() end
+    combat = true
+    for _ = 1, 5 do
+        seen.Frame()
+        H.eq(seen.reads, 0, "a fight: nothing")
+    end
+    combat = false
+    for _ = 1, 30 do seen.Frame() end
+    H.eq(FM.DatabaseProgress() > 0, true, "then the rows, then the pass")
+    FM.dataVersion = (FM.dataVersion or 0) + 1
+    r.last = { t = env.clock, fp = r.last.fp }
+    FM.DatabaseStartPass("feed")
+    local before = FM.DatabaseProgress()
+    for _ = 1, 4 do seen.Frame() end
+    H.eq(FM.DatabaseProgress(), before, "new data: the pass of the old stands still")
+    Through(FM, seen)
+    H.same({ FM.DatabaseProgress() }, { 210, 210 }, "and is made for the new")
+    CheckRows(FM, r, "after a fight")
 end)
 
 ---------------------------------------------------------------- an item found from outside
