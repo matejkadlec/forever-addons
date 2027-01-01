@@ -101,7 +101,8 @@ local DIM = 0.45
 -- were asked for because of a cancel; unsure = the auctions a list still had after their cancel, until the next click on them
 -- or the next visit (aid -> what the icon's tooltip says); clicked = the last press here; armed = a cancel of an auction with a bid waiting for its second
 -- click ({ aid, cost, at }); scan = the Undercut scan's run ({ keys, i, t = [id] = from when an answer of it counts }); scanned = its last result ({ at, items, undercut,
--- stopped }); last = the last answered cancel's timing ({ answer, ready, waited = seconds it waited for the throttle });
+-- stopped }, without undercut when the AH closed in the middle); last = the last answered cancel's timing ({ answer, ready,
+-- waited = seconds it waited for the throttle });
 -- auto = when this AH visit opened, until its Undercut scan started; opening = the visit's opening is not through: when it
 -- last came further (GetTime), else nil; openedAt = when the visit began (GetTime); bar = its frames; icons = the rows' ban icons; done =
 -- the auctions cancelled this AH visit (aid -> its pending entry, or true); hold = a ban icon was clicked or a cancel
@@ -267,9 +268,10 @@ end
 
 -- The auction Cancel undercut takes now (the first of the list as shown that FM.AuctionsUndercut takes, has no cancel on
 -- its way and the AH lets go), else nil and why there is none; third value how many of them there are, fourth how many more
--- are undercut by a view too old to act on (FRV-1040)
-local function NextUndercut()
-    local list = FM.TableRowsOf and FM.TableRowsOf("auctions", nil, FM.AHPageView and FM.AHPageView("auctions")) or nil
+-- are undercut by a view too old to act on (FRV-1040). list: the rows to look at, for what the button says; a click gives none,
+-- its rows are made now (FRV-1035, FRV-1221)
+local function NextUndercut(list)
+    list = list or FM.TableRowsOf and FM.TableRowsOf("auctions", nil, FM.AHPageView and FM.AHPageView("auctions")) or nil
     if not list then list = (FM.AuctionsRows()) end
     local first
     local n, old, pending, unknown, untold, refused = 0, 0, 0, 0, 0, 0
@@ -351,6 +353,18 @@ local function ScanEnded(stopped)
     S.scan, S.opening = nil, nil
     if not c then return end
     local asked, n = {}, math_min(c.i, #c.keys)
+    if not FM.ahOpen then
+        -- the page is gone with the AH: no rows are made and nothing is drawn (FRV-1221). An item whose answer was a first
+        -- batch does not count as read in full, what your auctions say of it is not looked at
+        local items = 0
+        for i = 1, n do
+            local key = c.keys[i]
+            local answer = AnsweredSince(key.key, key.bonus, c.t[key.id]) and FM.LiveAnswer(key.key, key.bonus, 0)
+            if answer and not answer.partial then items = items + 1 end
+        end
+        S.scanned = { at = FM.Now(), items = items, of = #c.keys, stopped = stopped }
+        return
+    end
     for i = 1, n do asked[c.keys[i].id] = true end
     local undercut, short, missed, named = 0, {}, {}, {}
     for _, row in ipairs((FM.AuctionsRows())) do
@@ -465,11 +479,12 @@ end
 ---------------------------------------------------------------- the icons and buttons
 
 -- A ban icon's look from its row's state: "on", "armed", "wait" (its cancel is on its way), "done" (cancelled: the whole row
--- dimmed) or "off"
-local function SetIcon(icon)
+-- dimmed) or "off". same: only when its look is another one now (its row was drawn with it)
+local function SetIcon(icon, same)
     local row = icon.row
     local state = S.done[row.aid] and "done" or S.pending[row.aid] and "wait" or RowBlocked(row) and "off"
         or Armed(row.aid) and "armed" or "on"
+    if same and icon.state == state then return end
     icon.state = state
     local rgb, text = ICON_RGB[state], ICON_TEXT[state]
     for _, t in ipairs(icon.paint) do
@@ -483,29 +498,34 @@ local function SetIcon(icon)
     icon:GetParent():SetAlpha(state == "done" and DIM or 1)
 end
 
--- The bar's buttons and the shown rows' icons
+-- A button of the bar says this and can be clicked or not; drawn only when that is new
+local function SetButton(button, text, on)
+    if button.says == text and button.on == on then return end
+    button.says, button.on = text, on
+    button:SetText(text)
+    button:SetEnabled(on)
+end
+
+-- The bar's buttons and the shown rows' icons. Once a second and at each event that may change them: it counts from the kept
+-- rows and draws only what is new (FRV-1221)
 local function Update()
     local bar = S.bar
     if not (bar and bar:IsVisible()) then return end
-    local why = Blocked()
     local c = S.scan
-    if c then
-        bar.scan:SetText(string_format("Undercut scan %d/%d", math_min(c.i, #c.keys), #c.keys))
-    else
-        bar.scan:SetText("Undercut scan")
-    end
-    bar.scan:SetEnabled(c ~= nil or FM.ahOpen == true)
-    local row, _, n, old = NextUndercut()
+    SetButton(bar.scan, c and string_format("Undercut scan %d/%d", math_min(c.i, #c.keys), #c.keys) or "Undercut scan",
+        c ~= nil or FM.ahOpen == true)
+    local row, _, n, old = NextUndercut(FM.AuctionsShown())
+    local text
     if row and Armed(row.aid) then
-        bar.next:SetText("Cancel for " .. FM.FormatMoney(S.armed.cost) .. "?")
+        text = "Cancel for " .. FM.FormatMoney(S.armed.cost) .. "?"
     else
         local parts = { n > 0 and tostring(n) or nil }
         if (old or 0) > 0 then parts[#parts + 1] = old .. " old" end
-        bar.next:SetText("Cancel undercut" .. (parts[1] and " (" .. table.concat(parts, ", ") .. ")" or ""))
+        text = "Cancel undercut" .. (parts[1] and " (" .. table.concat(parts, ", ") .. ")" or "")
     end
-    bar.next:SetEnabled(why == nil and row ~= nil)
+    SetButton(bar.next, text, Blocked() == nil and row ~= nil)
     for _, icon in ipairs(S.icons) do
-        if icon.row and icon:IsShown() then SetIcon(icon) end
+        if icon.row and icon:IsShown() then SetIcon(icon, true) end
     end
 end
 FM.AuctionsCancelUpdate = Update -- for the tests
@@ -731,7 +751,8 @@ function FM.AuctionsCreateBar(f, geo)
         local done = S.scanned
         if done then
             lines[#lines + 1] = WHITE .. "Last scan " .. Ago(done.at) .. ": " .. done.items .. " of " .. done.of
-                .. (done.of == 1 and " item" or " items") .. " in full, " .. done.undercut .. " of your auctions undercut"
+                .. (done.of == 1 and " item" or " items") .. " in full"
+                .. (done.undercut and ", " .. done.undercut .. " of your auctions undercut" or "")
                 .. (done.stopped and (" (stopped: " .. done.stopped .. ")") or "") .. ".|r"
             -- the items whose view is not whole (FRV-315)
             if done.short and #done.short > 0 then
@@ -781,6 +802,7 @@ end
 function FM.AuctionsShowBar()
     if not S.bar then return end
     S.bar:Show()
+    FM.AuctionsDrawn()
     ShowTotal(S.bar.total)
     Update()
 end
@@ -976,6 +998,10 @@ FM.On("AUCTION_HOUSE_SHOW_ERROR", function(err)
     Update()
 end)
 
+-- The clock of Tick (below) runs only while the AH is open: a cancel without an outcome waits for its event or the next visit
+local clock = CreateFrame("Frame")
+clock:Hide()
+
 -- A new visit: its Undercut scan starts once the visit's first read of your auctions is in (Tick), unless "Undercut scan
 -- when the AH opens" is off (FRV-596): then only the button starts one. The cancels of the last visit without an outcome wait
 -- for that read
@@ -985,12 +1011,15 @@ FM.On("AUCTION_HOUSE_SHOW", function()
     S.opening = S.auto and S.openedAt or nil
     S.done, S.unsure, S.kept = {}, {}, 0
     for _, p in pairs(S.pending) do p.late, p.from = true, GetTime() end
+    clock:Show()
     Update()
 end)
 
 FM.On("AUCTION_HOUSE_CLOSED", function()
     if S.scan then ScanEnded("the Auction House closed") end
     S.armed, S.auto, S.opening = nil, nil, nil
+    S.hold, S.held = nil, nil -- (the page opens with new rows)
+    clock:Hide()
     Update()
 end)
 
@@ -1054,7 +1083,6 @@ end
 FM.AuctionsCancelTick = Tick -- for the tests
 
 local elapsed = 0
-local clock = CreateFrame("Frame")
 clock:SetScript("OnUpdate", function(_, dt)
     elapsed = elapsed + dt
     if elapsed < TICK then return end

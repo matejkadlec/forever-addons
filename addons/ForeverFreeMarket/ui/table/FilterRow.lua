@@ -140,6 +140,9 @@ end
 -- measures: the client also runs it when the player opens the menu, with no draw after it, so a width set there would
 -- undo the narrowing (FRV-1292)
 local function MeasureDropdown(dd, texts, least)
+    local all = table.concat(texts, "\n")
+    if dd.measured == all then return end
+    dd.measured = all
     local measure = dd.measure
     if not measure then
         measure = dd:CreateFontString(nil, "ARTWORK", "GameFontHighlight")

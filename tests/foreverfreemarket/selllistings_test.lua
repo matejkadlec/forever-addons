@@ -191,6 +191,12 @@ local function World(options)
         local post = FM.sellState.bar.post
         return Plain(post:GetText()) .. (post.enabled and "" or " (off)")
     end
+    -- After a click on Confirm: until the button takes a click. It is grey for half a second, and again while the once a second
+    -- new search of an item you posted (FM.SellAskTouched) keeps the AH busy, whenever that falls
+    function w.Ready()
+        ah.Run(0.1)
+        ah.Until(function() return FM.sellState.bar.post.enabled end, 3)
+    end
     function w.Post()
         ah.Click(FM.sellState.bar.post, "Post")
         ah.Run(0)
@@ -1037,7 +1043,7 @@ local function Refused(o)
     local w, FM = Asked(o)
     w.Block()
     w.Confirm()
-    w.ah.Run(0.6)
+    w.Ready()
     H.same({ #w.Posted(), w.Asks(), w.Button() }, { 0, false, AT }, "(blocked: the bar has it)")
     return w, FM
 end
@@ -1114,7 +1120,7 @@ H.test("Confirm blocked: any change of the post brings Check price back, and no 
             function(w) w.FM.sellState.form.duration = w.was w.FM.SellUpdateBar() end },
         { "the cost", function(w) w.cost = 90000 w.FM.SellUpdateBar() end, function(w) w.cost = 102000 w.FM.SellUpdateBar() end },
         { "a fight", function(w) w.ah.Fire("PLAYER_REGEN_DISABLED") w.FM.SellUpdateBar() end },
-        { "another page", function(w) w.LeaveOurs() w.Open() end },
+        { "another page", function(w) w.LeaveOurs() w.Open() w.Ready() end },
     }
     for _, change in ipairs(changes) do
         local w = Refused()
@@ -1137,7 +1143,7 @@ H.test("Confirm blocked: any change of the post brings Check price back, and no 
     w.Right()
     w.ah.nextBlocked.PostItem = "FORBIDDEN"
     w.Confirm()
-    w.ah.Run(0.6)
+    w.Ready()
     H.eq(w.Button(), AT, "two units, forbidden: as blocked")
     w.TypedUnits(1)
     H.eq(w.Button(), "Check price", "one unit")
@@ -1155,7 +1161,7 @@ H.test("Confirm: a call the client did not take leaves the yes with the bar, so 
     local w = Asked()
     w.ah.nextMute.post = true
     w.Confirm()
-    w.ah.Run(0.6)
+    w.Ready()
     H.same({ w.Line(), w.Button() }, { "The AH did not take the click: click again.", AT }, "said, and the button posts it")
     w.Post()
     w.ah.Run(3)
@@ -1173,7 +1179,7 @@ H.test("the AH's own Confirm blocked: the yes is back at the bar, nothing counts
     local w, FM = Asked()
     w.ah.postNeedsConfirm = true
     w.Confirm()
-    w.ah.Run(0.6)
+    w.Ready()
     H.eq(w.Button(), "Confirm", "(the AH asks)")
     w.ah.nextBlocked.ConfirmPostItem = "BLOCKED"
     w.Post()

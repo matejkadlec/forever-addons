@@ -91,6 +91,7 @@ end
 -- pawn: Pawn loaded
 local function Load(pawn, saved)
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
+    FM.MenuFollow = FM.MenuFollow or function() end -- (ui/Filters.lua is not loaded here)
     if saved then env.ForeverMarketDB = saved end
     FM.InitializeSavedData()
     env.UnitGUID = function() return "Player-1-00000001" end

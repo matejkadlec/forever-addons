@@ -49,7 +49,7 @@ local F = require("fixtures")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "core/FitText.lua", "scan/Diff.lua", "scan/AHTraffic.lua", "scan/AHClicks.lua",
     "scan/Ledger.lua", "scan/SearchQueue.lua", "trade/Pool.lua",
-    "trade/Variants.lua", "ui/Auctions.lua", "ui/AuctionsCancel.lua" }
+    "trade/Variants.lua", "ui/Auctions.lua", "ui/AuctionsKept.lua", "ui/AuctionsCancel.lua" }
 local B = F.Base36
 local NOW = 400000 -- minutes since FM.EPOCH
 local LEATHER, SWORD, CLOTH, LINEN = "2318", "2488", "4306", "2589"
@@ -1324,4 +1324,165 @@ H.test("total: what your auctions bring stands over Cancel undercut, incoming in
     H.eq(Text(), "Total on AH: 0c (incoming 5s 51c)", "nothing running")
     r.mailVisit.Tester = env.clock
     H.eq(Text(), "Total on AH: 0c (incoming 1s 71c)", "the mailbox opened: what came is taken")
+end)
+
+---------------------------------------------------------------- the kept rows (ui/AuctionsKept.lua, FRV-1221)
+
+-- Cancelling's page with its bar, its rows made as the table makes them: w.Draw() = a draw with new rows; w.builds() = how
+-- often the rows were made since it was asked last
+local function Paged()
+    local FM, env, r, w = Load()
+    local page = { search = {} }
+    FM.AHPageView = function() return page end
+    FM.AHPageShown = function() return w.away and "buy" or "auctions" end
+    FM.TableRowsOf = function(_, _, v)
+        local list = {}
+        for _, row in ipairs(FM.AuctionsTabRows()) do
+            if not v.search.auctions or row.key == v.search.auctions then list[#list + 1] = row end
+        end
+        return list
+    end
+    local builds, Rows = 0, FM.AuctionsRows
+    FM.AuctionsRows = function(...)
+        builds = builds + 1
+        return Rows(...)
+    end
+    function w.builds()
+        local n = builds
+        builds = 0
+        return n
+    end
+    function w.Draw()
+        page.rowsCache = FM.TableRowsOf("auctions", nil, page)
+        FM.AuctionsShowBar()
+    end
+    return FM, env, r, w, page
+end
+
+-- What a list's rows say, in one text
+local function Says(list)
+    local out = {}
+    for i, row in ipairs(list) do
+        out[i] = table.concat({ row.state, tostring(row.aid), row.key, tostring(row.units), tostring(row.undercut), tostring(row.ahead),
+            row.old and "old" or "-", row.wasNot and "was not" or "-" }, " ")
+    end
+    return table.concat(out, "\n")
+end
+
+H.test("cancel undercut: whatever changes between two draws, its button counts the rows as they would be made now, and makes none while nothing does (FRV-1221)", function()
+    local FM, env, r, w, page = Paged()
+    Read(w, r, 30, { { 301, LEATHER, 10, 50, "a", 80000 }, { 302, LINEN, 4, 20, "a", 80000 }, { 303, CLOTH, 4, 20, "a", 80000 } })
+    Snapshot(r, LEATHER, { { 40, 100 } })
+    Snapshot(r, LINEN, { { 90, 20 } })
+    local bar = Bar(FM, env)
+    w.Draw()
+    local function Live(key, unit, ago)
+        FM.live = FM.live or {}
+        FM.live[key] = { t = FM.Now() - (ago or 0), ladder = { { unit, 50 } }, qty = 50, kind = "c" }
+        FM.AuctionsChanged(key) -- (as scan/Search.lua does)
+    end
+    local function Second()
+        for _ = 1, 5 do FM.AuctionsCancelTick() end
+    end
+    w.builds()
+    for _ = 1, 30 do Second() end
+    H.eq(w.builds(), 0, "thirty seconds, no row made")
+    local texts = {}
+    for _, change in ipairs({
+        { "a live answer with a cheaper one", function() Live(LINEN, 10) end },
+        { "a live answer without", function() Live(LINEN, 90) end },
+        { "the latest snapshot", function()
+            local fp = r.last.fp
+            r.last = { t = env.clock, fp = fp }
+            Snapshot(r, CLOTH, { { 5, 9 } })
+        end },
+        { "the last read of your auctions", function() Read(w, r, 0, { { 301, LEATHER, 10, 50, "a", 80000 }, { 303, CLOTH, 4, 20, "a", 80000 } }) end },
+        { "a post", function() Post(r, 0, LINEN, 4, 20, "3", "c", 304) end },
+        { "a search typed", function() page.search.auctions = LEATHER end },
+        { "and taken out", function() page.search.auctions = nil end },
+        { "a view grown old", function() env.clock = env.clock + 301 end },
+        { "an auction's end", function() env.clock = env.clock + 90000 end },
+        { "the mailbox opened", function() r.mailVisit = { Tester = env.clock } end },
+    }) do
+        local name, Do = change[1], change[2]
+        Do()
+        w.builds()
+        Second()
+        H.eq(w.builds() > 0, true, name .. ": the rows are made again")
+        local kept = Says(FM.AuctionsShown())
+        H.eq(w.builds(), 0, name .. ": once")
+        H.eq(kept, Says(FM.TableRowsOf("auctions", nil, page)), name .. ": as made now")
+        w.builds()
+        local n = 0
+        for _, row in ipairs(FM.AuctionsShown()) do n = n + (FM.AuctionsUndercut(row) and 1 or 0) end
+        H.eq((bar.next:GetText():match("%((%d+)")) or "0", tostring(n), name .. ": the number on the button")
+        texts[#texts + 1] = n
+    end
+    local most, least = math.max(unpack(texts)), math.min(unpack(texts))
+    H.eq(most > least, true, "(the changes move the number)")
+end)
+
+H.test("cancel undercut: a click takes its auction from rows made at the click, not from the kept ones (FRV-1221, FRV-1035)", function()
+    local FM, env, r, w = Paged()
+    Read(w, r, 30, { { 301, LEATHER, 10, 50, "a", 80000 }, { 302, LINEN, 4, 20, "a", 80000 } })
+    Snapshot(r, LEATHER, { { 40, 100 } })
+    Snapshot(r, LINEN, { { 90, 20 } })
+    local bar = Bar(FM, env)
+    w.Draw()
+    H.eq(bar.next:GetText(), "Cancel undercut (1)", "the leather")
+    -- nobody tells of this change: the button still says what it said, the click looks itself
+    FM.live = { [LEATHER] = { t = FM.Now(), ladder = { { 90, 5 } }, qty = 5, kind = "c" },
+        [LINEN] = { t = FM.Now(), ladder = { { 10, 5 } }, qty = 5, kind = "c" } }
+    w.builds()
+    FM.AuctionsNextClicked()
+    H.eq(table.concat(Cancels(w), ","), "302", "the linen, undercut now")
+    H.eq(w.builds() > 0, true, "its rows were made at the click")
+end)
+
+H.test("time left: the rows in view say it anew every 30 seconds, made again once a minute or when something changed (FRV-1221)", function()
+    local FM, env, r, w = Paged()
+    Read(w, r, 0, { { 301, LEATHER, 10, 50, "a", 80000 } })
+    Bar(FM, env)
+    local drawn = {}
+    FM.RefreshTableRows = function() drawn[#drawn + 1] = "said" end
+    FM.RefreshTable = function()
+        drawn[#drawn + 1] = "made"
+        w.Draw()
+    end
+    w.Draw()
+    Wait(w, 125)
+    H.eq(table.concat(drawn, " "), "said made said made", "every 30 seconds, at the minute with new rows")
+    -- a change nobody tells of is found at the next of them
+    drawn = {}
+    r.events[#r.events + 1] = table.concat({ B(NOW), "", "Tester", "x", LEATHER, B(1), B(1), "" }, ",")
+    Wait(w, 30)
+    H.eq(table.concat(drawn, " "), "made", "made for the change")
+    w.away = true
+    Wait(w, 90)
+    drawn = {}
+    Wait(w, 90)
+    H.eq(#drawn, 0, "nothing while another page shows")
+end)
+
+H.test("undercut scan: the AH closed in the middle: no row is made, nothing drawn, its result without what only rows tell (FRV-1221)", function()
+    local FM, env, r, w = Paged()
+    Read(w, r, 0, { { 301, LEATHER, 10, 50, "a", 80000 }, { 302, LINEN, 4, 20, "a", 80000 } })
+    local q = Queue(FM)
+    local bar = Bar(FM, env)
+    w.Draw()
+    bar.scan.scripts.OnClick(bar.scan)
+    H.eq(#q.asked, 1, "(the scan runs)")
+    q.Answer(nil, { { 90, 5 } })
+    local draws = 0
+    FM.RefreshTable = function() draws = draws + 1 end
+    w.Run(0.5)
+    draws = 0
+    w.away = true
+    bar.IsVisible = function() return false end
+    w.builds()
+    CloseAH(w)
+    Wait(w, 5)
+    H.same({ w.builds(), draws }, { 0, 0 }, "no row, no draw")
+    local done = FM.auctionsCancelState.scanned
+    H.same({ done.items, done.of, done.stopped, done.undercut or "not told" }, { 1, 2, "the Auction House closed", "not told" }, "its result")
 end)

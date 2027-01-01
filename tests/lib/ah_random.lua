@@ -212,6 +212,7 @@ function Random.Run(profile, seed, steps)
         for n = 1, times or 1 do
             local before = Line()
             local said, ignored = #env.printed, #w.ignored
+            local word = FM.sellState.word
             local how, click = w.Click(button, what)
             w.Run(0.12)
             if scan and #w.ignored > ignored and w.ignored[ignored + 1].call == "PlaceBid" then
@@ -225,8 +226,10 @@ function Random.Run(profile, seed, steps)
             end
             if n == 1 and click.sent == 0 then
                 local after = why and how == "disabled" and why() or Line()
-                local words = w.Said(said) .. " " .. (after ~= before and after or "")
                 local post = Sc.Sell(w).post == button -- (it may say that the AH is busy, never nothing)
+                -- the same answer as to the click before it, said again, is one: the line already reads so (FRV-1221)
+                local again = post and FM.sellState.word and FM.sellState.word ~= word
+                local words = w.Said(said) .. " " .. ((after ~= before or again) and after or "")
                 if how == "disabled" then
                     -- grey because the AH is busy (or without a word) is a finding; grey because the action just ended is not
                     if after == "" or not post and (after:lower():find("busy", 1, true) or after:lower():find("throttle", 1, true)) then

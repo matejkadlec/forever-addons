@@ -125,7 +125,7 @@ function FM.FilterRowLayout(f, tabId, anchor)
                 w.check.Fit()
                 last = w.check
             else
-                if w.dropdown.GenerateMenu then w.dropdown:GenerateMenu() end -- the selection text of this tab's set
+                FM.MenuFollow(w.dropdown) -- the selection text of this tab's set
                 last = w.dropdown
             end
         end

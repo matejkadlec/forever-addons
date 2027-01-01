@@ -33,9 +33,9 @@ local CEILINGS = {
     parses = { "times a record is parsed by the trade pass and the Items pass together", 1, "stays" },
     trialTables = { "tables made per trial of a plan", 1, "stays" },
     -- the marketplace's window (ui/table/)
-    openRenders = { "renders per opening", 2, "FRV-1218 to 1" },
+    openRenders = { "renders per opening", 1, "stays" },
     cellsAgain = { "cells placed again in a second render with the same columns", 0, "stays" },
-    menus = { "dropdown menus made per render with nothing new", 3, "FRV-1218 to 0" },
+    menus = { "dropdown menus made per render with nothing new", 0, "stays" },
     providers = { "new data providers per refresh of the same shape", 0, "stays" },
     passRenders = { "renders while a pass computes", 0, "stays" },
     idleRenders = { "renders in 30 idle seconds with the window open", 0, "stays" },
@@ -47,8 +47,8 @@ local CEILINGS = {
     closeRequests = { "requests sent inside AUCTION_HOUSE_CLOSED", 0, "stays" },
     clickSearches = { "searches for a click on a row", 1, "stays" },
     clickAgain = { "searches for a click on the row again within a minute", 0, "stays" },
-    cancelRows = { "row builds of Cancelling in 30 s with nothing changed", 32, "FRV-1221 to 0" },
-    queueTicks = { "ticks of the search queue in 30 s with an empty list", 120, "FRV-1221 to 0" },
+    cancelRows = { "row builds of Cancelling in 30 s with nothing changed", 0, "stays" },
+    queueTicks = { "ticks of the search queue in 30 s with an empty list", 0, "stays" },
     buyStarts = { "purchases started for Buy of a stackable good", 1, "stays" },
     buyConfirms = { "purchases confirmed for Buy of a stackable good", 1, "stays" },
     buySearches = { "searches for Buy of a stackable good", 1, "stays" },
@@ -56,7 +56,7 @@ local CEILINGS = {
     stepStarts = { "purchases started per wheel step of the sniper", 1, "stays" },
     stepConfirms = { "purchases confirmed per wheel step of the sniper", 1, "stays" },
     -- away from it
-    clocks = { "OnUpdate scripts running with the Auction House never opened", 2, "FRV-1221 to 0" },
+    clocks = { "OnUpdate scripts running with the Auction House never opened", 0, "stays" },
     cooldownReads = { "cooldown reads in a fight of 20 global cooldowns", 0, "stays" },
     tooltipPrices = { "price lookups per refresh of an unchanged item tooltip", 0, "stays" },
     hintUses = { "searches for the best use of an Items row per list of its click hints", 1, "stays" },
@@ -136,7 +136,11 @@ local function Market()
         local Create = env.CreateFrame
         env.CreateFrame = function(kind, name, parent, template)
             local frame = Create(kind, name, parent, template)
-            if template == "WowStyle1DropdownTemplate" then frame.GenerateMenu = function() dropdown.Generate() end end
+            if template == "WowStyle1DropdownTemplate" then
+                frame.GenerateMenu = function() dropdown.Generate() end
+                frame.SetupMenu = function(self, generator) self.menuGenerator = generator end
+                frame.SetSelectionText = function(self, text) self.selectionFunc = text end
+            end
             return frame
         end
     end)
@@ -335,6 +339,16 @@ H.test("counts: the window's opening and a second render with nothing new", func
     FM.TableUI.view.frame:Hide()
     FM.OpenTable()
     Count("openRenders", renders())
+    -- the whole UI is hidden (Alt+Z): the frame's OnShow does not come, the window is drawn all the same
+    local frame = FM.TableUI.view.frame
+    frame:Hide()
+    local OnShow = frame:GetScript("OnShow")
+    frame:SetScript("OnShow", nil)
+    FM.OpenTable()
+    frame:SetScript("OnShow", OnShow)
+    H.eq(renders(), 1, "drawn without an OnShow")
+    FM.OpenTable()
+    renders()
     w.Settle()
     w.menus()
     w.providers()

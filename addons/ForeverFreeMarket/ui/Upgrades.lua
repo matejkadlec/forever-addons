@@ -1352,7 +1352,7 @@ function FM.UpgradesShowFilters(f, on)
     w.bcs:SetChecked(best == "bcs")
     w.set:SetChecked(FM.UpgradesSetOn())
     for _, dd in ipairs({ w.rarity, w.slots, w.spec }) do
-        if dd.GenerateMenu then dd:GenerateMenu() end -- the texts now
+        FM.MenuFollow(dd) -- the texts now
     end
 end
 
@@ -1600,5 +1600,5 @@ function FM.TableViewShow(f, tab)
     if not dd then return end
     local on = (tab and tab.favs) and true or false
     dd:SetShown(on)
-    if on and dd.GenerateMenu then dd:GenerateMenu() end -- the selection text of the tab shown
+    if on then FM.MenuFollow(dd) end -- the selection text of the tab shown
 end

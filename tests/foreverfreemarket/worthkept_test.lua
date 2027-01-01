@@ -310,6 +310,7 @@ H.test("Profit tab: drawn again only when a number or a label of it changed", fu
         return { change = value, live = true, char = "Ada", activity = true, ignoreOwn = true, heldNow = 500, goldNow = gold,
             periods = { { from = NOW - 86400, to = NOW, value = value, change = value } } }
     end
+    FM.MenuFollow = FM.MenuFollow or function() end -- (ui/Filters.lua is not loaded here)
     local chunk = assert(loadfile("addons/ForeverFreeMarket/ui/Performance.lua"))
     setfenv(chunk, env)
     chunk("ForeverFreeMarket", FM)

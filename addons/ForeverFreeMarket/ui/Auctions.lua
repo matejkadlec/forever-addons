@@ -107,15 +107,13 @@ local MAIL_DELAY = 3600       -- a sale's mail goes out at most an hour after th
 local SAME_MAIL = 2 * 60      -- two sold lines whose mail times are this close are one row logged twice (scan/worth/)
 local OLD_VIEW = 300          -- an Undercut of a view older than this is drawn grey, and Cancel undercut leaves it alone (FRV-1040)
 local FRESH_NO = 300          -- a view that knows nobody before yours tells so for this long: others go on posting (FRV-1016)
-local TICK = 30               -- seconds between redraws of Time left while the tab shows
+FM.AUCTIONS_VIEW_AGES = { OLD_VIEW, FRESH_NO } -- when a row says something else of itself (ui/AuctionsKept.lua)
 
 -- the order of the states in Time left's sort, under the running rows when it sorts longest first (the default); the
 -- row tint of a sold row (Auctionator's green)
 local STATE_ORDER = { sold = 1, exp = 2 }
 local STATE_TEXT = { sold = GREEN .. "Sold|r", exp = RED .. "Expired|r" }
 local SOLD_TINT = { 0.2, 0.9, 0.35, 0.16 }
-
-local S = { ticking = false, refreshing = false }
 
 local function IsNumber(v)
     return type(v) == "number" and not FM.IsSecret(v) and v == v
@@ -817,50 +815,6 @@ function FM.AuctionsRows(now)
     return out, info
 end
 
--- Whether Cancelling' page shows
-local function Shows()
-    return FM.AHPageShown ~= nil and FM.AHPageShown() == "auctions"
-end
-
--- The rows of the tab (ui/table/Rows.lua filters, searches and sorts them); keeps Time left counting while the tab shows
-function FM.AuctionsTabRows()
-    local rows, info = FM.AuctionsRows()
-    S.info = info
-    S.keys = {}
-    for _, row in ipairs(rows) do
-        if row.state == "run" then S.keys[row.key] = true end
-    end
-    if not S.ticking and C_Timer and C_Timer.After then
-        S.ticking = true
-        C_Timer.After(TICK, function()
-            S.ticking = false
-            if Shows() and FM.RefreshTable then FM.RefreshTable(FM.AHPageView("auctions")) end
-        end)
-    end
-    return rows
-end
-
--- The summary of the rows drawn last (FM.AuctionsRows' second value), nil before the tab was drawn
-function FM.AuctionsSummary()
-    return S.info
-end
-
--- Your auctions changed (a read at the AH, a post, a cancel), or a full search of an item came (key: only when one of your
--- running auctions is of it): the tab, when it shows, at once (several changes of one moment draw it once)
-function FM.AuctionsChanged(key)
-    if S.refreshing or not Shows() then return end
-    if key and not (S.keys and S.keys[key]) then return end
-    if not (C_Timer and C_Timer.After) then
-        if FM.RefreshTable then FM.RefreshTable(FM.AHPageView("auctions")) end
-        return
-    end
-    S.refreshing = true
-    C_Timer.After(0.2, function()
-        S.refreshing = false
-        if Shows() and FM.RefreshTable then FM.RefreshTable(FM.AHPageView("auctions")) end
-    end)
-end
-
 ---------------------------------------------------------------- columns
 
 -- Seconds left of a running row (nil: the read gave none)
@@ -1157,7 +1111,7 @@ end
 -- The footer's note: what runs, what is undercut, sold and expired, and how old the data is (never cut short, FRV-27). Their
 -- gold is the text above Cancel undercut (FRV-1127, ui/AuctionsCancel.lua)
 function FM.AuctionsFooterNote()
-    local info = S.info
+    local info = FM.AuctionsSummary()
     if not info then return "" end
     local now = FM.Now()
     local parts = {}
@@ -1172,7 +1126,8 @@ function FM.AuctionsFooterNote()
 end
 
 function FM.AuctionsEmptyText()
-    if not (S.info and S.info.readT) then
+    local info = FM.AuctionsSummary()
+    if not (info and info.readT) then
         return "No auctions of this character known yet: they are read each time you open the Auction House."
     end
     return "No auctions of this character: nothing running, nothing sold or expired whose mail waits for you."

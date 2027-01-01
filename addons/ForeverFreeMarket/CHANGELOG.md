@@ -1,5 +1,12 @@
 # Changelog: Forever Free Market
 
+## 1.284.2
+
+- **Cancelling no longer costs a short hitch every second:** while nothing about your auctions changes, the tab works out nothing again. What Cancel undercut cancels is still looked up at your click
+- The marketplace window opens faster, and each of its redraws does less
+- With the Auction House closed, Selling, Cancelling and the price checks do nothing in the background any more
+- Closing the Auction House while Undercut scan runs no longer costs a short hitch. The scan button's tooltip then says how many items were checked, without the number of undercut auctions
+
 ## 1.284.1
 
 - **Picks, Dip flips:** a Dip no longer drops out of Picks because of its second batch. Where buying two batches would fall under your minimum profit and one batch passes it, the pick buys one

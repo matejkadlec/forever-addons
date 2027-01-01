@@ -179,7 +179,7 @@ local function UpdateBar()
     if takesBid then FM.MoneyInput.Enabled(bar.bid, open) end
     local lineX = takesBid and BID_LINE_X or 4 -- (right of the Bid box)
     bar.line:SetPoint("LEFT", bar, "TOPLEFT", lineX, -33)
-    if bar.length.GenerateMenu then bar.length:GenerateMenu() end
+    FM.MenuFollow(bar.length)
     local kind, label, why, color, doubt = PostState()
     FM.SellAskFollow(kind, why, doubt)
     S.shown = form and (kind == "post" or kind == "armed" or kind == "check") and { id = id, price = form.price, duration = form.duration } or nil

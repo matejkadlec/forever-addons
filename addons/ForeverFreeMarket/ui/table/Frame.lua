@@ -741,6 +741,7 @@ local function CreateTable()
     f:SetScript("OnShow", function()
         FM.TableEnsure()
         view.rowsCache = nil
+        view.opened = true -- (FM.OpenTable)
         Render()
         if FM.FlipCheckFollow then FM.FlipCheckFollow() end -- the live check of the plan's flips (scan/FlipCheck.lua)
     end)
@@ -791,8 +792,11 @@ function FM.OpenTable(tab)
     elseif list and FM.SetTableItemsList then
         FM.SetTableItemsList(list)
     end
-    -- a window already open gets the tab's own pass here (FRV-908), one that opens by its OnShow
+    -- a window already open gets the tab's own pass here (FRV-908), one that opens by its OnShow, which draws it too: once per
+    -- opening (FRV-1218). With the whole UI hidden (Alt+Z) no OnShow comes yet
+    view.opened = nil
     if view.frame:IsShown() then FM.TableEnsure() else view.frame:Show() end
+    if view.opened then return end
     view.rowsCache = nil
     Render()
 end

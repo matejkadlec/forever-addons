@@ -86,7 +86,7 @@ local function ShowControls(v, tab)
                 local on = shows(tab, v) and true or false
                 w:SetShown(on)
                 if type(w.label) == "table" then w.label:SetShown(on) end
-                if menu and on and w.GenerateMenu then w:GenerateMenu() end
+                if menu and on then FM.MenuFollow(w) end
             end
         end
     end
@@ -536,13 +536,14 @@ function FM.TableBusy()
     FM.TimingOwnOut(own)
 end
 
--- The marketplace's rows in view and its footer drawn again, no new rows and no new order (FRV-1219: Items while its numbers
--- are worked out, trade/Database.lua)
-function FM.RefreshTableRows()
-    local f = view.frame
-    if not (f and f:IsShown() and view.rowsCache) then return end
-    T.ListFill(view)
-    T.ShowFooter(view, FooterText(#view.rowsCache, CurrentTab(view), view))
+-- The rows in view of a view (the marketplace's when nil) and its footer drawn again, no new rows and no new order (FRV-1219:
+-- Items while its numbers are worked out, trade/Database.lua; Cancelling's time left, ui/AuctionsKept.lua)
+function FM.RefreshTableRows(v)
+    v = v or view
+    local f = v.frame
+    if not (f and f:IsShown() and v.rowsCache) then return end
+    T.ListFill(v)
+    T.ShowFooter(v, FooterText(#v.rowsCache, CurrentTab(v), v))
 end
 
 -- The quality of an item drawn white arrived (FRV-275, core/Store.lua FM.ItemQuality): the shown rows are drawn again

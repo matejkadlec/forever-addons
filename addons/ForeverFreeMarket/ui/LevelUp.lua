@@ -897,9 +897,9 @@ function FM.LevelUpShow(f, tab)
     local learn = tab ~= nil and (tab.learn or tab.levelUp) and true or false
     local level = tab ~= nil and tab.levelUp and true or false
     f.learnList:SetShown(learn)
-    if learn and f.learnList.GenerateMenu then f.learnList:GenerateMenu() end
+    if learn then FM.MenuFollow(f.learnList) end
     f.levelMode:SetShown(level)
-    if level and f.levelMode.GenerateMenu then f.levelMode:GenerateMenu() end -- the mode's name
+    if level then FM.MenuFollow(f.levelMode) end -- the mode's name
     w.label:SetShown(level)
     w.target:SetShown(level)
     if not level then return end

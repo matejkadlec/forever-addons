@@ -1085,3 +1085,37 @@ H.test("reading an answer: an item sold per auction, its bids and yours in the c
     w.Run(1)
     H.same({ events, Prices(FM, "8846"), drawn }, { 3, "490x1 500x1 510x1", 2 }, "a cheaper auction: read")
 end)
+
+-- FRV-1221: the queue's ticker runs only while a request waits, is on its way or is read
+H.test("search queue: with an empty list nothing ticks; a request that comes then goes as one that comes while it ticks", function()
+    local function Play(running)
+        local FM, env, w = Load()
+        local Q = FM.searchQueue
+        H.eq(Q.ticker, nil, "no ticker before the first request")
+        FM.SearchRequest("2318", "c")
+        H.eq(Q.ticker ~= nil, true, "it ticks")
+        if running then FM.SearchRequest("4234", "c", "buy", true) end
+        H.eq(w.Until(function() return FM.SearchRequestState("2318") ~= "sent" end, 5), true, "(answered)")
+        w.Silent(true)
+        H.eq(w.Until(function() return FM.SearchRequestEnded("2318", "sell") ~= nil end, 5), true, "(read)")
+        if not running then
+            w.Run(1)
+            H.eq(Q.ticker, nil, "over: it stopped")
+            FM.SearchRequest("4234", "c", "buy", true)
+        end
+        H.eq(Q.ticker ~= nil, true, "it ticks for the second")
+        w.UntilSent(2, 5)
+        w.UntilSent(3, 5) -- (no answer: once more)
+        H.eq(Q.ticker ~= nil, true, "while an answer may come")
+        H.eq(w.Until(function() return FM.SearchRequestEnded("4234", "buy") ~= nil end, 5), true, "(given up)")
+        w.Run(1)
+        H.eq(Q.ticker, nil, "then nothing ticks")
+        local at = w.SentAt()
+        return w.Sent(), FM.SearchRequestEnded("4234", "buy").how, at[3] - at[2]
+    end
+    local sent, how, gap = Play(false)
+    local sentB, howB, gapB = Play(true)
+    H.same(sent, { { "search", 2318, false }, { "search", 4234, false }, { "search", 4234, false } }, "each once, the silent one once more")
+    H.same({ sent, how }, { sentB, howB }, "the same searches and the same end")
+    H.eq(math.abs(gap - gapB) < 0.25, true, "at the same pace: " .. gap .. " and " .. gapB)
+end)

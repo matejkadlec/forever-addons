@@ -31,7 +31,7 @@ end
 local TABLE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/ItemList.lua", "trade/sources/",
     "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/SkillUpData.lua",
     "trade/SkillUp.lua", "trade/Watch.lua", "trade/Buy.lua", "ui/Watch.lua", "ui/Database.lua", "ui/UpgradeChecks.lua", "ui/Upgrades.lua",
-    "trade/Variants.lua", "ui/buy/", "ui/sell/", "ui/Auctions.lua", "trade/Ranks.lua", "trade/Leveling.lua", "trade/LevelSpans.lua", "ui/LevelUp.lua", "ui/LevelTicks.lua", H.MARKET_TABLE }
+    "trade/Variants.lua", "ui/buy/", "ui/sell/", "ui/Auctions.lua", "ui/AuctionsKept.lua", "trade/Ranks.lua", "trade/Leveling.lua", "trade/LevelSpans.lua", "ui/LevelUp.lua", "ui/LevelTicks.lua", H.MARKET_TABLE }
 
 local function Sorted(set)
     local list = {}
