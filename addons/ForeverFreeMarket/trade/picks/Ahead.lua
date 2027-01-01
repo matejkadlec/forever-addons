@@ -138,11 +138,11 @@ end
 
 ---------------------------------------------------------------- who teaches it now (FRV-1321)
 
--- What a pick keeps of the way a recipe is learned (c.route), plain values: enough to find its kind again (FM.LearnNear);
--- nil for the pattern on the AH and one without an NPC
+-- What a pick keeps of the way a recipe is learned (c.route), plain values: enough to find its kind again (FM.LearnNear)
+-- and which trainers' rank could teach it (FM.LearnMaybe); nil for the pattern on the AH and one without an NPC
 function FM.PicksKeptWay(c)
     local route = c.where and c.route
-    return route and route.npc and { kind = route.kind, npc = route.npc, id = route.id, costs = route.costs and true or nil } or nil
+    return route and route.npc and { kind = route.kind, npc = route.npc, id = route.id, req = route.req, costs = route.costs and true or nil } or nil
 end
 
 -- The same way as Learnable's or AheadWay's form has it, from the nearest NPC of where its character is now: way, its craft;
@@ -229,7 +229,7 @@ function FM.PickLearnText(pick, i, text)
     if type(text) ~= "string" then return text end
     if i == pick.learnStep then
         return pick.ahead and LearnText(NeedNow(pick, pick.ahead)) or text
-    elseif i == 1 and pick.kind == "learn" then
+    elseif i == 1 and pick.kind == "learn" and not pick.learnStep then
         local held = HeldText(pick)
         if held then return "learn " .. held end
         local way = NowWay(pick, pick.key, pick.learnWay)
@@ -240,7 +240,7 @@ function FM.PickLearnText(pick, i, text)
         local way = was and NowWay(pick, s.key, was)
         if way then
             return (text:gsub(" at [^(]* %(.*%) and learn it$", function()
-                return string_format(" at %s (%s) and learn it", (way.where:match("^([^,]+)")), way.paidIn or M(way.price))
+                return string_format(" at %s (%s) and learn it", (way.where:match("^([^,]+)")), way.paidIn or (way.route.approx and "~" or "") .. M(way.price))
             end))
         end
     end

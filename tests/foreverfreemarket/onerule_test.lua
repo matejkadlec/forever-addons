@@ -46,7 +46,7 @@ local function Contact(kind, v)
         return entry
     end
     entry.items = {}
-    if v.flux then entry.items[1] = { itemId = 2880, name = "Weak Flux", priceCopper = v.flux, stack = 1, limited = -1 } end
+    if v.flux then entry.items[1] = { itemId = 2880, name = "Weak Flux", priceCopper = v.flux, stack = 1, limited = v.fluxLeft or -1 } end
     if v.plans then
         table.insert(entry.items, { itemId = PLANS, type = "Recipe", name = "Plans: " .. NAME, priceCopper = v.plans, stack = 1, limited = v.limited or -1,
             requires = { "Requires Blacksmithing (80)" }, tooltip = { "Plans: " .. NAME, "Use: Teaches you how to craft " .. NAME .. ".",
@@ -242,12 +242,15 @@ H.test("one rule: a trainer not opened yet is a maybe by its rank, never the one
         [33] = { name = "Far Smith", subName = "Artisan Blacksmith", map = IRONFORGE },
         [34] = { name = "Orc Smith", subName = "Expert Blacksmith", map = DARNASSUS, friendly = "H" },
         [35] = { name = "Supplier", map = DARNASSUS }, [36] = { name = "Tailor", subName = "Expert Tailor", map = DARNASSUS } }
-    local w = Load({ trainers = { SMITH }, npcs = npcs })
+    local w = Load({ trainers = { SMITH }, npcs = npcs, prices = { [FLUX] = 100 } })
     HasNot(w.Tip(w.FM.TipLearn, w.row), "maybe", "in Stormwind nobody is nearer")
     w.Go(DARNASSUS)
-    local tip = w.Tip(w.FM.TipLearn, w.row)
-    Has(tip, "maybe also Old Smith (Darnassus), not opened yet", "the one of its rank")
-    for _, name in ipairs({ "Young Smith", "Orc Smith", "Supplier", "Expert Tailor", "Far Smith" }) do HasNot(tip, name, "not") end
+    -- (the pick is planned here, so its trainer stays the plan's)
+    local _, picktip = PickSays(w, PickOf(w))
+    for where, tip in pairs({ Learn = w.Tip(w.FM.TipLearn, w.row), Picks = picktip }) do
+        Has(tip, "maybe also Old Smith (Darnassus), not opened yet", where .. ": the one of its rank")
+        for _, name in ipairs({ "Young Smith", "Orc Smith", "Supplier", "Expert Tailor", "Far Smith" }) do HasNot(tip, name, where .. ": not") end
+    end
     Has(Plain(w.FM.TableWhereCell(w.row)), "Therum", "the row names the one that is known to teach it")
     H.eq(w.FM.TrackTarget(CHEST).npc, "Therum", "Track too")
 end)
@@ -261,6 +264,10 @@ H.test("one rule: a pattern's vendor only Questie names counts at the price you 
     H.eq(Plain(w.FM.TableWhereCell(w.row)):match("^Gelanthis.*not visited yet$") ~= nil, true, "in Darnassus: " .. Plain(w.FM.TableWhereCell(w.row)))
     Has(w.Tip(w.FM.TipLearn, w.row), "~7s", "at the price seen")
     H.eq(w.row.learnCost, 700, "and counted with it")
+    Has(Plain(w.FM.TableLearnCostCell(w.row)), "~7s", "Learn's Cost")
+    local step, tip = PickSays(w, PickOf(w))
+    Has(step, "Learn at Gelanthis (~7s", "a pick's step")
+    Has(tip, "~7s", "its Price")
     w = Load({ vendors = { { id = 21, name = "Tamar", map = STORMWIND, plans = 700, limited = 0 }, { id = 22, name = "Saenorion", map = DARNASSUS, plans = 900 } } })
     Has(Plain(w.FM.TableWhereCell(w.row)), "Saenorion", "Tamar had none left")
     w = Load({ vendors = { { id = 21, name = "Tamar", map = STORMWIND, plans = 700, limited = 1 }, { id = 22, name = "Saenorion", map = DARNASSUS, plans = 600 } } })
@@ -303,6 +310,28 @@ H.test("one rule: another character's recipe goes by the zone it was last in, an
     H.eq(FM.NearText(FM.LearnNear(craft, way), "Shapri"), "nearest to Shapri: Kalinda (Darnassus), also Therum (Stormwind City)", "in full")
 end)
 
+H.test("one rule: a pick out of reach with a Blueprint to buy keeps that step, its vendor the one of now", function()
+    local w = Load({ trainers = { SMITH, ELDER }, prices = { [FLUX] = 100 } })
+    local FM = w.FM
+    local way = FM.PicksKeptWay({ where = "x", route = w.row.learnRoute })
+    -- (as FM.PicksAhead leaves it: the recipe's own step comes later)
+    local pick = { key = CHEST, kind = "learn", learnStep = 3, learnWay = way, ahead = { prof = "Blacksmithing", req = 200, recipe = "Recipe: x" },
+        stations = { { how = "blueprint", key = CHEST, learnWay = way } } }
+    local text = "buy Blueprint: Anvil at Therum (10s) and learn it"
+    H.eq(FM.PickLearnText(pick, 1, text), text, "in Stormwind, as planned")
+    w.Go(DARNASSUS)
+    H.eq(Plain(FM.PickLearnText(pick, 1, text)):match("^buy Blueprint: Anvil at Kalinda %(4s.*%) and learn it$") ~= nil, true,
+        "in Darnassus: " .. tostring(FM.PickLearnText(pick, 1, text)))
+    Has(Plain(FM.PickLearnText(pick, 3, "learn its recipe")), "Kalinda", "the recipe's own step")
+end)
+
+H.test("one rule: a pattern that only drops has no NPC to choose, so nothing says why", function()
+    local w = Load({ trainers = { SMITH } })
+    local drop = { kind = "drop", npc = "Gilnid", where = "drops from Gilnid", req = 80 }
+    local craft = { key = CHEST, profName = "Blacksmithing", learn = { drop }, learnAll = { drop } }
+    H.same({ w.FM.LearnNear(craft, drop) or "-", w.FM.LearnNearText(craft, drop) or "-", w.FM.LearnFrom(craft, drop).npc }, { "-", "-", "Gilnid" }, "no reason")
+end)
+
 H.test("one rule: a rank to train names the nearest trainer that teaches it, and follows the zone", function()
     local w = Load({ trainers = { SMITH, ELDER }, npcs = { [32] = { name = "Old Smith", subName = "Expert Blacksmith", map = DARNASSUS, x = 51 },
         [31] = { name = "Young Smith", subName = "Journeyman Blacksmith", map = DARNASSUS, x = 50 } } })
@@ -333,6 +362,15 @@ end)
 H.test("one rule: the other faction's are out; equally far and without your place the order stays the same", function()
     local w = Load({ trainers = { { id = 9, name = "Saru", map = ORGRIMMAR, price = 100, side = "Horde", by = "Orcish" }, ELDER }, map = ORGRIMMAR })
     Has(Plain(w.FM.TableWhereCell(w.row)), "Kalinda", "not the one of the other faction's city")
+    -- Track with nobody but vendors of a limited stock: the other faction's nearer one is out too, and alone it is nobody
+    local grunt = { id = 8, name = "Grunt", map = ORGRIMMAR, flux = 50, side = "Horde", by = "Orcish" }
+    for _, left in ipairs({ 3, -1 }) do
+        grunt.fluxLeft = left
+        w = Load({ trainers = { ELDER }, vendors = { grunt, { id = 22, name = "Saenorion", map = DARNASSUS, flux = 100, fluxLeft = 3 } }, map = ORGRIMMAR })
+        H.eq(w.FM.TrackTarget(FLUX).npc, "Saenorion", "Track, the other's stock " .. left)
+        w = Load({ trainers = { ELDER }, vendors = { grunt }, map = ORGRIMMAR })
+        H.eq(w.FM.TrackTarget(FLUX), nil, "Track leads to nobody rather than to the other faction, its stock " .. left)
+    end
     local twins = { { id = 15, name = "Second", map = STORMWIND, price = 100 }, { id = 14, name = "First", map = STORMWIND, price = 900 } }
     w = Load({ trainers = twins })
     Has(Plain(w.FM.TableWhereCell(w.row)), "First", "the lower NPC ID, not the cheaper one")

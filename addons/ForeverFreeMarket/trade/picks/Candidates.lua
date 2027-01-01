@@ -258,11 +258,12 @@ end
 
 -- Learning a recipe as a step: at a trainer or vendor, or its pattern bought on the AH; a vendor's price with your
 -- Bartering names the discount (FRV-477: "learn at Drac Roughcut (90s, -10%)"), one paid in items names them (FRV-533:
--- "learn at Muuran (15 Carved Centaur Totem, 44s)")
+-- "learn at Muuran (15 Carved Centaur Totem, 44s)"), a price seen at another vendor has a "~" (FRV-1321)
 local function LearnStep(c)
     if c.ah then return string_format("buy the recipe on the AH (%s), learn it", M(c.learnCost)) end
-    if c.paidIn then return string_format("learn at %s (%s, %s)", ShortWhere(c.where), c.paidIn, M(c.learnCost)) end
-    return string_format("learn at %s (%s%s)", ShortWhere(c.where), M(c.learnCost),
+    local cost = (c.route and c.route.approx and "~" or "") .. M(c.learnCost)
+    if c.paidIn then return string_format("learn at %s (%s, %s)", ShortWhere(c.where), c.paidIn, cost) end
+    return string_format("learn at %s (%s%s)", ShortWhere(c.where), cost,
         FM.BarterSuffix and FM.BarterSuffix(c) or "")
 end
 FM.PicksLearnStep = LearnStep -- trade/picks/Ahead.lua

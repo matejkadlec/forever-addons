@@ -712,7 +712,7 @@ function FM.TipLearn(tt, row, hour)
         -- with a reputation route the payback counts the route too, and every payback its days (FRV-510)
         local payback = FM.LearnPayback(row, hour)
         local crafts = payback and math_max(1, math_ceil(payback - 1e-9))
-        Line(tt, "Cheapest", Money(row.learnCost) .. (crafts and (GREY .. string_format("  pays back after %d crafts%s%s",
+        Line(tt, "Cheapest", (row.learnRoute and row.learnRoute.approx and "~" or "") .. Money(row.learnCost) .. (crafts and (GREY .. string_format("  pays back after %d crafts%s%s",
             crafts, row.repRoute and " with the reputation route" or "", AboutDays(crafts, row, " (about %d days)")) .. "|r") or ""))
     end
     -- what the recipe adds a day, on Learn: at your own pace beside the rule's, a seller who is always listed (FRV-752)

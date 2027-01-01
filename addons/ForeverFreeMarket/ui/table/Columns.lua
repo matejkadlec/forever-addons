@@ -51,11 +51,11 @@ local function LearnCost(row, withRoute)
     return nil, false
 end
 
--- A learn cost for a cell: grey when it is a last seen price
+-- A learn cost for a cell: grey when it is a last seen price, "~" when seen at another vendor than the one named (FRV-1321)
 local function LearnCostText(row, withRoute)
     local cost, seen = LearnCost(row, withRoute)
     if not cost then return nil end
-    return Money(cost, seen and GREY or nil)
+    return (not seen and row.learnRoute and row.learnRoute.approx and "~" or "") .. Money(cost, seen and GREY or nil)
 end
 
 -- Learn's Cost: the cost, else what the way shown in Where to get is paid in (FRV-533: "30 Merchant's Favor"), else "?"
