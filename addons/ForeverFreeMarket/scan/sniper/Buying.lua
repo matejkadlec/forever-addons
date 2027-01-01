@@ -757,9 +757,9 @@ CatcherBlocked = function(which)
     Refresh()
 end
 
--- The game blocked a purchase call of a row's Buy button (FRV-40; that the client takes its click as a hardware event
--- for these calls: the maintainer's test of the Buy tab's button passed (1.181.3), this one was not looked at on its own,
--- FRV-439): the buttons go until /reload and the wheel buys as before. A blocked
+-- The game blocked a purchase call of a row's Buy button (FRV-40; the client takes its click as a hardware event for the
+-- start of a purchase: seen in game with 1.233.0, FRV-439; the click that confirms was not part of that check): the
+-- buttons go until /reload and the wheel buys as before. A blocked
 -- start sent nothing; a blocked click confirm counts nothing and waits for a wheel step
 ButtonBlocked = function(which)
     S.buttonOff = true
