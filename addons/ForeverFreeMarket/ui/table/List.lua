@@ -526,7 +526,8 @@ end
 
 -- The tooltip under the pointer follows the row that stays there with other content, as when a new data provider let every
 -- frame go and the client told the row under the pointer again: the row's, its Amount's, its status icon's and its ban
--- icon's. Without one the row is remembered anew, so Shift finds it (T.rowHover: ui/table/Tooltips.lua)
+-- icon's. Without one the row is remembered anew, so Shift finds it (T.rowHover: ui/table/Tooltips.lua). A heading that became
+-- a row had none to follow: the row's shows as if the pointer had just come to it (FRV-1289)
 local function TipFollow(box)
     if not FM.TableTipFollow then return end -- (a test without the table's filters)
     box:ForEachFrame(function(frame)
@@ -534,7 +535,10 @@ local function TipFollow(box)
             FM.TableTipFollow(part)
         end
         local hover = T.rowHover
-        if hover.button == frame and frame.row then hover.row = frame.row end
+        if hover.button == frame then
+            if frame.row and not hover.row then FM.TableTipAgain(frame) end
+            hover.row = frame.row
+        end
     end)
 end
 T.ListTipFollow = TipFollow -- for the tests
