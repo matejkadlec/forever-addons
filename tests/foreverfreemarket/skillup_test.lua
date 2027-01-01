@@ -308,11 +308,23 @@ H.test("skill up: a skill-up is a change of the data that builds the sources aga
         "Skill up: Green (gray at 235)", "and its color follows")
     -- a rank trained raises the cap alone (FRV-1307)
     FM.sources = FM.BuildSources()
+    local drawn, ticked = 0, false
+    FM.RefreshTable, FM.AutoTrigger = function() drawn = drawn + 1 end, function() return ticked end
+    local function Event()
+        env.clock = env.clock + 60
+        env.FireEvent("SKILL_LINES_CHANGED")
+        env.FlushTimers()
+        FM.sources = FM.BuildSources()
+    end
     char.skillMax = 375
-    env.clock = env.clock + 60
-    env.FireEvent("SKILL_LINES_CHANGED")
-    env.FlushTimers()
-    H.same(passes, { "skill", "skill" }, "a cap raised at the same skill is a change too")
+    Event()
+    H.same({ passes, drawn }, { { "skill", "skill" }, 1 }, "a cap raised at the same skill is a change too, drawn without its trigger")
+    char.skill = 232
+    Event()
+    H.same({ #passes, drawn }, { 3, 1 }, "a skill-up alone draws nothing")
+    char.skillMax, ticked = 450, true
+    Event()
+    H.same({ #passes, drawn }, { 4, 1 }, "its trigger ticked: the pass draws")
 end)
 
 ---------------------------------------------------------------- the skill a recipe asks for (FRV-359)

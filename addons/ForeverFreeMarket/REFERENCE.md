@@ -2198,7 +2198,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       professions 150 until level 20, 225 until level 35 (Ranks, below). A rank it holds already always counts. Ticked,
       the level limits neither and the route goes to Target skill
     * A level gained works the route out again with the trigger "Level, gear and farming" ticked, else Refresh glows
-      ("your level changed"); a rank trained counts as a changed skill (`FM.SkillSignature` holds the cap too)
+      ("your level changed"). A rank trained is a changed skill (`FM.SkillSignature` holds the cap too): a pass with the
+      trigger "Recipes, skills and characters" ticked, else Refresh glows ("your skill changed")
     * **Sell products to vendors only** (off; the checkbox "Vendor only" in the filter row until 1.275, with its saved
       value `levelUpVendorOnly`): everything at the vendor, in every mode
     * Where they leave out a recipe that would give a point, the row without a recipe says "with your filters" and its

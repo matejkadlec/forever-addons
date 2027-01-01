@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.276.1
+## 1.276.2
 
 - **Learn, Level up shows the ranks to train:** a row of its own where your profession stops until you train Journeyman, Expert or Artisan, with the trainer (or the book, or the quest), the place and the price, which counts in the route's result. It turns orange once your skill stands there and red while your level is too low; its tooltip says from which skill and level you can already do it on the way
 - **Learn, Level up has a Filters button** with a set of its own:

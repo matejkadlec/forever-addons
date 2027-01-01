@@ -1245,6 +1245,25 @@ H.test("level up list: a level gained is followed with its trigger ticked, else 
     H.same({ RowShape(FM), FM.LevelWaits() }, { long, false }, "Refresh")
     level, ticked = 9, true
     H.same({ RowShape(FM), FM.LevelWaits() }, { short, false }, "ticked: at once, without a pass")
+    -- another character chosen is a choice, not a level gained: the route shown keeps its own (review round 2)
+    local s = FM.GetSettings()
+    FM.CraftCharacters = function() return { { key = "Smith", current = true }, { key = "Alt" } } end
+    FM.sources.profs[2] = { name = "Blacksmithing", short = "BS", skill = 1, max = 75, char = "Alt", value = "BS" }
+    FM.R().charInfo = { Alt = { level = 60 } }
+    s.tableChar = "Alt"
+    local first = FM.TableTabRows("levelup")[4]
+    H.same({ RowShape(FM), first.level, FM.LevelWaits() }, { short, 9, true }, "ticked, Alt of level 60 chosen: it waits")
+    s.tableChar = nil
+    H.same({ RowShape(FM), FM.LevelWaits() }, { short, false }, "back: nothing waits")
+    -- a rank trained with its trigger unticked: the sources are built anew, the route stays and says that it waits
+    local trained = {}
+    for k, v in pairs(p) do trained[k] = v end
+    trained.max = 150
+    FM.sources.profs[1] = trained
+    H.same({ RowShape(FM), FM.LevelWaits() }, { short, true, "your skill changed" }, "trained, no pass")
+    H.eq(FM.TabWaits(FM.TableUI.TAB_BY_ID.levelup), "your skill changed", "Refresh says why")
+    NextPass(FM)
+    H.same({ RowShape(FM), FM.LevelWaits() }, { "1 - 32 901, 32 - 60 902, 60 - 80 903", false }, "Refresh: no row for it")
     -- the event draws the list again a moment later
     local drawn = 0
     FM.RefreshTable = function() drawn = drawn + 1 end

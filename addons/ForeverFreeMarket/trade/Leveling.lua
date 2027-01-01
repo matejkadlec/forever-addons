@@ -773,7 +773,7 @@ function FM.LevelRoute(p, target, vendorOnly, mode, there, filters, level)
     local trade = FM.trade
     if type(trade) ~= "table" or trade.empty or trade.busy then return nil, "busy" end
     mode = mode or "cheapest"
-    local sig = table_concat({ tostring(p.char), tostring(p.name), tostring(p.skill), tostring(target),
+    local sig = table_concat({ tostring(p.char), tostring(p.name), tostring(p.skill), tostring(p.max), tostring(target),
         vendorOnly and "1" or "0", FiltersKey(filters), tostring(level), tostring(trade) }, "|")
     if there then return shown.sig == sig and Kept(mode) or nil, "stopped" end
     local cause = "inputs" -- what starts its search, for the loader (FRV-950): another mode, or as follows

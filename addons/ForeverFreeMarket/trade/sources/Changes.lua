@@ -43,6 +43,9 @@ function FM.SkillSignature()
     return table.concat(parts, ",")
 end
 
+-- The caps alone of such a text
+local function Caps(sig) return (sig:gsub("%d+/", "")) end
+
 local function SkillChanged()
     if skillPending then return end
     skillPending = true
@@ -58,6 +61,8 @@ local function SkillChanged()
         skillPassAt = GetTime()
         FM.ForgetSources()
         if FM.DataMoved then FM.DataMoved("skill") end
+        -- a rank trained, and no trigger ticked for it: no pass comes, an open Level up says that it waits (FRV-1307)
+        if Caps(sig) ~= Caps(built.skillSig) and FM.RefreshTable and not FM.AutoTrigger("skill") then FM.RefreshTable() end
     end)
 end
 FM.On("SKILL_LINES_CHANGED", SkillChanged)

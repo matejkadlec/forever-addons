@@ -202,11 +202,17 @@ local function SameBut(a, b, mode)
         and FM.LevelFiltersKey(a.filters) == FM.LevelFiltersKey(b.filters) and (mode or a.mode == b.mode)
 end
 
--- Whether the character's level moved since a's choices (one not known now says nothing): the route goes by it (FRV-1322)
-local function LevelMoved(a, b) return b.level ~= nil and a.level ~= b.level end
+-- What the route goes by that moved since a's choices though no choice did, of the same character alone (another one
+-- chosen is a choice): its level (FRV-1322; one not known now says nothing), the profession's cap, by a rank trained
+-- (FRV-1307)
+local function LevelMoved(a, b) return a.p.char == b.p.char and b.level ~= nil and a.level ~= b.level end
+local function CapMoved(a, b)
+    return a.p.char == b.p.char and a.p.value == b.p.value and (a.p.max or 0) ~= (b.p.max or 0)
+end
 
 -- The choices the route is for now, or nil without a profession; second: the dropdowns and boxes say something else, or
--- the level moved while its trigger "Level, gear and farming" is not ticked (third: that, when it is all that waits)
+-- the level moved while its trigger "Level, gear and farming" is not ticked, or the cap and no pass came for it (third:
+-- which, when it is all that waits)
 local function Choices()
     local p = ChosenProf()
     if not p then return nil end
@@ -216,7 +222,7 @@ local function Choices()
     if type(trade) ~= "table" or trade.empty or trade.busy then return now, false end
     if not held or held.trade ~= trade then held = now end
     if LevelMoved(held, now) and FM.AutoTrigger("level") and not FM.LevelStopped() then held.level = now.level end
-    local moved = LevelMoved(held, now) and "your level changed" or nil
+    local moved = LevelMoved(held, now) and "your level changed" or CapMoved(held, now) and "your skill changed" or nil
     if SameBut(held, now) then return held, moved ~= nil, moved end
     if SameBut(held, now, true) and FM.LevelRouteKept(now.mode) then
         held.mode = now.mode
@@ -225,7 +231,7 @@ local function Choices()
     return held, true
 end
 
--- Whether a choice or a new level waits for the next pass (FM.TabWaits); second: what, when it is the level alone
+-- Whether a choice, a new level or a trained rank waits for the next pass (FM.TabWaits); second: what, when it is no choice
 function FM.LevelWaits()
     local choices, waits, why = Choices()
     return choices ~= nil and waits, why
