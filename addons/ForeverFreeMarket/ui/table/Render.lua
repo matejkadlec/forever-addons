@@ -94,7 +94,7 @@ local function ShowControls(v, tab)
     if FM.UpgradesShowFilters then FM.UpgradesShowFilters(f, (tab.upgrades and not tab.gearView) and true or false) end
     -- Items: its Level boxes right of Rarities (FRV-77, ui/Database.lua)
     if FM.DatabaseShowFilters then FM.DatabaseShowFilters(f, tab.database and true or false) end
-    -- Learn: its list dropdown; Level up: the route's mode, Target skill and Vendor only (FRV-539, FRV-629, ui/LevelUp.lua)
+    -- Learn: its list dropdown; Level up: the route's mode and Target skill (FRV-539, FRV-629, ui/LevelUp.lua)
     if FM.LevelUpShow then FM.LevelUpShow(f, tab) end
     -- Buy: its filter-row controls, the listings panel and the bar (FRV-97, ui/buy/Frames.lua)
     if FM.BuyShow then FM.BuyShow(f, tab.buy) end
@@ -601,7 +601,7 @@ function FM.FiltersDialogClosed()
     view.filtersOpen = false
 end
 
--- Whether the filters dialog should be open (the table shows it on Picks, Craft, Flip, Learn and Farm)
+-- Whether the filters dialog should be open (the table shows it on Picks, Craft, Learn, its Level up and Farm)
 function FM.FiltersWanted()
     return view.filtersOpen and true or false
 end

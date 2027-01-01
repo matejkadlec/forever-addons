@@ -347,8 +347,6 @@ H.test("the filter row's controls never overlap on Picks, Craft, Learn and Level
             end
             Add("Target skill's text", f.levelUp.label)
             Add("Target skill", f.levelUp.target)
-            Add("Vendor only's text", f.levelUp.vendor.label)
-            Add("Vendor only", f.levelUp.vendor)
             table.sort(shown, function(a, b) return a[2] < b[2] end)
             for i = 2, #shown do
                 H.eq(shown[i][2] >= shown[i - 1][3], true, string.format("%s: %s (to %d) and %s (from %d)", id, shown[i - 1][1],

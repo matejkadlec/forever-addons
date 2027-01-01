@@ -103,8 +103,8 @@ local function LayoutFilters(v, tab)
             f.rarities:SetPoint("LEFT", left, "RIGHT", 14, 0)
         end
     end
-    -- the tab's row filters right of Rarities (FRV-326); Level up: Target skill and Vendor only right of Learn's list
-    -- dropdown (FRV-539, ui/LevelUp.lua)
+    -- the tab's row filters right of Rarities (FRV-326); Level up: Target skill right of the Filters button
+    -- (FRV-539, ui/LevelUp.lua)
     local last = v == T.view and FM.FilterRowLayout and FM.FilterRowLayout(f, tab and tab.id, On(f.rarities) and f.rarities
         or On(f.filtersButton) and f.filtersButton or nil) or nil -- Farm has no Rarities (FRV-701)
     last = FM.LevelUpLayout and FM.LevelUpLayout(f) or last
@@ -119,7 +119,7 @@ local function LayoutFilters(v, tab)
         end
     end
     -- the profession and the character are as wide as their longest entry, narrower where the controls left of them
-    -- (Craft's row filters, Level up's Vendor only) need the room
+    -- (Craft's row filters, Level up's Target skill) need the room
     local before = last or (On(f.rarities) and f.rarities or nil)
     local both = before and On(f.prof) and On(f.char) and rightmost
     local right, left = both and before:GetRight(), both and rightmost:GetLeft()

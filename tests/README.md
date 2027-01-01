@@ -296,6 +296,7 @@ ForeverFreeMarket. A failure of a random test names its seed and step. For the t
 - `filters_test.lua`
   - the filters dialog's open state through renders, tab switches and your close (`ui/Filters.lua`, FRV-89; FRV-209: Exclude crafting and Exclude AH flips around Exclude vendor flips, the options for crafting greyed out in Picks' set only; FRV-277: no tab mark and no subtitle of a global set)
   - the dialog's Profitable and Skill up rows (FRV-290, FRV-291)
+  - Level up's dialog with its heading and Sell products to vendors only (FRV-1322)
 - `firstpass_test.lua`: FRV-569: the first pass five seconds after login with the window closed, held in a fight, a deep scan and an import, none without its trigger, the window opened during it and after it, late item data
 - `flipcheck_test.lua`
   - a flip pick judged on a live AH search (FRV-214):
@@ -393,6 +394,8 @@ ForeverFreeMarket. A failure of a random test names its seed and step. For the t
 - `leveling_test.lua`
   - the Level up route (FRV-539; its modes, FRV-629): the chance of a point, the cheaper of two recipes, a recipe's price counted once, what the AH takes and the rest to the vendor, a range no recipe covers, the time of a stretch, Fastest, Cheapest and Balanced, Profitable, no recipe with a cooldown (FRV-922), a recipe priced by its own row (FRV-923), Working Overtime's rank, and Learn's list: a row per stretch, Vendor only, Target skill, the character chosen, a row's menu and clicks
   - "Filters changed" on the Level up list (FRV-765)
+  - the ranks to train (`trade/Ranks.lua`, FRV-1307): those ahead, what each asks for, an opened trainer, a book, a quest, a stretch cut at a cap, the rows with their colors, another character's level
+  - its filters (FRV-1322): each way to learn alone, a recipe with two ways, the level of a way, of a rank and of a product, what the list says of them
 - `lightplan_test.lua`: the plan shown held and read again after your mail, bags, a purchase or a craft (FRV-768):
   - "buy" becoming "use", after random events each pick as the planner makes it with the same numbers set by you, no other row looked at, no loader, an edit or a pass meanwhile, held through a vendor visit, reputation, a skill-up and the hour, the sniper's limit after units left your bags, when it is a new plan
   - FRV-769: each of the four rules for a new plan, a purchase for a pick that never makes room, gold that changes alone, random sessions in which a held plan keeps every number and fits the budget

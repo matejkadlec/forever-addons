@@ -157,7 +157,7 @@ FM.DEFAULTS = {
     -- Items (FRV-328): the list it shows, "all" (every item with prices), "watch", "favs" or "ignored"
     tableItemsList = "all",
     -- Learn (FRV-539): the list it shows, "learn" (its recipes) or "levelup" (the route to a skill, ui/LevelUp.lua);
-    -- Level up's Target skill (levelUpTarget, nil: the profession's cap), Vendor only (levelUpVendorOnly) and the profession
+    -- Level up's Target skill (levelUpTarget, nil: the profession's cap), Sell products to vendors only (levelUpVendorOnly) and the profession
     -- chosen there (levelUpProf, FRV-1260) are saved the same way, nil until set
     tableLearnList = "learn",
     -- Level up's mode (FRV-629), how the route is picked: "profitable", "cheapest", "balanced" or "fastest"

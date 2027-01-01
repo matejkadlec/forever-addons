@@ -428,7 +428,7 @@ local function FooterText(total, tab, v)
         if unseen then text = text .. "  ·  " .. unseen end
     elseif tab.levelUp then
         -- "1-9 of 9 stretches  ·  chance with Working Overtime 3/5 (estimate)" (FRV-539, ui/LevelUp.lua)
-        text = text .. (count == 1 and " stretch" or " stretches") .. (FM.LevelUpFooterNote and FM.LevelUpFooterNote() or "")
+        text = text .. (FM.LevelUpFooterNoun and FM.LevelUpFooterNoun(count) or "") .. (FM.LevelUpFooterNote and FM.LevelUpFooterNote() or "")
     elseif tab.sell then
         text = text .. (count == 1 and " item" or " items") -- "1-20 of 34 items" (FRV-50)
     elseif tab.buy then

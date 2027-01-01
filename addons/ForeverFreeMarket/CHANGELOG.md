@@ -1,5 +1,14 @@
 # Changelog: Forever Free Market
 
+## 1.276.0
+
+- **Learn, Level up shows the ranks to train:** a row of its own where your profession stops until you train Journeyman, Expert or Artisan, with the trainer (or the book, or the quest), the place and the price, which counts in the route's result. It turns orange once your skill stands there and red while your level is too low; its tooltip says from which skill and level you can already do it on the way
+- **Learn, Level up has a Filters button** with a set of its own:
+  - **Recipes from:** vendors, trainers or the Auction House, each on by default. What you know always counts
+  - **Craft over character level**, on by default: untick it for products the character could use itself
+  - **Learn over character level**, off by default: the route uses what the character's level can learn and ends at the skill it can train to. Tick it to plan past that
+  - **Sell products to vendors only** is the former "Vendor only" checkbox, with the value you left it at
+
 ## 1.275.1 (replaces 1.270.1)
 
 - **Craft queue:** a pick you Ctrl+click after a Level up stretch no longer gets too few crafted materials. What you already crafted for the stretch stays the stretch's, so the queue holds all the cured leather or bars both need, and the last row no longer stops with "materials missing"

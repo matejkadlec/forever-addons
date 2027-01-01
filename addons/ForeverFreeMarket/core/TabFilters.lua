@@ -14,7 +14,7 @@ local CP = FM.CoreParts
 
 ---------------------------------------------------------------- filters of the Picks, Craft, Flip, Learn and Farm tabs (FRV-89)
 -- Each of the five tabs has its own set (tableFilters.picks / .latest / .flips / .learn / .farm; Flip since 1.74, FRV-259,
--- Farm since 1.86, FRV-298) and reads only the options it has (FM.FILTER_TABS). Until 1.78 a tab could use one shared set instead (tableFilters.global,
+-- Farm since 1.86, FRV-298), and so has Learn's list Level up (.levelup, FRV-1322), and reads only the options it has (FM.FILTER_TABS). Until 1.78 a tab could use one shared set instead (tableFilters.global,
 -- "Use global filters", tableUseGlobal[tab]); FRV-277 removed it (FM.DropGlobalFilters).
 
 FM.FILTER_DEFAULTS = {
@@ -62,8 +62,13 @@ FM.FILTER_DEFAULTS = {
     farmZone = "",        -- Zone (Farm, FRV-701): the rows of this zone or dungeon only, by the name they show; "" = all
     farmByZone = false,   -- By zone (Farm, FRV-701): one row per zone instead of its areas (FM.FarmZoneRows)
     farmMeasured = false, -- Only what I measured (Farm, FRV-702): the rows with your own pace there (FM.FarmMeasured)
+    levelVendor = true,   -- Recipes from (Level up, FRV-1322): the ways to learn that count: a vendor's pattern...
+    levelTrainer = true,  -- ...a trainer, also one not opened yet...
+    levelAH = true,       -- ...a pattern on the AH
+    levelCraftOver = true, -- Craft over character level (Level up): also products that need a higher level than yours
+    levelLearnOver = false, -- Learn over character level (Level up): also ways to learn and ranks that do
 }
-FM.FILTER_SETS = { "picks", "latest", "flips", "learn", "farm" }
+FM.FILTER_SETS = { "picks", "latest", "flips", "learn", "farm", "levelup" }
 
 -- The options each tab has; the recipe options belong to the tabs with recipes
 local ALL_TABS = { picks = true, latest = true, learn = true }
@@ -83,6 +88,8 @@ FM.FILTER_TABS = {
     farmMinLevel = { farm = true }, farmMaxLevel = { farm = true }, farmElites = { farm = true },
     farmDungeons = { farm = true }, farmNodes = { farm = true }, farmSession = { farm = true },
     farmZone = { farm = true }, farmByZone = { farm = true }, farmMeasured = { farm = true },
+    levelVendor = { levelup = true }, levelTrainer = { levelup = true }, levelAH = { levelup = true },
+    levelCraftOver = { levelup = true }, levelLearnOver = { levelup = true },
 }
 
 -- Whole numbers within each box's range: the caps from 0, the thresholds from 1 (0 or empty becomes 1; the shares are
@@ -141,7 +148,7 @@ function FM.DefaultFilterSets()
     return sets
 end
 
--- The stored set by name (picks, latest, flips, learn, farm), filled in
+-- The stored set by name (picks, latest, flips, learn, farm, levelup), filled in
 function FM.FilterSet(name)
     local s = FM.GetSettings()
     if type(s.tableFilters) ~= "table" then

@@ -290,7 +290,7 @@ local function CreateTable()
     T.CreateSearch(view, 22, FILTER_Y)
     -- Items: All items or one of your lists, right of the search box (FRV-328, ui/Database.lua)
     if FM.ItemsListCreate then FM.ItemsListCreate(f) end
-    if FM.LevelUpCreate then FM.LevelUpCreate(f) end -- Learn's list dropdown, the route's mode, Target skill, Vendor only (FRV-539, FRV-629)
+    if FM.LevelUpCreate then FM.LevelUpCreate(f) end -- Learn's list dropdown, the route's mode, Target skill (FRV-539, FRV-629)
 
     -- the filters of Picks, Craft, Flip (FRV-259) and Learn (FRV-89): each tab its own (FRV-277); the button opens the
     -- one dialog (ui/Filters.lua) on the tab's set, a click again closes it
@@ -306,7 +306,7 @@ local function CreateTable()
         view.filtersOpen = not (view.filtersOpen and FM.FiltersDialogShown and FM.FiltersDialogShown())
         Render()
     end)
-    FilterTip(f.filtersButton, "Filters", "This tab's own filters: recipes to learn and how far above your skill and level, on Picks what the plan leaves out, on Farm the mobs' levels and elites. They change only this tab; the main ones sit in this row (Profitable, Skill up on Craft).", "shift")
+    FilterTip(f.filtersButton, "Filters", "This tab's own filters: recipes to learn and how far above your skill and level, on Picks what the plan leaves out, on Farm the mobs' levels and elites, on Level up where its recipes may come from. They change only this tab; the main ones sit in this row (Profitable, Skill up on Craft).", "shift")
     -- Rarities of Picks, Craft, Flip and Learn (FRV-278, FRV-290): the Upgrades tab's dropdown (ui/Upgrades.lua),
     -- each tab its own selection; a change applies at once, on Picks with the next plan
     f.rarities = FM.RaritiesDropdown(f, function(q) return FM.TableRarityOn(view.tab, q) end, function(q)

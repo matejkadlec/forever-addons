@@ -629,6 +629,7 @@ end
 -- The recipe of a Learn row (a Level up stretch's, a row's of Recipes) when it can be queued now, else nil and why
 local function RowRecipe(row, tab)
     local stretch = tab.levelUp and row.stretch or nil
+    if stretch and stretch.rank then return nil, "it is a rank to train, not a recipe" end
     if stretch and not stretch.craft then
         return nil, string_format("no recipe from skill %d to %d", stretch.from or 0, stretch.to or 0)
     end

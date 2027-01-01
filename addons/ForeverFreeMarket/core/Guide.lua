@@ -62,7 +62,7 @@ GUIDE.tabs = {
     favs = { text = "Your favorite items; right-click any row > Add to Favorites adds one." },
     ignored = { text = "Items hidden from the other tabs and the picks; right-click a row > Stop ignoring this item brings one back." },
     -- Learn's list (FRV-539)
-    levelup = { text = "The route from your skill in a profession to a target skill, the most gold or the least time as its dropdown says: which recipe to craft from which skill to which, how many crafts, what the materials cost and what comes back.",
+    levelup = { text = "The route from your skill in a profession to a target skill, the most gold or the least time as its dropdown says: which recipe to craft from which skill to which, how many crafts, what the materials cost and what comes back, and where the next rank (Journeyman, Expert, Artisan) has to be trained.",
         needs = "a crafting profession, your recipes read, and prices" },
 }
 
@@ -168,8 +168,8 @@ GUIDE.clicks = {
         text = "Shows the whole text." },
     { id = "box.enter", section = "market", where = "Number and money boxes", keys = "Enter, Esc",
         text = "Enter or a click elsewhere applies the value, Esc puts the saved one back." },
-    { id = "filters.open", section = "market", where = "The filter row of Picks, Craft, Learn and Farm", keys = "Filters",
-        text = "Opens or closes a window with the tab's other filters, each character's own. Craft and Learn follow a change at once, Picks and Farm the next time they compute (Refresh, or by itself with Auto-refresh and its trigger Filters changed)." },
+    { id = "filters.open", section = "market", where = "The filter row of Picks, Craft, Learn (its list Level up too) and Farm", keys = "Filters",
+        text = "Opens or closes a window with the tab's other filters, each character's own. Craft and Learn's recipes follow a change at once, Picks, Level up and Farm the next time they compute (Refresh, or by itself with Auto-refresh and its trigger Filters changed)." },
     { id = "table.refresh", section = "market", where = "The marketplace, right of its filters", keys = "Refresh",
         text = "Computes the tab shown again from the data, your filters and settings now: Picks (a new plan), Craft, Flip and Learn together, Farm, Upgrades and Items each on its own. It glows while something waits for it; its tooltip says what." },
     { id = "table.autoRefresh", section = "market", where = "The marketplace's title bar", keys = "Auto-refresh",
