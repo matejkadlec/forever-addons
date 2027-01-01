@@ -1,5 +1,9 @@
 # Changelog: Forever PvP Gearing
 
+## 1.9.1
+
+- Internal: a comment in the code
+
 ## 1.9.0
 
 - Gear that Honor does not buy is no longer hidden far down the list. A green line below your aim names it, for example "Also worth getting: Don Julio's Band and 3 more". Point at it to see all of them, click it to go there

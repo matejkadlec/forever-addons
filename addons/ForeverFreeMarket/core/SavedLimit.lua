@@ -486,7 +486,7 @@ end
 
 -- A bucket as the texts name it, told apart from the others: the key of a realm with a name. The client gives none since
 -- 1.60.1.71037 (FRV-92), and FM.RealmLabel calls each "Server <id>" bucket "this realm", so another one is named by its
--- character seen last: "the realm of Elfiehu (Alliance, server 6842)". A neutral bucket has no characters of its own
+-- character seen last: "the realm of First (Alliance, server 6842)". A neutral bucket has no characters of its own
 local function BucketLabel(key)
     local label = FM.RealmLabel(key)
     if label == key or HereKeys()[key] then return label end

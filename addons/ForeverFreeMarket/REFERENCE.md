@@ -5859,7 +5859,7 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
   frequent first: how many, the median and the most of their work and of the time until they were done, their longest
   frame; then how many light passes became a new plan, with a number per rule, and how many gave way to another pass. Each
   kind keeps its own last records (`KEEP`: 200 light passes, 50 of each other kind), so an evening of light passes pushes
-  no whole one out. `lightsession_test.lua` plays such an evening with the default triggers and checks counts, never times:
+  no whole one out. `lightsession_test.lua` plays such an evening with every trigger ticked but the login and your auctions and checks counts, never times:
   no pass computes a row, a light pass judges the picks shown and the rows whose units moved alone, at most two of its
   17 events make a new plan. Since 1.267 (FRV-866) a record also says **why it computed more than it was asked for**: "everything
   computed: the rows had changed (item data)" names the first part of what rows are made of (`FM.RowsSignature`) that differed,
@@ -6283,9 +6283,10 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
   bar), `purchase_test.lua` (the rules and steps of a purchase) and
   `buyclick_test.lua` (the whole tab: what a click opens and buys), `buybid_test.lua` (bids, end to end, with a random test). The maintainer's in-game test of the Buy button passed
   (1.181.3, 2026-12-17; no detail beyond the pass was recorded). His `R.buyLog` of 2026-12-20 holds one auction bought with a
-  click (that day, 1.181.5; here or in the Upgrades buy window, the log does not say which) and no commodity, no second click
-  on a dearer price and no refused auction. Not yet verified in game: `SendBrowseQuery` from AddOn code and the browse
-  events (`docs/forever-api-notes.md`)
+  click (that day, 1.181.5; here or in the Upgrades buy window, the log does not say which), no second click on a dearer
+  price and no refused auction; since then it holds nine commodity purchases from the tab (2026-12-23 and 2026-12-25). A
+  row click's search by name (`SendBrowseQuery` from AddOn code) was answered in the check of 1.233.0 (FRV-439). Not yet
+  verified in game: the tab's own search with it (`docs/forever-api-notes.md`)
 
 ## Sell tab (1.72, FRV-50: ui/sell/, ui/Listings.lua, scan/SearchQueue.lua, trade/Variants.lua)
 
@@ -8109,9 +8110,9 @@ per purchase.
   8 s before 1.34, which let a list of 13+ items drop a hit before its item was searched again; shrunk to the budget
   and the units left when another purchase came since). A row's Buy button (1.34, FRV-40) does the same for that
   row's hit (`FM.SnipeBuyRow`), with every check of a wheel step; a click on it should count as a hardware event like the
-  click the binding sends to the hidden button: the maintainer's test of the Buy tab's button, which makes the same call, passed
-  (1.181.3, 2026-12-17; no such purchase is in his `R.buyLog`), this button was not looked at on its own (FRV-439,
-  scene 3). When the game blocks a purchase call from it, the
+  click the binding sends to the hidden button. Verified in game: he bought with a row's button and nothing was blocked
+  (1.233.0, 2026-12-26, FRV-439), as with the Buy tab's button, which makes the same call (1.181.3, FRV-496); the click that
+  confirms in the click-confirm mode was not part of that check. When the game blocks a purchase call from it, the
   buttons go until `/reload`, the chat says so and the wheel buys as before. The quote (`COMMODITY_PRICE_UPDATED`) is confirmed
   at its own total when that is at most the hit's cap or all its units cost one price (below), its unit price not
   above your price, its units not more than the item still has to buy, it is this purchase's quote (below), and it fits
