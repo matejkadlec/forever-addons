@@ -589,6 +589,7 @@ local function Tools(craft, reasons, c, camp)
         e.key, e.name, e.how = s.key, s.name, how
         local short = FM.StationShortText(s)
         if short ~= "" and not s.learned then e.short, e.gap = short, s.gap end
+        if e.bp then e.learnWay, e.bp = FM.PicksKeptWay(e.bp.learn), nil end -- who sells its Blueprint (FRV-1321)
         st.list[#st.list + 1] = e
         reasons[#reasons + 1] = { "t", #st.list }
     end
@@ -603,7 +604,7 @@ local function Tools(craft, reasons, c, camp)
         st.cost = st.cost + bp.cost
         st.price, st.name, st.blueprint = bp.cost, bp.name, bp
         st.made[#st.made + 1] = bp.name
-        Station(s, "blueprint", { price = bp.mats, learn = bp.price, ah = ahPrice, parts = FM.StationParts(bp.row, ahPrice, Ladder) })
+        Station(s, "blueprint", { price = bp.mats, learn = bp.price, ah = ahPrice, parts = FM.StationParts(bp.row, ahPrice, Ladder), bp = bp })
     end
     for _, name in ipairs(craft.tools or EMPTY) do
         local s = stations[name]

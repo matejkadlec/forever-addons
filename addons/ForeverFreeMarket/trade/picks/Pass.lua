@@ -44,7 +44,8 @@ local function LimitReason(e, skill, level, who)
     return table_concat(bits, "; ")
 end
 
--- The cheapest way to learn a recipe with a known price and a known skill requirement: one you can learn now
+-- The cheapest way to learn a recipe with a known price and a known skill requirement, a trainer or vendor being the nearest
+-- of its kind (FM.LearnWays, FRV-1321): one you can learn now
 -- ("learn": your skill and your character level reach it), else one within the Picks filters' "Over skill level" and
 -- "Over character level" caps ("level": information only, FRV-89, FRV-91; an unknown level counts as none). A way
 -- that asks for a reputation you do not have (FRV-325) is taken only when no other way fits and "Over reputation
@@ -61,7 +62,7 @@ local function Learnable(row)
     if row.craft.other then level = row.craft.charLevel end
     local maxSkill, maxLevel = FM.RecipeLimits(PP.P.filters, skill, level)
     local now, later, blocked, lockedNow, lockedLater, unpriced
-    for _, route in ipairs(row.craft.learn or EMPTY) do
+    for _, route in ipairs(FM.PicksLearnWays(row.craft, true)) do
         local price = FM.LearnRoutePrice(row, route)
         if route.kind == "ah" then
             local ladder = Ladder(route.key)

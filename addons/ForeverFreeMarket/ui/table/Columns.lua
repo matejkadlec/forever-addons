@@ -34,11 +34,12 @@ local function Marks(row)
 end
 FM.TableNameMarks = Marks -- for the tests
 
--- What learning a recipe costs (row.learnCost, the cheapest route); a recipe sold only as a pattern that is not on
+-- What learning a recipe costs (row.learnCost, the cheapest way, each from its nearest NPC); a recipe sold only as a pattern that is not on
 -- the AH now: its last seen price, true as the second value (shown grey, as the tooltip's Learn it does, ui/RowTips.lua).
 -- withRoute (Learn's Cost and Pays back, FRV-510): a recipe behind a reputation with a route to it costs the route and
 -- the recipe at the standing reached (trade/calc/Learn.lua FM.LearnRoute); Craft's name cell keeps the recipe's own price
 local function LearnCost(row, withRoute)
+    FM.LearnFollow(row) -- (its trainer or vendor is the nearest one now, FRV-1321)
     if withRoute and row.repRoute and row.routeCost and row.routeRecipe then return row.routeCost + row.routeRecipe, false end
     if row.learnCost then return row.learnCost, false end
     local route = row.route
@@ -60,7 +61,7 @@ end
 -- Learn's Cost: the cost, else what the way shown in Where to get is paid in (FRV-533: "30 Merchant's Favor"), else "?"
 -- (no price known yet, a pattern that only drops)
 local function LearnCostCell(row)
-    local route = row.route
+    local route = FM.LearnFollow(row).route
     if route and route.costs and not FM.LearnRoutePrice(row, route) then return FM.RouteCostsText(route) end
     return LearnCostText(row, true) or (GREY .. "?|r")
 end
@@ -463,7 +464,7 @@ local function WhereText(route) return FM.RouteWhere and FM.RouteWhere(route) or
 -- what drops the pattern (FRV-535: "drops from Gilnid (The Deadmines)", with its chance where it is known: "drops from
 -- Gilnid (The Deadmines, 1 in 25 kills)")
 local function WhereCell(r)
-    local route = r.route
+    local route = FM.LearnFollow(r).route
     if not route then return GREY .. "-|r" end
     -- the standing this way asks for while you lack it, in red (FRV-325): "needs Honored with Timbermaw Hold (you are
     -- Friendly)"; in orange with the turn-ins still to buy when a route buys it (FRV-510): "needs Honored with Timbermaw
@@ -529,7 +530,7 @@ local LEARN_COLUMNS = {
     CharColumn("learn", 108),
     { title = "Skill", tip = "Skill: the lowest skill any trainer, vendor or pattern asks for (white: you have it, red: not yet; a grey \"*\": estimated, the pattern's skill is not known yet).", width = 50,
         text = SkillCell, sort = function(r) return r.minSkill end, asc = true },
-    { title = "Cost", tip = "Cost: what learning the recipe costs, the cheapest trainer, vendor or pattern on the AH. Grey: a pattern not on the AH now, its last seen price. A recipe behind a reputation whose standing you can buy with turn-ins from the AH (Where to get in orange): the turn-ins and the recipe together. A vendor paid in items: their price on the AH, or the items themselves when they have none (30 Merchant's Favor). \"?\": not known yet, or a pattern that only drops.",
+    { title = "Cost", tip = "Cost: what learning the recipe costs, the cheapest of the nearest trainer, the nearest vendor and the pattern on the AH. Grey: a pattern not on the AH now, its last seen price. A recipe behind a reputation whose standing you can buy with turn-ins from the AH (Where to get in orange): the turn-ins and the recipe together. A vendor paid in items: their price on the AH, or the items themselves when they have none (30 Merchant's Favor). \"?\": not known yet, or a pattern that only drops.",
         width = 114, text = LearnCostCell, sort = function(r) return (LearnCost(r, true)) end, asc = true },
     { title = "Pays back", tip = "Pays back: crafts until the recipe (and the turn-ins of a reputation it needs) has paid for itself, at its profit per craft over the last 7 days, or at the prices now with fewer than 3 days of prices (\"never\" without a profit; grey: from a last seen price), and the days its sales take at the pace you sold your crafted gear in the last 14 days (while that is not known: if always listed, about 3 of every 8 units the market buys; 99+ d above 99 days; no days when the buyers are not known).",
         width = 116, text = PaybackCell, sort = Payback, asc = true },

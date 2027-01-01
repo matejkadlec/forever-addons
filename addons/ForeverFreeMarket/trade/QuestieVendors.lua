@@ -24,6 +24,7 @@ local addonName, FM = ...
 --   FM.QuestieSellers(key) the NPC IDs of every vendor it names for an item, of any faction (FRV-650: the nearest
 --                          vendor, trade/Places.lua), nil for none
 --   FM.QuestieSells(key)   whether such a vendor sells an item at all (FRV-233: the flip rule), per item on request
+--   FM.QuestieTrainers(prof) the trainers of a profession (FRV-1321), for the tooltips' "maybe also ..."
 --   FM.QuestieWhenRead(fn, alive)  starts the read when it has not run yet; true = it runs, and fn is called once it has
 --                          ended, false = nothing to wait for (read, or no QuestieDB). alive, when given, is asked as
 --                          FM.NextFrame asks it: a number holds fn, and the read while nobody else waits for it (the
@@ -593,9 +594,69 @@ function FM.QuestieSells(key)
     return sells
 end
 
+---------------------------------------------------------------- trainers (FRV-1321)
+-- QuestieDB names an NPC's title ("Expert Tailor", "First Aid Trainer") and whether it trains, which tells a trainer's
+-- profession and often its rank; what it teaches it does not know. Read once per session in slices, at the first question
+local TRAINS = 16            -- the bit of a trainer in npcFlags
+local TRAINERS_SLICE = 1500  -- NPCs read per frame without the client's clock
+local TRAINER_WORDS = { Alchemy = { "alchem" }, Blacksmithing = { "blacksmith" }, Enchanting = { "enchant" },
+    Engineering = { "engineer" }, ["First Aid"] = { "first aid", "medic", "physician" }, Leatherworking = { "leatherwork" },
+    Mining = { "miner", "mining" }, Tailoring = { "tailor" }, Cooking = { "cook", "chef" } }
+-- The highest skill of the recipes a trainer of a rank teaches: on Forever a Journeyman's go to 70, an Expert's to 150, an
+-- Artisan's to 215 (the lists of 50 trainers the maintainer opened, 2027-01-01). A title without a rank teaches maybe all
+local TRAINER_RANKS = { { "apprentice", 75 }, { "junior", 75 }, { "journeyman", 75 }, { "expert", 150 }, { "artisan", 225 } }
+-- One that teaches a specialization's recipes only
+local SPECIALIST = { "dragonscale", "elemental", "tribal", "shadoweave", "gnom", "goblin", "armorsmith", "weaponsmith" }
+
+local trainers          -- [profession] = { { id, most = the highest skill it teaches (nil: not known) }, ... }; false: none
+local readingTrainers = false
+
+local function Has(text, words)
+    for _, word in ipairs(words) do
+        if text:find(word, 1, true) then return true end
+    end
+    return false
+end
+
+function FM.QuestieTrainers(profName)
+    if trainers then return trainers[profName] end
+    if trainers == false or readingTrainers then return nil end
+    local lib = Lib()
+    local ok, ids = false, nil
+    if lib and type(lib.Npc.GetAllIds) == "function" then ok, ids = pcall(lib.Npc.GetAllIds) end
+    if not ok or type(ids) ~= "table" then
+        trainers = false
+        return nil
+    end
+    readingTrainers = true
+    local out = {}
+    for name in pairs(TRAINER_WORDS) do out[name] = {} end
+    FM.RunSliced(ids, TRAINERS_SLICE, function(id)
+        local flags = Field(lib.Npc, "npcFlags", id)
+        if type(flags) ~= "number" or flags % (2 * TRAINS) < TRAINS then return end
+        local title = Field(lib.Npc, "subName", id)
+        title = type(title) == "string" and title:lower() or ""
+        if Has(title, SPECIALIST) then return end
+        for name, words in pairs(TRAINER_WORDS) do
+            if Has(title, words) then
+                local t = { id = id }
+                for _, rank in ipairs(TRAINER_RANKS) do
+                    if title:find(rank[1], 1, true) then t.most = rank[2] end
+                end
+                table.insert(out[name], t)
+            end
+        end
+    end, function()
+        if type(lib.InvalidateCache) == "function" then pcall(lib.InvalidateCache, "Npc") end
+        trainers, readingTrainers = out, false
+    end)
+    return trainers and trainers[profName] or nil -- (a small database is read at once)
+end
+
 -- For the tests: forget the read, the vendors and the sources (a new QuestieDB stub)
 function FM.QuestieReset()
     patterns, reading = nil, false
+    trainers, readingTrainers = nil, false
     for k in pairs(sourceCache) do sourceCache[k] = nil end
     for k in pairs(vendorCache) do vendorCache[k] = nil end
     for k in pairs(sellsCache) do sellsCache[k] = nil end

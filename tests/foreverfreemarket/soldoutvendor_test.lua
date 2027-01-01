@@ -98,7 +98,7 @@ H.test("sold-out vendor offer: no Vendor flip, no vendor pick, the material from
 end)
 
 H.test("sold-out vendor offer: a pattern's line says it was sold out at your visit", function()
-    local FM = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "trade/sources/", "trade/calc/",
+    local FM = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "trade/sources/", "trade/Places.lua", "trade/calc/",
         H.MARKET_TABLE })
     local function Text(limited)
         local lines = {}

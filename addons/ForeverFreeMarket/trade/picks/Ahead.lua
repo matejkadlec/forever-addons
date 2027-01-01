@@ -47,12 +47,12 @@ local function AheadWay(row)
     local level = PP.P.level
     if craft.other then level = craft.charLevel end
     local best
-    for _, route in ipairs(craft.learnAll or craft.learn or EMPTY) do
+    for _, route in ipairs(FM.PicksLearnWays(craft)) do
         local price
         if route.kind == "ah" then
             local ladder = Ladder(route.key)
             price = ladder[1] and ladder[1][1]
-        elseif not route.unvisited then
+        elseif not route.unvisited or route.approx then
             price = FM.LearnRoutePrice(row, route)
         end
         local way = { price = price or 0, noPrice = not price or nil, req = tonumber(route.req) or 0, est = route.est or nil,
@@ -75,7 +75,7 @@ local function RecipeText(craft, way)
     local route = way.route
     if not route then return "No way to learn its recipe is known" end
     if route.kind == "drop" then return (FM.UnpricedRouteText(craft, route):gsub("^%l", string.upper)) end
-    local price = way.paidIn or not way.noPrice and Plain(M(way.price))
+    local price = way.paidIn or not way.noPrice and (route.approx and "~" or "") .. Plain(M(way.price))
         or way.ah and "none listed now" or "price not known yet"
     return "Recipe: " .. (way.ah and "Pattern on the AH" or NoCoords(way.where)) .. ", " .. price
 end
@@ -132,7 +132,64 @@ function FM.PickAheadText(pick)
     if type(need) ~= "table" then return nil end
     local parts, rep = Missing(need)
     if not (parts[1] or rep or need.spec or need.noPrice) then return nil end
-    return FM.LearnNeedText(need)
+    return FM.LearnNeedText(FM.PickNeedNow(pick, need))
+end
+
+---------------------------------------------------------------- who teaches it now (FRV-1321)
+
+-- What a pick keeps of the way a recipe is learned (c.route), plain values: enough to find its kind again (FM.LearnNear);
+-- nil for the pattern on the AH and one without an NPC
+function FM.PicksKeptWay(c)
+    local route = c.where and c.route
+    return route and route.npc and { kind = route.kind, npc = route.npc, id = route.id, costs = route.costs and true or nil } or nil
+end
+
+-- The same way as Learnable's or AheadWay's form has it, from the nearest NPC of where its character is now: way, its craft;
+-- nil while that is the one the plan named, and when nobody knows (a pick of a plan made before this was kept, a recipe
+-- learned meanwhile). key: a Blueprint's product in place of the pick's own; was: what was kept of its way
+local function NowWay(pick, key, was)
+    local row = was and FM.LearnRowOf(key, pick.char)
+    local near = row and FM.LearnNear(row.craft, was)
+    local route = near and near.list[1].route
+    if not route or (route.npc == was.npc and (not was.id or route.id == was.id)) then return nil, row and row.craft end
+    local price = FM.LearnRoutePrice(row, route)
+    return { price = price or 0, learnCost = price or 0, noPrice = not price or nil, where = route.where or "?", kind = "learn", ah = false,
+        barter = route.kind == "vendor" and route.barter or nil, paidIn = route.costs and FM.RouteCostsText(route) or nil,
+        route = route }, row.craft
+end
+
+-- What a pick's recipe out of reach takes (pick.ahead), its trainer or vendor the one of now
+local function NeedNow(pick, need)
+    local way, craft = NowWay(pick, pick.key, pick.learnWay)
+    if not way then return need end
+    local out = {}
+    for k, v in pairs(need) do out[k] = v end
+    out.recipe = RecipeText(craft, way)
+    return out
+end
+
+-- The lines of a pick's tooltip with "Learn it" as of now: where, at which price, and why there
+function FM.PickLearnReasons(pick, reasons)
+    local was = pick.learnWay
+    if type(was) ~= "table" then return reasons end
+    local way, craft = NowWay(pick, pick.key, was)
+    if not craft then return reasons end
+    local list = {}
+    for _, line in ipairs(reasons) do
+        if line[1] == "l" and line[2] == "Where" then
+            list[#list + 1] = way and { "l", "Where", way.where } or line
+            local route = way and way.route or was
+            for _, text in ipairs({ FM.LearnNearText(craft, route) or "", FM.LearnMaybe(craft, route) or "" }) do
+                if text ~= "" then list[#list + 1] = { "n", text } end
+            end
+        elseif way and line[1] == "l" and line[2] == "Price" then
+            list[#list + 1] = { "l", "Price", way.noPrice and (way.paidIn or "not known yet")
+                or (way.route.approx and "~" or "") .. M(way.price) .. (way.paidIn and (" (" .. way.paidIn .. ")") or "") }
+        else
+            list[#list + 1] = line
+        end
+    end
+    return list
 end
 
 ---------------------------------------------------------------- its steps
@@ -148,9 +205,34 @@ local function LearnText(need)
     return text .. (need.rep and ", " .. FM.StandingName(need.rep.standing) .. " with " .. tostring(need.rep.faction) or "")
 end
 
+FM.PickNeedNow = NeedNow -- (FM.PickAheadText above)
+
+-- A step of a pick that learns (its own recipe, a crafting station's Blueprint), its trainer or vendor the one of now; text:
+-- as the plan wrote it
+function FM.PickLearnText(pick, i, text)
+    if type(text) ~= "string" then return text end
+    if i == pick.learnStep then
+        return pick.ahead and LearnText(NeedNow(pick, pick.ahead)) or text
+    elseif i == 1 and pick.kind == "learn" then
+        local way = NowWay(pick, pick.key, pick.learnWay)
+        return way and FM.PicksLearnStep(way) or text
+    end
+    for _, s in ipairs(type(pick.stations) == "table" and pick.stations or EMPTY) do
+        local was = s.how == "blueprint" and s.learnWay
+        local way = was and NowWay(pick, s.key, was)
+        if way then
+            return (text:gsub(" at [^(]* %(.*%) and learn it$", function()
+                return string_format(" at %s (%s) and learn it", (way.where:match("^([^,]+)")), way.paidIn or M(way.price))
+            end))
+        end
+    end
+    return text
+end
+
 -- A pick whose recipe is out of reach (c.ahead): its materials come first, then the recipe with the skill it needs, then
 -- the crafts. EvaluateCraft put learning first, as for a recipe you can learn now
 function FM.PicksAhead(pick, c)
+    pick.learnWay = FM.PicksKeptWay(c)
     if not (c.ahead and pick.kind == "learn" and pick.makeStep) then return end
     pick.ahead = c.ahead
     table_remove(pick.steps, 1)

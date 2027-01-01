@@ -660,17 +660,18 @@ function FM.TipItemDrops(tt, key)
     Note(tt, FM.FARM_PLAYERS_CREDIT)
 end
 
--- Craft's "Learn it": every way to learn the recipe (up to 4), the cheapest and when it pays back. A pick has its own
+-- Craft's "Learn it": the ways to learn the recipe, its nearest trainer and its nearest vendor each with why it is that one
+-- (FM.LearnWays, FM.LearnNearText, FRV-1321), the cheapest and when it pays back. A pick has its own
 -- (the way its plan takes, trade/picks/). hour: at the prices now (Craft's tooltip), else by the recipe's week where
 -- it has one (FRV-749). Returns true when it wrote the Bartering line (FM.TipCraft, FRV-452)
 function FM.TipLearn(tt, row, hour)
-    local craft = row.craft
+    local craft = FM.LearnFollow(row).craft
+    local ways = FM.LearnWays(craft)
     FM.TipSection(tt, "learn")
     Header(tt, "Learn it")
     -- the reputation line under the name says which faction and standing (FRV-246): no ", needs reputation" then
     local repShown = FM.RepLine and FM.RepLine(craft) ~= nil
-    for i, route in ipairs(craft.learnAll or craft.learn or {}) do
-        if i > 4 then break end
+    for _, route in ipairs(ways) do
         -- a way that asks for a standing you do not have names it in red (FRV-325): "needs Honored with Timbermaw Hold
         -- (you are Friendly)"
         local locked = FM.RouteRepLocked and FM.RouteRepLocked(craft, route)
@@ -688,7 +689,7 @@ function FM.TipLearn(tt, row, hour)
             -- a vendor paid in items or a currency (FRV-533): "44s (15 Carved Centaur Totem)", "30 Merchant's Favor"
             -- when they have no price
             local price, paidIn = FM.LearnRoutePrice(row, route), route.costs and FM.RouteCostsText(route) or nil
-            local cost = price and Money(price) or paidIn or (GREY .. "price not known yet|r")
+            local cost = price and (route.approx and "~" or "") .. Money(price) or paidIn or (GREY .. "price not known yet|r")
             if price and paidIn then cost = cost .. GREY .. " (|r" .. paidIn .. GREY .. ")|r" end
             -- a vendor not visited yet (FRV-199) or a trainer not opened yet (FRV-534): no price until you open it, its
             -- skill maybe estimated
@@ -702,6 +703,9 @@ function FM.TipLearn(tt, row, hour)
             if route.limited then text = text .. (FM.SoldOut(route) and ", sold out at your visit" or ", limited stock") end
             if route.rep and not repShown and not locked then text = text .. ", needs reputation" end
             Line(tt, route.kind == "trainer" and "Trainer" or "Vendor", text .. "|r" .. lockText)
+            local why, maybe = FM.LearnNearText(craft, route), FM.LearnMaybe(craft, route)
+            if why then Note(tt, why) end
+            if maybe then Note(tt, maybe) end
         end
     end
     if row.learnCost then
@@ -727,8 +731,7 @@ function FM.TipLearn(tt, row, hour)
     -- a vendor's pattern priced for you from another character's visit (FRV-409) or with your Legacy perk Bartering
     -- (FRV-411): one line of each, not one per vendor
     local rep, barter
-    for i, route in ipairs(FM.VendorPriceNotes and (craft.learnAll or craft.learn) or {}) do
-        if i > 4 or (rep and barter) then break end
+    for _, route in ipairs(FM.VendorPriceNotes and ways or {}) do
         local r, b = FM.VendorPriceNotes(route.kind == "vendor" and route or nil)
         rep, barter = rep or r, barter or b
     end

@@ -182,6 +182,12 @@ function FM.SoldOut(offer)
     return type(offer) == "table" and offer.limited == 0
 end
 
+-- The subzone of a contact ("Trade District"), nil for none
+local function Subzone(entry)
+    local sub = entry.subzone
+    return type(sub) == "string" and sub ~= "" and sub or nil
+end
+
 -- Contacts: vendor offers per item and the ways to learn a recipe (trainer / vendor pattern), at any
 -- skill of your professions (BuildSources tells "learnable now" from "at a higher skill"). Each way to learn
 -- carries the level needed to learn it (level, 0 = none, nil = not known yet): a trainer's from ForeverArtisan's
@@ -202,6 +208,9 @@ end
 -- partial: an item missing there says nothing), and an offer's id, sub, side, by
 -- and reaction (its NPC ID, its subzone, the visitor's faction and first name, its reaction to it): for the nearest
 -- vendor of an item (FRV-650, trade/Places.lua)
+-- The fourth result, met: [NPC ID] = true for every trainer whose list is saved: it teaches what that says and nothing else
+-- (FRV-1321). A way to learn also carries its NPC's id, sub and zone, and by and reaction as an offer does: for the nearest
+-- NPC that teaches a recipe (FM.LearnWays, trade/Places.lua)
 -- A trainer of the other faction (FM.OtherSides, trade/Places.lua, FRV-898) is no way to learn; a vendor's pattern of it is
 -- marked otherSide and left out of a recipe's ways (BuildSources): its lines still tell of a recipe learned otherwise
 -- An offer with a stock limit that was sold out at your visit (limited 0, FRV-714) is in offers, never in unlimited, and
@@ -209,15 +218,17 @@ end
 -- pause: called after each trainer and vendor, where the work may wait for the next frame (FM.BuildSources, FRV-867);
 -- ForeverArtisan writes its entries meanwhile, so they are listed first
 local function ReadContacts(profSkill, keyOf, pause)
-    local vendors, routes, opened = {}, {}, {}
+    local vendors, routes, opened, met = {}, {}, {}, {}
     local db = _G.ForeverArtisanContactsDB
     local entries = type(db) == "table" and db.entries
-    if type(entries) ~= "table" then return vendors, routes, opened end
+    if type(entries) ~= "table" then return vendors, routes, opened, met end
     local list = {}
     for _, entry in pairs(entries) do list[#list + 1] = entry end
     for _, entry in ipairs(list) do
         local otherSide = type(entry) == "table" and FM.OtherSides and FM.OtherSides(entry) or nil
         if type(entry) == "table" and entry.kind == "trainer" and not otherSide then
+            local trainer = tonumber(entry.npcId)
+            if trainer and List(entry.skills)[1] and not entry.partial then met[trainer] = true end
             for _, skill in ipairs(List(entry.skills)) do
                 -- the profession as the client names it (FRV-433: "Lederverarbeitung 150" on a German client)
                 local prof, req = string_match(tostring(skill.skillReq or ""), "^(.-)%s+(%d+)$")
@@ -229,7 +240,9 @@ local function ReadContacts(profSkill, keyOf, pause)
                         routes[skill.name] = list
                         list[#list + 1] = { kind = "trainer", req = req, price = skill.priceCopper or 0, where = Place(entry),
                             npc = entry.name or entry.n, mapID = entry.mapID or entry.m, x = entry.x, y = entry.y,
-                            level = tonumber(skill.levelReq) or 0 }
+                            level = tonumber(skill.levelReq) or 0, id = trainer, sub = Subzone(entry),
+                            zone = entry.zone or entry.mapName, reaction = Reaction(entry.reaction),
+                            by = type(entry.seenBy) == "string" and string_match(entry.seenBy, "^([^%-]+)") or nil }
                     end
                 end
             end
@@ -240,9 +253,8 @@ local function ReadContacts(profSkill, keyOf, pause)
             local own = visitor ~= nil and visitor == FM.PlayerFirstName()
             local mul, div, adj, repPct = VisitFactor(CleanName(entry.name), own and FM.PlayerName() or visitor, own,
                 Reaction(entry.reaction), tonumber(entry.lastSeen))
-            local npcId, sub = tonumber(entry.npcId), entry.subzone
+            local npcId, sub = tonumber(entry.npcId), Subzone(entry)
             if npcId and List(entry.items)[1] and not entry.craftOnly and not entry.partial then opened[npcId] = true end
-            if type(sub) ~= "string" or sub == "" then sub = nil end
             for _, it in ipairs(List(entry.items)) do
                 local id, price = it.itemId, it.priceCopper
                 local hasCurrency = it.cost ~= nil and it.cost ~= "" and it.cost ~= 0
@@ -313,6 +325,8 @@ local function ReadContacts(profSkill, keyOf, pause)
                                         limited = limited, repReq = repReq,
                                         rep = (repReq or unnamed or hasRep or string_find(text, "with this faction", 1, true)) and true or nil,
                                         npc = entry.name, mapID = entry.mapID or entry.m, x = entry.x, y = entry.y,
+                                        id = npcId, sub = sub, zone = entry.zone or entry.mapName, by = visitor,
+                                        reaction = Reaction(entry.reaction),
                                         level = tonumber(it.levelReq) or ItemLevelReq(id) or RecipeOwnLevel(List(it.tooltip)),
                                         spec = spec, prof = prof, pattern = key, spell = spell,
                                         lines = lines, knownTo = knownTo, otherSide = otherSide,
@@ -328,7 +342,7 @@ local function ReadContacts(profSkill, keyOf, pause)
         end
         if pause then pause() end
     end
-    return vendors, routes, opened
+    return vendors, routes, opened, met
 end
 
 -- The ways to learn as one character has them (first: its first name): without a vendor's pattern that the vendor

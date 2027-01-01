@@ -110,30 +110,11 @@ local function CraftRow(craft, view, budget, byProduct)
     row.own = p and p.own or 0
     row.sell, row.sellSrc = sell, sellSrc
     if not PriceBatch(row, view, budget, byProduct) then return row end
-    -- recipe still to learn: the cheapest way (trainer, vendor or the pattern on the AH)
+    -- recipe still to learn: every way's price now, for the one it counts (FM.LearnCosts) and Picks' choice (FRV-533)
     if not craft.learned then
-        -- the routes open at your skill now; for a recipe above it, every route
-        local routes = (craft.learn and #craft.learn > 0) and craft.learn or craft.learnAll or {}
-        -- a way that needs a reputation you do not have counts only when every way does (FRV-325)
-        local lockedOnly = true
-        -- every way's price now, for Learn's choice and Picks' (FRV-533)
         row.learnPrices = {}
-        for _, route in ipairs(craft.learnAll or routes) do row.learnPrices[route] = RoutePrice(route, view) end
-        for _, route in ipairs(routes) do
-            local price = row.learnPrices[route]
-            local locked = price and FM.RouteRepLocked and FM.RouteRepLocked(craft, route) and true or false
-            if price and lockedOnly and not locked then
-                -- the first way you can use replaces a locked one
-                row.learnCost, row.learnAH, row.learnItems, row.learnRoute, lockedOnly = nil, nil, nil, nil, false
-            end
-            if price and (lockedOnly or not locked) and (not row.learnCost or price < row.learnCost) then
-                row.learnCost = price
-                -- the cheapest way is the pattern on the AH: the shopping list holds it (FRV-79)
-                row.learnAH = route.kind == "ah" and route.key or nil
-                row.learnItems = route.costs -- or the items the vendor is paid in (FRV-533)
-                row.learnRoute = route -- where it is (FRV-622: which character is nearest, trade/Crafters.lua)
-            end
-        end
+        for _, route in ipairs(craft.learnAll or craft.learn or {}) do row.learnPrices[route] = RoutePrice(route, view) end
+        FM.LearnCosts(row)
     end
     return FM.DeriveCraft(row)
 end

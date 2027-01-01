@@ -388,10 +388,11 @@ function FM.VendorSharedNotes(pick, key)
 end
 
 -- The first notes under a material in a pick's tooltip, each { text }: while it buys some of it at a vendor (buys) the nearest
--- vendors, at most `most` (FRV-650), then what other picks buy of it there
-function FM.VendorNotes(pick, key, buys, most)
-    local notes, text, count = {}, FM.VendorsText(key, pick.char, most)
-    if buys and text then notes[1] = { (count > 1 and "nearest vendors: " or "vendor: ") .. text } end
+-- one and the next two (FM.NearText, FRV-650, FRV-1321), then what other picks buy of it there
+function FM.VendorNotes(pick, key, buys)
+    local notes = {}
+    local near = buys and FM.NearText(FM.VendorsNear(key, pick.char), pick.char ~= FM.PlayerName() and pick.char or nil)
+    if near then notes[1] = { near } end
     for _, note in ipairs(FM.VendorSharedNotes(pick, key)) do notes[#notes + 1] = { note } end
     return notes
 end
@@ -748,7 +749,7 @@ local function SetCandidate(out, e)
         local l = ways[row]
         return { kind = "learn", row = row, crafters = entries, dipOnly = TooLittle(row) or nil, learnCost = l.price, req = l.req, skill = l.skill, level = l.level,
             charLevel = l.charLevel, where = l.where, ah = l.ah, pattern = l.pattern, repNeed = l.repNeed, barter = l.barter,
-            costs = l.costs, paidIn = l.paidIn, need = FM.LearnNeed(row, l), ahead = l.ahead and FM.LearnNeed(row, l) or nil }
+            costs = l.costs, paidIn = l.paidIn, route = l.route, need = FM.LearnNeed(row, l), ahead = l.ahead and FM.LearnNeed(row, l) or nil }
     end
     return nil
 end

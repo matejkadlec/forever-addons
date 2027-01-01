@@ -1928,8 +1928,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   `row.paybackDays`, below; "never" without a profit, grey when from a last seen price), **PPD** (1.231, FRV-1144; PPH since
   1.99.6, FRV-361: Craft's column, of the week's profit a craft; grey "?" without a profit, buyers known or a craft
   time), PPG of the week (PPG 7d, the PPG over the last 7 days `row.p1g7`, until 1.99.5, still computed
-  for the row tooltip), Where to get (a way with a price now beats one without, then a trainer or vendor beats a pattern on the AH, then the
-  cheapest; a pattern shows "Pattern on the AH", its price is Cost; a pattern that only drops what drops it, 1.157,
+  for the row tooltip), Where to get (the way Cost counts, the cheapest, since 1.277, FRV-1321: until then a trainer or vendor beat a cheaper
+  pattern on the AH; who of several trainers or vendors: [Which vendor or trainer is named](#which-vendor-or-trainer-is-named); a pattern shows "Pattern on the AH", its price is Cost; a pattern that only drops what drops it, 1.157,
   FRV-535, below), then **Profession**, only while the dropdown says "Any profession", and
   **Character** last (1.99, FRV-12, below); Where to get takes the width of the hidden ones. A green arrow marks the recipes the picks would take once you have the
   skill (`FM.trade.pickLevels`, up to 3, the "Level for" rows of Picks until 1.17); its tooltip says why. Default
@@ -2216,7 +2216,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     * What they ask for: skill 50, 125 and 200, level 10, 20 and 35, usually 5s, 50s and 5g. Mining asks for no level,
       nor do Journeyman Cooking and First Aid. Those two learn Expert from a book (Expert Cookbook, Expert First Aid -
       Under Wraps; 1g at one vendor per faction, its level not known) and Artisan by a quest from skill 225
-    * The trainer is the cheapest one opened that teaches it (ForeverArtisan's Trade Contacts, with its own price, skill
+    * The trainer is the nearest one opened that teaches it, and follows your zone like every other name ([Which vendor or
+      trainer is named](#which-vendor-or-trainer-is-named), FRV-1321; ForeverArtisan's Trade Contacts, with its own price, skill
       and level), else "an Alchemy trainer" at the usual price. What is not known (a level, a quest's price) is left out
   * **Candidates:** every recipe of that profession the character knows (nothing to learn) or can learn through a way
     to learn it: a trainer or vendor at its price, a pattern on the AH at its latest price, a trainer not opened yet
@@ -2562,10 +2563,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     Stop ignoring; `/ffm exclude|include|excluded`). **Forget: answered within minutes** (1.260, FRV-1023), only while the
     item is marked so (Answered within minutes, under The Confidence): drops the mark.
   * **Track <NPC>**, the NPC's name in light blue and no "(learn)" since 1.104, its tooltip "Teaches the recipe of
-    <item>." or "Sells <item>." (TomTom arrow to the vendor the steps name, for an item a vendor you opened sells: the nearest one, 1.177,
-    FRV-650, see Which vendor a step names; a Vendor flip's or a vendor pick's with limited stock, or without a place
-    of yours known, its own vendor, else the cheapest with a known place; for a recipe still to
-    learn, to the cheapest trainer or recipe vendor with a known place that teaches it, or to the first mob or chest
+    <item>." or "Sells <item>." (TomTom arrow to the one every tab names, [Which vendor or trainer is named](#which-vendor-or-trainer-is-named): the vendor of an
+    item, a Vendor flip's or a vendor pick's with limited stock its own or the nearest with limited stock; for a recipe
+    still to learn the trainer or recipe vendor of the cheaper way, never the AH; or to the first mob or chest
     that drops its pattern, "Drops the recipe of <item>.", 1.157, FRV-535; `FM.TrackTarget`, places from
     ForeverArtisan_Contacts' `mapID`/`m`, `x`, `y`). Track is only offered where there is such an NPC, and is disabled
     with "Install TomTom to enable NPC tracking" without TomTom. Where there is none and the recipe is only sold as a
@@ -3782,14 +3782,26 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       it followed only new AH data by itself; in 1.172 to 1.174 a deep scan made a new plan with it off too. Tests
       `triggers_test.lua`, `heldplan_test.lua`, `lightplan_test.lua`, `lightsession_test.lua`, `holdingsplan_test.lua`,
       `view_test.lua`, `tabcontrols_test.lua`
-  * **Which vendor a step names** (1.177, FRV-649, FRV-650; `trade/Places.lua` `FM.VendorsNear`, `FM.VendorFor`,
-    `FM.AtVendor`): the one nearest to the character that buys, "buy 15 Heavy Silken Thread at Edna Mullby (Trade
-    District, 18s each)", until 1.176 the one whose price the plan counted, wherever it stood. Nearest: first a vendor
-    in your zone or city, then your continent's by the distance in the world (`C_Map.GetWorldPosFromMapPos`), then the
-    others. In the brackets its subzone when it stands in your zone and you opened it, else its zone, and its own price
-    when you opened it, else the plan's. Where you are is read once per plan pass, so a step changes with a Refresh (a
-    frozen pick's too), not while you walk; another character's steps (a recipe or stock of its own) start from the
-    zone it was last in. Who sells it: the vendors you opened (ForeverArtisan's Trade Contacts; one that did not show
+  * <a id="which-vendor-or-trainer-is-named"></a>**Which vendor or trainer is named** (1.177, FRV-649, FRV-650; one rule
+    for goods, patterns and trainers on every tab since 1.277, FRV-1321; `trade/Places.lua` `FM.VendorsNear`,
+    `FM.VendorFor`, `FM.AtVendor`, `FM.LearnWays`, `FM.LearnNear`): the one nearest to the character that buys or
+    learns, "buy 15 Heavy Silken Thread at Edna Mullby (Trade District, 18s each)". Picks, Craft, Flip, Learn, Level up,
+    the craft queue's "not learned" line and Track all ask it, none ranks by itself. Nearest: first one in your zone or
+    city, then your continent's by the distance in the world (`C_Map.GetWorldPosFromMapPos`), then the others; as far
+    away (or your place not known): one you opened, then the lower NPC ID. Price never chooses between them, the price
+    shown and counted for a recipe is the named one's own. In the brackets its subzone when it stands in your zone and
+    you opened it, else its zone, and its own price when you opened it, else the plan's. The names follow your zone
+    (read again on a zone change and at a plan pass): rows, steps and tooltips are drawn again, a frozen pick's too, with
+    no new plan and no glowing Refresh; another character's start from the zone it was last in. The tooltip says why:
+    "nearest to you: ..." ("nearest to Shapri: ..."), "the only one known", "nearest at this price" (a flip), and the
+    next two, "also ... (Ironforge), 9 more".
+    Who teaches a recipe: the trainers you opened that list it, the vendors you opened that sell its pattern (limited
+    stock counts unless it was sold out at your visit) and, once you saw the pattern at one, those QuestieDB names for it
+    at that price with a "~"; of each kind the nearest is a way to learn, and which way it is, trainer, vendor or AH,
+    the price chooses. A trainer you opened that does not list the recipe is never named. One you have not opened is at
+    most "maybe also Old Smith (Darnassus), not opened yet" in the tooltip, when it is nearer than the one named:
+    QuestieDB knows a trainer's profession and rank by its title ("Expert Blacksmith", `FM.QuestieTrainers`), not what it
+    teaches. Who sells it: the vendors you opened (ForeverArtisan's Trade Contacts; one that did not show
     the item does not sell it, unless only a part of its goods is saved: an innkeeper's crafting goods alone, a window
     closed too early) and those QuestieDB names. Left out: the other faction's and any in its cities, one whose
     faction you stand under Neutral with (unless it sold to you), one with limited stock, one in a dungeon or a
@@ -3797,9 +3809,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     each)", when several sell it and none has a known place (no Questie, none of them opened) or yours is not known; an
     item a single vendor sells keeps that vendor's name either way. A vendor resell's step goes to no vendor known to
     ask more than the plan counts, and stays at its own vendor when that one's stock is limited. The tooltip's Materials
-    names the nearest behind a material that is still to buy at a vendor, and with Extended Materials tooltip on the three
-    nearest under it ("nearest vendors: ..."). A recipe's vendor (Learn, a learn step, a Blueprint) is the one of its way to
-    learn, as before
+    names the nearest behind a material that is still to buy at a vendor (Picks), and with Extended Materials tooltip on
+    the nearest and the next two under it, on Craft and Learn too (1.277). Tests `nearvendor_test.lua`, `onerule_test.lua`
   * **Picks that share a vendor's material** (1.247.1, FRV-1212; `FM.VendorShared`, `FM.VendorSharedNotes`,
     `trade/picks/Progress.lua`): what you buy goes to the pick frozen or accepted first, then in the plan's order, so 9 Salt
     bought for pick #6 can all be pick #3's. Now the picks say it. A pick that shares the item names the total in its step,
@@ -4237,8 +4248,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   price rule's price for 8h, `FM.PickLength`, in place of the item's usual list price and a fixed share), listed now
   ("now, 8h"); without a price that has a fair chance and a profit it is no row; Profit and Worst are
   `FM.FlipOutcome`'s as for an AH flip. No Vendor column: the vendor, its price, its
-  limited stock and where it is are in the row tooltip (Where: since 1.177 the nearest one that asks no more, as the
-  steps name it; Vendor price, the price notes, limited stock, how many vendors sell it with the next two nearest, Profit per unit, Min. price, Sell, Usual price, Market; until 1.151 also Buy, Gold needed, Sells,
+  limited stock and where it is are in the row tooltip (Where: since 1.177 the nearest one that asks no more,
+  [Which vendor or trainer is named](#which-vendor-or-trainer-is-named); Vendor price, the price notes, limited stock, how many vendors sell it with the next two nearest, Profit per unit, Min. price, Sell, Usual price, Market; until 1.151 also Buy, Gold needed, Sells,
   Expected profit, Worst case and a Why note of how the units were sized, which the columns show or, the sizing, the
   help's word "Vendor flip" and the Strategy column's tooltip say since 1.152, FRV-551), and right-click keeps
   **Track <NPC>**. The Vendor tab's rules come along: only items that

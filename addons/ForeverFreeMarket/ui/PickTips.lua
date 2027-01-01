@@ -117,7 +117,8 @@ end
 -- The lines of a pick's plan as its tooltip shows them (FM.CampReasons), without the note of its camp features' cooldown when
 -- "What to do" has it in the step it stops
 function FM.TipPickReasons(tt, pick)
-    local reasons = FM.CampReasons(pick) -- (those of its crafting station as of now, FRV-1215)
+    -- (those of its crafting station as of now, FRV-1215; who teaches its recipe as well, FRV-1321)
+    local reasons = FM.PickLearnReasons(pick, FM.CampReasons(pick))
     if not StepsReady(tt, pick) then return reasons end
     local list = {}
     for _, r in ipairs(reasons) do
@@ -267,7 +268,7 @@ function FM.TipPickMaterials(tt, row, pick)
             local origin = OriginText(e, line, left)
             notes[1] = { string_format("%s per craft, %s%s", Times(line.n):gsub(" ?x$", ""), src, origin and "; " .. origin or "") }
         end
-        for _, note in ipairs(FM.VendorsText and FM.VendorNotes(pick, line.key, extended and line.vendor > 0, 3) or {}) do notes[#notes + 1] = note end
+        for _, note in ipairs(FM.VendorNotes and FM.VendorNotes(pick, line.key, extended and line.vendor > 0) or {}) do notes[#notes + 1] = note end
         PlanNotes(m, e, notes, extended, left.gone)
         lines[#lines + 1] = { depth = line.depth, icon = FM.TableItemIcon and FM.TableItemIcon(line.key), name = WHITE .. Name(line.key) .. "|r",
             have = HaveText(line, limit), price = Money(unit), plan = FM.PickLineTodo(pick, line, now.runs), notes = notes }

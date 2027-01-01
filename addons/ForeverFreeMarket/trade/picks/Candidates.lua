@@ -213,6 +213,12 @@ function FM.PicksAtVendor(...)
     return FM.AtVendor(...)
 end
 
+-- FM.LearnWays (trade/Places.lua) for a plan: whose trainer or vendor is the nearest is noted the same way (FRV-1321)
+function FM.PicksLearnWays(craft, open)
+    if PP.P and PP.P.asked then PP.P.asked[{ learn = craft }] = true end
+    return FM.LearnWays(craft, open)
+end
+
 -- One purchase as a step: "buy 144 Heavy Leather up to 2s 75c", "buy 20 Salt at Tamar (Trade District, 5c each)": the
 -- vendor nearest to the character that buys (char; nil: the logged-in one), "at vendor (5c each)" when none is known
 -- (FRV-649, FRV-650: FM.AtVendor, trade/Places.lua). shared: what it says of the other picks that buy it there, behind the
@@ -247,6 +253,7 @@ local function LearnStep(c)
     return string_format("learn at %s (%s%s)", ShortWhere(c.where), M(c.learnCost),
         FM.BarterSuffix and FM.BarterSuffix(c) or "")
 end
+FM.PicksLearnStep = LearnStep -- trade/picks/Ahead.lua
 
 -- Why a candidate got no gold in its first reading: one pick's share of the plan does not pay for one unit of it
 -- (the reasons are kept from the first pass, where nothing is spent yet; a plan planned again with the places it filled,

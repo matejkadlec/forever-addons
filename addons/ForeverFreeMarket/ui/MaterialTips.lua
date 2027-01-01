@@ -70,10 +70,14 @@ local function TableNotes(m, notes, extended)
     if m.src == "ah" and m.short then notes[#notes + 1] = { "too few listed for a batch", RED } end
 end
 
--- One material line's cells: { depth, icon, name, price, src, notes }; extended: its grey notes too (FRV-546)
-local function Cells(m, n, depth, extended)
+-- One material line's cells: { depth, icon, name, price, src, notes }; extended: its grey notes too (FRV-546); char: who crafts
+-- it, nil for you: the vendor nearest to that character for what one sells (FM.NearText, FRV-1321)
+local function Cells(m, n, depth, extended, char)
     local price, src = PriceCells(m)
     local notes = {}
+    local buy = m.src == "craft" and m.buy or m
+    local near = extended and buy and (buy.src == "vendor" or buy.atVendor) and FM.NearText(FM.VendorsNear(m.key, char), char)
+    if near then notes[1] = { near } end
     TableNotes(m, notes, extended)
     local icon = FM.TableItemIcon and FM.TableItemIcon(m.key)
     return { depth = depth, icon = icon, name = WHITE .. Times(n) .. " " .. Name(m.key) .. "|r", price = price, src = src, notes = notes }
@@ -205,7 +209,7 @@ function FM.TipMaterials(tt, row, pick, barterShown)
     Header(tt, string_format("Materials per craft (priced for %s %s)", Count(runs), runs == 1 and "craft" or "crafts"))
     local lines, vendors = {}, FM.TipVendorPrices(tt, extended, barterShown)
     local function Add(m, n, depth)
-        lines[#lines + 1] = Cells(m, n, depth, extended)
+        lines[#lines + 1] = Cells(m, n, depth, extended, row.craft and row.craft.other and row.craft.char or nil)
         local buy = m.src == "craft" and m.buy or m
         vendors.Add(m, buy and (buy.src == "vendor" or buy.atVendor))
     end

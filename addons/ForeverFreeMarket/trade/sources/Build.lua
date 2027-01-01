@@ -321,7 +321,7 @@ local function UnvisitedRoutes(e, profName, spell, grayAt, product)
         local v = FM.QuestieVendor and FM.QuestieVendor(npcId)
         if v then
             list[#list + 1] = { kind = "vendor", unvisited = true, req = req, est = est or nil, where = v.where, npc = v.npc,
-                mapID = v.mapID, x = v.x, y = v.y, zone = v.zone, level = level, spec = spec or nil, pattern = key }
+                id = npcId, mapID = v.mapID, x = v.x, y = v.y, zone = v.zone, level = level, spec = spec or nil, pattern = key }
         end
     end
     if not list[1] and e.drops then
@@ -358,7 +358,7 @@ end
 
 -- The product's price to learn a recipe for the choice between characters (FRV-12): its cheapest way open at the
 -- character's skill with a price (a trainer, a vendor); a pattern on the AH is priced later (trade/calc/), so here
--- it counts as no price
+-- it counts as no price. It chooses a character, never the NPC it goes to (FM.LearnWays, trade/Places.lua)
 local function LearnPrice(craft)
     local best = math.huge
     for _, route in ipairs(craft.learn or {}) do
@@ -504,7 +504,7 @@ local function Build(pause)
         index = index or NameIndex(charRecipes)
         return index[name]
     end
-    local vendors, contactRoutes, opened = ReadContacts(profNames, KeyOfName, pause)
+    local vendors, contactRoutes, opened, met = ReadContacts(profNames, KeyOfName, pause)
     pause()
     local routesByChar = {} -- each character's ways to learn (RoutesFor)
     local patterns = PatternKeys()
@@ -799,6 +799,7 @@ local function Build(pause)
 
     pause()
     local out = OnePerProduct(chars, perChar)
+    out.met = met -- the trainers you opened (FRV-1321)
     out.vendors, out.opened, out.profs, out.unread, out.me, out.specs = vendors, opened, profs, unread, me, mySpecs
     return out
 end
