@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.279.4
+## 1.279.5
 
 - **Tooltips:** when the list changes under your resting mouse and a group's title becomes an item there, the item's tooltip shows at once, without moving the mouse
 

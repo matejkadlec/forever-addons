@@ -538,6 +538,7 @@ local function TipFollow(box)
         if hover.button == frame then
             if frame.row and not hover.row then FM.TableTipAgain(frame) end
             hover.row = frame.row
+            if not frame.row then hover.upgrade = nil end -- (T.RowTipFollow compares it with the row's)
         end
     end)
 end
