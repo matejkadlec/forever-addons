@@ -355,6 +355,15 @@ end)
 
 H.test("filters dialog: a second number of units for items that stack (FRV-1122)", function()
     local FM, env, view = LoadMeasured()
+    local create = env.CreateFrame
+    env.CreateFrame = function(...) -- the boxes keep their hooks (the stubs drop them)
+        local f = create(...)
+        f.HookScript = function(self, script, fn)
+            self.hooks = self.hooks or {}
+            self.hooks[script] = fn
+        end
+        return f
+    end
     local changed = 0
     FM.TableFiltersChanged = function()
         changed = changed + 1
