@@ -18,7 +18,10 @@ FM.DEFAULTS = {
     rescanWhileOpen = true, -- and again every 15 min while the AH stays open
     feedAuctionator = true, -- write our prices into Auctionator's price database on every refresh of our data
     tooltip = true, -- the AH price line (where Auctionator leaves none) and the cost section on item tooltips
-    disenchantTooltip = false, -- its child "Show disenchant value" (FRV-550): also without an enchanter of yours
+    disenchantTooltip = false, -- its child "Show disenchant value" (FRV-550): also on a character without Enchanting
+    disenchantMode = "optimized", -- "Disenchanting" (FRV-1299): how much less than selling the piece still counts as even, the
+                                  -- line's color (trade/Disenchant.lua): "optimized", "profit" or "leveling"
+    disenchantDrops = true, -- "Show what it can give" (FRV-1299): a line per material; off, only while Shift is held
     chatSummary = true, -- "Chat lines for automatic scans" (FRV-595): one line per scan that started by itself, the feed
                         -- import and Auctionator's scan; a scan you start prints its lines either way
     chatLogin = true, -- "Chat line at login with the keys" (FRV-595); a key taken from another action always says so
@@ -320,6 +323,7 @@ FM.SETTING_CHOICES = {
     dateFormat = { auto = true, mdy = true, dmy = true, ymd = true },
     ahOpensOn = { blizzard = true, buy = true, sell = true, auctions = true },
     ahRightClick = { sell = true, blizzard = true },
+    disenchantMode = { optimized = true, profit = true, leveling = true },
 }
 for _, section in ipairs(FM.SNIPE_THR_SECTIONS) do FM.SETTING_CHOICES["snipeThr" .. section.id .. "Logic"] = FM.MIN_LOGIC end
 

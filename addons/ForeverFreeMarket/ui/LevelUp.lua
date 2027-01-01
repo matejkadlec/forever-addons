@@ -761,8 +761,8 @@ function FM.LevelUpTooltipLines(tip, row)
             .. GREY .. string_format("  at most half of %s bought a day|r", Count(c.buyersDay)))
     end
     if st.disenchant and st.vendorUnits and st.vendorUnits > 0.0001 then
-        Line("Disenchant", string_format("%s at about %s", Count(st.vendorUnits), Money(st.disenchant))
-            .. GREY .. string_format("  estimate; a vendor pays %s|r", c.vendorKnown and Money(c.vendor) .. GREY or "?"))
+        Line("Disenchant", string_format("%s at ~%s", Count(st.vendorUnits), Money(st.disenchant))
+            .. GREY .. string_format("  a vendor pays %s|r", c.vendorKnown and Money(c.vendor) .. GREY or "?"))
     elseif st.vendorUnits and st.vendorUnits > 0.0001 then
         Line("Vendor", string_format("%s at %s", Count(st.vendorUnits), c.vendorKnown and Money(c.vendor) or (GREY .. "not known|r")))
     end

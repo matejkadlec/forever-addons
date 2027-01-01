@@ -567,6 +567,7 @@ H.test("scope: every key of FM.DEFAULTS is the scope's, a character's filter or 
         rowTips = true, rowTipSections = true, rowTipMaterialNotes = true, rowTipResultMore = true, rowTipHints = true,
         rowTipShiftFull = true, -- FRV-553
         disenchantTooltip = true, -- the item tooltip's Disenchant line without an enchanter (FRV-550)
+        disenchantMode = true, disenchantDrops = true, -- its color and its materials (FRV-1299)
         clicks = true, -- the clicks you changed (FRV-709), like tableShiftTips
         timingChat = true, -- /ffm perf on (FRV-564)
         chatLogin = true, snipeChat = true, -- the login line, the sniper's chat lines (FRV-595), like chatSummary

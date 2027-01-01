@@ -1,11 +1,19 @@
 # Changelog: Forever Free Market
 
-## 1.281.0
+## 1.282.0
 
 - Picks: with several boxes ticked under "Exclude already listed items", you can now choose whether an item has to reach all of them (as before) or at least one. The choice is in Settings > Picks, "Exclude already listed items": "All must apply" or "At least one must apply"
 - With "At least one must apply", a ticked "at least 1 units" leaves out everything you list: raise its number or untick it. The line in the Filters window and the reason in a pick's tooltip follow your choice
 - Picks: "at least [N] units" has a second number for items that stack, for example 5 for gear and 200 for food and leather. Empty, as at first, the first number counts for every item
 - Settings > Picks: the dropdowns show their choices in full
+
+## 1.281.0
+
+- **Item tooltips show where the Disenchant value comes from:** "Disenchant: ~4s 36c" with a line under it for each material: its chance, how many, and what one brings when you sell it. "Show what it can give" in Settings > Tooltips hides these lines until you hold Shift
+- **Its color says whether it is worth it:** green when it brings as much as selling the piece (on the Auction House after the cut, or to a vendor; a soulbound piece only to a vendor), white when it is about even, red when it is not worth it
+- **You choose what "about even" means:** Settings > Tooltips > Disenchanting. Optimized (the default) accepts a small loss while disenchanting still gives skill points, up to 60; Maximize profit accepts less, Maximize leveling more
+- **No Disenchant line on a character without Enchanting:** it showed on all your characters as soon as one of them was an enchanter. "Show disenchant value" still shows it on every character
+- A material without a price no longer hides the whole value: the line says "at least" and counts the others
 
 ## 1.280.0
 

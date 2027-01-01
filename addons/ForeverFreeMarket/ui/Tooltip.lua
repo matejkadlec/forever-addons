@@ -176,7 +176,7 @@ function FM.CostLines(key, shift, PriceOf)
             if info.floorKind == "vendor" then
                 label = string_format("Sell at least (a vendor pays %s)", Money(info.vendorPays))
             elseif info.floorKind == "disenchant" then
-                label = string_format("Sell at least (disenchanting gives about %s)", Money(info.disenchant))
+                label = string_format("Sell at least (disenchanting gives ~%s)", Money(info.disenchant))
             end
             Add("top", label, Money(least) .. " each", (info.market and info.market < least) and RED or WHITE)
         end
@@ -238,16 +238,18 @@ local function Soulbound(data)
     return false
 end
 
--- An item's "Disenchant" line (FRV-550), cached as its cost section, or false; nil (the client has not loaded the item)
--- is asked again
+-- An item's "Disenchant" line (FRV-550) with its materials (FRV-1299: always, or with "Show what it can give" off while
+-- Shift is held), cached as its cost section, or false; nil (the client has not loaded the item) is asked again, and so is
+-- one with a material whose name is not loaded
 local function DisenchantLine(key, data)
     if not FM.DisenchantLine then return false end
-    local shift, bound = (IsShiftKeyDown and IsShiftKeyDown()) and true or false, Soulbound(data) -- guide: item.shift
-    local id = "disenchant " .. key .. (shift and "+" or "") .. (bound and "b" or "")
+    local details = FM.GetSettings().disenchantDrops ~= false or (IsShiftKeyDown and IsShiftKeyDown()) and true or false -- guide: item.shift
+    local bound = Soulbound(data)
+    local id = "disenchant " .. key .. (details and "+" or "") .. (bound and "b" or "")
     local entry = costCache[id]
     if entry and GetTime() - entry.at <= COST_AGE then return entry.line end
-    local line = FM.DisenchantLine(key, shift, bound, PriceOf)
-    if line ~= nil then costCache[id] = { line = line, at = GetTime() } end
+    local line = FM.DisenchantLine(key, details, bound, PriceOf)
+    if line ~= nil and not (line and line.unnamed) then costCache[id] = { line = line, at = GetTime() } end
     return line
 end
 
@@ -325,7 +327,7 @@ local function OnItemTooltip(tooltip, data)
     if gives then
         if not (cost or also) then tooltip:AddLine(" ") end
         tooltip:AddLine(SEED_LABEL .. "Disenchant:|r " .. gives.text, gives.color[1], gives.color[2], gives.color[3], true)
-        if gives.note then tooltip:AddLine(INDENT .. INDENT .. gives.note, NONE[1], NONE[2], NONE[3], true) end
+        for _, text in ipairs(gives.drops or {}) do tooltip:AddLine(INDENT .. text, ROW[1], ROW[2], ROW[3]) end
     end
     -- a herb seed (FRV-528, trade/Seeds.lua): sell it, plant it or combine it, after a blank line; "label: text" lines
     -- that wrap, the label gold

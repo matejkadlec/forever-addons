@@ -18,6 +18,7 @@ local RESET_PLACES_TIP, SELL_LENGTH_CHOICES = SP.RESET_PLACES_TIP, SP.SELL_LENGT
 local SELL_LENGTH_TIP, SELL_BID_TIP, SELL_CHECK_TIP, AH_OPEN_CHOICES = SP.SELL_LENGTH_TIP, SP.SELL_BID_TIP, SP.SELL_CHECK_TIP, SP.AH_OPEN_CHOICES
 local AHOpenBlocked, AHOpenTip, DATE_CHOICES, DATE_TIP = SP.AHOpenBlocked, SP.AHOpenTip, SP.DATE_CHOICES, SP.DATE_TIP
 local AH_RIGHT_CHOICES, AHRightTip = SP.AH_RIGHT_CHOICES, SP.AHRightTip
+local DISENCHANT_CHOICES, DISENCHANT_TIP = SP.DISENCHANT_CHOICES, SP.DISENCHANT_TIP
 local REQUIRE_UNITS_TIP, NO_PLAN_NOTE = SP.REQUIRE_UNITS_TIP, SP.NO_PLAN_NOTE
 local WATCH_CHANNELS_NOTE, AuctionatorTabsTip = SP.WATCH_CHANNELS_NOTE, SP.AuctionatorTabsTip
 local TAB_SIZE_TIP, TAB_FONT_TIP = SP.TAB_SIZE_TIP, SP.TAB_FONT_TIP
@@ -311,7 +312,12 @@ function BUILD.Tooltips(tab)
     Check(g, { key = "tooltip", label = "Show Forever Free Market's lines on item tooltips",
         tip = "The AH price, what the item cost you, what to sell it for, \"Also on\", what disenchanting gives and a herb seed's best use on item tooltips (default on)." })
     Check(g, { key = "disenchantTooltip", parent = "tooltip", label = "Show disenchant value",
-        tip = "Off (the default): green, blue and epic weapons and armor show what disenchanting gives only while one of your characters is an enchanter. On: always. An estimate: Classic's chances at what the materials sell for." })
+        tip = "Off (the default): green, blue and epic weapons and armor show what disenchanting gives only on a character with Enchanting. On: on every character." })
+    -- FRV-1299: for the line on an enchanter too, so not under the checkbox above but under the same master
+    DropdownRow(g, { key = "disenchantMode", choices = DISENCHANT_CHOICES, label = "Disenchanting", indent = CHILD_INDENT,
+        tip = DISENCHANT_TIP, needs = function() return FM.GetSettings().tooltip == true end })
+    Check(g, { key = "disenchantDrops", parent = "tooltip", label = "Show what it can give",
+        tip = "On (the default): under Disenchant a line for each material with its chance, its count and what one brings when you sell it. Off: these lines show only while Shift is held." })
     -- FRV-155, FRV-186, FRV-937: on (the default) = the tooltips of the table's buttons, tabs, inputs, dropdowns and
     -- checkboxes only while Shift is held (rows, headers and the texts with numbers show theirs on hover either way);
     -- off = all of them on plain hover (a saved choice stays)

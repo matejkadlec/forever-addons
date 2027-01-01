@@ -338,7 +338,7 @@ GUIDE.clicks = {
 
     -- item tooltips and chat
     { id = "item.shift", section = "items", where = "An item's tooltip", keys = "Shift held",
-        text = "Adds a price to list it at for 2, 8 and 24 hours with its Confidence, the chance that it sells in that time, and under Disenchant the materials it can give: hold Shift, then point at the item." },
+        text = "Adds a price to list it at for 2, 8 and 24 hours with its Confidence, the chance that it sells in that time, and with \"Show what it can give\" off (Settings > Tooltips) the materials under Disenchant: hold Shift, then point at the item." },
     { id = "chat.history", section = "items", where = "A price watch's chat line", keys = "LMB on a price",
         text = "Opens the item's price history." },
     { id = "chat.watchlist", section = "items", where = "A price watch's chat line", keys = "LMB on Watchlist",
@@ -556,6 +556,8 @@ GUIDE.settings = {
         text = "Off by default. On, Selling's bar has a Bid box for an item sold per auction: buyers can bid from that amount up, or buy it at your price at once. It must be under the price; empty, the auction has a buyout only. Stackable items take no bids." },
     { name = "Show full tooltip while holding Shift (Settings > Tooltips)",
         text = "With Enable row tooltips off, a row shows its tooltip only while Shift is held. Unticked, Shift lists what the clicks do and leaves the sections as they are; with Click hints off too it changes nothing." },
+    { name = "Disenchanting (Settings > Tooltips)",
+        text = "The value on an item's tooltip is an estimate: for each material its chance x its average count x what one brings when you sell it, with Classic's chances. Green: it brings as much as selling the piece, or more. White: a little less, by no more than the choice allows. Red: less than that. A small loss can be worth it, for disenchanting also gives skill points up to Enchanting 60; from there on Optimized counts as Maximize profit, by the skill of the character you play, or of your lowest enchanter when it has none. Grey: a material has no price yet. The choice changes the color only, no plan and no price." },
     { name = "Budget and Profit (the Picks row)",
         text = "The deposits of the plan's listings are paid from your gold too, so a plan of 100% never needs more than you have. With Gold of all characters (Filters) your gold is that of all your characters; it has to be mailed to this character first, and the sniper always spends this character's gold. Profit's % also counts what does not sell: a craft sold per auction lists only as many units as are each expected to bring it once the unsold ones and their deposits are counted, and is no pick when not even one is. Turning Allow a budget over your gold off brings a % over 100 back to 100." },
     { name = "Let the plan choose the number of picks (Settings > Picks)",

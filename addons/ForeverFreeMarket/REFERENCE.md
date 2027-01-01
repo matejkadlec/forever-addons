@@ -283,7 +283,7 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
       average cost of the units that cost gold / 0.95 (looted units and those held before Forever Free Market never
       lower it and never count at an AH price);
       **Sell at least (a vendor pays 5s 0c)** = what a vendor pays for one (`FM.VendorPays`) / 0.95; since 1.256
-      (FRV-550) **Sell at least (disenchanting gives about 7s 40c)** in its place when one of your characters is an
+      (FRV-550) **Sell at least (disenchanting gives ~7s 40c)** in its place when one of your characters is an
       enchanter and that is more (Disenchant below); the higher of the two is shown, rounded up, red when the item's AH price (`FM.FreshUnitPrice`, the `Auction` line) is known and
       under it, else white; no row when neither exists (looted units of an item no vendor buys). It holds **no
       deposit** and is the same for an 8h and a 24h listing: how often a listing does not sell, and so what its
@@ -558,27 +558,45 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
     item only another character holds gets the row alone (a blank line before it). The market table's row tooltips
     have the same row under "You have" (not on Picks, whose steps name the characters). Off with "Count my other
     characters" (Settings > Marketplace > Characters)
-  * **Disenchant** (1.256, FRV-550, `trade/Disenchant.lua`): "Disenchant: about 7s 40c (estimate)" on green, blue and epic
-    weapons and armor, soulbound ones and quest rewards included (every tooltip of `GameTooltip` and of clicked links:
-    bags, the quest log, the quest giver, the loot window, a merchant), after the cost section and "Also on"
-    * **When:** while one of your characters is an enchanter (the logged-in one by its own skill, the others of this realm
-      and faction by the skill ForeverArtisan last saw, only with "Count my other characters"; any skill, the client's
-      table asks for none), or always with "Show disenchant value" (`disenchantTooltip`, Settings > Tooltips, off)
+  * **Disenchant** (1.256, FRV-550; its look, colors and materials 1.281, FRV-1299; `trade/Disenchant.lua`): "Disenchant: ~4s 36c"
+    on green, blue and epic weapons and armor, soulbound ones and quest rewards included (every tooltip of `GameTooltip` and
+    of clicked links: bags, the quest log, the quest giver, the loot window, a merchant), after the cost section and "Also on"
+    * **When:** on a character with Enchanting (1.281, FRV-1325: the logged-in one by its own skill; any skill, the client's
+      table asks for none; until then one enchanter among your characters was enough), or on every character with "Show
+      disenchant value" (`disenchantTooltip`, Settings > Tooltips, off). Enchanting learned or dropped shows within half a minute
     * **Which gear:** the client's own table `ItemDisenchantLoot`, bands of item level per class and quality: green and
       blue from 5, epic from 40. No line on anything else, nor on a piece the client flags as one that cannot be
       disenchanted (`ItemSparse`: the enchanters' own wands, PvP rank gear and the like)
     * **The value:** the average of the band's materials (chance x average count), each at what it sells for as Farm
       values loot: the lower of its listing and its usual price after the 5% cut, a vendor's price when that is more, the
       usual price alone while none is listed. The chances and counts are Classic's published table: the client does not
-      hold them and nobody has measured them on Forever, hence "estimate". A material without any price: "no price for
-      Lesser Magic Essence" in place of a number
-    * **Green** when it is more than what else the piece brings: what a vendor pays, and for a piece that is not bound
-      also its AH price after the cut. A bound piece only its holder can disenchant: on a character who is no enchanter it
-      reads "(estimate, this character cannot)" and is never green
-    * **Shift held** lists the materials, the likeliest first: "Lesser Magic Essence 1-2 (75%), Strange Dust 1-2 (20%)"
+      hold them, and only a part of the bands was checked against disenchants recorded on Forever (FRV-1297), hence the "~"
+    * **The lines under it**, one per material, the likeliest first: "75% Strange Dust 2-3 (1s 35c each)", the price being what
+      the value counts one at, so chance x average count x price adds up to the first line, up to rounding. "Show what it can
+      give" (`disenchantDrops`, on) off: only while Shift is held. A material whose name the client has not loaded is asked for
+      and there at the next look
+    * **A material without any price** reads "(no price)" and the first line "at least ~4s 10c", the others' sum: green when that
+      alone is worth it, else grey; "no price", grey, when none has one. For the rules (below) the piece has no value then
+    * **The color** compares it with selling the piece: its AH price after the cut, or a vendor's when that is more or the AH has
+      none; a soulbound piece and one that binds when picked up only a vendor's. **Green**: as much or more. **White**: less, by no more than
+      "Disenchanting" allows (`disenchantMode`, Settings > Tooltips; `FM.DisenchantLoss`, the rows are `LOSS`): the higher of an
+      amount and a share, which counts in two parts, so that the allowed loss never shrinks as the price grows. **Red**: less
+      than that. Only a loss has a tolerance: a skill point can excuse one, it never makes a gain smaller
+
+      | Choice | Amount | Of the first 1g | Of what is above |
+      | --- | --- | --- | --- |
+      | Optimized (default) | 3s | 10% | 5% |
+      | Maximize profit | 1s | 5% | 5% |
+      | Maximize leveling | 10s | 20% | 10% |
+
+      From Enchanting 60 a disenchant gives no more skill points, so Optimized counts as Maximize profit: by the skill of the
+      logged-in character when it is an enchanter, else of your enchanter with the lowest one. So 9g for a piece that sells for 10g is
+      red, 12g for one of 12g 50s white. The choice changes the color only
+    * **A bound piece** only its holder can disenchant: on a character who is no enchanter (with "Show disenchant value") it
+      reads "~4s 36c (this character cannot)" in red
     * **The least an unsold piece is worth:** where a vendor's price counted until 1.255 and you have an enchanter, the
-      higher of the two counts and the tooltip names it: Sell at least (above; the note on Picks says "what
-      disenchanting gives, an estimate") and what a craft of Level up brings that does not go to the AH ("disenchant"
+      higher of the two counts and the tooltip names it: Sell at least (above; the note on Picks says
+      "disenchanting gives ~7s 40c") and what a craft of Level up brings that does not go to the AH ("disenchant"
       in Comes back). Expected is not among them: it counts no vendor's price for a unit that does not sell, only its
       lost deposit. Without an enchanter no number changes, also with the setting on. Nothing is bought to disenchant it
   * **What this seed is worth** (1.147, FRV-528, `FM.SeedLines` / `FM.SeedWorth` in trade/Seeds.lua; the rule's
@@ -2530,13 +2548,13 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     * **Exclude already listed items** [ ] (Picks): an item is no pick once your listings of it (all characters, as
       the room on the AH counts them) reach **every ticked threshold** (1.107, FRV-389; until 1.106 both the count and
       the value) or, with Settings > Picks > "Exclude already listed items" on "At least one must apply"
-      (`tableListedLogic` = "any", 1.281, FRV-1087; default "all", "All must apply"), **at least one ticked threshold**.
+      (`tableListedLogic` = "any", 1.282, FRV-1087; default "all", "All must apply"), **at least one ticked threshold**.
       Under it the line "once your auctions of it reach every ticked threshold:" ("... reach at least one ticked
       threshold:"; it follows the choice at once, `FM.ListedAny`) and four thresholds, each
       row with a checkbox of its own (1.173, FRV-587; from 1.107 to 1.172 the
       settings page's Picks > Thresholds chose them and the dialog showed only the rows in use). Unticked, a threshold's
       value is greyed and kept:
-      * [x] **at least** [1] **units,** [ ] **of an item that stacks** (`listedCount` and, 1.281, FRV-1122,
+      * [x] **at least** [1] **units,** [ ] **of an item that stacks** (`listedCount` and, 1.282, FRV-1122,
         `listedCountStack`, 0 to 9999; ticked by default, `tableListedCountOn`, one box for both numbers): an item that
         stacks (`FM.ItemStacks`, the `commodity` of `Demand`) goes by the second number, every other by the first; while
         the second is empty (0, the default) the first holds for every item. Example: 5 for gear, 200 for food and leather
@@ -2999,7 +3017,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     Profit against it ("under your minimum profit per item, 10% = 24s 2c (your 2 cost 2g 40s 17c each: you paid)"), and
     a pick that lists them under the item tooltip's Sell at least says why in orange ("List at 1g is under 1g 3s
     16c, the Sell at least of your 5 on the item tooltip (what they cost you, after the cut): ..."; "what the 2 of
-    them that cost gold cost you", "what a vendor pays", "what disenchanting gives, an estimate"; the bare floor since 1.105, FRV-396, no lost deposit in it). A pick that their cost alone
+    them that cost gold cost you", "what a vendor pays", "disenchanting gives ~7s 40c"; the bare floor since 1.105, FRV-396, no lost deposit in it). A pick that their cost alone
     makes none says so ("your 10 held cost 1g each (you paid): listed with the new ones they lose more than the new
     ones earn"), not that the deposits eat it. Until 1.39: what buyers take of one 8h or 24h listing at the rate above, the better of the two.
   * **Craft and wait** and **Stock, wait** (1.40, FRV-103, `WaitInfo`): when the cheapest price of others is at most
@@ -5176,11 +5194,12 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     (`rowTipMaterialNotes`), "Extended Result tooltip" (`rowTipResultMore`), "Click hints" (`rowTipHints`) and "Show full tooltip
     while holding Shift" (`rowTipShiftFull`, 1.152, FRV-553); one group per group of the tab strip with a checkbox per section of each tab's row tooltip (`rowTipSections`); *Other tooltips*
     "Show Forever Free Market's lines on item tooltips" (`tooltip`), under it "Show disenchant value" (`disenchantTooltip`,
-    off, 1.256, FRV-550), and "Tooltips only while Shift is held"
+    off, 1.256, FRV-550), "Disenchanting" (`disenchantMode`: Optimized, Maximize profit or Maximize leveling) and "Show what it
+    can give" (`disenchantDrops`, on; both 1.281, FRV-1299; see In game tooltip, Disenchant), and "Tooltips only while Shift is held"
     (`tableShiftTips`, on by default since 1.224), moved here with their keys and tips; see Settings > Tooltips
   * **Picks**: *Budget* "Allow a budget over your gold (up to 999%)" (`tablePicksOverGold`) and, under "When % and
     amount are both checked in the Picks row:", "Invest" (`tableInvestLogic`) and "Profit" (`tableProfitLogic`), then
-    (1.281, FRV-1087), under "When several thresholds are ticked in the Picks filters:", "Exclude already listed items"
+    (1.282, FRV-1087), under "When several thresholds are ticked in the Picks filters:", "Exclude already listed items"
     (`tableListedLogic`: "All must apply" / "At least one must apply");
     *Plan size* "Let the plan choose the number of picks" (`tablePicksDynamic`); *Completed and hidden picks* (1.167)
     "Hide completed plans automatically" (`tablePicksHideDone`, on, FRV-626) and "Hide plan for"
@@ -6354,7 +6373,7 @@ them).
     | --- | --- | --- |
     | after the cut it is under what it cost you | "Under what it cost you (28s 74c each)." | Check price (below) |
     | a vendor pays more | "A vendor pays more: ..." | off, also where it is under the cost too |
-    | disenchanting gives more, an estimate | "Disenchanting gives ~57g 00s (an estimate), this price 51g 88s after the cut." | Post |
+    | disenchanting gives more, an estimate | "Disenchanting gives ~57g 00s, this price 51g 88s after the cut." | Post |
     | marked, more units near the cheapest price than buyers come | "Others answer your price within minutes, seen 2h ago." | Post |
     | under 15% Confidence | "Under 15% to sell within 8h at this price." | Post |
     | none of these: the lost deposits eat the gain | "The deposits of what does not sell would eat the profit at this price." | Post |

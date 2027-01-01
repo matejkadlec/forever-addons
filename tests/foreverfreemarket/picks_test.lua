@@ -3060,7 +3060,7 @@ H.test("picks: an enchanter changes no number of a plan, only what the Sell at l
     H.same({ numbers2, notes2 }, { numbers, notes }, "no enchanter: the same plan and the same words")
     local numbers3, notes3 = Plan(true)
     H.same(numbers3, numbers, "an enchanter: the same plan")
-    H.same(notes3, { "the Sell at least of your 5 on the item tooltip (what disenchanting gives, an estimate, after the cut)" }, "which names it")
+    H.same(notes3, { "the Sell at least of your 5 on the item tooltip (disenchanting gives ~2g 0s 0c, after the cut)" }, "which names it")
 end)
 
 H.test("picks: with Stock of all characters the units of another character's pick count by whose they are (FRV-892)", function()
