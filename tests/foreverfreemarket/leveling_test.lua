@@ -1220,3 +1220,36 @@ H.test("level up list: the filters decide what is on the route, say so, and wait
     -- Learn > Recipes keeps its own set
     H.same({ FM.FilterSet("learn").levelCraftOver, FM.FilterSet("learn").learnNoBop }, { true, true }, "its own values")
 end)
+
+-- Review round 1 of PR 587: a level gained is no change of a choice, but the route goes by it
+H.test("level up list: a level gained is followed with its trigger ticked, else it waits for Refresh", function()
+    local FM, env = Table({ skill = 1 })
+    local p, level = FM.sources.profs[1], 8
+    p.max = 75
+    FM.PlayerLevel = function() return level end
+    NextPass(FM)
+    local short, long = "1 - 32 901, 32 - 60 902, 60 - 75 903, 75 Journeyman", "1 - 32 901, 32 - 60 902, 60 - 75 903, 75 Journeyman, 75 - 80 903"
+    H.same({ RowShape(FM), FM.LevelWaits() }, { short, false }, "level 8")
+    local ticked = false
+    FM.AutoTrigger = function(why) return ticked and why == "level" end
+    level = 10
+    H.same({ RowShape(FM), FM.LevelWaits() }, { short, true, "your level changed" }, "unticked: the route stays, Refresh glows")
+    H.eq(FM.TabWaits(FM.TableUI.TAB_BY_ID.levelup), "your level changed", "and says why")
+    level = nil
+    H.eq((FM.LevelWaits()), false, "a level that cannot be read now says nothing")
+    level = 10
+    FM.FilterSet("levelup").levelAH = false
+    H.same({ FM.LevelWaits() }, { true }, "a filter changed too: the settings")
+    FM.FilterSet("levelup").levelAH = true
+    NextPass(FM)
+    H.same({ RowShape(FM), FM.LevelWaits() }, { long, false }, "Refresh")
+    level, ticked = 9, true
+    H.same({ RowShape(FM), FM.LevelWaits() }, { short, false }, "ticked: at once, without a pass")
+    -- the event draws the list again a moment later
+    local drawn = 0
+    FM.RefreshTable = function() drawn = drawn + 1 end
+    env.FireEvent("PLAYER_LEVEL_UP", 10)
+    H.eq(drawn, 0, "not at the event itself")
+    env.FlushTimers()
+    H.eq(drawn, 1, "a second later")
+end)

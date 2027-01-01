@@ -2197,6 +2197,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       the client has not given yet stays), and the route ends at the skill the character's level can train to: in most
       professions 150 until level 20, 225 until level 35 (Ranks, below). A rank it holds already always counts. Ticked,
       the level limits neither and the route goes to Target skill
+    * A level gained works the route out again with the trigger "Level, gear and farming" ticked, else Refresh glows
+      ("your level changed"); a rank trained counts as a changed skill (`FM.SkillSignature` holds the cap too)
     * **Sell products to vendors only** (off; the checkbox "Vendor only" in the filter row until 1.275, with its saved
       value `levelUpVendorOnly`): everything at the vendor, in every mode
     * Where they leave out a recipe that would give a point, the row without a recipe says "with your filters" and its
@@ -3658,7 +3660,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       | Your auctions | `tableAutoAuctions` | a post, a cancel, a sale or an ended auction; the AH's opening reads your auction list and can find one |
       | Bags and bank (holds the plan) | `tableAutoStock` | units of an item the numbers read came or left, or your gold changed alone (1.211, FRV-769: a vendor sale, a repair, a quest reward, loot, a trade; not at the AH or the mailbox, those have their own). The gold a purchase, a bid, a post or a cancel takes is none of it, also when it leaves you after the AH window closed (1.226, FRV-950, `WaitForGold` in scan/Ledger.lua: each such request explains one fall of your gold within 30 s) |
       | **Recipes, skills and characters** | `tableAutoRecipes` | a recipe, skill, reputation, specialization or Legacy perk, or a character forgotten; a layer change can make the game send your recipes again, which counts when they changed |
-      | Level, gear and farming (1.226, FRV-950) | `tableAutoCharacter` | Farm and Upgrades alone, no plan, while you look at them: Upgrades after a level-up, another piece of gear worn or gear that came or left; Farm after a level-up, a gather, a dungeon run, and your kills once its rows are 10 minutes old |
+      | Level, gear and farming (1.226, FRV-950) | `tableAutoCharacter` | Farm, Upgrades and Level up alone, no plan, while you look at them: Level up after a level-up (1.276, FRV-1322), Upgrades after a level-up, another piece of gear worn or gear that came or left; Farm after a level-up, a gather, a dungeon run, and your kills once its rows are 10 minutes old |
       | **Data loaded late** (1.226, FRV-950) | `tableAutoLate` | the client loaded an item's data after the numbers were made (mostly in the first minutes of a session): the rows once more, no plan; Farm's second pass for it (FRV-757) or once Questie has read its mobs and drops (FRV-701), and Upgrades' items given up without an answer. With Auto-refresh off Farm's and Upgrades' still come: they end what you asked for |
     * **Closing the Auction House or the mailbox computes nothing** (FRV-950). What computes just after a visit is a change
       made in it: a purchase, a craft, a post, mail and your bags wait 10 s for the next change, at most two minutes, and a

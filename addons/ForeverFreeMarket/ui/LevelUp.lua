@@ -202,7 +202,11 @@ local function SameBut(a, b, mode)
         and FM.LevelFiltersKey(a.filters) == FM.LevelFiltersKey(b.filters) and (mode or a.mode == b.mode)
 end
 
--- The choices the route is for now, or nil without a profession; second: the dropdowns and boxes say something else
+-- Whether the character's level moved since a's choices (one not known now says nothing): the route goes by it (FRV-1322)
+local function LevelMoved(a, b) return b.level ~= nil and a.level ~= b.level end
+
+-- The choices the route is for now, or nil without a profession; second: the dropdowns and boxes say something else, or
+-- the level moved while its trigger "Level, gear and farming" is not ticked (third: that, when it is all that waits)
 local function Choices()
     local p = ChosenProf()
     if not p then return nil end
@@ -211,19 +215,28 @@ local function Choices()
         filters = FM.LevelUpFilters(), level = FM.ProfessionCharLevel(p) }
     if type(trade) ~= "table" or trade.empty or trade.busy then return now, false end
     if not held or held.trade ~= trade then held = now end
-    if SameBut(held, now) then return held, false end
+    if LevelMoved(held, now) and FM.AutoTrigger("level") and not FM.LevelStopped() then held.level = now.level end
+    local moved = LevelMoved(held, now) and "your level changed" or nil
+    if SameBut(held, now) then return held, moved ~= nil, moved end
     if SameBut(held, now, true) and FM.LevelRouteKept(now.mode) then
         held.mode = now.mode
-        return held, false
+        return held, moved ~= nil, moved
     end
     return held, true
 end
 
--- Whether a choice waits for the next pass (FM.TabWaits)
+-- Whether a choice or a new level waits for the next pass (FM.TabWaits); second: what, when it is the level alone
 function FM.LevelWaits()
-    local choices, waits = Choices()
-    return choices ~= nil and waits
+    local choices, waits, why = Choices()
+    return choices ~= nil and waits, why
 end
+
+-- A new level: the list follows or says that it waits (the client tells the level a moment after the event)
+FM.On("PLAYER_LEVEL_UP", function()
+    C_Timer.After(1, function()
+        if FM.RefreshTable then FM.RefreshTable() end
+    end)
+end)
 
 -- The choices now (FM.TabInputs), and the route made for them from now on (FM.TableFollow, FRV-765): its search is its
 -- own, no pass is needed for it
