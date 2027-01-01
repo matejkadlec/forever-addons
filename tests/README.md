@@ -397,6 +397,8 @@ ForeverFreeMarket. A failure of a random test names its seed and step. For the t
   - "Filters changed" on the Level up list (FRV-765)
   - the ranks to train (`trade/Ranks.lua`, FRV-1307): those ahead, what each asks for, an opened trainer, a book, a quest, a stretch cut at a cap, the rows with their colors, another character's level
   - its filters (FRV-1322): each way to learn alone, a recipe with two ways, the level of a way, of a rank and of a product, what the list says of them
+  - the lengths of a stretch (FRV-1338): the minimum and where it is shorter, a run over a cap, the span after 30 and 50 crafts, the trip to a trainer, fewer recipes to learn on a near tie, Min. 1 as before
+  - the spans' options and your choices (FRV-1339): their order, the split and its rounding, prices after it, a recipe paid once, a choice kept over routes and modes, one that is gone, the span you are in, the sort, the search, Reset choices
 - `lightplan_test.lua`: the plan shown held and read again after your mail, bags, a purchase or a craft (FRV-768):
   - "buy" becoming "use", after random events each pick as the planner makes it with the same numbers set by you, no other row looked at, no loader, an edit or a pass meanwhile, held through a vendor visit, reputation, a skill-up and the hour, the sniper's limit after units left your bags, when it is a new plan
   - FRV-769: each of the four rules for a new plan, a purchase for a pick that never makes room, gold that changes alone, random sessions in which a held plan keeps every number and fits the budget

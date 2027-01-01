@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.279.2
+## 1.280.0
 
 - **The sniper gets vendor items too:** what a pick or a craft needs from a vendor goes to the sniper with the rest, at most 1s above the vendor's price, so a thread somebody lists on the Auction House saves you the walk. What it buys counts for the vendor step, and what you buy at the vendor it buys that many fewer. Settings > Sniper > Vendor items sets how much above the vendor's price it may go (a %, an amount or both), or switches it off
 - **Only the vendor items you choose:** "Only snipe selected vendor items" there keeps it to a list of your own, with search, export and import
@@ -8,6 +8,14 @@
 - **Items you ignore are back on Selling:** "Ignore this item" hides an item from the other tabs and the picks, no longer from Selling. Remove it from Selling if you do not want it there either
 - **Right-click on a removed item in your bags** still opens it on Selling, until you select another row
 - **Snipe materials no longer says that you hold every unit** while a crafting station still needs something from a vendor
+
+## 1.279.2
+
+- **Learn, Level up crafts one item for a good while before the next one**, as a leveling guide does: at least 15 crafts, then after about 30 (50 while your skill is under 75) it compares every recipe again. Fewer only where the route ends, or for the last points before the next recipe can be learned. So you buy the materials of a few items in place of a dozen
+- **A new recipe is a trip:** each one to learn from a trainer or vendor adds 3 minutes to the time, and where two routes cost nearly the same, Cheapest and Profitable take the one with fewer recipes to learn
+- **Three recipes to choose from per span:** the best one is ticked, the next best stand under it with their own numbers. Tick another one, or several: two or three ticked craft an equal part each, and the line above the list, the later spans, the craft queue and the sniper follow. Ctrl+click a box to tick only that one
+- **Your choice stays** while you craft through the span, also after a Refresh or a /reload, and so does the recipe you are crafting now. "Reset choices" in the list's Filters ticks the best ones again
+- **Settings > Learn:** Min. crafts per item (15; 1 gives the routes of before), Usual crafts per item (30, and 50 under skill 75) and Options per skill span (3, 1 to 5)
 
 ## 1.278.0
 

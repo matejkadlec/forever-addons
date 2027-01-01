@@ -111,7 +111,8 @@ local function LayoutColumns(v)
     local levels = SortState(tab).list
     local shift = ListShift(v, tab)
     local shown = ShownCount(tab)
-    local iconRoom = tab.inlineIcon and 0 or 22 -- room for the row icon left of the first column
+    -- room for the row icon left of the first column, on Level up with the row's box before it (FRV-1339)
+    local iconRoom = tab.inlineIcon and 0 or tab.levelUp and FM.LevelUpIconRoom and FM.LevelUpIconRoom() or 22
     f.headerLine:ClearAllPoints()
     f.headerLine:SetPoint("TOPLEFT", f, "TOPLEFT", 14, top + 1 - shift)
     local width = T.ListWidth(tab, v)
@@ -178,7 +179,7 @@ local function LayoutRow(button)
     local mid = -ROW_H / 2
     local iconRoom = v.iconRoom or 22
     button.icon:ClearAllPoints()
-    button.icon:SetPoint("LEFT", button, "TOPLEFT", 1, mid)
+    button.icon:SetPoint("LEFT", button, "TOPLEFT", iconRoom > 21 and iconRoom - 21 or 1, mid)
     for i, cell in ipairs(button.cells) do
         local c = v.cols[i]
         if c then

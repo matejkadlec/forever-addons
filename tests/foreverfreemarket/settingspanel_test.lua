@@ -116,12 +116,12 @@ end
 -- withTable: the marketplace's files too (ui/table/*.lua and what it needs), for the Tabs tab
 local TABLE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua",
     "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/Upgrades.lua", "ui/Layers.lua",
-    "trade/Leveling.lua", "ui/LevelUp.lua", "ui/SettingsDefaults.lua", "ui/UpgradeChecks.lua", "ui/Upgrades.lua", "ui/Chart.lua", H.MARKET_TABLE, "ui/Database.lua", "ui/Filters.lua",
+    "trade/Leveling.lua", "trade/LevelSpans.lua", "ui/LevelUp.lua", "ui/LevelTicks.lua", "ui/SettingsDefaults.lua", "ui/UpgradeChecks.lua", "ui/Upgrades.lua", "ui/Chart.lua", H.MARKET_TABLE, "ui/Database.lua", "ui/Filters.lua",
     "core/SlashCommands.lua" }
 
 local function Load(saved, withTable, withTour, setup)
     local files = withTable and TABLE_FILES or { "core/Core.lua", "core/SlashCommands.lua", "ui/Layers.lua", "ui/Filters.lua",
-        "ui/SettingsDefaults.lua", "trade/SnipePrice.lua", "trade/Leveling.lua", "ui/LevelUp.lua", "ui/UpgradeChecks.lua", "ui/Upgrades.lua" }
+        "ui/SettingsDefaults.lua", "trade/SnipePrice.lua", "trade/Leveling.lua", "trade/LevelSpans.lua", "ui/LevelUp.lua", "ui/LevelTicks.lua", "ui/UpgradeChecks.lua", "ui/Upgrades.lua" }
     if withTour then
         files = { unpack(files) }
         files[#files + 1] = "core/Tour.lua"
@@ -282,6 +282,8 @@ H.test("settings page: ten tabs, every setting of the page before FRV-255 on one
         stockOtherChars = "Marketplace > Characters", -- FRV-11
         farmDropTables = "Marketplace > Farm", -- FRV-699
         levelUpMode = "Learn > Level up", levelUpVendorOnly = "Learn > Level up", -- FRV-1341
+        levelUpMin = "Learn > Level up", levelUpUsual = "Learn > Level up", levelUpUsualLow = "Learn > Level up", -- FRV-1338
+        levelUpOptions = "Learn > Level up", -- FRV-1339
         upgradeOnly = "Upgrades > What it lists", upgradeBIS = "Upgrades > What it lists",
         upgradeBCS = "Upgrades > What it lists", upgradeSets = "Upgrades > What it lists",
     }
