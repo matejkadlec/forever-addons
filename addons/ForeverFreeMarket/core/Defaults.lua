@@ -163,6 +163,12 @@ FM.DEFAULTS = {
     -- Level up's mode (FRV-629), how the route is picked: "profitable", "cheapest", "balanced" or "fastest"
     -- (trade/Leveling.lua FM.LEVEL_MODES)
     levelUpMode = "cheapest",
+    -- its lengths and options (Settings > Learn > Level up): the fewest crafts of one item before the next, the crafts after which
+    -- every recipe is compared again, that number under skill 75 (FRV-1338), the recipes listed per span (FRV-1339)
+    levelUpMin = 15,
+    levelUpUsual = 30,
+    levelUpUsualLow = 50,
+    levelUpOptions = 3,
     -- Favorites and Ignored (FRV-207): the view of each, "market" (Marketplace, their market table) or "gear" (Gear, their
     -- gear with the Upgrades tab's columns), the dropdown left of Refresh
     favoritesView = "market",
@@ -251,6 +257,8 @@ FM.SETTING_RANGE = {
     watchMinUnits = { 1, 999 },
     watchChangePct = { 1, 999 },
     watchQuietMin = { 0, 999 },
+    -- Level up's lengths and options (FRV-1338, FRV-1339)
+    levelUpMin = { 1, 100 }, levelUpUsual = { 1, 300 }, levelUpUsualLow = { 1, 300 }, levelUpOptions = { 1, 5 },
     -- the sniper's sounds (FRV-560): the seconds between two sounds of the same item (0: no limit)
     snipeOfferGap = { 0, 60 },
     snipePurchaseGap = { 0, 60 },

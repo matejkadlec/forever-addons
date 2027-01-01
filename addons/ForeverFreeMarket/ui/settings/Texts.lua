@@ -179,6 +179,10 @@ local INPUT_TIPS = {
     -- Craft materials: buying a material you can craft saves its crafting time, so it may cost a little more (FRV-69)
     tableTimePct = "How much dearer buying a material you could craft may be, for each second of crafting that buying saves. At 2, a craft of 3 seconds allows 6%. 0: always the cheaper way. 0 to 20 (default 2).",
     -- the Watchlist tab (FRV-145, trade/Watch.lua)
+    levelUpMin = "Level up crafts one item at least this many times before the next one. Fewer only where the route ends, or for the last points before the next recipe can be learned. 1: any length, the cheapest recipe at every skill, however often it changes. 1 to 100 (default 15).",
+    levelUpUsual = "After this many crafts of one item Level up compares every recipe again and starts a new span; the same recipe goes on where it is still the best. 1 to 300 (default 30).",
+    levelUpUsualLow = "The same while the skill is under 75, where crafts are quick and cheap. 1 to 300 (default 50).",
+    levelUpOptions = "How many recipes Level up lists for each span, the best first: tick the ones you want to craft. 1: only the best one. 1 to 5 (default 3).",
     watchMinUnits = "The price that counts is that of the Nth cheapest unit of others, so a single cheap unit does not trip Drops to. For new watches: each keeps its own, set in its dialog. 1 to 999 (default 1).",
     watchChangePct = "A new price watch's Changes by, in percent. Each watch keeps its own, set in its dialog. Whole numbers 1 to 999 (default 10).",
     watchQuietMin = "At most one notification per price watch in this many minutes, also after it was met and re-armed; it holds for every watch. 0: no quiet time. Whole numbers 0 to 999 (default 60).",
@@ -305,6 +309,7 @@ for _, prefix in ipairs({ "tableMinCraft", "tableMinFlip" }) do
 end
 local function ListFilterChanged(settingKey)
     if LIST_FILTER_KEY[settingKey] and FM.TableFromTop then FM.TableFromTop("latest", "flips") end
+    if string.find(settingKey, "^levelUp") and FM.TableFromTop then FM.TableFromTop("levelup") end
 end
 
 -- The Tabs tab (FRV-330): what each tab of the marketplace holds is its checkbox's tooltip, from the help source

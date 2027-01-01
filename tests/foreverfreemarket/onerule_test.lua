@@ -16,7 +16,7 @@ local F = require("fixtures")
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua",
     "trade/sources/", "trade/SkillUpData.lua", "trade/PatternData.lua", "trade/SkillUp.lua", "trade/QuestieVendors.lua",
     "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/AddPick.lua",
-    "trade/Ranks.lua", "trade/Leveling.lua", "ui/LevelUp.lua", "ui/CraftQueue.lua", H.MARKET_TABLE }
+    "trade/Ranks.lua", "trade/Leveling.lua", "trade/LevelSpans.lua", "ui/LevelUp.lua", "ui/LevelTicks.lua", "ui/CraftQueue.lua", H.MARKET_TABLE }
 local NAME, CHEST, PLANS = "Runed Copper Breastplate", "2864", 2881
 local BAR, FLUX = "2840", "2880"
 local STORMWIND, DARNASSUS, IRONFORGE, ORGRIMMAR = 1453, 1457, 1455, 1454

@@ -56,7 +56,9 @@ local function Load(without)
     files[#files + 1] = "ui/CraftQueue.lua"
     files[#files + 1] = "trade/Ranks.lua"
     files[#files + 1] = "trade/Leveling.lua"
+    files[#files + 1] = "trade/LevelSpans.lua"
     files[#files + 1] = "ui/LevelUp.lua"
+    files[#files + 1] = "ui/LevelTicks.lua"
     files[#files + 1] = H.MARKET_TABLE
     local FM, env = M.Load(files)
     FM.GetSettings().tablePicksLock = true
