@@ -12,7 +12,7 @@ local H = require("harness")
 -- a selected mail that changed). Since 1.3: Collect gold by itself when the mailbox opens (FRV-603), free room only in
 -- normal bags (FRV-656), the rows' background colors (FRV-657) and the settings page (FRV-659). Since 1.6: a
 -- right-click on the arrow, a sound at the end, the boxes' switch (FRV-593). Since 1.7: empty letters from the game
--- deleted (FRV-1259). Since 1.8.1: the "#" button and its collection for a pick of Forever Free Market (FRV-1247). The client's answers
+-- deleted (FRV-1259). Since 1.8.2: the "#" button and its collection for a pick of Forever Free Market (FRV-1247). The client's answers
 -- are faked here; whether the live client answers like this is the in-game test's job.
 
 local FOLDER = "addons/ForeverEnhancedMailbox"
@@ -4375,7 +4375,14 @@ H.test("the # button before the automatic collection starts: the open menu holds
     ns, env = World()
     for _ = 1, 60 do if not ns.IsRunning() then Run(ns, env, 0.05, true) end end
     H.eq(ns.IsRunning(), true, "the automatic one runs")
+    -- a take waits for its answer, or the pick does not exist: the automatic one goes on
+    for _ = 1, 60 do if not env.pending then Run(ns, env, 0.05, true) end end
+    H.eq(env.pending and true or false, true, "a take is open")
+    Slash(env, "pick 4")
+    H.same({ #Printed(env, "The last mail command has no answer yet"), ns.IsRunning() }, { 1, true }, "not now")
     while env.pending do Run(ns, env, 0.05, true) end
+    Slash(env, "pick 9")
+    H.same({ #Printed(env, "No pick number 9"), ns.IsRunning() }, { 1, true }, "no such pick")
     Slash(env, "pick 4")
     Run(ns, env)
     H.eq(InBags(env, RUGGED), 20, "/fem pick")
@@ -4393,6 +4400,12 @@ H.test("/fem pick: a number, all, and what is wrong", function()
     env.printed = {}
     Slash(env, "pick 9")
     Slash(env, "pick x")
+    local api = env.ForeverFreeMarketAPI
+    local Told = api.GetPickNeeds
+    api.GetPickNeeds = function() return {} end
+    Slash(env, "pick all")
+    H.same({ #Printed(env, "Free Market has no picks right now"), ns.IsRunning() }, { 1, false }, "all of none")
+    api.GetPickNeeds = Told
     env.market = nil
     Slash(env, "pick 4")
     H.same({ #Printed(env, "No pick number 9 of this character is open."), #Printed(env, "Invalid value 'x' for 'pick' (expected a pick's number or all)"),
@@ -4402,11 +4415,14 @@ end)
 H.test("the # button trusts no answer: an error or nonsense of the other AddOn is no Lua error here", function()
     local ns, env = PickWorld({ mails = StackMails({ RUGGED, 20 }) }, { Leggings() })
     local api = env.ForeverFreeMarketAPI
-    for _, answer in ipairs({ function() error("broken") end, function() return nil end, function() return "x" end,
+    for _, answer in ipairs({ function() return nil end, function() return "x" end,
         function() return { 5, { rank = 1, name = "A", needs = { 3, { key = "1" } } }, { name = "B" } } end }) do
         api.GetPickNeeds = answer
-        H.eq(PickMenu(env), "No items for your picks in the mail (off) | - | Settings", "no picks")
+        local told = type(answer()) == "table" and "No items for your picks in the mail" or "Free Market has no picks right now: look at its Picks tab."
+        H.eq(PickMenu(env), told .. " (off) | - | Settings", "one pick without a whole need, or none")
     end
+    api.GetPickNeeds = function() error("broken") end
+    H.eq(PickMenu(env), "Free Market has no picks right now: look at its Picks tab. (off) | - | Settings", "an error")
     api.HasPicks = function() error("broken") end
     ns.RefreshButton()
     H.eq(env.ForeverEnhancedMailboxPickButton.enabled, false, "greyed")

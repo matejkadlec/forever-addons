@@ -42,6 +42,19 @@ local button
 -- Starting a collection for a pick
 --------------------------------------------------------------------------------
 
+-- The collection that started by itself gives way, as at a click on the button, but not while its take waits for an answer:
+-- this one could not start then, and nothing would be collected at all
+local function Begin(pick)
+    if S.run and S.run.auto then
+        if ns.CommandPending() then
+            ns.PrintError(L.ERROR_START_PENDING)
+            return
+        end
+        ns.Stop("stopped")
+    end
+    ns.Start("pick", pick)
+end
+
 -- Collect for the pick of a number in Free Market's list, or for all (rank nil). itemID: the pick the menu showed there. What
 -- it needs is asked now: the bags may have changed since the menu opened
 function ns.StartPick(rank, itemID)
@@ -50,18 +63,18 @@ function ns.StartPick(rank, itemID)
         ns.PrintError(string_format(L.ERROR_START_PICK, blocked.err))
         return
     end
-    -- (the collection that started by itself gives way, as at a click on the button)
-    if S.run and S.run.auto then
-        ns.Stop("stopped")
-    end
     local picks = ns.ReadPicks()
+    if #picks == 0 then
+        ns.PrintError(string_format(L.ERROR_START_PICK, L.PICK_TIP_NONE))
+        return
+    end
     if not rank then
-        ns.Start("pick", ns.NewPick(picks, true))
+        Begin(ns.NewPick(picks, true))
         return
     end
     for _, pick in ipairs(picks) do
         if itemID and pick.itemID == itemID or not itemID and pick.rank == rank then
-            ns.Start("pick", ns.NewPick({ pick }))
+            Begin(ns.NewPick({ pick }))
             return
         end
     end
@@ -124,7 +137,7 @@ local function Entries()
     for _, entry in ipairs(rest) do
         entries[#entries + 1] = entry
     end
-    return { entries = entries, all = all, needs = ns.PickInMail(snapshot, every) }
+    return { entries = entries, all = all, needs = ns.PickInMail(snapshot, every), none = #picks == 0 }
 end
 
 -- The menu: Collect items for all picks, one entry per pick (greyed when nothing waits for it), then Settings
@@ -152,7 +165,7 @@ function ns.ShowPickMenu(owner)
                 end)
             end
         else
-            root:CreateButton(L.PICK_MENU_NONE, function() end):SetEnabled(false)
+            root:CreateButton(shown.none and L.PICK_TIP_NONE or L.PICK_MENU_NONE, function() end):SetEnabled(false)
         end
         root:CreateDivider()
         root:CreateButton(L.MENU_SETTINGS, function()

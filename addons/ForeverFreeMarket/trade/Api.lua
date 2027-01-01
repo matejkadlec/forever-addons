@@ -110,9 +110,8 @@ function API.HasPicks()
     return Picks()[1] ~= nil or SavedPicks() ~= nil, type(last) == "table" and last.t ~= nil
 end
 
-function API.GetPickNeeds()
-    -- after a login: the saved plan is shown as the marketplace's opening does, its rows follow there
-    if not Picks()[1] and SavedPicks() and not FM.TradeBusy() then FM.ShowSavedPlan() end
+-- What GetPickNeeds tells of the plan that stands in FM.trade
+local function Needs()
     -- (what a craft takes is known from the recipes alone: they are read when no pass did yet)
     if Picks()[1] then FM.Sources() end
     local list, taken = {}, {}
@@ -140,6 +139,20 @@ function API.GetPickNeeds()
             end
         end
     end
+    return list
+end
+
+function API.GetPickNeeds()
+    if Picks()[1] or not SavedPicks() then return Needs() end
+    -- after a login: the saved plan stands there for this question alone, then what was there before. So a pass that runs, and the
+    -- one after login that looks whether there are numbers yet, go on as if nobody had asked
+    local shown = FM.trade
+    local ok, list = pcall(function()
+        FM.ShowSavedPlan()
+        return Needs()
+    end)
+    FM.trade = shown
+    if not ok then error(list, 0) end
     return list
 end
 

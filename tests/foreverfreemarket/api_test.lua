@@ -185,14 +185,31 @@ H.test("api: after a login the plan saved at logout answers as it did before, an
         if change then change(next) end
         env2.FireEvent("PLAYER_LOGIN")
         next.RequestPass = function() error("a pass was asked for") end
-        return next, env2.ForeverFreeMarketAPI
+        return next, env2.ForeverFreeMarketAPI, env2
     end
     local later, API = Session()
-    H.same({ later.trade == nil, API.HasPicks() }, { true, true, true }, "there are picks, and asking shows no plan yet")
-    H.eq(later.trade, nil, "still none shown")
+    H.same({ later.trade == nil, API.HasPicks() }, { true, true, true }, "there are picks, and none is shown yet")
     H.same(API.GetPickNeeds(), before, "the same needs")
-    H.eq(later.trade.rowless, true, "the saved plan is shown, its rows come with the marketplace")
+    H.eq(later.trade, nil, "the session goes on as if nobody had asked")
     H.same(API.GetPickNeeds(), before, "asked again")
+    -- a pass runs that no plan was shown before (a feed import at login): the same answer, and its own table stays
+    local busy = { busy = true }
+    later.trade, later.TradeBusy = busy, function() return true end
+    H.same({ API.HasPicks(), #API.GetPickNeeds() }, { true, #before }, "during a pass")
+    H.same(API.GetPickNeeds(), before, "the same needs during it")
+    H.eq(later.trade == busy and busy.picks == nil, true, "the pass has its table")
+    -- an error puts it back too
+    later.PickMaterials = function() error("broken") end
+    H.eq(pcall(API.GetPickNeeds), false, "an error")
+    H.eq(later.trade, busy, "put back")
+    -- asked before the pass after login begins: it still comes, with the trigger "Game reload or login" ticked
+    local asked
+    local env3
+    later, API, env3 = Session()
+    later.RequestPass = function(why) asked = why end
+    H.same(API.GetPickNeeds(), before, "asked first")
+    for _ = 1, 20 do env3.FlushTimers() end
+    H.eq(asked, "login", "the login's pass")
     -- the plan of another version does not count: scanned, but no picks
     later, API = Session(function(next) next.R().savedPlans.Tester.v = "0.1" end)
     H.same({ API.HasPicks() }, { false, true }, "another version's")
