@@ -309,7 +309,8 @@ local function StartPass(ctx)
     PP.P.firstShare = (firstPct and math_max(1, math_min(100, firstPct)) or FIRST_PCT) / 100
     -- the thresholds of "Exclude already listed items" in use (FRV-389, ListedOut): read once per plan
     PP.P.listedOn = { count = s.tableListedCountOn ~= false, value = s.tableListedValueOn == true,
-        share8 = s.tableListedShare8On ~= false, share24 = s.tableListedShare24On == true }
+        share8 = s.tableListedShare8On ~= false, share24 = s.tableListedShare24On == true,
+        any = s.tableListedLogic == "any" } -- one reached is enough (FRV-1087)
     -- Crafting diversity (FRV-364): your listed crafted items (FM.PostedCrafted), counted once per pass; nil while there
     -- is no limit (0) or the plan crafts nothing (Exclude crafting). new = the plan's own new craft items so far (used of
     -- them), set = the items your set picks craft new (reserved places: your edit wins), FM.ComputePicks keeps them

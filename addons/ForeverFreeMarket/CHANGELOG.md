@@ -1,8 +1,15 @@
 # Changelog: Forever Free Market
 
-## 1.282.1
+## 1.283.0
 
 - **Gear to disenchant, on Buying:** while one of your characters is an enchanter, the List dropdown has a new list, Disenchant: the green and blue gear of the latest scan that is listed for less than its materials sell for. Each row buys up to what the materials bring after the Auction House cut, the best deals stand first, and the line above them says how many pieces there are and what they bring in all. Buy them there as anything else. Epics are left out, and what disenchanting gives is an estimate
+
+## 1.282.0
+
+- Picks: with several boxes ticked under "Exclude already listed items", you can now choose whether an item has to reach all of them (as before) or at least one. The choice is in Settings > Picks, "Exclude already listed items": "All must apply" or "At least one must apply"
+- With "At least one must apply", a ticked "at least 1 units" leaves out everything you list: raise its number or untick it. The line in the Filters window and the reason in a pick's tooltip follow your choice
+- Picks: "at least [N] units" has a second number for items that stack, for example 5 for gear and 200 for food and leather. Empty, as at first, the first number counts for every item
+- Settings > Picks: the dropdowns show their choices in full
 
 ## 1.281.0
 

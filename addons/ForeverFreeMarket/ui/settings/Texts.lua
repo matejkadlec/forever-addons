@@ -193,6 +193,7 @@ local INPUT_TIPS = {
 local LOGIC_CHOICES = {
     tableInvestLogic = { { value = "either", text = "The larger budget" }, { value = "both", text = "The smaller budget" } },
     tableProfitLogic = { { value = "either", text = "One is enough" }, { value = "both", text = "Both are needed" } },
+    tableListedLogic = { { value = "all", text = "All must apply" }, { value = "any", text = "At least one must apply" } }, -- FRV-1087
 }
 -- The settings page's own pairs (FRV-558, FRV-559; FM.MIN_LOGIC): "When both are checked:" with the verb of the pair,
 -- "Add higher value" (a price threshold) or "Min. higher value" (a minimum profit)
@@ -228,6 +229,7 @@ INPUT_TIPS.snipeVendorPct, INPUT_TIPS.snipeVendorAmount = VENDOR_PCT_TIP, VENDOR
 local LOGIC_TIPS = {
     tableInvestLogic = "With both boxes of Invest checked in the Picks row. The smaller budget (default): the plan stays within the % of your gold and within the amount. The larger budget: within at least one of the two.",
     tableProfitLogic = "With both boxes of Profit checked in the Picks row. One is enough (default): a pick passes when it earns the % per item or the amount per pick. Both are needed: it must earn both. The % of a craft sold per auction is what each unit is expected to bring, the unsold ones and their deposits counted.",
+    tableListedLogic = "With several thresholds of Exclude already listed items ticked in the Picks filters. All must apply (default): an item you list is left out once your auctions of it reach every ticked one. At least one must apply: one reached is enough. A ticked \"at least 1 units\" or \"worth at least 1c\" then leaves out everything you list; the first of them is ticked by default, so raise its number or untick it.",
 }
 -- Which layer the Marketplace and the Sniper window show in (FRV-219, ui/Layers.lua): one dropdown each
 local PRIORITY_TIPS = {

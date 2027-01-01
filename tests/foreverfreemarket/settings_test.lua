@@ -256,6 +256,7 @@ end)
 -- stock" and the new options start at their defaults (Gold of all characters, FRV-36: off); the old keys go
 local DEFAULTS = { learn = true, overLevel = false, overLevelCap = 5, overSkill = true, overSkillCap = 10, noVendor = false,
     noListed = false, listedCount = 1, listedValue = 1, noStock = false, allGold = false,
+    listedCountStack = 0, -- no number of its own for items that stack, also in sets saved before it (FRV-1122)
     allStock = false, -- Stock of all characters (FRV-622): off
     listedShare8 = 15, listedShare24 = 5, -- the shares of Exclude already listed items (FRV-389)
     craftDiversity = 12, -- Crafting diversity (FRV-364; 12 since FRV-453)
@@ -327,6 +328,8 @@ H.test("settings: the thresholds clamp to their minimums, each tab reads its own
     H.eq(FM.FilterClamp("listedCount", ""), 1, "empty count: 1")
     H.eq(FM.FilterClamp("listedCount", 0), 1, "0 units: 1")
     H.eq(FM.FilterClamp("listedValue", 0), 1, "0g 0s 0c: 1c")
+    H.same({ FM.FilterClamp("listedCountStack", ""), FM.FilterClamp("listedCountStack", -3), FM.FilterClamp("listedCountStack", "200"),
+        FM.FilterClamp("listedCountStack", 12345) }, { 0, 0, 200, 9999 }, "units of an item that stacks: empty is none, at most 9999")
     H.eq(FM.FilterClamp("overLevelCap", 0), 0, "a cap may be 0")
     H.eq(FM.FilterClamp("overLevelCap", 150), 99, "two digits")
     local s = FM.GetSettings()
@@ -628,6 +631,10 @@ H.test("settings: a saved Invest choice stays, a pair never loads with no box ch
     H.same({ s.tableInvestLogic, s.tableProfitLogic }, { "both", "either" }, "broken logic: the defaults")
     s = Load({ settings = { tableInvestLogic = "either", tableProfitLogic = "both" } }).GetSettings()
     H.same({ s.tableInvestLogic, s.tableProfitLogic }, { "either", "both" }, "saved choices stay")
+    -- Exclude already listed items (FRV-1087): all by default, for saved data from before it and a broken value too
+    for _, case in ipairs({ { nil, "all" }, { "any", "any" }, { "both", "all" }, { 3, "all" } }) do
+        H.eq(Load({ settings = { tableListedLogic = case[1] } }).GetSettings().tableListedLogic, case[2], "thresholds: " .. tostring(case[1]))
+    end
     s = Load({ settings = { tableProfitPct = 5000, tableProfitAmount = -4 } }).GetSettings()
     H.same({ s.tableProfitPct, s.tableProfitAmount }, { 999, 0 }, "clamped")
     s = Load({ settings = { tableProfitPct = 0, tableProfitAmount = 2500.7 } }).GetSettings()

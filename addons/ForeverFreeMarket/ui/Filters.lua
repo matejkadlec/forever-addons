@@ -19,8 +19,8 @@ local _, FM = ...
 -- "Elites", since 1.93 "Dungeons" (FRV-303), since 1.146 "Nodes" (FRV-525, checked by default). Since 1.89 (FRV-326) a
 -- tab's main filters sit in the table's filter row instead (FM.FILTER_ROW: Craft's Profitable and Skill up, Learn's
 -- Profitable, Flip's
--- Exclude dip / vendor / AH flips; since 1.192 Farm's Zone and By zone, FRV-701), so Flip has no dialog; this file makes
--- and lays out those controls too. Since 1.107
+-- Exclude dip / vendor / AH flips; since 1.192 Farm's Zone and By zone, FRV-701), so Flip has no dialog; ui/RowFilters.lua
+-- makes and lays out those controls. Since 1.107
 -- Picks has "Crafting diversity" under Exclude crafting (FRV-364) and "Exclude already listed items" four thresholds
 -- (FRV-389), each row with a box of its own since 1.173 (FRV-587; until then the settings page chose them): ticked, the
 -- threshold is used. Those boxes are settings (tableListedCountOn, ...On), not filters of the tab's set.
@@ -47,7 +47,7 @@ local COLUMN_ROWS = 12 -- more rows than this: two columns (FRV-456)
 local COLUMN_GAP = 10  -- between the two columns
 local TAB_NAME = { picks = "Picks", latest = "Craft", flips = "Flip", learn = "Learn", farm = "Farm",
     levelup = "Level up" }
-local BOX_W = { [1] = 20, [2] = 20, [3] = 28 } -- a number box as wide as its digits
+local BOX_W = { [1] = 20, [2] = 20, [3] = 28, [4] = 36 } -- a number box as wide as its digits
 local USE_W = 22       -- a row's own checkbox before its label (FRV-587)
 local BUTTON_W = 110   -- a row's button (Reset choices, FRV-1339)
 local DROPDOWN_W = 110 -- a dropdown's width (Skill up)
@@ -129,15 +129,34 @@ local OPTIONS = {
     { key = "noDip", label = "Exclude dip flips",
         tip = "Flips that wait for the price: they buy now and list only once the price is back ('wait until the price is ...'). A Buy-out lists now and stays (default on: no Dip flip)." },
     -- FRV-389: four thresholds, each used while its own box is ticked (FRV-587)
+    -- FRV-1087: every ticked one has to be reached, or one of them (Settings > Picks): the words follow the choice
     { key = "noListed", label = "Exclude already listed items",
-        tip = "An item you already have on the AH (all your characters) is left out of Picks once your auctions of it reach every ticked threshold below (default off). With none ticked, any auction of yours does." },
-    { key = "listedNote", parent = "noListed", note = true, label = "once your auctions of it reach every ticked threshold:" },
-    { key = "listedCount", parent = "noListed", use = "tableListedCountOn", label = "at least", box = 3, suffix = "units",
-        title = "At least this many units",
-        tip = "Ticked by default. You have at least this many units of the item on the AH. Next to a share threshold this is a minimum: with fewer units the item is never left out. Default 1 (0 or empty becomes 1)." },
+        tip = function()
+            return "An item you already have on the AH (all your characters) is left out of Picks once your auctions of it reach "
+                .. (FM.ListedAny() and "at least one ticked threshold" or "every ticked threshold")
+                .. " below (default off). With none ticked, any auction of yours does. Settings > Picks chooses whether all ticked thresholds must apply or at least one."
+        end },
+    { key = "listedNote", parent = "noListed", note = true, label = function()
+        return FM.ListedAny() and "once your auctions of it reach at least one ticked threshold:"
+            or "once your auctions of it reach every ticked threshold:"
+    end },
+    -- FRV-1122: box2, a second number on the row, for items that stack
+    { key = "listedCount", parent = "noListed", use = "tableListedCountOn", label = "at least", box = 3, suffix = "units,",
+        box2 = "listedCountStack", digits2 = 4, suffix2 = "of an item that stacks", title = "At least this many units",
+        tip = function()
+            return "Ticked by default. You have at least this many units of the item on the AH. "
+                .. (FM.ListedAny() and "Reached alone it leaves the item out, whatever the other thresholds say."
+                    or "Next to a share threshold this is a minimum: with fewer units the item is never left out.")
+                .. " Default 1 (0 or empty becomes 1)."
+        end,
+        tip2 = "The second number is for items that stack, for example gear: 5, food and leather: 200. Empty (default): the first number holds for every item." },
     { key = "listedValue", parent = "noListed", use = "tableListedValueOn", label = "worth at least", money = true,
         title = "Worth at least this much",
-        tip = "Unticked by default. Your auctions of the item are worth at least this much in all, at your listing prices. Next to a share threshold this is a minimum too. Default 1c, which any auction reaches (0g 0s 0c becomes 1c)." },
+        tip = function()
+            return "Unticked by default. Your auctions of the item are worth at least this much in all, at your listing prices. "
+                .. (FM.ListedAny() and "Reached alone it leaves the item out." or "Next to a share threshold this is a minimum too.")
+                .. " Default 1c, which any auction reaches (0g 0s 0c becomes 1c)."
+        end },
     { key = "listedShare8", parent = "noListed", use = "tableListedShare8On", label = "at least", box = 3,
         suffix = "% of its C/8h", title = "At least this share of its C/8h",
         tip = "Ticked by default. Your auctions are at least this share of the item's C/8h, the units that leave the AH in about 8 hours. At 15%, a C/8h of 40 is reached with 6 units. Default 15% (0 or empty becomes 1)." },
@@ -221,6 +240,7 @@ end
 
 local OPTION_BY_KEY = {}
 for _, opt in ipairs(OPTIONS) do OPTION_BY_KEY[opt.key] = opt end
+FM.FILTER_OPTIONS = OPTION_BY_KEY -- by key, for ui/RowFilters.lua
 
 -- The filter row (FRV-326): a tab's main filters sit in the marketplace's filter row right of Rarities, in this order,
 -- and not in its dialog: Craft's Profitable and Skill up, Learn's Profitable, Flip's three exclusions (Flip has
@@ -235,18 +255,6 @@ FM.FILTER_ROW = {
     flips = { "noDip", "noVendor", "noFlip" },
     farm = { "farmZone", "farmByZone", "farmMeasured" },
 }
--- A row option's tooltip where the dialog's words fit another tab (Picks): Flip's own
-local ROW_TIP = {
-    flips = {
-        noDip = "Hides the Dip rows: flips that buy in a dip and list only once the price is back. A Buy-out lists now and stays (default on).",
-        noVendor = "Hides the Vendor flip rows: items a vendor sells, bought from it and listed on the AH (default off).",
-        noFlip = "Hides the AH flips: Underpriced, Buy-out and Dip, bought on the AH and listed again (default off).",
-    },
-}
-local ROW_GAP = 12        -- between the row's controls
-local ROW_DROPDOWN_W = 96 -- Skill up's dropdown in the row
-local rowWidgets          -- key -> { label, check } or { label, dropdown }, made once with the table
-local rowTab              -- the tab the row's controls show
 
 local function RowKeys(tabId)
     local out = {}
@@ -401,11 +409,17 @@ FM.On("MODIFIER_STATE_CHANGED", function(key)
     end
 end)
 
+-- An option's text that can follow a setting (FRV-1087): a text, or a function that returns it
+local function Words(text)
+    if type(text) == "function" then return text() end
+    return text
+end
+
 local function Tip(frame, opt, hook)
     local function Show(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine(opt.title or opt.label)
-        GameTooltip:AddLine(opt.tip, 1, 1, 1, true)
+        GameTooltip:AddLine(Words(opt.tip), 1, 1, 1, true)
         if opt.tip2 then GameTooltip:AddLine(opt.tip2, 1, 1, 1, true) end
         if opt.use then GameTooltip:AddLine("Unticked: this threshold is not used, its value is kept.", 1, 1, 1, true) end
         if opt.box or opt.money then GameTooltip:AddLine("Enter or click elsewhere to apply.", 0.6, 0.6, 0.6, true) end
@@ -546,6 +560,30 @@ local function UseCheck(w, row)
     row.use = c
 end
 
+-- The saved value in a number box; a second number of 0 is none: an empty box (FRV-1122)
+local function ShowValue(row, box)
+    local value = FM.FilterSet(dialog.setName)[box.key]
+    box:SetText(value == 0 and box.key == row.opt.box2 and "" or tostring(value))
+end
+
+-- A number box of a row for one key of the set, x px right of left: applied when it loses the cursor, clamped to its range
+local function ValueBox(w, row, key, digits, left, x)
+    local b = NumberBox(w, digits)
+    b.key = key
+    b:SetPoint("LEFT", left, "RIGHT", x, 0)
+    Tip(b, row.opt)
+    b:HookScript("OnEditFocusLost", function(self)
+        Apply(key, FM.FilterClamp(key, self:GetText()))
+        ShowValue(row, self)
+    end)
+    -- Esc in the box: back to the saved value, the dialog stays open
+    b:SetScript("OnEscapePressed", function(self)
+        ShowValue(row, self)
+        self:ClearFocus()
+    end)
+    return b
+end
+
 local function CreateRow(w, opt)
     local row = { opt = opt }
     if opt.button then
@@ -564,7 +602,7 @@ local function CreateRow(w, opt)
         row.width = 10 + BUTTON_W + 4
     elseif opt.note then
         row.label = w:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        row.label:SetText(opt.label)
+        row.label:SetText(Words(opt.label))
         row.width = 4
     elseif opt.money then
         row.label = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -686,32 +724,28 @@ local function CreateRow(w, opt)
     elseif opt.box then
         row.label = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         row.label:SetText(opt.label)
-        row.box = NumberBox(w, opt.box)
-        row.box:SetPoint("LEFT", row.label, "RIGHT", 10, 0)
-        Tip(row.box, opt)
-        -- a text after the box (the shares' "%", FRV-389)
+        row.box = ValueBox(w, row, opt.key, opt.box, row.label, 10)
+        row.width = 10 + (BOX_W[opt.box] or 28) + 4
+        -- a text after the box (the shares' "%", FRV-389), and a second number with its own (FRV-1122)
         if opt.suffix then
             row.suffix = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
             row.suffix:SetPoint("LEFT", row.box, "RIGHT", 4, 0)
             row.suffix:SetText(opt.suffix)
-        end
-        row.box:HookScript("OnEditFocusLost", function(self)
-            local value = FM.FilterClamp(opt.key, self:GetText())
-            self:SetText(tostring(value))
-            Apply(opt.key, value)
-        end)
-        -- Esc in the box: back to the saved value, the dialog stays open
-        row.box:SetScript("OnEscapePressed", function(self)
-            self:SetText(tostring(FM.FilterSet(dialog.setName)[opt.key]))
-            self:ClearFocus()
-        end)
-        row.width = 10 + (BOX_W[opt.box] or 28) + 4
-        -- the suffix after it, measured at layout when it has its font
-        if row.suffix then
+            if opt.box2 then
+                row.box2 = ValueBox(w, row, opt.box2, opt.digits2, row.suffix, 8)
+                row.suffix2 = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+                row.suffix2:SetPoint("LEFT", row.box2, "RIGHT", 4, 0)
+                row.suffix2:SetText(opt.suffix2)
+            end
+            -- measured at layout, when the texts have their font
+            local function TextWidth(fs, text)
+                local width = fs:GetStringWidth()
+                return type(width) == "number" and width > 0 and width or #text * 8
+            end
             row.Width = function()
-                local suffix = row.suffix:GetStringWidth()
-                if type(suffix) ~= "number" or suffix <= 0 then suffix = #opt.suffix * 8 end
-                return 10 + (BOX_W[opt.box] or 28) + 4 + suffix + 4
+                local width = row.width + TextWidth(row.suffix, opt.suffix) + 4
+                if row.box2 then width = width + 8 + BOX_W[opt.digits2] + 4 + TextWidth(row.suffix2, opt.suffix2) end
+                return width
             end
         end
     else
@@ -735,6 +769,10 @@ local function SetRowShown(row, shown)
     if row.check then row.check:SetShown(shown) end
     if row.use then row.use:SetShown(shown) end
     if row.box then row.box:SetShown(shown) end
+    if row.box2 then
+        row.box2:SetShown(shown)
+        row.suffix2:SetShown(shown)
+    end
     if row.button then row.button:SetShown(shown) end
     if row.suffix then row.suffix:SetShown(shown) end
     if row.dropdown then row.dropdown:SetShown(shown) end
@@ -757,10 +795,11 @@ local function SetRowEnabled(row, on, used)
     end
     if row.button then row.button:SetEnabled(on) end
     if row.suffix then row.suffix:SetTextColor(v, v, v) end
+    if row.suffix2 then row.suffix2:SetTextColor(v, v, v) end
     if row.use then on = on and used end
-    if row.box then
-        row.box:SetEnabled(on)
-        if row.use then row.box:SetAlpha(on and 1 or 0.5) end -- an input box has no disabled look of its own
+    for _, b in ipairs({ row.box, row.box2 }) do
+        b:SetEnabled(on)
+        if row.use then b:SetAlpha(on and 1 or 0.5) end -- an input box has no disabled look of its own
     end
     if row.dropdown then
         row.dropdown:SetEnabled(on)
@@ -933,7 +972,7 @@ local function Layout(w, tabId, setName)
             -- indented under it: its parent, or the option it sits under without being greyed out by it (FRV-291)
             local above = parent or (opt.under and shown[opt.under] and opt.under) or nil
             depth[opt.key] = above and depth[above] + 1 or 0
-            row.label:SetText(opt.label)
+            row.label:SetText(Words(opt.label))
             if row.check then row.check.Fit() end
             if row.use then -- a click on the label toggles its checkbox, as wide as the label is in its font
                 local labelW = row.label:GetStringWidth()
@@ -1011,7 +1050,9 @@ local function Refresh(w)
             if row.opt.setting then value = settings[row.opt.setting] end
             row.check:SetChecked(value == true or value == nil and row.opt.setting ~= nil and not row.opt.input)
         elseif row.box then
-            if not row.box:HasFocus() then row.box:SetText(tostring(set[key])) end
+            for _, b in ipairs({ row.box, row.box2 }) do
+                if not b:HasFocus() then ShowValue(row, b) end
+            end
         elseif row.boxes then
             local typing = row.boxes[1]:HasFocus() or row.boxes[2]:HasFocus() or row.boxes[3]:HasFocus()
             if not typing then ShowMoney(row, set[key]) end
@@ -1065,113 +1106,4 @@ function FM.FiltersInDialog(tabId)
         if tabs[tabId] and not inRow[key] then return true end
     end
     return false
-end
-
--- A row control's value changed: into the set of the tab shown, then the table (and Picks' plan) follow
-local function RowApply(key, value)
-    if not rowTab then return end
-    local set, name = FM.TableFilters(rowTab)
-    if set[key] == value then return end
-    set[key] = value
-    FM.TableFiltersChanged(name)
-end
-
--- A row control's tooltip, while Shift is held like the dialog's: its label and what it does on this tab
-local function RowTip(opt)
-    return function(self)
-        GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:AddLine(opt.label)
-        local own = rowTab and ROW_TIP[rowTab]
-        GameTooltip:AddLine(own and own[opt.key] or opt.tip, 1, 1, 1, true)
-        GameTooltip:Show()
-    end
-end
-
--- The row's controls, made once with the table (ui/table/Frame.lua CreateTable): a checkbox with its text first, or a
--- label and dropdown (Skill up: a radio per color, as in the dialog; Farm's Zone: one per zone)
-function FM.FilterRowCreate(f)
-    rowWidgets = {}
-    for _, keys in pairs(FM.FILTER_ROW) do
-        for _, key in ipairs(keys) do
-            local opt = OPTION_BY_KEY[key]
-            if opt and not rowWidgets[key] then
-                if opt.choices then
-                    local label = f:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-                    label:SetText(opt.label)
-                    local dd = CreateFrame("DropdownButton", nil, f, "WowStyle1DropdownTemplate")
-                    dd:SetWidth(opt.width or ROW_DROPDOWN_W)
-                    dd:SetPoint("LEFT", label, "RIGHT", 6, 0)
-                    if dd.SetupMenu then
-                        dd:SetupMenu(function(_, root)
-                            if opt.width and root.SetScrollMode then root:SetScrollMode(400) end -- a long list (Zone)
-                            local function IsSelected(value) return rowTab ~= nil and FM.TableFilters(rowTab)[key] == value end
-                            local function SetSelected(value) RowApply(key, value) end
-                            for _, c in ipairs(opt.choices()) do root:CreateRadio(c.text, IsSelected, SetSelected, c.value) end
-                        end)
-                        dd:SetSelectionText(function()
-                            local value = rowTab and FM.TableFilters(rowTab)[key]
-                            for _, c in ipairs(opt.choices()) do
-                                if c.value == value then return c.text end
-                            end
-                            return tostring(value)
-                        end)
-                    end
-                    FM.TableTipHook(dd, RowTip(opt), "shift") -- a dropdown: its template has scripts of its own
-                    label:Hide()
-                    dd:Hide()
-                    rowWidgets[key] = { label = label, dropdown = dd }
-                else
-                    local c = FM.TextCheck(f, opt.label)
-                    c:SetScript("OnClick", function(self) RowApply(key, self:GetChecked() and true or false) end)
-                    FM.TableTip(c, RowTip(opt), "shift") -- a checkbox
-                    c.label:Hide()
-                    c:Hide()
-                    rowWidgets[key] = { label = c.label, check = c }
-                end
-            end
-        end
-    end
-end
-
--- A row control by its key ({ label, check } or { label, dropdown }), for the tests
-function FM.FilterRowControl(key)
-    return rowWidgets and rowWidgets[key]
-end
-
--- The row's controls of a tab (nil: none) shown with their values, left to right after anchor (Rarities), the others
--- hidden. Returns the last control placed, nil when the tab has none
-function FM.FilterRowLayout(f, tabId, anchor)
-    if not rowWidgets then return nil end
-    rowTab = tabId
-    local keys = tabId and FM.FILTER_ROW[tabId] or {}
-    local on = RowKeys(tabId)
-    for key, w in pairs(rowWidgets) do
-        local shown = on[key] and true or false
-        w.label:SetShown(shown)
-        if w.check then w.check:SetShown(shown) end
-        if w.dropdown then w.dropdown:SetShown(shown) end
-    end
-    if not keys[1] then return nil end
-    local set = FM.TableFilters(tabId)
-    local last
-    for _, key in ipairs(keys) do
-        local w = rowWidgets[key]
-        if w then
-            w.label:ClearAllPoints()
-            if last or anchor then
-                w.label:SetPoint("LEFT", last or anchor, "RIGHT", ROW_GAP, 0)
-            else
-                w.label:SetPoint("LEFT", f.search, "RIGHT", 14, 0)
-            end
-            if w.check then
-                w.check:SetChecked(set[key] == true)
-                w.check.Fit()
-                last = w.check
-            else
-                if w.dropdown.GenerateMenu then w.dropdown:GenerateMenu() end -- the selection text of this tab's set
-                last = w.dropdown
-            end
-        end
-    end
-    return last
 end

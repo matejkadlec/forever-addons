@@ -271,7 +271,7 @@ end)
 -- always there with a box of its own (the settings page's Thresholds group until 1.172): ticked it is used, unticked its
 -- value's box is grey and keeps its value. A tick saves the setting and plans again; all of it is grey, also their
 -- boxes, while the option is unchecked
-local LISTED = { { key = "listedCount", use = "tableListedCountOn", on = true, label = "at least", suffix = "units" },
+local LISTED = { { key = "listedCount", use = "tableListedCountOn", on = true, label = "at least", suffix = "units," },
     { key = "listedValue", use = "tableListedValueOn", on = false, label = "worth at least" },
     { key = "listedShare8", use = "tableListedShare8On", on = true, label = "at least", suffix = "% of its C/8h" },
     { key = "listedShare24", use = "tableListedShare24On", on = false, label = "at least", suffix = "% of its C/24h" } }
@@ -320,6 +320,84 @@ H.test("filters dialog: the four thresholds of Exclude already listed items, eac
     H.eq(env.ForeverMarketFilters.h, tall, "no row comes or goes")
     H.same({ picks.listedShare24, RowOf(env, "listedShare24").box.text }, { 7, "7" }, "its value stayed")
     H.same({ picks.listedCount, picks.listedShare8 }, { 1, 15 }, "unticked: their values stay")
+end)
+
+-- FRV-1087: the line of text and the tooltips follow the choice of Settings > Picks, at the next draw
+local function TipOf(env, frame)
+    local lines = {}
+    local function Nothing() end
+    env.GameTooltip = { SetOwner = Nothing, Show = Nothing, Hide = Nothing, AddLine = function(_, text) lines[#lines + 1] = text end }
+    env.IsShiftKeyDown = function() return true end -- a box's tooltip shows while Shift is held
+    frame.scripts.OnEnter(frame)
+    return table.concat(lines, "\n")
+end
+
+H.test("filters dialog: Exclude already listed items says whether all ticked thresholds must apply or one (FRV-1087)", function()
+    local FM, env, view = LoadMeasured()
+    view.open = true
+    FM.FiltersDialogSync("picks")
+    local note, option, count = RowOf(env, "listedNote").label, RowOf(env, "noListed").check, RowOf(env, "listedCount")
+    local value = RowOf(env, "listedValue").boxes[1]
+    H.eq(note:GetText(), "once your auctions of it reach every ticked threshold:", "all by default")
+    H.eq(TipOf(env, option):find("reach every ticked threshold below", 1, true) ~= nil, true, "the option's tooltip")
+    H.eq(TipOf(env, option):find("Settings > Picks", 1, true) ~= nil, true, "where to change it")
+    H.eq(TipOf(env, count.box):find("the item is never left out", 1, true) ~= nil, true, "the count is a minimum")
+    H.eq(TipOf(env, value):find("a minimum too", 1, true) ~= nil, true, "so is the value")
+    FM.GetSettings().tableListedLogic = "any"
+    FM.FiltersDialogSync("picks") -- the page's change draws the table, which brings the dialog along
+    H.eq(note:GetText(), "once your auctions of it reach at least one ticked threshold:", "the open dialog follows")
+    H.eq(TipOf(env, option):find("reach at least one ticked threshold below", 1, true) ~= nil, true, "the option's tooltip")
+    H.eq(TipOf(env, count.box):find("never left out", 1, true), nil, "the count is no minimum")
+    H.eq(TipOf(env, value):find("minimum", 1, true), nil, "nor the value")
+    FM.FiltersRestoreDefaults("picks")
+    H.eq(FM.GetSettings().tableListedLogic, "any", "Restore defaults leaves the choice of the settings page")
+end)
+
+H.test("filters dialog: a second number of units for items that stack (FRV-1122)", function()
+    local FM, env, view = LoadMeasured()
+    local create = env.CreateFrame
+    env.CreateFrame = function(...) -- the boxes keep their hooks (the stubs drop them)
+        local f = create(...)
+        f.HookScript = function(self, script, fn)
+            self.hooks = self.hooks or {}
+            self.hooks[script] = fn
+        end
+        return f
+    end
+    local changed = 0
+    FM.TableFiltersChanged = function()
+        changed = changed + 1
+        FM.FiltersDialogSync(view.tab)
+    end
+    view.open = true
+    FM.FiltersDialogSync("picks")
+    local row, picks, s = RowOf(env, "listedCount"), FM.FilterSet("picks"), FM.GetSettings()
+    H.same({ row.label:GetText(), row.box.text, row.suffix:GetText(), row.box2.text, row.suffix2:GetText() },
+        { "at least", "1", "units,", "", "of an item that stacks" }, "the row, its second number empty")
+    H.eq(row.box2:IsEnabled(), false, "grey while the option is unchecked")
+    picks.noListed = true
+    FM.FiltersDialogSync("picks")
+    H.eq(row.box2:IsEnabled(), true, "on with the row's box")
+    H.eq(TipOf(env, row.box2):find("gear: 5, food and leather: 200", 1, true) ~= nil, true, "its tooltip gives an example")
+    local function Type(text)
+        row.box2.text = text
+        row.box2.hooks.OnEditFocusLost(row.box2)
+    end
+    Type("200")
+    H.same({ picks.listedCountStack, picks.listedCount, row.box2.text, changed }, { 200, 1, "200", 1 }, "saved on its own, the plan follows")
+    Type("0")
+    H.same({ picks.listedCountStack, row.box2.text }, { 0, "" }, "0 is none: an empty box")
+    Type("150")
+    s.tableListedCountOn = false
+    FM.FiltersDialogSync("picks")
+    H.same({ row.box:IsEnabled(), row.box2:IsEnabled(), picks.listedCountStack }, { false, false, 150 },
+        "the row's box switches both, the value stays")
+    H.eq(FM.FilterRowPresent("picks", "listedCountStack"), true, "Picks' dialog holds it")
+    FM.FiltersRestoreDefaults("picks")
+    H.same({ picks.listedCountStack, row.box2.text }, { 0, "" }, "Restore defaults empties it")
+    view.tab = "latest"
+    FM.FiltersDialogSync("latest")
+    H.same({ row.box2:IsShown(), row.suffix2:IsShown() }, { false, false }, "not on Craft")
 end)
 
 -- FRV-622: whose stock a craft uses, right above whose gold it spends; off while no stock is used at all

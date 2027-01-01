@@ -109,8 +109,9 @@ local _, FM = ...
 --     (crafts and recipes only), its Profit, and the settings panel's share of C/24h, logic dropdowns and the thresholds
 --     in use of "Exclude already listed items"
 --   * "Exclude already listed items" (FRV-89; four thresholds since 1.107, FRV-389, ListedOut): an item you list is no
---     candidate once your listings reach every threshold in use (ticked in the Picks filters: count, value, a share of
---     C/8h, a share of C/24h; count and share of C/8h by default); none in use: any listing
+--     candidate once your listings reach every threshold in use (ticked in the Picks filters: count, with a number of its
+--     own for items that stack (FRV-1122), value, a share of C/8h, a share of C/24h; count and share of C/8h by default),
+--     or at least one of them (Settings > Picks, tableListedLogic, FRV-1087); none in use: any listing
 --   * "Crafting diversity [N]" (FRV-364, default 12 since FRV-453, 8 before; 0 = no limit): at most N different items you crafted on the AH at
 --     once, the plan's new crafts included. Counted: the items you list (all characters) whose listed units are crafts
 --     of yours (FM.PostedCrafted: the origins your posts left the pool with; where they cannot tell, units posted before

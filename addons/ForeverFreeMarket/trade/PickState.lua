@@ -960,7 +960,7 @@ end
 FM.PLAN_SETTINGS = { "excluded", "tableChar", "tableInvestAmount", "tableInvestLogic", "tableInvestManual", "tableInvestPct",
     "tableInvestPctOn", "tableInvestPicks", "tableListedCountOn", "tableListedShare24On", "tableListedShare8On",
     "tableListedValueOn", "tablePicksDynamic", "tablePicksFormula", "tablePicksOverGold", "tableProf", "tableProfitAmount",
-    "tableProfitLogic", "tableProfitManual", "tableProfitPct", "tableProfitPctOn" }
+    "tableProfitLogic", "tableProfitManual", "tableProfitPct", "tableProfitPctOn", "tableListedLogic" }
 
 -- A value as one number: the same for equal values, tables by their sorted keys
 local function Sum(value, sum)

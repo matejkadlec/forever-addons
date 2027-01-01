@@ -58,7 +58,7 @@ FM.CHAR_SETTINGS = {
     perfView = true,
     -- the settings panel's inputs of the plan and of the tabs' rows
     tableNoOutliers = true, tablePicksOverGold = true, tablePicksDynamic = true, tableInvestLogic = true,
-    tableProfitLogic = true,
+    tableProfitLogic = true, tableListedLogic = true,
     tableCircPct = true, tableFirstPct = true, tableTimePct = true, tableMatRefHours = true,
     -- the minimum profit of Craft and Flip (FRV-559)
     tableMinCraftPctOn = true, tableMinCraftPct = true, tableMinCraftAmountOn = true, tableMinCraftAmount = true,

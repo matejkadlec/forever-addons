@@ -326,6 +326,7 @@ function BUILD.Tooltips(tab)
     EndGroup(g)
 end
 
+local LOGIC_W = 200 -- "At least one must apply" and "The smaller budget" in full
 function BUILD.Picks(tab)
     local g = Group(tab, "Budget")
     -- Picks (FRV-95, FRV-250): the budget row's % up to 999 and any amount set by hand, the plan sized as if you had that
@@ -334,8 +335,13 @@ function BUILD.Picks(tab)
         tip = "Off (the default): Invest's % in the Picks row is 1 to 100 and an amount over your gold is capped there. On: up to 999% and any amount, the plan sized as if you had that gold." })
     local caption = Text(g, "When % and amount are both checked in the Picks row:", "GameFontHighlight")
     dependents[#dependents + 1] = { controls = {}, label = caption, part = "market" }
-    DropdownRow(g, { key = "tableInvestLogic", kind = "logic", label = "Invest", indent = CHILD_INDENT, part = "market" })
-    DropdownRow(g, { key = "tableProfitLogic", kind = "logic", label = "Profit", indent = CHILD_INDENT, part = "market" })
+    DropdownRow(g, { key = "tableInvestLogic", kind = "logic", label = "Invest", indent = CHILD_INDENT, part = "market", width = LOGIC_W })
+    DropdownRow(g, { key = "tableProfitLogic", kind = "logic", label = "Profit", indent = CHILD_INDENT, part = "market", width = LOGIC_W })
+    -- FRV-1087: the thresholds themselves are in the Picks filters
+    caption = Text(g, "When several thresholds are ticked in the Picks filters:", "GameFontHighlight")
+    dependents[#dependents + 1] = { controls = {}, label = caption, part = "market" }
+    DropdownRow(g, { key = "tableListedLogic", kind = "logic", label = "Exclude already listed items", indent = CHILD_INDENT,
+        part = "market", width = LOGIC_W })
     EndGroup(g)
 
     g = Group(tab, "Plan size")

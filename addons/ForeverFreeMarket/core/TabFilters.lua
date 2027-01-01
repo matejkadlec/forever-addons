@@ -37,8 +37,10 @@ FM.FILTER_DEFAULTS = {
     noFlip = false,       -- Exclude AH flips (Picks, FRV-209; the Flip tab's Underpriced, Buy-out and Dip rows, FRV-327)
     noDip = true,         -- Exclude dip flips (Picks and the Flip tab, FRV-259): no Dip flip (FRV-135), checked by
                           -- default; its own option, always clickable (FRV-261)
-    noListed = false,     -- Exclude already listed items (Picks): left out once your auctions reach every threshold in use
+    noListed = false,     -- Exclude already listed items (Picks): left out once your auctions reach the thresholds in use
+                          -- (every one, or one of them: tableListedLogic, FRV-1087)
     listedCount = 1,      -- ... at least this many units listed (in use: tableListedCountOn)
+    listedCountStack = 0, -- ... this many of an item that stacks (FRV-1122, the same box); 0: listedCount holds for it too
     listedValue = 1,      -- ... worth at least this much (copper) at your listing prices (tableListedValueOn)
     listedShare8 = 15,    -- ... at least this % of the item's C/8h (tableListedShare8On, FRV-389)
     listedShare24 = 5,    -- ... at least this % of its C/24h (tableListedShare24On, FRV-389)
@@ -81,7 +83,8 @@ FM.FILTER_TABS = {
     stationOverSkillCap = { picks = true, latest = true },
     noCraft = { picks = true }, noVendor = { picks = true, flips = true }, noFlip = { picks = true, flips = true },
     noDip = { picks = true, flips = true },
-    noListed = { picks = true }, listedCount = { picks = true }, listedValue = { picks = true },
+    noListed = { picks = true }, listedCount = { picks = true }, listedCountStack = { picks = true },
+    listedValue = { picks = true },
     listedShare8 = { picks = true }, listedShare24 = { picks = true }, craftDiversity = { picks = true },
     noStock = { picks = true }, allStock = { picks = true }, allGold = { picks = true },
     profitable = { latest = true }, learnProfitable = { learn = true }, skillUp = { picks = true, latest = true },
@@ -93,11 +96,12 @@ FM.FILTER_TABS = {
 }
 
 -- Whole numbers within each box's range: the caps from 0, the thresholds from 1 (0 or empty becomes 1; the shares are
--- percent, FRV-389); Skill up's choice 0 to 3; Farm's Mob level 0 to 99 (0 or empty follows your level); Crafting
+-- percent, FRV-389), the units of an item that stacks 0 to 9999 (0 or empty: the other number, FRV-1122); Skill up's choice 0 to 3; Farm's Mob level 0 to 99 (0 or empty follows your level); Crafting
 -- diversity 0 to 99 (0 or empty: no limit, FRV-364); Farm's Session 1 to 8 hours (FRV-599); a text stays as it is (Farm's
 -- Zone, FRV-701)
 local FILTER_RANGE = {
-    overLevelCap = { 0, 99 }, overSkillCap = { 0, 999 }, stationOverSkillCap = { 0, 999 }, listedCount = { 1, 999 }, listedValue = { 1, 999 * 10000 + 9999 },
+    overLevelCap = { 0, 99 }, overSkillCap = { 0, 999 }, stationOverSkillCap = { 0, 999 }, listedCount = { 1, 999 },
+    listedCountStack = { 0, 9999 }, listedValue = { 1, 999 * 10000 + 9999 },
     listedShare8 = { 1, 100 }, listedShare24 = { 1, 100 }, craftDiversity = { 0, 99 },
     skillUp = { 0, 3 }, -- a dropdown's choice (Gray to Orange), FRV-291
     farmMinLevel = { 0, 99 }, farmMaxLevel = { 0, 99 },
@@ -131,6 +135,11 @@ FM.LISTED_THRESHOLDS = {
     { key = "listedShare8", setting = "tableListedShare8On" },
     { key = "listedShare24", setting = "tableListedShare24On" },
 }
+
+-- Whether one reached threshold is enough (Settings > Picks, FRV-1087); else every one in use has to be reached
+function FM.ListedAny()
+    return FM.GetSettings().tableListedLogic == "any"
+end
 
 -- Whether a threshold of "Exclude already listed items" is in use (its box in the Picks Filters dialog, FRV-389); key = the
 -- filter's key (listedCount, listedValue, listedShare8, listedShare24). nil for any other key
