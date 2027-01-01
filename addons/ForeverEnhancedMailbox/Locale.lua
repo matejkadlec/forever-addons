@@ -202,6 +202,7 @@ L.PICK_TIP_UNLOADED = "Forever Free Market is enabled, but the game did not load
 L.PICK_TIP_OLD = "Update Forever Free Market to collect items by pick."
 L.PICK_TIP_OFF = "The marketplace of Forever Free Market is switched off."
 L.PICK_TIP_EMPTY = "Free Market has no picks yet: scan the AH once."
+L.PICK_TIP_NONE = "Free Market has no picks right now: look at its Picks tab."
 -- ("#4 Collect items for Devilsaur Leggings (5): 9 items")
 L.PICK_ENTRY = "#%d Collect items for %s (%d): %s"
 L.PICK_ENTRY_ALL = "Collect items for all picks: %s"

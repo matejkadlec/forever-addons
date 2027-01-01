@@ -12,7 +12,7 @@ local H = require("harness")
 -- a selected mail that changed). Since 1.3: Collect gold by itself when the mailbox opens (FRV-603), free room only in
 -- normal bags (FRV-656), the rows' background colors (FRV-657) and the settings page (FRV-659). Since 1.6: a
 -- right-click on the arrow, a sound at the end, the boxes' switch (FRV-593). Since 1.7: empty letters from the game
--- deleted (FRV-1259). Since 1.8: the "#" button and its collection for a pick of Forever Free Market (FRV-1247). The client's answers
+-- deleted (FRV-1259). Since 1.8.1: the "#" button and its collection for a pick of Forever Free Market (FRV-1247). The client's answers
 -- are faked here; whether the live client answers like this is the in-game test's job.
 
 local FOLDER = "addons/ForeverEnhancedMailbox"
@@ -4117,7 +4117,7 @@ local function PickWorld(options, picks)
     env.market = { loaded = true, state = 2, asked = 0, on = true, picks = picks }
     env.ForeverFreeMarketAPI = {
         IsEnabled = function() return env.market.on end,
-        HasPicks = function() return #env.market.picks > 0 end,
+        HasPicks = function() return #env.market.picks > 0, env.market.scanned end,
         GetPickNeeds = function()
             env.market.asked = env.market.asked + 1
             local list = {}
@@ -4218,6 +4218,8 @@ H.test("the # button: each reason it is greyed for has its tooltip, a click then
     Greyed("switched off", "The marketplace of Forever Free Market is switched off.")
     market.on, market.picks = true, {}
     Greyed("no plan", "Free Market has no picks yet: scan the AH once.")
+    market.scanned = true
+    Greyed("no picks in the plan", "Free Market has no picks right now: look at its Picks tab.")
     market.picks = { Leggings() }
     env.OpenAllMail:StartOpening()
     Greyed("Open All", "Open All is running.")
@@ -4350,6 +4352,34 @@ H.test("the # button while the automatic collection runs: a click stops it and o
     Run(ns, env, 1, true)
     MenuClick(env, "Collect items")
     H.eq(env.ForeverEnhancedMailboxPickButton.enabled, false, "a run of yours")
+end)
+
+H.test("the # button before the automatic collection starts: the open menu holds it back, the entry then collects", function()
+    local function World()
+        local ns, env = PickWorld({ mails = StackMails({ 1234, 1, 1, 1, 1, 1, 1, 1, 1 }, { RUGGED, 20 }), settings = { keepFree = 0, autoItems = true, autoGold = false } },
+            { Leggings({ { RUGGED, 20, "Rugged Leather" } }) })
+        env.FireEvent("MAIL_SHOW")
+        return ns, env
+    end
+    local ns, env = World()
+    Run(ns, env, 0.5, true)
+    PickMenu(env)
+    Run(ns, env, 5, true)
+    env.FireEvent("MAIL_INBOX_UPDATE")
+    Run(ns, env, 5, true)
+    H.same({ ns.IsRunning(), #env.bagItems }, { false, 0 }, "nothing starts under the menu")
+    PickMenu(env, "#4 ")
+    Run(ns, env)
+    H.same({ InBags(env, RUGGED), InBags(env, 1234) }, { 20, 0 }, "the pick's alone")
+    -- /fem pick while it runs, no take open: it gives way
+    ns, env = World()
+    for _ = 1, 60 do if not ns.IsRunning() then Run(ns, env, 0.05, true) end end
+    H.eq(ns.IsRunning(), true, "the automatic one runs")
+    while env.pending do Run(ns, env, 0.05, true) end
+    Slash(env, "pick 4")
+    Run(ns, env)
+    H.eq(InBags(env, RUGGED), 20, "/fem pick")
+    H.eq(InBags(env, 1234) < 8, true, "the automatic one stopped")
 end)
 
 H.test("/fem pick: a number, all, and what is wrong", function()

@@ -1,10 +1,11 @@
 local _, FM = ...
 
 -- What other AddOns may use (FRV-1247; Forever Enhanced Mailbox collects the items of a pick from the mail with it): the global
--- ForeverFreeMarketAPI. It only reads the plan shown as it stands, never starts a computation, prints nothing and returns copies.
+-- ForeverFreeMarketAPI. It only reads the plan as it stands, never starts a pass or a plan, prints nothing and returns copies.
 -- version goes up when a function is added or changes; one that is here keeps its meaning.
 --   IsEnabled(): whether the marketplace is on
---   HasPicks(): whether a plan with picks is shown (cheap, for a button's state)
+--   HasPicks(): whether there is a plan with picks, the one shown or, after a login, the one saved at logout (cheap, for a button's
+--     state); without one also whether the AH was scanned at all
 --   GetPickNeeds(): this character's picks in the order of the Picks tab, those of the plan, then accepted ones that wait, without
 --     completed and hidden ones: { { rank (its number there), itemID, name, quality (nil while not known), amount (what it still
 --     makes or sells), needs = { { itemID, key, name, count, shared }, ... } }, ... }. needs: the units it still takes that are not
@@ -90,6 +91,14 @@ local function Picks()
     return type(FM.trade) == "table" and type(FM.trade.picks) == "table" and FM.trade.picks or EMPTY
 end
 
+-- This character's plan saved at logout while this session has shown none (trade/PickState.lua), nil without one that counts
+local function SavedPicks()
+    local r = FM.R()
+    local saved = type(r.savedPlans) == "table" and r.savedPlans[FM.PlayerName()]
+    local plan = type(saved) == "table" and saved.v == FM.GetVersion() and type(r.last) == "table" and saved.plan
+    return type(plan) == "table" and type(plan.picks) == "table" and plan.picks[1] and plan.picks or nil
+end
+
 local API = { version = 1 }
 
 function API.IsEnabled()
@@ -97,10 +106,15 @@ function API.IsEnabled()
 end
 
 function API.HasPicks()
-    return Picks()[1] ~= nil
+    local last = FM.R().last
+    return Picks()[1] ~= nil or SavedPicks() ~= nil, type(last) == "table" and last.t ~= nil
 end
 
 function API.GetPickNeeds()
+    -- after a login: the saved plan is shown as the marketplace's opening does, its rows follow there
+    if not Picks()[1] and SavedPicks() and not FM.TradeBusy() then FM.ShowSavedPlan() end
+    -- (what a craft takes is known from the recipes alone: they are read when no pass did yet)
+    if Picks()[1] then FM.Sources() end
     local list, taken = {}, {}
     for i, pick in ipairs(Picks()) do
         if Counts(pick) then

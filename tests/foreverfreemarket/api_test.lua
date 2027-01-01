@@ -3,7 +3,7 @@
 --   * the picks in the order of the Picks tab, without completed and hidden ones, other characters' and those out of scope
 --   * needs: what a pick still takes that is not in your bags, also of what it crafts itself; its station and that one's materials;
 --     of a flip the units to list. What lies in the bags goes to the picks before it first
---   * it reads the plan shown: no computation, nothing written, copies
+--   * it reads the plan shown, after a login the one saved at logout: no pass, nothing written, copies
 
 local H = require("harness")
 local W = require("pickworld")
@@ -150,6 +150,55 @@ H.test("api: which picks are left out; no plan; nothing is computed or written",
         FM.trade = trade or nil
         H.same({ w.API.HasPicks(), #w.API.GetPickNeeds() }, { false, 0 }, "no picks")
     end
+end)
+
+-- The saved data as a /reload reads it: a copy
+local function Copy(v)
+    if type(v) ~= "table" then return v end
+    local out = {}
+    for k, x in pairs(v) do out[k] = Copy(x) end
+    return out
+end
+
+-- What the API reads beside the files of the small market
+local API_FILES = { "trade/PickMaterials.lua", "trade/PickSteps.lua", "trade/Variants.lua", "trade/Api.lua" }
+
+H.test("api: after a login the plan saved at logout answers as it did before, and no pass starts", function()
+    local M = require("passmarket")
+    local files = {}
+    for i, file in ipairs(M.FILES) do files[i] = file end
+    for _, file in ipairs(API_FILES) do files[#files + 1] = file end
+    local FM, env = M.Load(files)
+    env.FireEvent("PLAYER_LOGIN")
+    FM.RequestPass("login")
+    M.Settle(FM, env)
+    local before = env.ForeverFreeMarketAPI.GetPickNeeds()
+    H.eq(#before > 1, true, "a plan of several picks")
+    local crafts = 0
+    for _, pick in ipairs(before) do crafts = crafts + (#pick.needs > 0 and 1 or 0) end
+    H.eq(crafts > 0, true, "with needs")
+    env.FireEvent("PLAYER_LOGOUT")
+    local db, r = Copy(env.ForeverMarketDB), Copy(FM.R())
+    local function Session(change)
+        local next, env2 = M.Load(files, function(e) e.ForeverMarketDB = Copy(db) end)
+        for key, value in pairs(Copy(r)) do next.R()[key] = value end
+        if change then change(next) end
+        env2.FireEvent("PLAYER_LOGIN")
+        next.RequestPass = function() error("a pass was asked for") end
+        return next, env2.ForeverFreeMarketAPI
+    end
+    local later, API = Session()
+    H.same({ later.trade == nil, API.HasPicks() }, { true, true, true }, "there are picks, and asking shows no plan yet")
+    H.eq(later.trade, nil, "still none shown")
+    H.same(API.GetPickNeeds(), before, "the same needs")
+    H.eq(later.trade.rowless, true, "the saved plan is shown, its rows come with the marketplace")
+    H.same(API.GetPickNeeds(), before, "asked again")
+    -- the plan of another version does not count: scanned, but no picks
+    later, API = Session(function(next) next.R().savedPlans.Tester.v = "0.1" end)
+    H.same({ API.HasPicks() }, { false, true }, "another version's")
+    H.same({ API.GetPickNeeds(), later.trade }, { {} }, "nothing to tell")
+    later, API = Session(function(next) next.R().savedPlans, next.R().last = nil, nil end)
+    H.same({ API.HasPicks() }, { false, false }, "never scanned")
 end)
 
 H.test("api: an item's key: the ID, with the bonus IDs of one that has variants", function()

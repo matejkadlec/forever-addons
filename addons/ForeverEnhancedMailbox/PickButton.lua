@@ -32,7 +32,8 @@ local BLOCKED = {
     unloaded = { tip = L.PICK_TIP_UNLOADED, err = L.PICK_TIP_UNLOADED },
     old = { tip = L.PICK_TIP_OLD, err = L.PICK_TIP_OLD },
     off = { tip = L.PICK_TIP_OFF, err = L.PICK_TIP_OFF },
-    empty = { tip = L.PICK_TIP_EMPTY, err = L.PICK_TIP_EMPTY }
+    empty = { tip = L.PICK_TIP_EMPTY, err = L.PICK_TIP_EMPTY },
+    none = { tip = L.PICK_TIP_NONE, err = L.PICK_TIP_NONE }
 }
 
 local button
@@ -48,6 +49,10 @@ function ns.StartPick(rank, itemID)
     if blocked then
         ns.PrintError(string_format(L.ERROR_START_PICK, blocked.err))
         return
+    end
+    -- (the collection that started by itself gives way, as at a click on the button)
+    if S.run and S.run.auto then
+        ns.Stop("stopped")
     end
     local picks = ns.ReadPicks()
     if not rank then
@@ -212,7 +217,7 @@ function ns.RefreshPickButton()
     end
 end
 
--- A click: the menu; the collection that started by itself stops first
+-- A click: the menu; the collection that started by itself stops first, one that is still to start in this visit does not
 local function OnClick(self)
     if BlockedText() then
         ns.RefreshPickButton()
@@ -221,6 +226,7 @@ local function OnClick(self)
     if S.run then
         ns.Stop("stopped")
     end
+    S.auto = nil
     ns.ShowPickMenu(self)
 end
 

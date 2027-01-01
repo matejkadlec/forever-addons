@@ -1,8 +1,8 @@
 # Changelog: Forever Free Market
 
-## 1.286.0
+## 1.286.1
 
-- **Your picks in the mailbox:** Forever Enhanced Mailbox (1.8.0 or newer) can now ask what your picks still need, and takes exactly that out of your mail. Without that AddOn nothing changes
+- **Your picks in the mailbox:** Forever Enhanced Mailbox (1.8.1 or newer) can now ask what your picks still need, and takes exactly that out of your mail. Without that AddOn nothing changes
 
 ## 1.285.1
 
