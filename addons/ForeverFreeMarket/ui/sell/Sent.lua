@@ -170,6 +170,8 @@ local function Took(p, n)
     -- List at never goes under what was just posted, also before the AH tells of it (FRV-755)
     if p.left == p.units then FM.OwnPosted(p.key, p.bonus, p.price) end
     if p.kind == "i" and p.units > 1 then FM.ListingsTouched(p.key, "post") end -- (made one by one: a list asked for meanwhile lacks some)
+    local yes = FM.sellState.yes
+    if yes and yes.id == p.id then FM.sellState.yes = nil end -- (a post that went after all: your yes was for that one)
     p.left = p.left - n
     p.at = GetTime() -- (several auctions are made one after another)
     if p.left > 0 then return end
@@ -307,6 +309,6 @@ function FM.SellNotSent()
     local p = T.sent[#T.sent]
     if not p or p.still then return nil end
     Forget(p)
-    FM.SellNote("Failed to post " .. p.name .. ": the game blocked the call.", RED, { bad = true, post = p })
+    FM.SellNote("Failed to post " .. p.name .. ": the game blocked the click.", RED, { bad = true, post = p })
     return p
 end

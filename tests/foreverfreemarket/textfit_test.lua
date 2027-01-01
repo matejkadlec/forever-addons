@@ -434,6 +434,7 @@ local MESSAGES = {
     sell = { "A vendor pays more: 99999g 99s 99c per unit after the 5% cut.", "A vendor pays more: 7s 50c per unit after the 5% cut.",
         "Not enough gold for the deposit (99999g 99s 99c).", "Type a price.", "Units: 1 to 99,999.", "Bid: less than the price.",
         "After the 5% cut under what it cost you (99999g 99s 99c each).", "Under half the cheapest listing (99999g 99s 99c): Post asks once more.",
+        "The game blocked that click: click Post at 99999g 99s 99c.",
         "Checking the price at the AH...", "The AH is busy (its throttle): a moment.", "Price of the last scan, 23h ago.", LONG },
     buy = { "The AH did not answer the check of this item. Refresh tries again.", "The lowest bid on this auction is 99999g 99s 99c.",
         "Only auctions without a buyout: click one on the right to bid on it.", "Checking the price at the AH...",

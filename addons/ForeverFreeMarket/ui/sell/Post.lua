@@ -4,6 +4,7 @@ local _, FM = ...
 -- (what the files of ui/sell/ share: the first of these, Rows.lua)
 
 local type = type
+local ipairs = ipairs
 local pcall = pcall
 local math_floor = math.floor
 local math_max = math.max
@@ -241,8 +242,34 @@ local function Doubt(row, form)
     return nil
 end
 
+-- What a post of the bar's row would be now, nil without a row or its stack: what the window of Check price shows (Ask.lua),
+-- and what your yes there is for
+local function Offer()
+    local form, held = S.form, Held(S.selected)
+    local stack = held and Stack(held)
+    if not (form and stack and form.id == held.id) then return nil end
+    return { id = held.id, key = held.key, units = form.units, price = form.price, duration = form.duration,
+        bid = TakesBid(Kind(held.key, Location(held.id))) and form.bid or nil,
+        bag = stack.bag, slot = stack.slot, link = held.variants and form.link or nil }
+end
+
+local OFFER = { "id", "units", "price", "duration", "bid", "bag", "slot", "link" }
+local function SameOffer(a, b)
+    if not (a and b) then return false end
+    for _, field in ipairs(OFFER) do
+        if a[field] ~= b[field] then return false end
+    end
+    return true
+end
+
+-- The button's label and the line beside it while it waits to post what you said yes to (S.yes, FRV-1326)
+local function YesTexts(yes)
+    local label = "Post at " .. FM.FormatMoney(yes.price)
+    return label, (yes.blocked and "The game blocked that click: click " or "Now click ") .. label .. "."
+end
+
 -- What the button does now and why: kind = "post", "confirm", "armed" (the second click of a low price), "check" (only a
--- right-click asks to post at this price: Doubt), "off"; text = its label; why = the line under it, nil: how old the price is;
+-- right-click asks to post at this price: Doubt; "post" once you said yes to it there and the bar has to post it), "off"; text = its label; why = the line under it, nil: how old the price is;
 -- doubt = Doubt's texts for "check"; color = that line's by what it means (FRV-1257): yellow why the button is off and you can
 -- do something about it, white what is over in a moment, orange a warning, nil (grey) without a why
 local function PostState()
@@ -260,6 +287,7 @@ local function PostState()
     local pause = FM.SellPostPause(S.sentAt)
     if pause then return "off", "Post", pause, WHITE end
     local form = FillForm(row)
+    if S.yes and not SameOffer(Offer(), S.yes) then S.yes = nil end -- (your yes was for another post)
     local check = OpenCheck()
     -- a late answer changed the price or the length the button offered: a click meant for the old one posts nothing
     local shown = S.shown
@@ -301,6 +329,12 @@ local function PostState()
     local gold = Gold()
     if deposit and gold and deposit > gold then return "off", "Post", "Not enough gold for the deposit (" .. FM.FormatMoney(deposit) .. ").", YELLOW end
     local doubt = Doubt(row, form)
+    local yes = S.yes
+    if yes and doubt and yes.ask == doubt.ask then
+        local label, line = YesTexts(yes)
+        return Turned() and "off" or "post", label, line, ORANGE
+    end
+    S.yes = nil -- (what the units cost you changed, or nothing is left to ask)
     if doubt then return "check", "Check price", doubt.line, ORANGE, doubt end
     local cheapest = row.cheapest
     local armed = S.armed
@@ -343,3 +377,4 @@ FM.SellBarNumbers = BarNumbers -- for the tests
 -- Handed on to the files after this one
 SP.RowOf, SP.TakesBid, SP.FillForm, SP.PriceAge, SP.PostState, SP.BarNumbers, SP.Holds = RowOf, TakesBid, FillForm, PriceAge, PostState, BarNumbers, Holds
 SP.MaxUnits, SP.StartCheck, SP.Note, SP.ConfirmStillHolds, SP.BUSY, SP.Turn = MaxUnits, StartCheck, Note, ConfirmStillHolds, BUSY, Turn
+SP.Offer, SP.SameOffer, SP.YesTexts = Offer, SameOffer, YesTexts

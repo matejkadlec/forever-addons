@@ -212,7 +212,7 @@ GUIDE.clicks = {
     { id = "sell.post", section = "market", where = "The Selling tab's post bar", keys = "Post",
         text = "Posts the auction; a price under half the cheapest listing, or an estimate you did not change, needs a second click. A price that was filled in for you and is under what the item cost you is not posted: the button reads Check price." },
     { id = "sell.check", section = "market", where = "\"Check price\" in the Selling tab's post bar", keys = "RMB",
-        text = "Asks whether to sell at a price that is under what the item cost you (without a known cost: under half of its usual price); Confirm in that window posts it. Changing the price brings Post back." },
+        text = "Asks whether to sell at a price that is under what the item cost you (without a known cost: under half of its usual price); Confirm in that window posts it, or, when the game blocks that click, the button then reads Post at with the price and posts it. Changing the price brings Post back." },
     { id = "auctions.cancel", section = "market", where = "A running auction on Cancelling", keys = "Ban icon",
         hint = "cancel it at the AH", text = "Cancels the auction at the AH, also while the AH is busy: dots until it is done, then the row says Cancelled. One with a bid on it needs a second click within 10 seconds." },
     { id = "auctions.cancelNext", section = "market", where = "Cancelling", keys = "Cancel undercut",

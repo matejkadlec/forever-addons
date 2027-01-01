@@ -53,7 +53,7 @@ end)
 -- Each visit starts without a selected row, as Blizzard's Sell page starts empty: its price would be the last visit's, and
 -- nothing is searched by itself when the AH opens (FRV-729)
 local function Unselect()
-    S.selected, S.form, S.confirm, S.armed, S.await, S.shown, S.movedAt, S.check, S.word = nil, nil, nil, nil, nil, nil, nil, nil, nil
+    S.selected, S.form, S.confirm, S.armed, S.await, S.shown, S.movedAt, S.check, S.word, S.yes = nil, nil, nil, nil, nil, nil, nil, nil, nil, nil
     UpdateBar()
 end
 

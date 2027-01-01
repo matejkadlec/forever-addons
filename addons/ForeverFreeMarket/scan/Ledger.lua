@@ -76,7 +76,7 @@ end
 -- What this file shares with the two loaded right after it: LogEvent; NotePost of scan/PostTimes.lua; ParseOwned and
 -- QueryOwned of scan/OwnedList.lua, cancelled = the cancels its next read corrects, visit = the number of this visit to
 -- the Auction House
-FM.ledger = { LogEvent = LogEvent }
+FM.ledger = { LogEvent = LogEvent } -- also newest = the newest post's table, for FM.PostNotSent of scan/PostTimes.lua (FRV-1326)
 local L = FM.ledger
 
 local pendingPosts = {} -- the posts waiting for their auction ID, oldest first: each the table openPost had for it
@@ -193,7 +193,7 @@ local function ClosePost(final)
     FM.ViewChanged() -- (the rows count your posts by that number, FRV-767)
     if FM.PerfChanged then FM.PerfChanged() end
 end
-FM.ClosePost = ClosePost
+FM.ClosePost, L.PostLine, L.pendingPosts, L.goldWaits = ClosePost, PostLine, pendingPosts, goldWaits
 
 -- Something of the open post happened (it was made, an auction of it was created, gold left): it is settled after
 -- POST_QUIET seconds without another such moment, unless it still waits for its auction ID. Only the last timer acts
@@ -286,7 +286,7 @@ local function RecordPost(itemLocation, duration, quantity, unit, kind)
     moneyLast = Money() or moneyLast
     local p = { index = #posts, base = base, at = GetTime(), house = house, calc = CalculatedDeposit(itemLocation, key, duration, quantity, kind),
         buys = FM.AHTrafficCount and FM.AHTrafficCount("buy") or 0, cancels = FM.AHTrafficCount and FM.AHTrafficCount("cancel") or 0 }
-    openPost, pendingPosts[#pendingPosts + 1] = p, p
+    openPost, pendingPosts[#pendingPosts + 1], L.newest, p.waits = p, p, p, kind == "c" and 1 or quantity
     TouchPost()
     -- a post whose auction ID never comes is settled when the wait for it is over. Only such a post: one that has
     -- its ID is the quiet timer's, which leaves a post of several auctions open while it still makes them
@@ -305,7 +305,7 @@ local function RecordPost(itemLocation, duration, quantity, unit, kind)
     FM.ListingsTouched(key, "post")
     if FM.DataMoved then FM.DataMoved("post") end
     FM.InHouse(house, FM.KeepDepth, key, "p")
-    if FM.PickPosted then FM.PickPosted(key) end -- its Stock pick is accepted (FRV-626, trade/PickState.lua)
+    if FM.PickPosted and not (FM.sellState and FM.sellState.blocked) then FM.PickPosted(key) end -- its Stock pick is accepted (FRV-626, trade/PickState.lua)
     FM.LearnName(key, link and link:match("%[(.-)%]"))
     if FM.AuctionsChanged then FM.AuctionsChanged() end -- the Auctions tab lists the post at once (FRV-136)
 end
