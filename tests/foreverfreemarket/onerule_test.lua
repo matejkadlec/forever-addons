@@ -46,7 +46,7 @@ local function Contact(kind, v)
         return entry
     end
     entry.items = {}
-    if v.flux then entry.items[1] = { itemId = 2880, name = "Weak Flux", priceCopper = v.flux, stack = 1, limited = -1 } end
+    if v.flux then entry.items[1] = { itemId = 2880, name = "Weak Flux", priceCopper = v.flux, stack = 1, limited = v.fluxLeft or -1 } end
     if v.plans then
         table.insert(entry.items, { itemId = PLANS, type = "Recipe", name = "Plans: " .. NAME, priceCopper = v.plans, stack = 1, limited = v.limited or -1,
             requires = { "Requires Blacksmithing (80)" }, tooltip = { "Plans: " .. NAME, "Use: Teaches you how to craft " .. NAME .. ".",
@@ -333,6 +333,15 @@ end)
 H.test("one rule: the other faction's are out; equally far and without your place the order stays the same", function()
     local w = Load({ trainers = { { id = 9, name = "Saru", map = ORGRIMMAR, price = 100, side = "Horde", by = "Orcish" }, ELDER }, map = ORGRIMMAR })
     Has(Plain(w.FM.TableWhereCell(w.row)), "Kalinda", "not the one of the other faction's city")
+    -- Track with nobody but vendors of a limited stock: the other faction's nearer one is out too, and alone it is nobody
+    local grunt = { id = 8, name = "Grunt", map = ORGRIMMAR, flux = 50, side = "Horde", by = "Orcish" }
+    for _, left in ipairs({ 3, -1 }) do
+        grunt.fluxLeft = left
+        w = Load({ trainers = { ELDER }, vendors = { grunt, { id = 22, name = "Saenorion", map = DARNASSUS, flux = 100, fluxLeft = 3 } }, map = ORGRIMMAR })
+        H.eq(w.FM.TrackTarget(FLUX).npc, "Saenorion", "Track, the other's stock " .. left)
+        w = Load({ trainers = { ELDER }, vendors = { grunt }, map = ORGRIMMAR })
+        H.eq(w.FM.TrackTarget(FLUX), nil, "Track leads to nobody rather than to the other faction, its stock " .. left)
+    end
     local twins = { { id = 15, name = "Second", map = STORMWIND, price = 100 }, { id = 14, name = "First", map = STORMWIND, price = 900 } }
     w = Load({ trainers = twins })
     Has(Plain(w.FM.TableWhereCell(w.row)), "First", "the lower NPC ID, not the cheaper one")

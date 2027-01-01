@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.277.0
+## 1.277.1
 
 - **The same vendor or trainer on every tab:** Picks, Craft, Flip, Learn, Level up, the craft queue and Track now all name the one nearest to you that is known to sell the item or teach the recipe: first in your zone, then on your continent by distance, then the others. Level up no longer sends you to another continent for a recipe a trainer in your city teaches, also for a rank to train. Its own price is the one shown and counted
 - **The name follows you:** walk into another city and the rows, steps and tooltips name the vendor or trainer there, without a Refresh and without a new plan

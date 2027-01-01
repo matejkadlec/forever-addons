@@ -489,15 +489,18 @@ function FM.AtVendor(key, unit, offer, char, most)
     return string_format("at %s (%s%s)", e.npc, e.label and (e.label .. ", ") or "", price)
 end
 
--- For Track, where every vendor known has a limited stock: the nearest of them you opened that has a spot on the map, one
--- sold out at your visit only when every other is too (FRV-714); nil for none
+-- For Track, where every vendor known has a limited stock: the nearest of them you opened that serves you and has a spot on
+-- the map, one sold out at your visit only when every other is too (FRV-714); nil for none
 function FM.VendorLimited(key)
     local known = FM.Sources().vendors[key]
-    local at = NearOf(FM.PlayerName()).at
+    local me = FM.PlayerName()
+    local at = NearOf(me).at
     local best
     for _, offer in ipairs(known and known.offers or EMPTY) do
-        if offer.mapID and offer.x and offer.y then
-            local e = Entry(Stand({ id = offer.id, npc = offer.npc, offer = offer, sub = offer.sub }, offer), at)
+        local s = Stand({ id = offer.id, npc = offer.npc, offer = offer, sub = offer.sub,
+            quest = offer.id and FM.QuestieVendor and FM.QuestieVendor(offer.id) or nil }, offer)
+        if offer.mapID and offer.x and offer.y and Serves(s, me) then
+            local e = Entry(s, at)
             local out, bestOut = FM.SoldOut(offer), best and FM.SoldOut(best.offer)
             if not best or (bestOut and not out) or (bestOut and true or false) == (out and true or false) and Nearer(e, best) then best = e end
         end

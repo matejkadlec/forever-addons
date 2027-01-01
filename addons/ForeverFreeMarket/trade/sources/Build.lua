@@ -299,8 +299,9 @@ FM.TRAINER_SPELL_BELOW = 100000
 -- quests its pattern comes from (FRV-535: sources = { list, more }, where = their text; npc, mapID, x and y the first
 -- one's, for Track; patterns = its pattern items, for FM.DropSources). The skill and level of the first pattern item the client's data or tooltip knows (else an
 -- estimate, FM.EstimateLearnSkill, as for a pattern on the AH: no pick takes an estimate). spell, grayAt: the recipe's
--- spell ID and gray point, product the item it makes, for the estimate
-local function UnvisitedRoutes(e, profName, spell, grayAt, product)
+-- spell ID and gray point, product the item it makes, for the estimate. opened: the vendors you opened, which sell only what
+-- they showed (FRV-1321)
+local function UnvisitedRoutes(e, profName, spell, grayAt, product, opened)
     local req, est, key
     for _, id in ipairs(e.ids) do
         req = PatternReq(tostring(id), profName)
@@ -318,7 +319,7 @@ local function UnvisitedRoutes(e, profName, spell, grayAt, product)
     local spec = key and PatternSpec(key) or nil
     local list = {}
     for _, npcId in ipairs(e.vendors) do
-        local v = FM.QuestieVendor and FM.QuestieVendor(npcId)
+        local v = not opened[npcId] and FM.QuestieVendor and FM.QuestieVendor(npcId)
         if v then
             list[#list + 1] = { kind = "vendor", unvisited = true, req = req, est = est or nil, where = v.where, npc = v.npc,
                 id = npcId, mapID = v.mapID, x = v.x, y = v.y, zone = v.zone, level = level, spec = spec or nil, pattern = key }
@@ -612,7 +613,7 @@ local function Build(pause)
             -- drops its pattern (FRV-535)
             local unvisited = product and not isLearned and not mine[1] and not patternKey and sold[prof.name]
                 and ByRecipe(sold[prof.name], recipeName, r, SoldSpell)
-            unvisited = unvisited and UnvisitedRoutes(unvisited, prof.name, r.id, r.grayAt, product) or nil
+            unvisited = unvisited and UnvisitedRoutes(unvisited, prof.name, r.id, r.grayAt, product, opened) or nil
             -- nor a vendor: a trainer's recipe of a trainer you have not opened yet (FRV-534), a vanilla spell (under
             -- FM.TRAINER_SPELL_BELOW) that no pattern item teaches; its skill estimated, no price until you open one.
             -- Forever's own trainer recipes (spells from 1,200,000) cannot be told from leftovers of another game
