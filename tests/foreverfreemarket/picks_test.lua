@@ -3342,6 +3342,132 @@ H.test("picks: Exclude already listed items: a share of an item whose circulatio
         .. FM.FormatMoney(20000) .. " worth and 15% of C/8h)", "value and share")
 end)
 
+-- FRV-1087: "Exclude already listed items" in Settings > Picks: every ticked threshold has to be reached ("all", the
+-- default) or one of them ("any"). FRV-1122: an item that stacks has a count of its own once one is set. Each rule for a
+-- craft, a vendor flip and an AH flip: `units` of the item posted an hour ago at `price` each; returns why the filter
+-- leaves it out, or nil while it does not
+local LISTED_KINDS = { "crafts", "vendor", "flips" }
+local function WhyListed(kind, units, price, settings, filters, stacks, circ24)
+    local FM, env, r = Setup({ ["133"] = 27 }, settings)
+    FM.ItemStacks = function(key) return key == "133" and stacks or false end
+    r.posts[#r.posts + 1] = table.concat({ B(NOW_MINUTES - 60), "Tester", "133", B(units), B(price), "3", "c" }, ",")
+    local set = FM.FilterSet("picks")
+    set.noListed = true
+    for key, value in pairs(filters or {}) do set[key] = value end
+    local sold12 = (circ24 or 400) / 2
+    local rows = { crafts = Craft("133", 400),
+        vendor = { key = "133", sell = 10000, usual = 10000, vendorUnit = 1000, offer = { where = "Vendor, Zone" }, qty = 200, own = 0 },
+        flips = { key = "133", kind = "under", sell = 9999, usual = 10000, top = 4000, units = 5, support = 55, wall = 10000,
+            qty = 60, st = { u72 = 10000, buyers = 108, listed72 = 60, swing = 0.2, fresh = true, conf = 0.8 } } }
+    rows[kind].sold12 = sold12
+    if circ24 == false then rows[kind].sold12 = nil end
+    local out = { [kind] = { rows[kind] } }
+    local pick = Compute(FM, env, out)["133"]
+    local why = out.pickWhy["133"]
+    if why and why:find("Exclude already listed items", 1, true) then
+        H.eq(pick, nil, "left out, so no pick")
+        return why
+    end
+    return nil
+end
+local COUNT_VALUE = { tableListedCountOn = true, tableListedValueOn = true, tableListedShare8On = false }
+local function Mode(mode, changes)
+    local s = { tableListedLogic = mode }
+    for key, value in pairs(changes or COUNT_VALUE) do s[key] = value end
+    return s
+end
+
+H.test("picks: Exclude already listed items: all ticked thresholds or at least one, 5 units and 100g (FRV-1087)", function()
+    local FM = Setup({})
+    local M = FM.FormatMoney
+    local filters = { listedCount = 5, listedValue = 1000000 }
+    -- units, the price of one, left out with all / with at least one, and its reason then
+    local rows = {
+        { 1, 1200000, false, true, "you list 1 already, worth " .. M(1200000) .. " (Exclude already listed items: from " .. M(1000000) .. " worth)" },
+        { 6, 5000, false, true, "you list 6 already (Exclude already listed items: from 5 units)" },
+        { 3, 133333, false, false },
+        { 5, 300000, true, true, "you list 5 already, worth " .. M(1500000) .. " (Exclude already listed items: from 5 units or "
+            .. M(1000000) .. " worth)" },
+    }
+    for _, kind in ipairs(LISTED_KINDS) do
+        for _, row in ipairs(rows) do
+            local name = kind .. ", " .. row[1] .. " units at " .. row[2] .. "c: "
+            local all, any = WhyListed(kind, row[1], row[2], Mode("all"), filters), WhyListed(kind, row[1], row[2], Mode("any"), filters)
+            H.same({ all ~= nil, any ~= nil }, { row[3], row[4] }, name .. "all, at least one")
+            H.eq(any, row[5], name .. "the reason names what was reached")
+            if all then H.eq(all, (row[5]:gsub("units or ", "units and ")), name .. "the reason with all") end
+        end
+    end
+    H.eq(WhyListed("crafts", 1, 1200000, COUNT_VALUE, filters), nil, "no choice made: all, as before")
+end)
+
+H.test("picks: Exclude already listed items: one threshold ticked, or none, is the same in both modes (FRV-1087)", function()
+    local NONE = { tableListedCountOn = false, tableListedValueOn = false, tableListedShare8On = false }
+    local COUNT = { tableListedCountOn = true, tableListedShare8On = false }
+    for _, kind in ipairs(LISTED_KINDS) do
+        for _, mode in ipairs({ "all", "any" }) do
+            local name = kind .. ", " .. mode .. ": "
+            H.eq(WhyListed(kind, 4, 10000, Mode(mode, COUNT), { listedCount = 5 }), nil, name .. "4 of 5 units")
+            H.eq(WhyListed(kind, 5, 10000, Mode(mode, COUNT), { listedCount = 5 }),
+                "you list 5 already (Exclude already listed items: from 5 units)", name .. "5 of 5 units")
+            H.eq(WhyListed(kind, 1, 10000, Mode(mode, NONE), { listedCount = 5 }),
+                "you list 1 already (Exclude already listed items)", name .. "none ticked: any auction")
+        end
+    end
+end)
+
+H.test("picks: Exclude already listed items: at least one, with the shares and the lowest values (FRV-1087)", function()
+    -- the defaults: a count of 1 is reached by every listing, and then says so; 3 of C/8h 6 reach the share too
+    H.eq(WhyListed("crafts", 3, 10000, Mode("any", {})), "you list 3 already (Exclude already listed items: from 1 unit)", "count 1")
+    H.eq(WhyListed("crafts", 3, 10000, Mode("all", {})), nil, "all: 3 of C/8h 133 are under 15%")
+    H.eq(WhyListed("vendor", 3, 10000, Mode("any", {}), nil, nil, 18),
+        "you list 3 already, 50% of its C/8h (Exclude already listed items: from 1 unit or 15% of C/8h)", "the share too")
+    H.eq(WhyListed("vendor", 3, 10000, Mode("any", {}), { listedCount = 5 }, nil, 18),
+        "you list 3 already, 50% of its C/8h (Exclude already listed items: from 15% of C/8h)", "the share alone")
+    -- a circulation that is not known reaches no share; the other ticked ones still decide
+    H.eq(WhyListed("crafts", 3, 10000, Mode("any", {}), { listedCount = 5 }, nil, false), nil, "no share, 3 of 5 units")
+    H.eq(WhyListed("crafts", 5, 10000, Mode("any", {}), { listedCount = 5 }, nil, false),
+        "you list 5 already (Exclude already listed items: from 5 units)", "no share, 5 of 5 units")
+    H.eq(WhyListed("crafts", 5, 10000, Mode("all", {}), { listedCount = 5 }, nil, false), nil, "all: the share holds it back")
+    local FM = Setup({})
+    H.eq(WhyListed("crafts", 3, 10000, Mode("any", { tableListedCountOn = false, tableListedValueOn = true })),
+        "you list 3 already (Exclude already listed items: from " .. FM.FormatMoney(1) .. " worth)", "worth 1c: every listing")
+end)
+
+H.test("picks: Exclude already listed items: 5 units, 200 of an item that stacks (FRV-1122)", function()
+    local COUNT = { tableListedCountOn = true, tableListedShare8On = false }
+    local both, first = { listedCount = 5, listedCountStack = 200 }, { listedCount = 5 }
+    local STACK = "you list 200 already (Exclude already listed items: from 200 units of an item that stacks)"
+    for _, kind in ipairs(LISTED_KINDS) do
+        for _, mode in ipairs({ "all", "any" }) do
+            local name, s = kind .. ", " .. mode .. ": ", Mode(mode, COUNT)
+            H.eq(WhyListed(kind, 50, 100, s, both, true), nil, name .. "50 of an item that stacks stay")
+            H.eq(WhyListed(kind, 199, 100, s, both, true), nil, name .. "199 too")
+            H.eq(WhyListed(kind, 200, 100, s, both, true), STACK, name .. "200 are left out")
+            H.eq(WhyListed(kind, 4, 100, s, both, false), nil, name .. "4 of a single item stay")
+            H.eq(WhyListed(kind, 5, 100, s, both, false), "you list 5 already (Exclude already listed items: from 5 units)",
+                name .. "5 are left out")
+            for _, stacks in ipairs({ true, false }) do
+                H.eq(WhyListed(kind, 5, 100, s, first, stacks), "you list 5 already (Exclude already listed items: from 5 units)",
+                    name .. "no second number: the first holds, stacks " .. tostring(stacks))
+            end
+        end
+    end
+    -- next to the value: with all both have to be reached, with at least one either
+    local filters = { listedCount = 5, listedCountStack = 200, listedValue = 10000 }
+    local FM = Setup({})
+    H.eq(WhyListed("crafts", 50, 1000, Mode("all"), filters, true), nil, "all: worth 5g, but 50 of 200 units")
+    H.eq(WhyListed("crafts", 50, 1000, Mode("any"), filters, true), "you list 50 already, worth " .. FM.FormatMoney(50000)
+        .. " (Exclude already listed items: from " .. FM.FormatMoney(10000) .. " worth)", "at least one: the value alone")
+    -- the row's box unticked: neither number is used
+    local OFF = { tableListedCountOn = false, tableListedValueOn = true, tableListedShare8On = false }
+    for _, mode in ipairs({ "all", "any" }) do
+        for _, stacks in ipairs({ true, false }) do
+            H.eq(WhyListed("crafts", 300, 1, Mode(mode, OFF), filters, stacks), nil, mode .. ": 300 units, worth 3s, stacks " .. tostring(stacks))
+        end
+    end
+end)
+
 -- FRV-364: "Crafting diversity [N]" (a Picks filter, default 12 since FRV-453, 8 before and in these tests; 0 = no limit): your crafted items on the AH plus the
 -- plan's new craft items stay at most N. A craft pick of an item you list crafted already is a refill and takes no
 -- place; Stock picks, vendor resells and flips are not limited. A good candidate the limit keeps out is shown out of

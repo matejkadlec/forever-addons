@@ -366,7 +366,7 @@ H.test("shift tooltips: the window's elements have the kinds of FRV-186 and FRV-
     local seen = {}
     local files = {}
     for _, file in ipairs(H.MARKET_TABLE) do files[#files + 1] = file:sub(#"ui/" + 1) end -- "table/Base.lua", ...
-    for _, file in ipairs({ "Filters.lua", "Performance.lua", "Upgrades.lua", "Watch.lua", "Database.lua", "Listings.lua",
+    for _, file in ipairs({ "Filters.lua", "RowFilters.lua", "Performance.lua", "Upgrades.lua", "Watch.lua", "Database.lua", "Listings.lua",
         "buy/Rows.lua", "buy/Bar.lua", "buy/Queue.lua", "buy/Buying.lua", "buy/Frames.lua", "sell/Frames.lua", "AuctionsCancel.lua",
         "AddPick.lua", "ah/Host.lua" }) do
         files[#files + 1] = file
@@ -401,8 +401,8 @@ H.test("shift tooltips: the window's elements have the kinds of FRV-186 and FRV-
         "Filters.lua frame \"shift\"",                 -- the dialog's dropdown, Skill up (Tip, hooked; FRV-291)
         "Filters.lua frame \"shift\"",                 -- the dialog's boxes and checkboxes (Tip), Keep edits too (FRV-621)
         "Filters.lua restore \"shift\"",               -- the dialog's Restore defaults: a button (FRV-385)
-        "Filters.lua dd \"shift\"",                    -- a filter in the row: Skill up (FRV-326)
-        "Filters.lua c \"shift\"",                     -- a filter in the row: Profitable, Exclude ... flips (FRV-326, FRV-327)
+        "RowFilters.lua dd \"shift\"",                 -- a filter in the row: Skill up (FRV-326)
+        "RowFilters.lua c \"shift\"",                  -- a filter in the row: Profitable, Exclude ... flips (FRV-326, FRV-327)
         "Performance.lua own \"shift\"",               -- the "Ignore non-profit purchases" checkbox (FRV-467)
         "Performance.lua who \"shift\"",               -- the character dropdown (FRV-231)
         "Performance.lua b \"shift\"",                 -- Realized / Expected (FRV-474), buttons (FRV-586)

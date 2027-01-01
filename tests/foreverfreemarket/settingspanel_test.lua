@@ -51,6 +51,8 @@ local function Stubs(env)
         local f = create(kind, name, parent, template)
         if kind == "Frame" then
             table.insert(made.frames, f)
+            f.globalName = name
+            function f:SetHeight(h) self.high = h end
             function f:HookScript(script, fn) self.scripts[script] = self.scripts[script] or fn end
         end
         if kind == nil then table.insert(made.texts, f) end -- a font string (CreateFontString makes one this way)
@@ -74,6 +76,7 @@ local function Stubs(env)
         end
         if kind == "DropdownButton" then
             function f:SetupMenu(generator) self.generator = generator end
+            function f:SetWidth(w) self.wide = w end
             function f:SetMotionScriptsWhileDisabled(on) self.hoverDisabled = on end
             function f:SetEnabled(on) self.enabled = on and true or false end
             function f:HookScript(script, fn) self.scripts[script] = fn end -- its tooltip's scripts are hooked
@@ -269,6 +272,7 @@ H.test("settings page: ten tabs, every setting of the page before FRV-255 on one
         clickFindGear = "General > Keybinds", clickSnipeMaterials = "General > Keybinds", clickSnipeCraftable = "General > Keybinds", -- FRV-711, FRV-712
         tableMatRefHours = "Marketplace > Advanced", tableTimePct = "Marketplace > Advanced",
         tablePicksOverGold = "Picks > Budget", tableInvestLogic = "Picks > Budget", tableProfitLogic = "Picks > Budget",
+        tableListedLogic = "Picks > Budget", -- FRV-1087
         tablePicksDynamic = "Picks > Plan size", tableCircPct = "Picks > Advanced", tableFirstPct = "Picks > Advanced",
         tablePicksHideDone = "Picks > Completed and hidden picks", tablePicksHideMinutes = "Picks > Completed and hidden picks", -- FRV-626, FRV-627
         snipeConfirmClick = "Sniper > Purchases", snipeChat = "Sniper > Purchases", snipeReopen = "Sniper > Sniper window",
@@ -572,6 +576,36 @@ H.test("settings page: the two logic dropdowns save their choice and plan nothin
     H.eq(plans(), 0, "the picks stay until the next plan (FRV-673)")
     profit[2].SetSelected(profit[2].value)
     H.eq(plans(), 0, "the same choice again changes nothing")
+end)
+
+-- FRV-1087: how the thresholds of "Exclude already listed items" combine, under Invest and Profit
+H.test("settings page: Exclude already listed items: all thresholds or at least one, the Picks tab without a scroll bar", function()
+    local FM, made, plans = Load(nil)
+    local drawn = 0
+    FM.RefreshTable = function() drawn = drawn + 1 end
+    local dd = DropdownOf(made, "tableListedLogic")
+    local choices = Radios(dd)
+    H.same({ choices[1].text, choices[2].text }, { "All must apply", "At least one must apply" }, "its choices")
+    H.same({ choices[1].IsSelected(choices[1].value), choices[2].IsSelected(choices[2].value) }, { true, false }, "all by default")
+    choices[2].SetSelected(choices[2].value)
+    H.same({ FM.GetSettings().tableListedLogic, drawn, plans() }, { "any", 1, 0 }, "saved, drawn again (an open dialog follows), nothing planned")
+    Defaults(made, false)
+    H.eq(FM.GetSettings().tableListedLogic, "all", "the page's Defaults")
+    for _, key in ipairs({ "tableInvestLogic", "tableProfitLogic", "tableListedLogic" }) do
+        H.eq(DropdownOf(made, key).wide, 200, key .. ": wide enough for its longest choice")
+    end
+    -- the page is 601 px high (Blizzard_SettingsPanel.xml: 724 less 76, 46 and 1), a tab's scroll frame ends 92 and 4 inside
+    for i, tab in ipairs(made.tabs) do
+        if tab.text == "Picks" then
+            local content
+            for _, f in ipairs(made.frames) do
+                if f.globalName == "ForeverMarketSettingsContent" .. i then content = f end
+            end
+            H.eq(content.high <= 505, true, "Picks needs " .. tostring(content.high) .. " of 505 px")
+            return
+        end
+    end
+    error("no Picks tab")
 end)
 
 H.test("settings page: the two window priority dropdowns save their choice and apply it at once", function()

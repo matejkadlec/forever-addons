@@ -314,7 +314,7 @@ local function CreateTable()
     end, function()
         return "Which item qualities this tab lists: the crafted, resold or listed item, not its materials. " .. FM.FILTER_OWN
     end)
-    -- the tab's main filters in this row (FRV-326, ui/Filters.lua), right of Rarities
+    -- the tab's main filters in this row (FRV-326, ui/RowFilters.lua), right of Rarities
     if FM.FilterRowCreate then FM.FilterRowCreate(f) end
     -- Favorites: "Search all at the AH" (FRV-47), the Buying tab on its Favorites list (FRV-503), with that tab hidden
     -- the AH's own search or Auctionator's (FRV-738, FRV-807)
