@@ -1901,8 +1901,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     character's. Units it holds of a product only another character makes stay a Stock pick. Vendor
     resells and flips need no character and stay
   * **All characters:** a craft or recipe counts when any character passes the tab's filters at its own numbers
-    (`FM.CrafterOut`: Over skill level, Over character level, Over reputation level, Include not learned crafting
-    stations, Skill up); a level not known is no limit, a standing not known counts as not met, as before. One that
+    (`FM.CrafterOut`: Over skill level, Over character level, Over reputation level, Exclude BoP, Include not learned
+    crafting stations, Skill up); a level not known is no limit, a standing not known counts as not met, as before. One that
     knows the recipe comes before one that would learn it; Learn leaves out what any of them knows
   * **Character column:** right of the name on Craft and Learn, right of Type on Picks, always shown, in class colors:
     "Shapri", "Shapri, Elfiehu", "Shapri and 2 more"; "-" where nobody crafts or learns (flips, vendor resells). The
@@ -1940,7 +1940,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   week, a profit on 80% of its weighted days; unchecked, the footer says
   "losing ones too", 1.98, FRV-27; then the recipes of trainers not opened yet, below, 1.153, FRV-534), then "Over skill level" and "Over character level" with their caps
   and "Over reputation level" (checked by default: recipes whose every way needs a standing you do not have are listed,
-  their requirement red in Where to get; FRV-325), at the top level (the tab holds only recipes still to learn). **Rarities** right of Filters (1.80, FRV-290), as on
+  their requirement red in Where to get; FRV-325) and "Exclude BoP" (checked by default, FRV-1282; the footer counts
+  what it alone leaves out, "3 BoP drops hidden"), at the top level (the tab holds only recipes still to learn). **Rarities** right of Filters (1.80, FRV-290), as on
   Craft: by the quality of the item the recipe makes. Hover = the craft tooltip with every route (its skill, and the character level
   it needs, red above yours) and the 7 days; right-click = the menu below (Track leads to the teacher).
   **Last 7 days** (1.204, FRV-746, measured in FRV-724: `trade/Week.lua`, `FM.RecipeWeek`), the tooltip's block (`FM.TipWeek`): what buyers paid for a
@@ -2370,6 +2371,11 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
         does not plan them (the reason names the standing) and Craft and Learn do not list them. Two keys,
         `overRep` (Picks, Craft) and `learnOverRep` (Learn), as their defaults differ; a set saved before gets them
         at their defaults
+    * **Exclude BoP** [x] (Learn, 1.275, FRV-1282; `learnNoBop`, `FM.BopDrop`): leaves out a recipe whose pattern only
+      drops (no trainer, no vendor, none on the AH) while every pattern item that teaches it binds when picked up by the
+      client's data (`FM.PATTERN_BOP`). One with a quest among its sources, or a pattern whose binding is not known or that
+      binds later, stays. The footer counts the recipes it alone leaves out, of the character and profession chosen and the
+      search. Picks, Craft and Level up do not read it
     * **Include not learned crafting stations** [ ] (Picks, Craft, 1.99.8, FRV-362; `stations`): also recipes that
       need a crafting station you do not have (Crafting stations above); unchecked, Craft does not list them, and
       Picks does not plan them when none is on the AH (the reason names the station and the filter; checked they are
@@ -5383,7 +5389,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     format). What you crafted since the last click is taken off once: the queued picks' part first, then the stretches as you
     level through them, then the numbers you typed
   * What was crafted for a stretch or a number you typed stays its own while its row is queued: a pick queued after it gets
-    the full number of its materials (1.274.10, FRV-1308). Remove the row and the pick uses them
+    the full number of its materials (1.275.1, FRV-1308). Remove the row and the pick uses them
   * The materials this character would craft itself go before it (`FM.PickPreview`, the plan of a pick of so many), without the
     units of yours that earlier rows use. When the Marketplace has no numbers for that yet, the recipe alone is queued and a
     line says so
@@ -8878,7 +8884,7 @@ Picks skip).
   item, s = the recipe ID, n = crafts left, y = units one makes, a and b = the skill its Level up stretch goes from and to (none
   for a number you typed), m = `{ [material] = { n = units left to craft on the way, y = units a craft takes } }`, h =
   `{ [material] = units of yours that it uses }`, those
-  crafted for it since too, c = `{ [material] = { { t, n }, ... } }` (1.274.10, FRV-1308, none without one): the units crafted for
+  crafted for it since too, c = `{ [material] = { { t, n }, ... } }` (1.275.1, FRV-1308, none without one): the units crafted for
   it, n of them found by the click at t, which count for no pick. from = `{ [item] = { t, c, p } }`: the numbers count from c, the units crafted
   since t, and p, the units the queued picks had left. picks = `{ [item] = true }`, the queued picks. Broken entries are dropped
 * `craftsFor` (1.188, FRV-739, optional) `{ [key] = { ["t,char"] = { [pick's item] = crafts } } }`: of a batch of the craft

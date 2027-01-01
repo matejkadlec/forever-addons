@@ -460,6 +460,19 @@ H.test("crafters: All characters: each is judged by the tab's filters at its own
     FM.RepLocked = function(craft) return craft.char == "Ann" end
     H.eq(Names({ Ann(L(200, 60, Way(200, 0))), Bob(L(200, 60, Way(200, 0))) }), "Bob", "the reputation: Ann lacks it")
     FM.RepLocked = nil
+    -- Exclude BoP (FRV-1282): nobody passes, and the reason is the one that alone leaves somebody out
+    filters.learnNoBop = true
+    FM.BopDrop = function() return true end
+    row, why = Names({ Ann(L(300, 60, Way(200, 0))), Bob(L(100, 60, Way(200, 0))) })
+    H.same({ row, why }, { nil, "Exclude BoP" }, "Ann passes the rest")
+    row, why = Names({ Ann(L(100, 60, Way(200, 0))), Bob(L(300, 60, Way(200, 0))) })
+    H.same({ row, why }, { nil, "Exclude BoP" }, "Bob does, Ann is short of skill")
+    row, why = Names({ Ann(L(100, 60, Way(200, 0))), Bob(L(100, 60, Way(200, 0))) })
+    H.same({ row, why }, { nil, "Over skill level / Over character level" }, "both short of skill: that filter's row")
+    H.eq(Names({ Ann(L(300, 60, Way(200, 0))) }, "latest"), "Ann", "Craft does not read it")
+    filters.learnNoBop = false
+    H.eq(Names({ Ann(L(300, 60, Way(200, 0))) }), "Ann", "unchecked")
+    FM.BopDrop = nil
     -- Craft: who knows it before who would learn it
     local knows = { learned = true, skill = 150 }
     H.eq(Names({ Ann(L(300, 60, Way(200, 0))), Bob(knows) }, "latest"), "Bob", "Craft: Bob knows it")

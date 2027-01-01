@@ -399,7 +399,7 @@ local function BuildRows(tab, lookup, v)
     elseif hideOutliers then
         lo, hi = Fences(source)
     end
-    if not lookup then v.outliers = 0 end
+    if not lookup then v.outliers, v.bopHidden = 0, 0 end
     -- Flip: Exclude dip flips of its filters (FRV-259, on by default)
     local noDip = tab.id == "flips" and FM.TableFilters("flips").noDip == true
     -- Farm (FRV-701): the zone chosen, only the rows with a measured pace (FRV-702), and one line per zone; a sticky window
@@ -428,8 +428,9 @@ local function BuildRows(tab, lookup, v)
                 dropped.search = dropped.search + 1
             end
         else
-            -- none of its characters passes the filters of Craft or Learn
-            if crafterWhy[row] then
+            -- none of its characters passes the filters of Craft or Learn; "Exclude BoP" comes after all the others (below)
+            local bop = crafterWhy[row] == FM.EXCLUDE_BOP
+            if crafterWhy[row] and not bop then
                 keep = false
                 Drop(crafterWhy[row])
             end
@@ -493,6 +494,12 @@ local function BuildRows(tab, lookup, v)
                     keep = false
                     dropped.search = dropped.search + 1
                 end
+            end
+            -- Learn's Exclude BoP (FRV-1282): the rows it alone leaves out, counted for the footer
+            if keep and bop then
+                keep = false
+                Drop(FM.EXCLUDE_BOP)
+                if not lookup then v.bopHidden = v.bopHidden + 1 end
             end
         end
         if keep then out[#out + 1] = row end

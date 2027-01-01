@@ -420,6 +420,9 @@ local function FooterText(total, tab, v)
     elseif tab.learn then
         -- Profitable unchecked (FRV-290, the default): the losing recipes are listed too
         if not FM.TableFilters("learn").learnProfitable then text = text .. "  ·  losing ones too" end
+        -- what Exclude BoP alone leaves out (FRV-1282, counted by BuildRows)
+        local bop = v.bopHidden or 0
+        if bop > 0 then text = text .. string_format("  ·  %d BoP %s hidden", bop, bop == 1 and "drop" or "drops") end
         -- the recipes of trainers you have not opened yet among its rows (FRV-534)
         local unseen = LearnUnseenText(v.rowsCache)
         if unseen then text = text .. "  ·  " .. unseen end

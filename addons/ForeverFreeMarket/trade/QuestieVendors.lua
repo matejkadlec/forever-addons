@@ -408,11 +408,11 @@ end
 -- Where a pattern comes from, by the IDs of the mobs, objects and quests QuestieDB names: { list, more } as
 -- FM.QuestiePatterns describes it, the mobs first, then the objects, then the quests; nil when none is one of this
 -- game's. Sources of one name in one zone (three Battered Chests) are one. Up to SOURCES_READ of each kind are read,
--- the others of a world drop only counted
+-- the others of a world drop only counted; quest = true when a quest is among them, also one only counted (FRV-1282)
 function FM.QuestieSources(npcs, objects, quests)
     local lib = Lib()
     if not lib then return nil end
-    local list, seen, more = {}, {}, 0
+    local list, seen, more, quest = {}, {}, 0, nil
     for _, of in ipairs({ { "npc", npcs }, { "object", objects }, { "quest", quests } }) do
         local kind, ids = of[1], of[2] or {}
         for i, id in ipairs(ids) do
@@ -422,6 +422,7 @@ function FM.QuestieSources(npcs, objects, quests)
             end
             local source = Source(lib, kind, id)
             local sourceKey = source and (kind .. source.name .. "|" .. (source.zone or ""))
+            if source and kind == "quest" then quest = true end
             if source and not seen[sourceKey] then
                 seen[sourceKey] = true
                 if #list < FM.DROP_SOURCES_SHOWN then list[#list + 1] = source else more = more + 1 end
@@ -429,7 +430,7 @@ function FM.QuestieSources(npcs, objects, quests)
         end
     end
     if not list[1] then return nil end
-    return { list = list, more = more }
+    return { list = list, more = more, quest = quest }
 end
 
 ---------------------------------------------------------------- ... and how likely (FRV-799)

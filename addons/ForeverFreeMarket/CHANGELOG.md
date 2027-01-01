@@ -1,8 +1,12 @@
 # Changelog: Forever Free Market
 
-## 1.274.10 (replaces 1.270.1)
+## 1.275.1 (replaces 1.270.1)
 
 - **Craft queue:** a pick you Ctrl+click after a Level up stretch no longer gets too few crafted materials. What you already crafted for the stretch stays the stretch's, so the queue holds all the cured leather or bars both need, and the last row no longer stops with "materials missing"
+
+## 1.275.0
+
+- **Learn, a new filter "Exclude BoP"**, on by default: a recipe whose pattern only drops and binds when picked up (Wild Leather Armor Kit) is left out, since gold cannot buy it. Recipes a trainer, a vendor or the Auction House sells and those a quest gives always show. The line at the bottom says how many it hides; untick it in Learn's Filters to see them again
 
 ## 1.274.8
 

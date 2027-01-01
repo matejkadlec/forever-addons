@@ -333,7 +333,7 @@ local function IsEntry(e)
     return true
 end
 
--- Drops what is broken of an entry's crafted units (none in an entry saved before 1.274.10)
+-- Drops what is broken of an entry's crafted units (none in an entry saved before 1.275.1)
 local function CheckCrafted(e)
     if type(e.c) ~= "table" then e.c = nil end
     for key, list in pairs(e.c or {}) do
