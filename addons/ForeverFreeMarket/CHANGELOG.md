@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.282.0
+## 1.282.1
 
 - **Gear to disenchant, on Buying:** while one of your characters is an enchanter, the List dropdown has a new list, Disenchant: the green and blue gear of the latest scan that is listed for less than its materials sell for. Each row buys up to what the materials bring after the Auction House cut, the best deals stand first, and the line above them says how many pieces there are and what they bring in all. Buy them there as anything else. Epics are left out, and what disenchanting gives is an estimate
 

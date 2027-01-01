@@ -5,7 +5,7 @@ local _, FM = ...
 --   * A row per item, one per "of the ..." variant where the snapshot tells them apart. Up to = what the materials bring,
 --     which has the AH cut in it already; Need = the units listed at or below that, less what you bought here since
 --   * Largest gain per piece first (that value less the snapshot's cheapest price, so the order stays while you buy), at
---     most ROWS_MAX rows. The heading adds up the rows: the pieces left and what they bring more than they cost
+--     most ROWS_MAX rows with something left. The heading adds up the rows: the pieces left and what they bring more than they cost
 --   * No epics: one wrong estimate costs more there than the whole list earns. No item you ignore
 --   * Which gear it is, is read a few items per frame, once per snapshot and only while the list is asked for. Only the client
 --     knows an item's level, and it forgets items again within seconds: one it has not loaded is asked for once and its
@@ -137,7 +137,8 @@ local function Share(piece, top)
                 at[listing.bonus] = row
                 out[#out + 1] = row
             end
-            row.min, row.room = math_min(row.min, listing.buyout), row.room + listing.n
+            -- the only one has every unit: the Market Data's stand-in counts those at the cheapest price alone (scan/MarketData.lua)
+            row.min, row.room = math_min(row.min, listing.buyout), list[2] and row.room + listing.n or info.qty
         end
     end
     table_sort(out, function(a, b)
@@ -231,16 +232,18 @@ function FM.BuyDisenchantGroups(Told)
         if a.gain ~= b.gain then return a.gain > b.gain end
         return BoughtId(a.key, a.bonus) < BoughtId(b.key, b.bonus)
     end)
-    for i = #rows, ROWS_MAX + 1, -1 do rows[i] = nil end
     if not rows[1] then return {} end
-    local pieces, gold = 0, 0
+    -- a row with nothing left stays on the list (the tab hides it) and takes none of the places
+    local items, filled, pieces, gold = {}, 0, 0, 0
     for _, row in ipairs(rows) do
+        if filled >= ROWS_MAX then break end
         local need, gain = Left(row.prices, row.upTo, BoughtSince(row.key, row.bonus, gear.t))
         row.need, row.prices = need, nil
-        pieces, gold = pieces + need, gold + gain
+        filled, pieces, gold = filled + (need > 0 and 1 or 0), pieces + need, gold + gain
         if row.bonus then row.name = FM.VariantName(row.key, row.bonus) or FM.GetName(row.key) end
+        items[#items + 1] = row
     end
     local title = FM.BUY_LIST_NAMES.disenchant
-    return { { id = "disenchant", title = title, items = rows, byGain = true,
+    return { { id = "disenchant", title = title, items = items, byGain = true,
         heading = string_format("%s: %s piece%s, about %s", title, FM.FormatCount(pieces), pieces == 1 and "" or "s", FM.FormatMoney(gold)) } }
 end

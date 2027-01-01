@@ -5932,7 +5932,7 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
       auctions, and the price levels of the item as a whole: the levels at or under Up to are shared out among the variants, so
       an item's rows add up to what is listed of it
     * **Order:** the largest gain per piece first (Up to less the snapshot's cheapest price, so it stays while you buy),
-      at most 200 rows. It is the order the tab starts with and shows no arrow in the header; a click on a column sorts by
+      at most 200 rows with something left. It is the order the tab starts with and shows no arrow in the header; a click on a column sorts by
       that one. The heading adds up the rows: "Disenchant: 1,765 pieces, about 8g 49s 00c"
     * Which gear it is, is read once per snapshot, a few ms a frame and only once the list is shown. Only the client knows an
       item's level: one it has not loaded is asked for once, so the list can grow in its first seconds

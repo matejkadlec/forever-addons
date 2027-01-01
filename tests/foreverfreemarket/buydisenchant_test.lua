@@ -6,7 +6,7 @@
 --     none the latest scan did not see, none only you list
 --   * Up to = that value in whole copper, Need = the units listed at or below it, less what was bought here since the scan
 --   * a row per "of the ..." variant; the rows of an item add up to what is listed of it
---   * the largest gain per piece first, at most 200 rows; the heading adds up the rows; another sort of the tab counts
+--   * the largest gain per piece first, at most 200 rows with something left; the heading adds up the rows; another sort of the tab counts
 --   * an item the client has not loaded is asked for once and comes into the list with its answer, without making the
 --     marketplace's rows old (FM.itemsVersion); a new scan is read anew
 
@@ -202,10 +202,25 @@ H.test("disenchant list: at most 200 rows, and the heading adds up those", funct
         items[5000 + i] = { "Vest " .. i, 2, 10, 4 }
         listed[5000 + i] = { { i <= 30 and 161 or 71 } } -- 30 with a gain of 10, 200 of 100
     end
-    local _, _, w = Session({ items = items, listed = listed })
+    local FM, env, w = Session({ items = items, listed = listed })
     local group = w.List()
     H.eq(#group.items, 200, "200")
     H.eq(Plain(group.heading), "Disenchant: 200 pieces, about 2g 0s 0c", "the best ones")
+    env.clock = env.clock + 60
+    for i = 31, 50 do FM.BuyBought(tostring(5000 + i), 1, nil, "disenchant") end
+    group = w.List()
+    H.eq(Plain(group.heading), "Disenchant: 200 pieces, about 1g 82s 0c", "20 bought: the next best 20 take their places")
+    H.eq(#group.items, 220, "the bought ones stay with nothing left")
+end)
+
+H.test("disenchant list: the Market Data's prices in place of a scan: every unit at or under Up to, not the cheapest alone", function()
+    local FM, _, w = Session({ listed = { [3001] = { { 50, 1 }, { 100, 4 }, { 130, 5 }, { 190, 3 } } } })
+    local last = FM.R().last
+    last.source = "pack"
+    last.gear = { ["3001"] = "=" .. FM.Enc(50) .. ":" .. FM.Enc(1) .. ":3" } -- (as scan/MarketData.lua StandIn tells it)
+    local group = w.List()
+    H.eq(Rows(group), "3001=10@171", "1 + 4 + 5")
+    H.eq(Plain(group.heading), "Disenchant: 10 pieces, about 6s 10c", "121 + 4 x 71 + 5 x 41")
 end)
 
 H.test("disenchant list on the tab: its heading, by gain as the tab starts, another sort counts", function()
