@@ -75,6 +75,7 @@ end
 ---------------------------------------------------------------- which gear, and what it gives
 
 local bands = {} -- [itemID] = its band of FM.DISENCHANT, false for an item that cannot be disenchanted; this session
+local qualities = {} -- [itemID] = its quality, read with its band
 local binds = {} -- [itemID] = true for one of them that binds when picked up (or a quest item): never sold on the AH
 
 local function BandOf(classID, quality, level)
@@ -95,7 +96,7 @@ local function ReadBand(id)
     if not getInfo then return nil end
     local ok, name, _, quality, level, _, _, _, _, _, _, _, classID, _, bindType = pcall(getInfo, id)
     if not ok or name == nil or not (IsNumber(quality) and IsNumber(level) and IsNumber(classID)) then return nil end
-    bands[id] = BandOf(classID, quality, level)
+    bands[id], qualities[id] = BandOf(classID, quality, level), quality
     binds[id] = not FM.IsSecret(bindType) and (bindType == 1 or bindType == 4) or nil
     return bands[id]
 end
@@ -107,21 +108,42 @@ local function BandCame(id)
     return band ~= false and FM.HasEnchanter()
 end
 
+-- The same asked by a list of its own (trade/BuyDisenchant.lua): no news for the marketplace's rows, which did not ask
+local function ListBandCame(id)
+    if ReadBand(id) == nil then return nil end
+    return false
+end
+
 -- Whether an item whose band is known binds when picked up: read with the band, since the client forgets an item again
 local function BindsOnPickup(key)
     return binds[FM.ItemIDFromKey(key)] == true
 end
 
--- An item's band; false: it cannot be disenchanted; nil: the client has not loaded it yet (it is asked for once)
-local function Band(key)
+-- An item's band; false: it cannot be disenchanted; nil: the client has not loaded it yet (it is asked for once, its answer
+-- read by Came: BandCame without)
+local function Band(key, Came)
     local id = FM.ItemIDFromKey(key)
     if not id then return false end
     if bands[id] ~= nil then return bands[id] end
     if FM.NO_DISENCHANT and FM.NO_DISENCHANT[id] then return false end -- flagged by the game itself: an enchanter's wand, ...
     if not FM.IsGear(tostring(id)) then return false end
     local band = ReadBand(id)
-    if band == nil and not FM.Answered(id, BandCame) then FM.AwaitAnswer(id, BandCame) end
+    Came = Came or BandCame
+    if band == nil and not FM.Answered(id, Came) then FM.AwaitAnswer(id, Came) end
     return band
+end
+
+-- For a list of many items: an item's band as above and its quality. known: nothing is asked, only what was read counts
+function FM.DisenchantGear(key, known)
+    local id = FM.ItemIDFromKey(key)
+    local band
+    if known then band = id and bands[id] else band = Band(key, ListBandCame) end
+    return band, band and qualities[id] or nil
+end
+
+-- Whether the client answered such a question without having the item
+function FM.DisenchantAsked(key)
+    return FM.Answered(FM.ItemIDFromKey(key), ListBandCame)
 end
 
 local units, unitsOf = {}, nil -- [material's item ID] = what one brings, false without a price; of which data
@@ -146,19 +168,25 @@ local function Unit(id)
     return units[id] or nil
 end
 
--- What disenchanting an item gives on average, in copper. nil: with the band, a material (third) has no price; without
--- (false), it cannot be disenchanted; nil as the band: the client has not loaded the item yet
-function FM.DisenchantValue(key)
-    local band = Band(key)
-    if not band then return nil, band end
+-- What disenchanting a piece of a band gives on average, in copper, the AH cut taken off. nil and the material without a price
+function FM.DisenchantBandValue(band)
     local value = 0
     for i = 3, #band do
         local id, chance, least, most = band[i][1], band[i][2], band[i][3], band[i][4]
         local unit = Unit(id)
-        if not unit then return nil, band, tostring(id) end
+        if not unit then return nil, tostring(id) end
         value = value + chance * (least + most) / 2 * unit
     end
-    return value, band
+    return value
+end
+
+-- The same of an item. nil: with the band, a material (third) has no price; without (false), it cannot be disenchanted; nil
+-- as the band: the client has not loaded the item yet
+function FM.DisenchantValue(key)
+    local band = Band(key)
+    if not band then return nil, band end
+    local value, missing = FM.DisenchantBandValue(band)
+    return value, band, missing
 end
 
 -- The same where one of your characters can disenchant it, else nil: the least a piece you do not sell is worth. One that

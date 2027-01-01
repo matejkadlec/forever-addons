@@ -109,6 +109,7 @@ local function LayoutColumns(v)
     local tab = CurrentTab(v)
     local columns = tab.columns
     local levels = SortState(tab).list
+    if tab.buy and FM.BuyOwnOrder(levels) then levels = {} end -- (Disenchant by gain, which is no column)
     local shift = ListShift(v, tab)
     local shown = ShownCount(tab)
     -- room for the row icon left of the first column, on Level up with the row's box before it (FRV-1339)

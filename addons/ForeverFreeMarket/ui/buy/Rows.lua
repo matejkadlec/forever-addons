@@ -47,7 +47,7 @@ local _, FM = ...
 --     only, qualities) and Search, for this session (trade/Buy.lua B.filter); nothing is asked before Enter or Search. A
 --     long answer goes on while the list is at its end (Drive), one batch at a time
 --   * The filter row: the search box (typing shows All items; Enter also asks the AH, one browse query, and keeps
---     the search in the history), Recent (the last 30 searches), List (Plan, Flips, Favorites, Watchlist,
+--     the search in the history), Recent (the last 30 searches), List (Plan, Flips, Disenchant, Favorites, Watchlist,
 --     Selection, Search, then your named lists with New, Import, Rename, Export and Delete, FRV-500, ui/BuyLists.lua),
 --     "Only what is left to buy" (hides the rows whose Need is 0) and Check all
 --   * Rows: Item, Need, Up to, Cheapest (of others: green at or under Up to, orange above it; "~" before it while the
@@ -269,7 +269,7 @@ local function Row(group, item)
     local p, at = PriceOf(key, bonus)
     local row = { key = key, buy = true, id = RowId(group, item), group = group.id,
         groupTitle = group.title, need = item.need, upTo = item.upTo, at = at, live = at ~= nil, p = p, bonus = bonus,
-        name = item.name, saved = item.saved, pattern = item.pattern, cheaper = item.cheaper }
+        name = item.name, saved = item.saved, pattern = item.pattern, cheaper = item.cheaper, gain = item.gain }
     if bonus then
         -- one variant of an item ("of the ...", an Upgrades row): its own listings, before a search its scanned price or
         -- what the browse search said of it
@@ -329,6 +329,14 @@ end
 local function SortRows(rows, levels, columns)
     for _, row in ipairs(rows) do ReadSort(row, levels, columns) end
     table_sort(rows, function(a, b) return Before(a, b, levels) end)
+end
+
+-- The list Disenchant starts with the largest gain per piece (FRV-1327): while the tab is sorted as it starts, by Item, its
+-- rows are in that order and no header has an arrow (ui/table/Layout.lua). Any other sort counts there too
+local GAIN_LEVELS = { { col = 1, desc = true } }
+local GAIN_COLUMNS = { { sort = function(row) return row.gain end } }
+function FM.BuyOwnOrder(levels)
+    return ListId() == "disenchant" and #levels == 1 and levels[1].col == 1 and not levels[1].desc
 end
 
 ---------------------------------------------------------------- every item of the snapshot (FRV-936)
@@ -500,7 +508,7 @@ local function KeepSelected(rows)
 end
 
 -- The tab's rows (ui/table/Rows.lua returns them as they are): every group of the list shown, each sorted on its own
--- under its heading (a list of more than one group, and Plan); "Only what is left to buy" leaves out Need 0. lookup: the
+-- under its heading (a list of more than one group, Plan and Disenchant); "Only what is left to buy" leaves out Need 0. lookup: the
 -- rows alone, without headings and without changing what the tab shows (a sticky window, FM.TableTabRows)
 function FM.BuyTabRows(levels, columns, lookup)
     if not lookup then FollowSearch() end
@@ -527,10 +535,14 @@ function FM.BuyTabRows(levels, columns, lookup)
                 rows[#rows + 1] = Row(group, item)
             end
         end
-        SortRows(rows, levels, columns)
+        if group.byGain and FM.BuyOwnOrder(levels) then
+            SortRows(rows, GAIN_LEVELS, GAIN_COLUMNS)
+        else
+            SortRows(rows, levels, columns)
+        end
         if rows[1] then
-            if not lookup and (#groups > 1 or listId == "plan") then
-                out[#out + 1] = { section = "buy:" .. group.id, sectionText = group.title }
+            if not lookup and (#groups > 1 or listId == "plan" or group.heading) then
+                out[#out + 1] = { section = "buy:" .. group.id, sectionText = group.heading or group.title }
             end
             for _, row in ipairs(rows) do
                 pos = pos + 1

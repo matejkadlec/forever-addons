@@ -293,12 +293,14 @@ local function CreateControls(f, lineY)
         list:SetupMenu(function(_, root)
             local function IsSelected(id) return ListId() == id end
             local function SetSelected(id) if ListId() ~= id then SetList(id) end end
-            for _, id in ipairs(FM.BUY_LISTS) do root:CreateRadio(FM.BUY_LIST_NAMES[id], IsSelected, SetSelected, id) end
+            for _, id in ipairs(FM.BUY_LISTS) do
+                if FM.BuyListOffered(id) then root:CreateRadio(FM.BUY_LIST_NAMES[id], IsSelected, SetSelected, id) end
+            end
             FM.BuyListMenu(root, IsSelected, SetSelected, ListId())
         end)
         if list.SetSelectionText then list:SetSelectionText(function() return FM.BuyListName(ListId()) end) end
     end
-    Tip(list, "List", "What the tab lists. All items: every item of the latest scan, or what the search box finds. Plan: what the plan's picks buy at the AH, one group per pick, with what is still to buy and the plan's max price. Flips: the Flip tab's AH flips. Favorites and Watchlist: your lists (a watch's Drops to as Up to). Selection: what a row's menu sent with Show on Buying tab. Under them your own lists: New list... makes one, a row's menu > Add to list fills it.", "shift")
+    Tip(list, "List", "What the tab lists. All items: every item of the latest scan, or what the search box finds. Plan: what the plan's picks buy at the AH, one group per pick, with what is still to buy and the plan's max price. Flips: the Flip tab's AH flips. Disenchant (with an enchanter among your characters): green and blue gear the latest scan saw for less than its materials sell for, the largest gain first. Favorites and Watchlist: your lists (a watch's Drops to as Up to). Selection: what a row's menu sent with Show on Buying tab. Under them your own lists: New list... makes one, a row's menu > Add to list fills it.", "shift")
     list:Hide()
     c.list = list
     FM.TourAnchor("table.buyList", list)
@@ -970,6 +972,11 @@ end
 -- Every item of a new snapshot is read (trade/BuyAll.lua)
 function FM.BuyAllRead()
     if WholeShown() then Redraw() end
+end
+
+-- More of the scan's gear is read (trade/BuyDisenchant.lua)
+function FM.BuyDisenchantRead()
+    if ListId() == "disenchant" then Redraw() end
 end
 
 -- Another visit starts without a selected row: its price would be the last visit's, and nothing is searched by itself when

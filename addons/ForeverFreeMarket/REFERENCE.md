@@ -598,7 +598,8 @@ came within 60 s, and because the 15 minutes counted from the request, the next 
       higher of the two counts and the tooltip names it: Sell at least (above; the note on Picks says
       "disenchanting gives ~7s 40c") and what a craft of Level up brings that does not go to the AH ("disenchant"
       in Comes back). Expected is not among them: it counts no vendor's price for a unit that does not sell, only its
-      lost deposit. Without an enchanter no number changes, also with the setting on. Nothing is bought to disenchant it
+      lost deposit. Without an enchanter no number changes, also with the setting on. No plan buys anything to disenchant
+      it; the Buying tab's list Disenchant shows what would pay (1.282, FRV-1327)
   * **What this seed is worth** (1.147, FRV-528, `FM.SeedLines` / `FM.SeedWorth` in trade/Seeds.lua; the rule's
     insides were decided in FRV-517): on the four herb seeds (Commonplace, Uncommon, Unusual and Scarce Herb Seeds), a
     section after a blank line at the end of the tooltip, each line "label: text" indented, a loss in red:
@@ -1012,7 +1013,7 @@ outline around what they point at. Everything they say is also on the help page.
   Settings > Tabs the chapter is passed. The tour selects the tab once per step: when you click another tab, its bubble
   waits until Picks is shown again
 * **Buy** (1.156, FRV-495): at the Auction House the tour selects the Buy tab and shows its lists (the plan's purchases,
-  Flips, Favorites, Watchlist, a search; while the plan has no pick it says to search for an item) and the listings of
+  Flips, Disenchant, Favorites, Watchlist, a search; while the plan has no pick it says to search for an item) and the listings of
   the row you click with the bar under them. Away from the Auction House, a bubble says that it is a tab of
   the Auction House window and waits for you to open it (the marketplace is not needed, FRV-806); its **Skip** passes the chapter. Passed too
   with Buy hidden in Settings > Tabs
@@ -5920,6 +5921,21 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
     buys (FRV-740) or the missing materials of one it crafts (FRV-1064); vendor and bag materials are none of them. A material two picks share is in both groups, each with its own units
   * **Flips**: the Flip tab's AH flips as it lists them (its filters too, `FM.TableTabRows("flips")`), their units and
     the price they buy up to; Vendor flips and ignored items are none of them
+  * **Disenchant** (1.282, FRV-1327, `trade/BuyDisenchant.lua`), in the menu only while one of your characters is an
+    enchanter (`FM.BuyListOffered`; with the list saved as the one shown and no enchanter the tab shows Plan): the green and
+    blue gear of the latest snapshot whose cheapest listing of others is under what its materials sell for (Disenchant, In
+    game tooltip). No epics (one wrong estimate costs more there than the list earns), nothing the client flags as not to be
+    disenchanted, no ignored item
+    * **Up to** is that value in whole copper. The AH cut is in it already, so nothing is taken off again. **Need** is the
+      units listed at or under it in the snapshot, less what you bought on the tab since
+    * A "of the ..." variant is a row of its own. The snapshot has of each variant its cheapest price and its number of
+      auctions, and the price levels of the item as a whole: the levels at or under Up to are shared out among the variants, so
+      an item's rows add up to what is listed of it
+    * **Order:** the largest gain per piece first (Up to less the snapshot's cheapest price, so it stays while you buy),
+      at most 200 rows. It is the order the tab starts with and shows no arrow in the header; a click on a column sorts by
+      that one. The heading adds up the rows: "Disenchant: 1,765 pieces, about 8g 49s 00c"
+    * Which gear it is, is read once per snapshot, a few ms a frame and only once the list is shown. Only the client knows an
+      item's level: one it has not loaded is asked for once, so the list can grow in its first seconds
   * **Favorites**, **Watchlist**: no number; an item's price watch gives its "Drops to" price as Up to
   * **Selection**: what a row's menu sent with **Show on Buying tab** (every other tab's rows; the row's shopping list,
     what a click at the AH opens: a pick's AH purchases with what is still to buy, a craft's AH materials, a flip's item
