@@ -4,13 +4,15 @@ local _, FM = ...
 -- came after it (FM.PostsSince). It came out of scan/Ledger.lua (FRV-893), whose post log it reads and whose RecordPost
 -- tells it of each post (FM.ledger.NotePost).
 -- The log's stamps are minutes, a plan is made at a second: of the posts of the plan's own minute only those after it
--- count. A session keeps the second of each of its posts here, and the logout writes it behind the other fields of the
+-- count. Also what takes a post the game blocked out of the log again (FM.PostNotSent, FRV-1326). A session keeps the second of each of its posts here, and the logout writes it behind the other fields of the
 -- post's line, so the next session counts the same; until 1.245.1 the posts of that minute were lost at a /reload. A line
 -- without its second (written before) may have come before the plan: in the plan's own minute it does not count
 
 local Enc, Dec = FM.Enc, FM.Dec
 local math_floor = math.floor
 local math_max = math.max
+local math_min = math.min
+local table_remove = table.remove
 local string_rep = string.rep
 local ipairs = ipairs
 
@@ -28,6 +30,45 @@ function L.NotePost(house, base)
     local stamp, char, key, qty = base:match("^([^,]*),([^,]*),([^,]*),([^,]*)")
     postedNow[#postedNow + 1] = { house = house, base = base, minute = Dec(stamp), char = char, key = key, qty = qty,
         second = math_max(0, FM.Now() - FM.Unstamp(stamp)) }
+end
+
+-- The newest post of the log (its table of scan/Ledger.lua), nil without one this session
+function FM.PostLogged()
+    return L.newest
+end
+
+-- The game blocked the call of a post, and the log's hook on it ran all the same (FRV-1326): p (FM.PostLogged) leaves the
+-- log, with all that waits for it: its auction ID (the next "created" is another post's), its deposit and its second. Only
+-- for a block the client told of: a post that is merely not answered may still be made
+function FM.PostNotSent(p)
+    if not p or p.undone then return end
+    p.undone, p.calc, p.paid = true, nil, nil
+    local posts = FM.InHouse(p.house, FM.R).posts
+    local i = L.PostLine(posts, p)
+    if p == L.newest then
+        FM.ClosePost() -- (it has nothing to write any more, and takes no more gold)
+        for _ = 1, math_min(p.waits, #L.goldWaits, 200) do table_remove(L.goldWaits) end
+    end
+    for n = #L.pendingPosts, 1, -1 do
+        local e = L.pendingPosts[n]
+        if e == p then
+            table_remove(L.pendingPosts, n)
+        elseif i and e.index > i and e.house == p.house then
+            e.index = e.index - 1
+        end
+    end
+    for n = #postedNow, 1, -1 do
+        if postedNow[n].base == p.base and postedNow[n].house == p.house then
+            table_remove(postedNow, n)
+            break
+        end
+    end
+    if not i then return end
+    table_remove(posts, i)
+    FM.postsVersion = (FM.postsVersion or 0) + 1
+    FM.listingsVersion = (FM.listingsVersion or 0) + 1
+    if FM.DataMoved then FM.DataMoved("post") end
+    if FM.AuctionsChanged then FM.AuctionsChanged() end
 end
 
 -- Calls fn(char, key, qty, ledger) for each post made at `since` (time()) or later, at any Auction House (FRV-896); no

@@ -291,6 +291,7 @@ local function PostClicked()
         S.posting = nil
         if WasBlocked(mark) then
             FM.LogClick("p", c.key, nil, false, readings)
+            FM.PostNotSent(c.logged)
             S.confirm, S.yes = nil, c.yes
             Note("Failed to post " .. c.name .. ": the game blocked the click.", RED)
             UpdateBar()
@@ -348,11 +349,14 @@ function SendPost(yes)
     end
     S.armed = nil
     local mark, readings = FM.AHTrafficMark(), FM.ClickReadings(key, variantLink)
+    local logged = FM.PostLogged()
     S.posting, S.blocked = name, nil -- the warning event may come during the call itself
     local ok, needs = pcall(fn, unpack(args, 1, n))
     S.posting = nil
+    logged = FM.PostLogged() ~= logged and FM.PostLogged() or nil -- (the log's own hook ran within the call, blocked or not)
     if WasBlocked(mark) then
         FM.LogClick("p", key, nil, false, readings)
+        FM.PostNotSent(logged)
         if yes then
             S.askBlocked = true -- until /reload Confirm hands its yes to the bar without this call
             return Agree(yes, true)
@@ -368,7 +372,7 @@ function SendPost(yes)
     end
     local post = { id = id, key = key, bonus = held.variants and held.bonus or nil, name = name, link = variantLink,
         bag = stack.bag, slot = stack.slot, kind = itemKind, args = args, n = n, units = units, price = form.price,
-        duration = form.duration, hours = Hours(form.duration), bid = bid, yes = yes or S.yes }
+        duration = form.duration, hours = Hours(form.duration), bid = bid, yes = yes or S.yes, logged = logged }
     S.yes = nil -- (it was for one post)
     if not needs then return Sent(post, mark, readings) end
     S.confirm = post -- the next click confirms it; Blizzard's popup for it is hidden when it comes

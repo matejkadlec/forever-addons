@@ -282,6 +282,11 @@ H.test("selling, sent posts: a post the game blocks from Post or the action key 
         H.eq(w.Note():find(": the game blocked the click.", 1, true) ~= nil, true, by .. ": " .. w.Note())
         w.Until(function() return #w.server.posted == 1 end, 30)
         H.eq(#w.server.posted, 1, by .. ": the first is posted")
+        w.Run(1)
+        local posts = w.FM.R().posts
+        H.eq(#posts, 1, by .. ": the log has the first alone")
+        H.same({ (posts[1]:match("^[^,]*,[^,]*,([^,]*)")), w.FM.Dec((posts[1]:match("^" .. ("[^,]*,"):rep(7) .. "(%w+)"))) },
+            { tostring(LEATHER), w.server.posted[1].id }, by .. ": with its own auction ID")
         Clean(w)
     end
 end)

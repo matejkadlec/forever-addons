@@ -1069,6 +1069,7 @@ H.test("Confirm blocked: nothing counts as posted, one click on \"Post at\" post
     w.Block()
     w.Confirm()
     H.same({ #w.Posted(), FM.SellSending(), w.Asks(), w.Selected() }, { 0, false, false, B }, "nothing sent, the row stays")
+    H.same({ #(FM.R().posts or {}), FM.PostedSince(tostring(BAG), FM.Now() - 60), #FM.ledger.goldWaits }, { 0, 0, 0 }, "nothing in the log of your posts")
     H.same({ w.Button(), w.Line() }, { AT .. " (off)", "The game blocked that click: click " .. AT .. "." }, "said, no click for a moment")
     w.Post()
     H.eq(#w.Posted(), 0, "a double click posts nothing")
@@ -1079,6 +1080,7 @@ H.test("Confirm blocked: nothing counts as posted, one click on \"Post at\" post
     H.same(w.Posted(), w.post, "posted as shown")
     w.ah.Run(3)
     H.same({ #w.ah.server.posted, FM.sellState.yes }, { 1, nil }, "once")
+    H.same({ #FM.R().posts, FM.PostedSince(tostring(BAG), FM.Now() - 60), #FM.ledger.pendingPosts }, { 1, 1, 0 }, "one post in the log, with its auction ID")
 end)
 
 H.test("Confirm blocked once: until /reload it hands over without the call; the yes is for one post (FRV-1326)", function()
@@ -1176,10 +1178,11 @@ H.test("the AH's own Confirm blocked: the yes is back at the bar, nothing counts
     w.ah.nextBlocked.ConfirmPostItem = "BLOCKED"
     w.Post()
     H.same({ FM.SellSending(), w.Button(), w.Line():find("the game blocked the click.", 1, true) ~= nil }, { false, AT, true }, "said")
+    H.eq(#FM.R().posts, 0, "its line left the log of your posts")
     w.ah.postNeedsConfirm = nil
     w.Post()
     w.ah.Run(3)
-    H.eq(#w.ah.server.posted, 1, "the next click posts")
+    H.same({ #w.ah.server.posted, #FM.R().posts }, { 1, 1 }, "the next click posts")
 end)
 
 ---------------------------------------------------------------- the starting bid (FRV-810)

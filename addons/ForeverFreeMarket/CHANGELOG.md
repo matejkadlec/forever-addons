@@ -1,10 +1,10 @@
 # Changelog: Forever Free Market
 
-## 1.277.4
+## 1.277.5
 
 - **Selling, Check price:** Confirm in "Are you sure?" posts your auction again. The game blocked that click, so nothing was listed
 - Should the game still block it, Selling keeps your yes: the button reads "Post at 11s 28c" and a click on it posts exactly what the window showed. Change the price, the length or the units and it asks again
-- **Clearer messages:** a blocked post now names the item, "Failed to post Green Woolen Vest: the game blocked the click.", in place of "UNKNOWN()"
+- **Clearer messages:** a blocked post now names the item, "Failed to post Green Woolen Vest: the game blocked the click.", in place of "UNKNOWN()". It is no longer listed among your auctions or counted as posted
 
 ## 1.277.3
 

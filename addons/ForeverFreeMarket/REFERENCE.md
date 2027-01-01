@@ -6366,7 +6366,7 @@ them).
     no key confirms. It closes by itself, nothing posted, when anything it shows changes: the row, price, length, bid, units,
     cost, your bags, a check that starts, a fight, another page, the AH closed. While the AH is busy Confirm is grey. A
     right-click on Post does nothing
-  * **Confirm calls first** (1.277.4, FRV-1326): it reads the bar's state, makes the post call, and only then closes the window
+  * **Confirm calls first** (1.277.5, FRV-1326): it reads the bar's state, makes the post call, and only then closes the window
     and draws the bar. Until then it closed the window before the call, and the game blocked it (seen in game)
   * **When the game blocks it all the same**, nothing counts as posted and your yes goes to the bar (`SP.Agree`, `S.yes`): "The game
     blocked that click: click Post at 11s 28c.", and the button reads "Post at 11s 28c". A click on it (or the action key), from
@@ -6399,7 +6399,7 @@ them).
   | the game did not take the call at all (none of the throttle's events came with it; 1.244, FRV-1041) | "The AH did not take the click: click again.", at once; its row stays selected |
   | the units left your bags, however late (the item is watched for 60 s) | "Posted 25 Light Leather at 2s 04c for 24h." in green, and List at counts the auction from then on |
   | the units are still in your bags 5 s after the click (after the last auction that was made, for several) | "Light Leather is still in your bags: the AH did not take it.", with the AH's last error; they can be posted again |
-  | the game blocked the call | "Failed to post Light Leather: the game blocked the click.", in the chat too, and its row stays selected (from Confirm in Check price's window: "Post at ...", above). The block counts only when none of the throttle's events say that the client sent the post |
+  | the game blocked the call | "Failed to post Light Leather: the game blocked the click.", in the chat too, and its row stays selected (from Confirm in Check price's window: "Post at ...", above). The block counts only when none of the throttle's events say that the client sent the post; its line leaves the log of your posts again (`FM.PostNotSent`, `scan/PostTimes.lua`) |
 
   * Until one of these is known the units on their way are not offered a second time: Units holds what is left of the row, and
     a row with nothing left cannot be posted
@@ -6636,7 +6636,7 @@ One key presses the main button of the tab of ours shown in the Auction House wi
 - **The key** is the setting `ahKey` (Settings > Marketplace > Marketplace and Auction House ("Table" until 1.234.1), "Action key at the AH", for every character), a key as the bindings name it: "SPACE" by default, "NONE" without one, a broken value reads as the default. Its button takes the next key pressed with Alt, Ctrl and Shift as held; a modifier alone goes on to the game; Esc, a click elsewhere, a fight and leaving the page keep the old one; a right-click leaves none. In combat it does not listen (`SetPropagateKeyboardInput` is restricted there)
 - **When it is ours:** a priority override binding (`SetOverrideBindingClick`) on a hidden button, only while one of the three pages shows at the open AH, out of combat. Blizzard's pages, Auctionator's, a closed or hidden window and a fight clear it (`PLAYER_REGEN_DISABLED` comes just before the lockdown), so the key keeps its own action there; `PLAYER_REGEN_ENABLED` sets it again when a page still shows. A changed setting works at once
 - **A press** runs the shown button's own `OnClick`, so every check, and a second press where a click asks for one, is the click's. The press acts, not the release, and a key held down counts once (a press within 1 second of the last one without a release between them is the same press). A greyed button does nothing, nor does a press while a text box has the keyboard
-- **A blocked call:** `ADDON_ACTION_BLOCKED` / `ADDON_ACTION_FORBIDDEN` naming ForeverFreeMarket during a press, or naming one of the calls a press makes within half a second after it, switches the key off until `/reload`; the chat says so once. The buttons go on working: `trade/Purchase.lua` does not end buying for it (it does for a click's), and a post or a cancel whose call was blocked is said to have failed at once: that one is known. A post blocked during the press itself is Selling's own to tell (1.277.4): one that went out before it stays on its way
+- **A blocked call:** `ADDON_ACTION_BLOCKED` / `ADDON_ACTION_FORBIDDEN` naming ForeverFreeMarket during a press, or naming one of the calls a press makes within half a second after it, switches the key off until `/reload`; the chat says so once. The buttons go on working: `trade/Purchase.lua` does not end buying for it (it does for a click's), and a post or a cancel whose call was blocked is said to have failed at once: that one is known. A post blocked during the press itself is Selling's own to tell (1.277.5): one that went out before it stays on its way
 - The tooltips of the three buttons name the key while there is one
 - Not verified in game yet: that the client takes `PostItem`, `PostCommodity`, `PlaceBid` and `CancelAuction` from such a binding (`docs/forever-api-notes.md`)
 
