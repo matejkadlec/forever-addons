@@ -317,7 +317,8 @@ function FM.RegisterSettingsPanel()
 
     for _, tab in ipairs(tabs) do
         BUILD[tab.name](tab)
-        tab.content:SetHeight(math_floor(-tab.y + 8))
+        -- down to its last group's box: with the gap under it Picks had a scroll bar over nothing (FRV-1087)
+        tab.content:SetHeight(math_floor(-tab.y - SP.GROUP_GAP + 0.5))
     end
     ShowTab(current)
 

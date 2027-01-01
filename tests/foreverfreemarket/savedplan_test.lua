@@ -326,6 +326,19 @@ H.test("saved plan: a character's plan is its own, forgotten with it", function(
     H.eq(saved.Bankalt, nil, "its plan too")
 end)
 
+H.test("saved plan: the thresholds' choice and the units of an item that stacks are inputs of the plan (FRV-1087, FRV-1122)", function()
+    local FM = M.Load()
+    local s, set = FM.GetSettings(), FM.FilterSet("picks")
+    local before, made = FM.PlanSettings(), FM.PlanInputs()
+    set.listedCountStack = 200
+    local stack = FM.PlanSettings()
+    H.eq(stack ~= before, true, "a new number waits for the next plan")
+    H.eq(made.tableFilters.picks.listedCountStack, 0, "the plan made before keeps its own")
+    s.tableListedLogic = "any"
+    H.eq(FM.PlanSettings() ~= stack, true, "so does the choice")
+    H.eq(made.tableListedLogic, "all", "the plan made before keeps its own")
+end)
+
 H.test("saved plan: the plan's steps read no setting that FM.PLAN_SETTINGS lacks", function()
     local FM, env = M.Load()
     local pass

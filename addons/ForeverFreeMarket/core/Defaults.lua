@@ -77,12 +77,13 @@ FM.DEFAULTS = {
                                      -- or "pph" (Maximize PPH); FM.PicksFormula reads any other value as "optimized"
     tableCircPct = 25, -- picks: the most of an item's C/24h one pick may add to the AH (your listings count), in percent
     -- picks: the thresholds of "Exclude already listed items" in use (FRV-389; each the box of its row in the Picks
-    -- Filters dialog, FRV-587): an item you list is left out once your auctions of it reach every ticked threshold; one
-    -- not ticked is ignored
+    -- Filters dialog, FRV-587): an item you list is left out once your auctions of it reach every ticked threshold (or
+    -- one of them, tableListedLogic); one not ticked is ignored
     tableListedCountOn = true, -- at least this many units (listedCount)
     tableListedValueOn = false, -- worth at least this much (listedValue)
     tableListedShare8On = true, -- at least this share of its C/8h (listedShare8)
     tableListedShare24On = false, -- at least this share of its C/24h (listedShare24)
+    tableListedLogic = "all", -- with several ticked: "all" must be reached, or "any" one of them (settings, Picks tab, FRV-1087)
     tableFirstPct = 2, -- picks: a commodity without sales of yours plans a first batch of at most this share of C/24h, in percent
     tableTimePct = 2, -- craft materials: buying one you can craft may cost this many % more per second of crafting it saves (FRV-69)
     tableMatRefHours = 8, -- craft materials: one bought on the AH costs at least the average cheapest price of others of
@@ -312,6 +313,7 @@ FM.SNIPE_THR_SECTIONS = {
 -- default
 FM.SETTING_CHOICES = {
     levelUpMode = { profitable = true, cheapest = true, balanced = true, fastest = true },
+    tableListedLogic = { all = true, any = true },
     tableMinCraftLogic = FM.MIN_LOGIC, tableMinFlipLogic = FM.MIN_LOGIC,
     snipeOfferChannel = CHANNEL_SET, snipePurchaseChannel = CHANNEL_SET, snipeVendorLogic = FM.MIN_LOGIC,
     tableSellLength = { auto = true, ["2"] = true, ["8"] = true, ["24"] = true },

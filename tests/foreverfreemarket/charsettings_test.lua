@@ -154,6 +154,20 @@ H.test("scope: This character, All characters, This character: the own values co
     H.same({ again.SettingsScope(), again.GetSettings().tableInvestPicks }, { "char", 7 }, "after a reload too")
 end)
 
+H.test("scope: all thresholds or at least one is kept per character or for all (FRV-1087)", function()
+    local db = Before()
+    local FM = Session(db, "Ada", "G-A")
+    local s = FM.GetSettings()
+    FM.SetSettingsScope("char")
+    s.tableListedLogic = "any"
+    FM.SetSettingsScope("all")
+    H.eq(s.tableListedLogic, "all", "All characters: the account's")
+    H.eq(Session(db, "Bee", "G-B").GetSettings().tableListedLogic, "all", "another character")
+    FM = Session(db, "Ada", "G-A")
+    FM.SetSettingsScope("char")
+    H.eq(FM.GetSettings().tableListedLogic, "any", "This character: its own, after a /reload too")
+end)
+
 H.test("scope: the first switch to This character copies the account's values as they are then", function()
     local db = Before()
     Session(db, "Bee", "G-B").GetSettings().tableInvestPicks = 11 -- Bee on All characters changes the account's value
@@ -286,6 +300,7 @@ H.test("scope: a broken value of a character's own goes, its filter sets are fil
     local r = db.realms["TestRealm-Alliance"]
     local own, filters = r.settings.Ada, r.charFilters.Ada.v
     own.tableInvestPct, own.tableInvestAmount, own.tableInvestLogic = "x", -5, "maybe"
+    own.tableListedLogic = "one"
     own.tableInvestPctOn, own.tableInvestManual, own.tableNoOutliers = false, false, "no"
     filters.tableRarities, filters.upgradeOnly = "yes", "no"
     filters.tableFilters.flips.noCraft, filters.tableFilters.flips.listedCount, filters.tableFilters.learn = nil, 5000, nil
@@ -294,6 +309,7 @@ H.test("scope: a broken value of a character's own goes, its filter sets are fil
     H.eq(s.tableInvestPct, 90, "no number: the account-wide value")
     H.eq(s.tableInvestAmount, 0, "a negative amount: clamped")
     H.eq(s.tableInvestLogic, "both", "an unknown logic: the account-wide one")
+    H.eq(s.tableListedLogic, "all", "of the thresholds too (FRV-1087)")
     H.same({ s.tableInvestPctOn, s.tableInvestManual }, { true, false }, "neither box checked: the %")
     H.eq(s.tableNoOutliers, true, "a checkbox saved as text: the account-wide value")
     H.same({ type(s.tableRarities), s.upgradeOnly }, { "table", true }, "the Rarities are a table again, Upgrade a checkbox")

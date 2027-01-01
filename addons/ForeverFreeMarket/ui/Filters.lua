@@ -47,7 +47,7 @@ local COLUMN_ROWS = 12 -- more rows than this: two columns (FRV-456)
 local COLUMN_GAP = 10  -- between the two columns
 local TAB_NAME = { picks = "Picks", latest = "Craft", flips = "Flip", learn = "Learn", farm = "Farm",
     levelup = "Level up" }
-local BOX_W = { [1] = 20, [2] = 20, [3] = 28 } -- a number box as wide as its digits
+local BOX_W = { [1] = 20, [2] = 20, [3] = 28, [4] = 36 } -- a number box as wide as its digits
 local USE_W = 22       -- a row's own checkbox before its label (FRV-587)
 local BUTTON_W = 110   -- a row's button (Reset choices, FRV-1339)
 local DROPDOWN_W = 110 -- a dropdown's width (Skill up)
@@ -129,15 +129,34 @@ local OPTIONS = {
     { key = "noDip", label = "Exclude dip flips",
         tip = "Flips that wait for the price: they buy now and list only once the price is back ('wait until the price is ...'). A Buy-out lists now and stays (default on: no Dip flip)." },
     -- FRV-389: four thresholds, each used while its own box is ticked (FRV-587)
+    -- FRV-1087: every ticked one has to be reached, or one of them (Settings > Picks): the words follow the choice
     { key = "noListed", label = "Exclude already listed items",
-        tip = "An item you already have on the AH (all your characters) is left out of Picks once your auctions of it reach every ticked threshold below (default off). With none ticked, any auction of yours does." },
-    { key = "listedNote", parent = "noListed", note = true, label = "once your auctions of it reach every ticked threshold:" },
-    { key = "listedCount", parent = "noListed", use = "tableListedCountOn", label = "at least", box = 3, suffix = "units",
-        title = "At least this many units",
-        tip = "Ticked by default. You have at least this many units of the item on the AH. Next to a share threshold this is a minimum: with fewer units the item is never left out. Default 1 (0 or empty becomes 1)." },
+        tip = function()
+            return "An item you already have on the AH (all your characters) is left out of Picks once your auctions of it reach "
+                .. (FM.ListedAny() and "at least one ticked threshold" or "every ticked threshold")
+                .. " below (default off). With none ticked, any auction of yours does. Settings > Picks chooses whether all ticked thresholds must apply or at least one."
+        end },
+    { key = "listedNote", parent = "noListed", note = true, label = function()
+        return FM.ListedAny() and "once your auctions of it reach at least one ticked threshold:"
+            or "once your auctions of it reach every ticked threshold:"
+    end },
+    -- FRV-1122: box2, a second number on the row, for items that stack
+    { key = "listedCount", parent = "noListed", use = "tableListedCountOn", label = "at least", box = 3, suffix = "units,",
+        box2 = "listedCountStack", digits2 = 4, suffix2 = "of an item that stacks", title = "At least this many units",
+        tip = function()
+            return "Ticked by default. You have at least this many units of the item on the AH. "
+                .. (FM.ListedAny() and "Reached alone it leaves the item out, whatever the other thresholds say."
+                    or "Next to a share threshold this is a minimum: with fewer units the item is never left out.")
+                .. " Default 1 (0 or empty becomes 1)."
+        end,
+        tip2 = "The second number is for items that stack, for example gear: 5, food and leather: 200. Empty (default): the first number holds for every item." },
     { key = "listedValue", parent = "noListed", use = "tableListedValueOn", label = "worth at least", money = true,
         title = "Worth at least this much",
-        tip = "Unticked by default. Your auctions of the item are worth at least this much in all, at your listing prices. Next to a share threshold this is a minimum too. Default 1c, which any auction reaches (0g 0s 0c becomes 1c)." },
+        tip = function()
+            return "Unticked by default. Your auctions of the item are worth at least this much in all, at your listing prices. "
+                .. (FM.ListedAny() and "Reached alone it leaves the item out." or "Next to a share threshold this is a minimum too.")
+                .. " Default 1c, which any auction reaches (0g 0s 0c becomes 1c)."
+        end },
     { key = "listedShare8", parent = "noListed", use = "tableListedShare8On", label = "at least", box = 3,
         suffix = "% of its C/8h", title = "At least this share of its C/8h",
         tip = "Ticked by default. Your auctions are at least this share of the item's C/8h, the units that leave the AH in about 8 hours. At 15%, a C/8h of 40 is reached with 6 units. Default 15% (0 or empty becomes 1)." },
@@ -390,11 +409,17 @@ FM.On("MODIFIER_STATE_CHANGED", function(key)
     end
 end)
 
+-- An option's text that can follow a setting (FRV-1087): a text, or a function that returns it
+local function Words(text)
+    if type(text) == "function" then return text() end
+    return text
+end
+
 local function Tip(frame, opt, hook)
     local function Show(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         GameTooltip:AddLine(opt.title or opt.label)
-        GameTooltip:AddLine(opt.tip, 1, 1, 1, true)
+        GameTooltip:AddLine(Words(opt.tip), 1, 1, 1, true)
         if opt.tip2 then GameTooltip:AddLine(opt.tip2, 1, 1, 1, true) end
         if opt.use then GameTooltip:AddLine("Unticked: this threshold is not used, its value is kept.", 1, 1, 1, true) end
         if opt.box or opt.money then GameTooltip:AddLine("Enter or click elsewhere to apply.", 0.6, 0.6, 0.6, true) end
@@ -535,6 +560,30 @@ local function UseCheck(w, row)
     row.use = c
 end
 
+-- The saved value in a number box; a second number of 0 is none: an empty box (FRV-1122)
+local function ShowValue(row, box)
+    local value = FM.FilterSet(dialog.setName)[box.key]
+    box:SetText(value == 0 and box.key == row.opt.box2 and "" or tostring(value))
+end
+
+-- A number box of a row for one key of the set, x px right of left: applied when it loses the cursor, clamped to its range
+local function ValueBox(w, row, key, digits, left, x)
+    local b = NumberBox(w, digits)
+    b.key = key
+    b:SetPoint("LEFT", left, "RIGHT", x, 0)
+    Tip(b, row.opt)
+    b:HookScript("OnEditFocusLost", function(self)
+        Apply(key, FM.FilterClamp(key, self:GetText()))
+        ShowValue(row, self)
+    end)
+    -- Esc in the box: back to the saved value, the dialog stays open
+    b:SetScript("OnEscapePressed", function(self)
+        ShowValue(row, self)
+        self:ClearFocus()
+    end)
+    return b
+end
+
 local function CreateRow(w, opt)
     local row = { opt = opt }
     if opt.button then
@@ -553,7 +602,7 @@ local function CreateRow(w, opt)
         row.width = 10 + BUTTON_W + 4
     elseif opt.note then
         row.label = w:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-        row.label:SetText(opt.label)
+        row.label:SetText(Words(opt.label))
         row.width = 4
     elseif opt.money then
         row.label = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
@@ -675,32 +724,28 @@ local function CreateRow(w, opt)
     elseif opt.box then
         row.label = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         row.label:SetText(opt.label)
-        row.box = NumberBox(w, opt.box)
-        row.box:SetPoint("LEFT", row.label, "RIGHT", 10, 0)
-        Tip(row.box, opt)
-        -- a text after the box (the shares' "%", FRV-389)
+        row.box = ValueBox(w, row, opt.key, opt.box, row.label, 10)
+        row.width = 10 + (BOX_W[opt.box] or 28) + 4
+        -- a text after the box (the shares' "%", FRV-389), and a second number with its own (FRV-1122)
         if opt.suffix then
             row.suffix = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
             row.suffix:SetPoint("LEFT", row.box, "RIGHT", 4, 0)
             row.suffix:SetText(opt.suffix)
-        end
-        row.box:HookScript("OnEditFocusLost", function(self)
-            local value = FM.FilterClamp(opt.key, self:GetText())
-            self:SetText(tostring(value))
-            Apply(opt.key, value)
-        end)
-        -- Esc in the box: back to the saved value, the dialog stays open
-        row.box:SetScript("OnEscapePressed", function(self)
-            self:SetText(tostring(FM.FilterSet(dialog.setName)[opt.key]))
-            self:ClearFocus()
-        end)
-        row.width = 10 + (BOX_W[opt.box] or 28) + 4
-        -- the suffix after it, measured at layout when it has its font
-        if row.suffix then
+            if opt.box2 then
+                row.box2 = ValueBox(w, row, opt.box2, opt.digits2, row.suffix, 8)
+                row.suffix2 = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+                row.suffix2:SetPoint("LEFT", row.box2, "RIGHT", 4, 0)
+                row.suffix2:SetText(opt.suffix2)
+            end
+            -- measured at layout, when the texts have their font
+            local function TextWidth(fs, text)
+                local width = fs:GetStringWidth()
+                return type(width) == "number" and width > 0 and width or #text * 8
+            end
             row.Width = function()
-                local suffix = row.suffix:GetStringWidth()
-                if type(suffix) ~= "number" or suffix <= 0 then suffix = #opt.suffix * 8 end
-                return 10 + (BOX_W[opt.box] or 28) + 4 + suffix + 4
+                local width = row.width + TextWidth(row.suffix, opt.suffix) + 4
+                if row.box2 then width = width + 8 + BOX_W[opt.digits2] + 4 + TextWidth(row.suffix2, opt.suffix2) end
+                return width
             end
         end
     else
@@ -724,6 +769,10 @@ local function SetRowShown(row, shown)
     if row.check then row.check:SetShown(shown) end
     if row.use then row.use:SetShown(shown) end
     if row.box then row.box:SetShown(shown) end
+    if row.box2 then
+        row.box2:SetShown(shown)
+        row.suffix2:SetShown(shown)
+    end
     if row.button then row.button:SetShown(shown) end
     if row.suffix then row.suffix:SetShown(shown) end
     if row.dropdown then row.dropdown:SetShown(shown) end
@@ -746,10 +795,11 @@ local function SetRowEnabled(row, on, used)
     end
     if row.button then row.button:SetEnabled(on) end
     if row.suffix then row.suffix:SetTextColor(v, v, v) end
+    if row.suffix2 then row.suffix2:SetTextColor(v, v, v) end
     if row.use then on = on and used end
-    if row.box then
-        row.box:SetEnabled(on)
-        if row.use then row.box:SetAlpha(on and 1 or 0.5) end -- an input box has no disabled look of its own
+    for _, b in ipairs({ row.box, row.box2 }) do
+        b:SetEnabled(on)
+        if row.use then b:SetAlpha(on and 1 or 0.5) end -- an input box has no disabled look of its own
     end
     if row.dropdown then
         row.dropdown:SetEnabled(on)
@@ -922,7 +972,7 @@ local function Layout(w, tabId, setName)
             -- indented under it: its parent, or the option it sits under without being greyed out by it (FRV-291)
             local above = parent or (opt.under and shown[opt.under] and opt.under) or nil
             depth[opt.key] = above and depth[above] + 1 or 0
-            row.label:SetText(opt.label)
+            row.label:SetText(Words(opt.label))
             if row.check then row.check.Fit() end
             if row.use then -- a click on the label toggles its checkbox, as wide as the label is in its font
                 local labelW = row.label:GetStringWidth()
@@ -1000,7 +1050,9 @@ local function Refresh(w)
             if row.opt.setting then value = settings[row.opt.setting] end
             row.check:SetChecked(value == true or value == nil and row.opt.setting ~= nil and not row.opt.input)
         elseif row.box then
-            if not row.box:HasFocus() then row.box:SetText(tostring(set[key])) end
+            for _, b in ipairs({ row.box, row.box2 }) do
+                if not b:HasFocus() then ShowValue(row, b) end
+            end
         elseif row.boxes then
             local typing = row.boxes[1]:HasFocus() or row.boxes[2]:HasFocus() or row.boxes[3]:HasFocus()
             if not typing then ShowMoney(row, set[key]) end

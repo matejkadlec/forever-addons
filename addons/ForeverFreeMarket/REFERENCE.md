@@ -2529,11 +2529,17 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       pass runs (no "Computing...") (`FM.PicksAllExcluded` in core/TabFilters.lua)
     * **Exclude already listed items** [ ] (Picks): an item is no pick once your listings of it (all characters, as
       the room on the AH counts them) reach **every ticked threshold** (1.107, FRV-389; until 1.106 both the count and
-      the value). Under it the line "once your auctions of it reach every ticked threshold:" and four thresholds, each
+      the value) or, with Settings > Picks > "Exclude already listed items" on "At least one must apply"
+      (`tableListedLogic` = "any", 1.281, FRV-1087; default "all", "All must apply"), **at least one ticked threshold**.
+      Under it the line "once your auctions of it reach every ticked threshold:" ("... reach at least one ticked
+      threshold:"; it follows the choice at once, `FM.ListedAny`) and four thresholds, each
       row with a checkbox of its own (1.173, FRV-587; from 1.107 to 1.172 the
       settings page's Picks > Thresholds chose them and the dialog showed only the rows in use). Unticked, a threshold's
       value is greyed and kept:
-      * [x] **at least** [1] **units** (`listedCount`; ticked by default, `tableListedCountOn`)
+      * [x] **at least** [1] **units,** [ ] **of an item that stacks** (`listedCount` and, 1.281, FRV-1122,
+        `listedCountStack`, 0 to 9999; ticked by default, `tableListedCountOn`, one box for both numbers): an item that
+        stacks (`FM.ItemStacks`, the `commodity` of `Demand`) goes by the second number, every other by the first; while
+        the second is empty (0, the default) the first holds for every item. Example: 5 for gear, 200 for food and leather
       * [ ] **worth at least** [0g 0s 1c] at your listing prices (`listedValue`; not ticked by default,
         `tableListedValueOn`; `FM.OwnListings`'s `value`: a post at its unit price, an auction list entry at its
         buyout, per unit for an item, as the unit price for a commodity, a bid only one at its posted bid); 1c holds
@@ -2547,9 +2553,14 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       * 0 or empty becomes 1, 0g 0s 0c becomes 1c. A count of 1 and a value of 1c are reached by any listing. A share in
         use is never reached while the item's circulation is not known (no sold12): the room then says "circulation not
         known yet (C/24h)"; a C/8h of 0 is reached by any listing. With no threshold ticked any listing excludes the item
+      * "At least one must apply" changes only how many ticked thresholds have to be reached, not when one is: with one or
+        none ticked both choices are the same, and a share whose circulation is not known leaves the decision to the others.
+        A ticked count of 1 or value of 1c then leaves out everything you list (the count of 1 is the default)
       * The reason names the item's numbers and the thresholds that are not trivially reached: "you list 3 already,
         50% of its C/8h (Exclude already listed items: from 15% of C/8h)", "you list 3 already (Exclude already listed
-        items)" with only the count of 1, "its C/8h is 0" for an item that sells nothing
+        items)" with only the count of 1, "its C/8h is 0" for an item that sells nothing, "you list 250 already (Exclude already
+        listed items: from 200 units of an item that stacks)". With "At least one must apply" it names only those reached,
+        joined by "or", the trivial ones too: "... (Exclude already listed items: from 1 unit or 15% of C/8h)"
       * The settings of a character saved before 1.107 are set once (`db.listedThresholds` = 1, `FM.MigrateListedThresholds`
         in core/SavedData.lua): the count stays in use, the value only where its stored threshold is above 1c, the share of C/8h
         only where "Exclude already listed items" was unchecked (a checked filter keeps excluding what it excluded before),
@@ -5168,7 +5179,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     off, 1.256, FRV-550), and "Tooltips only while Shift is held"
     (`tableShiftTips`, on by default since 1.224), moved here with their keys and tips; see Settings > Tooltips
   * **Picks**: *Budget* "Allow a budget over your gold (up to 999%)" (`tablePicksOverGold`) and, under "When % and
-    amount are both checked in the Picks row:", "Invest" (`tableInvestLogic`) and "Profit" (`tableProfitLogic`);
+    amount are both checked in the Picks row:", "Invest" (`tableInvestLogic`) and "Profit" (`tableProfitLogic`), then
+    (1.281, FRV-1087), under "When several thresholds are ticked in the Picks filters:", "Exclude already listed items"
+    (`tableListedLogic`: "All must apply" / "At least one must apply");
     *Plan size* "Let the plan choose the number of picks" (`tablePicksDynamic`); *Completed and hidden picks* (1.167)
     "Hide completed plans automatically" (`tablePicksHideDone`, on, FRV-626) and "Hide plan for"
     (`tablePicksHideMinutes`, 2 hours, FRV-627), neither an input of the plan; *Advanced* (in *Plan size* until 1.172)

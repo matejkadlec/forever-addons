@@ -163,8 +163,10 @@ function FM.PicksCampRows(out)
 end
 
 -- "Exclude already listed items" (FRV-89; four thresholds since 1.107, FRV-389): your listings of the item (all your
--- characters, as the room on the AH counts them, Yours) reach every threshold in use (P.listedOn: its box
--- in the Picks filters, FRV-587): units, their value at your listing prices, a share of the row's C/8h and of its C/24h (the table's own
+-- characters, as the room on the AH counts them, Yours) reach the thresholds in use (P.listedOn: its box in the Picks
+-- filters, FRV-587): every one, or with "At least one must apply" (P.listedOn.any, FRV-1087) one of them. They are units (an
+-- item that stacks has a number of its own when one is set, listedCountStack, FRV-1122), their value at your listing prices, a
+-- share of the row's C/8h and of its C/24h (the table's own
 -- numbers, sold12 x 8 / 12 and sold12 x 2, not rounded: X% of C/24h is 3X% of C/8h). A share threshold of a row whose
 -- circulation is not known (no sold12) is not reached: the room refuses the item then, with its own reason; with C = 0
 -- any listing reaches it (listed x 100 >= X x C, no division). No threshold in use: any listing. A threshold not in use
@@ -174,39 +176,43 @@ local function ListedOut(row)
     if not F.noListed then return nil end
     local n = Yours(row.key)
     if n <= 0 then return nil end
-    local e = PP.P.listings[row.key]
-    -- the value of the units still counted: the average of what you listed them at; the lowest threshold (1c) holds
-    -- for any listing, also one whose price is not known (a bid only auction no post tells about)
-    local value = (e and e.value and e.n > 0) and e.value * n / e.n or 0
+    -- the item's numbers and the thresholds it reached
+    local bits, from, used, reached = { string_format("you list %s already", Count(n)) }, {}, 0, 0
+    local function Threshold(met, bit, name)
+        used = used + 1
+        if not met then return end
+        reached = reached + 1
+        if bit then bits[#bits + 1] = bit end
+        if name then from[#from + 1] = name end
+    end
+    -- a count of 1 and a value of 1c are reached by any listing: named only where one threshold is enough
+    if on.count then
+        local stacks = F.listedCountStack > 0 and Demand(row.key).commodity
+        local least = stacks and F.listedCountStack or F.listedCount
+        Threshold(n >= least, nil, (on.any or least > 1) and string_format("%s %s%s", FM.FormatCount(least),
+            least == 1 and "unit" or "units", stacks and " of an item that stacks" or ""))
+    end
+    if on.value then
+        -- the value of the units still counted: the average of what you listed them at; the lowest threshold (1c) holds
+        -- for any listing, also one whose price is not known (a bid only auction no post tells about)
+        local e, least = PP.P.listings[row.key], F.listedValue
+        local value = (e and e.value and e.n > 0) and e.value * n / e.n or 0
+        Threshold(least <= 1 or value >= least, least > 1 and "worth " .. M(value), (on.any or least > 1) and M(least) .. " worth")
+    end
     local sold12 = type(row.sold12) == "number" and row.sold12 or nil
-    local shares = { { on = on.share8, pct = F.listedShare8, circ = sold12 and sold12 * 8 / 12, name = "C/8h" },
-        { on = on.share24, pct = F.listedShare24, circ = sold12 and sold12 * 2, name = "C/24h" } }
-    if on.count and n < F.listedCount then return nil end
-    if on.value and F.listedValue > 1 and value < F.listedValue then return nil end
-    -- a share is reached at exactly X% too (the small term: C/8h = sold12 x 8 / 12 is seldom exact in floating point)
-    for _, t in ipairs(shares) do
-        if t.on and (not t.circ or n * 100 < t.pct * t.circ - 1e-6) then return nil end
+    local function Share(pct, hours, name)
+        local circ = sold12 and sold12 * hours / 12
+        -- reached at exactly X% too (the small term: C/8h = sold12 x 8 / 12 is seldom exact in floating point)
+        if not circ or n * 100 < pct * circ - 1e-6 then return Threshold(false) end
+        -- reached, so at least the threshold's whole percent (the small term keeps 15.0 from showing as 14%)
+        Threshold(true, circ <= 0 and string_format("its %s is 0", name)
+            or string_format("%d%% of its %s", math_floor(n * 100 / circ + 1e-6), name), string_format("%d%% of %s", pct, name))
     end
-    -- the item's numbers and the thresholds in use (a count of 1 and a value of 1c are reached by any listing: unnamed)
-    local bits, from = { string_format("you list %s already", Count(n)) }, {}
-    if on.count and F.listedCount > 1 then from[#from + 1] = string_format("%s units", FM.FormatCount(F.listedCount)) end
-    if on.value and F.listedValue > 1 then
-        bits[#bits + 1] = "worth " .. M(value)
-        from[#from + 1] = M(F.listedValue) .. " worth"
-    end
-    for _, t in ipairs(shares) do
-        if t.on then
-            if t.circ <= 0 then
-                bits[#bits + 1] = string_format("its %s is 0", t.name)
-            else
-                -- reached, so at least the threshold's whole percent (the small term keeps 15.0 from showing as 14%)
-                bits[#bits + 1] = string_format("%d%% of its %s", math_floor(n * 100 / t.circ + 1e-6), t.name)
-            end
-            from[#from + 1] = string_format("%d%% of %s", t.pct, t.name)
-        end
-    end
+    if on.share8 then Share(F.listedShare8, 8, "C/8h") end
+    if on.share24 then Share(F.listedShare24, 24, "C/24h") end
+    if on.any and used > 0 and reached == 0 or not on.any and reached < used then return nil end
     return string_format("%s (Exclude already listed items%s)", table_concat(bits, ", "),
-        from[1] and (": from " .. table_concat(from, " and ")) or "")
+        from[1] and (": from " .. table_concat(from, on.any and " or " or " and ")) or "")
 end
 
 -- A craft or a recipe to learn (FRV-748) whose price now is at most 95% of the usual one, which has a price on all 7 days

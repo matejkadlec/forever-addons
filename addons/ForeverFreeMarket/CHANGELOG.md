@@ -1,8 +1,11 @@
 # Changelog: Forever Free Market
 
-## 1.280.1
+## 1.281.0
 
-- Internal: the filters next to the search box have a file of their own
+- Picks: with several boxes ticked under "Exclude already listed items", you can now choose whether an item has to reach all of them (as before) or at least one. The choice is in Settings > Picks, "Exclude already listed items": "All must apply" or "At least one must apply"
+- With "At least one must apply", a ticked "at least 1 units" leaves out everything you list: raise its number or untick it. The line in the Filters window and the reason in a pick's tooltip follow your choice
+- Picks: "at least [N] units" has a second number for items that stack, for example 5 for gear and 200 for food and leather. Empty, as at first, the first number counts for every item
+- Settings > Picks: the dropdowns show their choices in full
 
 ## 1.280.0
 
