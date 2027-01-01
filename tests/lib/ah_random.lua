@@ -4,6 +4,7 @@
 --   Random.Run(profile, seed, steps)   one run: its findings, each { kind, detail, at, tail }, and its world. The same
 --                                      profile, seed and steps give the same run on every machine
 --   Random.PROFILES, Random.ORDER      what the AH does wrong in each profile
+--   Random.WantedCount(w, id, from)    purchases and clicks of an auction the player wants (rule twice)
 -- The profile afterscan ("after a scan", FRV-1270) is a run of its own: a deep scan, then ten minutes of the test clock (not a
 -- number of steps) while the client loads its list, forgets items and ignores calls for those it does not have.
 -- The tests' runs: tests/foreverfreemarket/ahrandom_test.lua; a sweep by hand: tests/ahrandom.sh.
@@ -26,7 +27,8 @@
 --   ignored   a click whose call the client ignored: within a second the tab says something about it
 --   unbought  an auction the player can pay is bought after five clicks on Buy, a second apart; when Buy is off, a Refresh
 --             brings it back
---   twice     never more purchases than clicks on Buy, in the whole run and for each auction the player wants
+--   twice     never more purchases than clicks on Buy, in the whole run and for each auction the player wants (there without the
+--             clicks the client ignored)
 --   nameless  no tab and no chat line shows "[]" for an item's name
 
 local AH = require("test_ah")
@@ -95,6 +97,28 @@ local function Texts(frame, out, seen)
         if key ~= "parent" and key ~= "elementData" then Into(value, true) end
     end
     return out
+end
+
+-- What came of the clicks on "Buy (wanted)" since from = { clicks, calls, ignored, bought }, how many of each the world had then:
+-- how many auctions of item id were bought, of those asked for since (one asked for before can still arrive now), and with how
+-- many clicks. A click whose PlaceBid the client ignored buys nothing and does not count: it must not hide a second purchase of
+-- the next one (FRV-1311)
+function Random.WantedCount(w, id, from)
+    local bought, clicked, asked = 0, 0, {}
+    for i = from.clicks + 1, #w.clicks do
+        if w.clicks[i].what == "Buy (wanted)" and w.clicks[i].how == "clicked" then clicked = clicked + 1 end
+    end
+    for i = from.ignored + 1, #w.ignored do
+        if w.ignored[i].call == "PlaceBid" then clicked = clicked - 1 end
+    end
+    for i = from.calls + 1, #w.calls do
+        if w.calls[i].name == "PlaceBid" then asked[w.calls[i].args[1]] = true end
+    end
+    for i = from.bought + 1, #w.server.bought do
+        local b = w.server.bought[i]
+        if b.item == id and asked[b.id] then bought = bought + 1 end
+    end
+    return bought, clicked
 end
 
 function Random.Run(profile, seed, steps)
@@ -333,20 +357,10 @@ function Random.Run(profile, seed, steps)
         w.Safe("BuySelect", FM.BuySelect, row)
         w.Run(0.3)
         local bought, clicks = Sc.Bought(w, id), 0
-        local clicksBefore, callsBefore, boughtBefore = #w.clicks, #w.calls, #S.bought
-        -- More bought than clicked for this one: a click that bought nothing earlier in the run must not hide it (FRV-1302). An
-        -- auction asked for before can still arrive now: only those asked for since then count
+        local from = { clicks = #w.clicks, calls = #w.calls, ignored = #w.ignored, bought = #S.bought }
+        -- More bought than clicked for this one: a click that bought nothing earlier in the run must not hide it (FRV-1302)
         local function CheckTwice()
-            local clicked, got, asked = 0, 0, {}
-            for i = clicksBefore + 1, #w.clicks do
-                if w.clicks[i].what == "Buy (wanted)" and w.clicks[i].how == "clicked" then clicked = clicked + 1 end
-            end
-            for i = callsBefore + 1, #w.calls do
-                if w.calls[i].name == "PlaceBid" then asked[w.calls[i].args[1]] = true end
-            end
-            for i = boughtBefore + 1, #S.bought do
-                if S.bought[i].item == id and asked[S.bought[i].id] then got = got + 1 end
-            end
+            local got, clicked = Random.WantedCount(w, id, from)
             if got > clicked then Finding("twice", "an auction the player wants: " .. got .. " bought with " .. clicked .. " click(s) on Buy") end
         end
         while clicks < 5 do
