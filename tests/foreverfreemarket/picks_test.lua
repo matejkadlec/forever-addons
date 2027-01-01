@@ -2064,8 +2064,21 @@ H.test("flip picks: a clean Dip buys one batch where two are under the Profit mi
         if held > 0 then Hold(FM, "107", held) end
         local out = { flips = { row } }
         local pick = Compute(FM, env, out, View({ ["107"] = { ladder = ladder, qty = 160 - held, own = 0 } }))["107"]
-        return pick, FM, Uncolored(tostring(out.pickWhy and out.pickWhy["107"])), row
+        -- the plan held and read again after something of yours changed (FM.LightPass): the pick with its own number
+        local function Again(change)
+            local pin, again, ready = FM.PlanPin(pick, 1, env.clock), { flips = { row } }, false
+            if change then change(pin) end
+            FM.ComputePicks(again, { view = View({ ["107"] = { ladder = ladder, qty = 160 - held, own = 0 } }), sources = { profs = {} },
+                now = env.clock, nowMinutes = NOW_MINUTES, set = { pin }, dynamic = false, slots = out.pickSlots, minSlots = out.pickMinSlots,
+                formula = out.pickFormula, light = { only = {}, stock = {}, after = {}, share = out.pickShare, places = out.pickPlaces,
+                    changed = {}, beats = 1 } }, function() ready = true end)
+            env.FlushTimers()
+            H.eq(ready, true, "read again")
+            return again.picks[1]
+        end
+        return pick, FM, Uncolored(tostring(out.pickWhy and out.pickWhy["107"])), row, Again
     end
+    local ONE = "one batch: with a second one it would be under your minimum profit."
     local pick, FM, why, row = Of(8, 0)
     H.same({ row.batches, pick and pick.amount }, { 2, 12 }, "at least 8%: both batches, not " .. why)
     pick, FM, why = Of(10, 0)
@@ -2076,6 +2089,24 @@ H.test("flip picks: a clean Dip buys one batch where two are under the Profit mi
     FM.SetPickDepth(pick, 50, FM.Now())
     H.eq(NoteWith(pick, "The buy is "):find("one batch: with a second one it would be under your minimum profit. Under your price stay 50", 1, true) ~= nil,
         true, "and after a search")
+    -- a held plan read again keeps the pick and why it is one batch, twice over; with more units than that batch it is no longer so
+    -- (units at 1g 60s above them: no listing among them that the cheap ones could go under at once)
+    local between = { { 14400, 60 }, { 16000, 20 }, { 20000, 100 } }
+    local two, _, _, _, Twice = Of(8, 0, between)
+    H.eq(NoteWith(two, "The buy is "):find("The buy is 12, two batches", 1, true), 1, "two batches")
+    H.eq(NoteWith(Twice(), "The buy is "):find("The buy is 12, two batches", 1, true), 1, "and read again")
+    local one, _, _, _, Again = Of(10, 0, between)
+    local again = Again()
+    H.same({ again.amount, Raw(again) }, { 6, Raw(one) }, "read again: the same pick")
+    H.eq(NoteWith(again, "The buy is "), NoteWith(one, "The buy is "), "its line stays")
+    H.eq(NoteWith(again, "The buy is "):find("The buy is 6, " .. ONE, 1, true), 1, "why it is one: " .. NoteWith(again, "The buy is "))
+    H.same(again.dipOne, { why = "minimum", batch = 6 }, "and the next time")
+    again = Again(function(pin) pin.n = 9 end)
+    H.eq(NoteWith(again, "The buy is "):find(ONE, 1, true), nil, "9 are more than one batch: " .. NoteWith(again, "The buy is "))
+    -- your number says so itself; "Reset total amount" finds the reason on the pick
+    again = Again(function(pin) pin.pin, pin.n = nil, 4 end)
+    H.eq(NoteWith(again, "The number you set "), "The number you set decides the buy: 4", "your number")
+    H.same(again.dipOne, { why = "minimum", batch = 6 }, "the plan's reason stays on it")
     pick, FM, why = Of(12, 0)
     H.eq(pick, nil, "at least 12%: none")
     H.eq(why:find("(8.1%)", 1, true) ~= nil, true, "the reason of its two batches: " .. why)

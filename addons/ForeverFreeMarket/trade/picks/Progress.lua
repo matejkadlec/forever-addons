@@ -870,7 +870,7 @@ function FM.PlanPin(p, pos, now)
         mark = p.amountSet, planAmount = p.planAmount,
         since = tonumber(p.since) or now, at = tonumber(p.goalStart) or tonumber(p.buysAt) or now, char = FM.PickMaker(p),
         held = math_max(0, math_floor(tonumber(p.heldOwn) or 0)), got = p.kind == "vendor" and FM.PickGoal(p) or 0,
-        prices = p.ownPrices }
+        prices = p.ownPrices, dipOne = p.dipOne }
 end
 
 -- What a pick read again (p, after ShowSet) keeps of the one shown: set.was, a set pick's or one of FM.PlanPin's, which

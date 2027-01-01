@@ -594,9 +594,9 @@ local function JudgeFlip(c, one)
     local row = c.row
     -- The Size section of a flip pick's tooltip (FRV-280): the flip rule's own numbers, which size its buy; Picks' batch,
     -- first batch and room do not (they would cut a Buy-out short or refuse a flip the rule's gates passed). f = the rule's
-    -- row, st its signals, n the units bought, b Picks' batch (what you list), want your number (FRV-188)
+    -- row, st its signals, n the units bought, b Picks' batch (what you list), want your number (FRV-188), one pick.dipOne
     -- (local to EvaluateFlip: the main chunk was at Lua's 200 locals until FRV-1069)
-    local function SizeLines(list, row, f, st, n, b, want)
+    local function SizeLines(list, row, f, st, n, b, want, one)
         list[#list + 1] = { "h", "Room on the AH", "room" } -- "Size" until 1.150 (FRV-547: as every pick's)
         local b8 = (st.buyers or 0) * LISTING_HOURS / 24
         list[#list + 1] = { "n", string_format("One listing sells about %s (%s of the %s buyers of 8h)", Count(f.batch),
@@ -607,7 +607,9 @@ local function JudgeFlip(c, one)
             list[#list + 1] = { "n", string_format("The buy is every unit under %s: %s (two listings' worth at most: %s)",
                 M(f.clear), Count(n), Count(FM.FLIP.BUYOUT * f.batch)), WHITE }
         elseif f.kind == "dip" then
-            list[#list + 1] = { "n", "", WHITE, dip = "size", n = n, batch = f.batch, batches = f.batches, single = f.single } -- (FM.SetPickDepth writes it)
+            -- (FM.SetPickDepth writes it; a pick of the plan read again with its own number stays the one batch it was)
+            local single = one and n <= one.batch and one.why or nil
+            list[#list + 1] = { "n", "", WHITE, dip = "size", n = n, batch = f.batch, batches = single and 1 or f.batches, single = single }
         else
             list[#list + 1] = { "n", string_format("The buy is every cheap unit under the listing that stays: %s", Count(n)), WHITE }
         end
@@ -931,7 +933,10 @@ local function JudgeFlip(c, one)
         { "l", "Today", d.todayMedian and M(d.todayMedian) or "?" },
         { "l", "Buyers", d.perDay and string_format("%s per day", Count(d.perDay)) or "?" },
     }) do pick.reasons[#pick.reasons + 1] = line or nil end
-    SizeLines(pick.reasons, row, f, st, n, b, not (c.set and (c.set.pin or c.set.own)) and want)
+    -- why it is one batch of a clean Dip, { why (SINGLE), batch = its units } (FRV-1235): with a number the rule does not ask, so an
+    -- entry of ctx.set has the one of the pick it was (FM.PlanPin; a number of yours too, for "Reset total amount")
+    pick.dipOne = dip and (f.single and { why = f.single, batch = f.batch } or c.set and c.set.dipOne) or nil
+    SizeLines(pick.reasons, row, f, st, n, b, not (c.set and (c.set.pin or c.set.own)) and want, pick.dipOne)
     -- its own section (FRV-546), so Market off does not hide the confidence and the notes on it
     ConfidenceLines(pick.reasons, L, conf, dip and { P48 = back } or nil)
     pick.reasons[#pick.reasons + 1] = LiveNote(pick, confirmed and "confirmed" or nil, live) -- what the AH search says of its buy (FRV-214)

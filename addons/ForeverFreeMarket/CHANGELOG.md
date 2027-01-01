@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.284.0
+## 1.284.1
 
 - **Picks, Dip flips:** a Dip no longer drops out of Picks because of its second batch. Where buying two batches would fall under your minimum profit and one batch passes it, the pick buys one
 - **Flip:** a Dip that would earn less with a second batch than with the first alone now buys one. The tooltip's "The buy is ..." line says why it is one batch
