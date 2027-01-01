@@ -729,7 +729,7 @@ function FM.StationElsewhere(pick, key, mats, own)
             local needs = FM.VendorNeeds and FM.VendorNeeds(p) or nil
             for item, n in pairs(needs and needs.camps[key] or EMPTY) do
                 for _, e in ipairs(FM.IsSniped(item) and FM.SnipeTrace(item) or EMPTY) do
-                    if e.mine and e.pick == FM.ShopTrace(p.key) and (tonumber(e.left) or 0) > needs.units[item] - n then
+                    if e.mine and e.pick == FM.ShopTrace(p.key) and (tonumber(e.left) or 0) > (needs.units[item] or 0) - n then
                         local saved = FM.SnipeSaved and FM.SnipeSaved(item)
                         return true, saved ~= nil and saved.paused == true, true
                     end

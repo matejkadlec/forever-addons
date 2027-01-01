@@ -2201,6 +2201,28 @@ H.test("station materials: a vendor's alone are sent once too, for every pick an
     H.same(Left(), { 0, 3, 2 }, "the same click again")
 end)
 
+H.test("station materials: all of a vendor's bought, the station not crafted yet: the clicks and the dialog go on (FRV-1319, review round 2)", function()
+    local FM, _, held, _, Click, _, a, b, w = WithSniper()
+    FM.VendorUnit = function(key) return ({ [FINE] = 100, [WOOD] = 50 })[key] end
+    held[LEATHER] = 5
+    Click(a)
+    for key, n in pairs({ [FINE] = 3, [WOOD] = 2 }) do
+        w.Run(11)
+        w.Offer(tonumber(key), 40, n)
+        H.eq(w.Step(), n, "the wheel buys " .. key)
+        H.same({ w.Quoted(), w.Answered(true) }, { true, true }, "bought")
+        w.Offers(tonumber(key), {})
+        held[key] = n
+        FM.SnipeFollowPlan(FM.trade.picks, w.env.clock, true)
+    end
+    H.same({ FM.IsSniped(FINE), FM.SnipeItemState(FINE).left, FM.SnipeItemState(WOOD).left }, { true, 0, 0 }, "still listed, nothing to buy")
+    H.same({ FM.StationElsewhere(a, SEWING, true, true) }, { false, false }, "the sniper gets nothing for it any more")
+    Says(Click(b), "what it needs comes from a vendor or your bags")
+    Says(Click(a), "Nothing to snipe")
+    H.eq(#FM.SnipeNeeds(FM.AddPickLines({ pick = a, row = {} }), function(key) return held[key] or 0 end, nil, FM.VendorSnipePrice).buys, 0,
+        "Snipe materials...")
+end)
+
 H.test("station materials: a vendor's bought for another character's pick count while they wait with you (FRV-1319, review round 1)", function()
     local FM, env, held = SetupPicks()
     held = Bags(FM, held)
