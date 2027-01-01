@@ -5,7 +5,9 @@ local _, FM = ...
 -- profit, so any item can be looked up by name.
 --   * the rows are made once per change of the item set or of the realm's data (FM.dataVersion), cheaply: key, name,
 --     type and slot (C_Item.GetItemInfoInstant, no server query), the required level and vendor price once the client
---     has the item (C_Item.GetItemInfo; the rest is asked for by the pass, LOADS_PER_SLICE per frame)
+--     has the item (C_Item.GetItemInfo; the rest is asked for by the pass, LOADS_PER_SLICE per frame). For the pass in
+--     the background they are made in pieces over the frames before it (StartInPieces, FRV-1312: one frame of 0.1 s for
+--     8,000 items until then); whoever reads the rows meanwhile gets all of them at once
 --   * the numbers of a row (the cheapest price now, the usual price and its trend over 7 days, On AH, C/8h, C/24h,
 --     when it was last seen) come from the trade pass's parse of the item's records when it noted them (FM.NotedNumbers,
 --     FRV-869), else from one parse (FM.DetailRecords) with the functions the other tabs use (FM.FreshUnitPrice,
@@ -42,6 +44,8 @@ local REFRESH_SECONDS = 1 -- the rows in view are drawn again at most this often
 local LOGIN_DELAY = 5 -- seconds after login before the pass may run: the login and its first frames stay its own
 FM.BACKGROUND_DELAY = LOGIN_DELAY -- the session's first pass starts then too (trade/calc/, FRV-569)
 local HOLD_SECONDS = 0.5 -- a held pass looks again this often whether it may go on
+local PIECE = 20 -- rows made or read again between two looks at the frame's time (FM.PieceBreak)
+local PIECE_TRIES = 3 -- the rows begin again this often for data that changed between two pieces, then they are made at once
 local WEEK = 7 * 86400
 local WINDOW_12H, WINDOW_3D = 12 * 60, 72 * 60
 
@@ -241,22 +245,36 @@ local function ReadName(row)
     return true
 end
 
+local syncedVersion, syncedR -- the data the rows match
+local rowsR                  -- the realm's data the rows are of, also while they are being made
+local changed = false        -- rows or names changed that the versions do not tell of yet (pieces that were given up leave it)
+
 -- The rows match R.items and the items of the Market Data (FRV-817): new items get a row, gone ones lose theirs, every name
--- is read again (an item's name can arrive later). Cheap; runs when the data changed
-local syncedVersion, syncedR
-local function Sync()
+-- is read again (an item's name can arrive later). Cheap; runs when the data changed. pause (FM.PieceBreak, inside
+-- FM.InPieces alone; FRV-1312): the work may take several frames. False when the data changed meanwhile: to be done again
+local function Sync(pause)
+    if pause then pause() end -- (the frame's first look at the clock: its time counts from here)
     local r = FM.R()
     local version = FM.dataVersion or 0
-    if syncedR == r and syncedVersion == version then return end
-    if syncedR ~= r then
+    if syncedR == r and syncedVersion == version then return true end
+    if rowsR ~= r then
         D.rows, D.byKey = {}, {}
         worker.sig, worker.index = nil, 1
+        rowsR, syncedR = r, nil
     end
-    syncedR, syncedVersion = r, version
+    -- After a wait: whether the data are others now, or somebody who needed the rows at once has made them
+    local function Overtaken(step)
+        return pause and pause(step)
+            and (FM.R() ~= r or (FM.dataVersion or 0) ~= version or syncedR == r and syncedVersion == version)
+    end
     local items = type(r.items) == "table" and r.items or {}
     local more = FM.pack and FM.pack.lines or {}
-    local changed = false
-    local function Item(key)
+    local keys = {} -- (a list: an item can be added between two pieces, which a loop of pairs does not survive)
+    for key in pairs(items) do keys[#keys + 1] = key end
+    for key in pairs(more) do
+        if not items[key] then keys[#keys + 1] = key end
+    end
+    for i, key in ipairs(keys) do
         local row = D.byKey[key]
         if not row then
             local id = ItemID(key)
@@ -267,21 +285,22 @@ local function Sync()
             changed = true
         end
         if ReadName(row) then changed = true end
+        if i % PIECE == 0 and Overtaken() then return false end
     end
-    for key in pairs(items) do Item(key) end
-    for key in pairs(more) do
-        if not items[key] then Item(key) end
-    end
+    if Overtaken(true) then return false end
     -- items gone from the data (a forgotten realm bucket, a pruned item): their rows go too
     local kept = {}
     for _, row in ipairs(D.rows) do
         if items[row.key] or more[row.key] then kept[#kept + 1] = row else D.byKey[row.key], changed = nil, true end
     end
     D.rows = kept
+    syncedR, syncedVersion = r, version
     if changed then
+        changed = false
         D.nameVersion = D.nameVersion + 1
         Bump()
     end
+    return true
 end
 
 ---------------------------------------------------------------- the pass
@@ -335,7 +354,7 @@ local Slice
 Slice = function(token, direct)
     if token ~= worker.token then return end
     -- waiting: looked at again a moment later (the rows on screen are still worked out at once, FM.DatabaseFresh)
-    if not direct and Held() then
+    if not direct and (worker.syncing or Held()) then
         FM.TimingHold(worker.timing)
         C_Timer.After(HOLD_SECONDS, function() Slice(token) end)
         return
@@ -383,6 +402,7 @@ end
 -- of an older snapshot or day again; true while it runs
 local function Ensure(now)
     Sync()
+    if worker.syncing then worker.syncing, now = nil, true end -- its rows are made: the pass they were for
     local sig = PassSig()
     if worker.sig and not now then return worker.running end
     if worker.running then
@@ -404,6 +424,26 @@ local function Ensure(now)
     return true
 end
 
+-- The same for the background (now): the rows are made in pieces first, which wait as the pass does (Held). Asked for again
+-- meanwhile they begin again; who needs the rows before they are done makes the rest at once and starts the pass (Ensure)
+local function StartInPieces()
+    if syncedR == FM.R() and syncedVersion == (FM.dataVersion or 0) or not (C_Timer and C_Timer.After) then return Ensure(true) end
+    local mine = {}
+    worker.syncing = mine
+    FM.InPieces(function()
+        for _ = 1, PIECE_TRIES do
+            if Sync(FM.PieceBreak) then return end
+        end
+    end, function()
+        if worker.syncing ~= mine then return false end
+        return Held() and HOLD_SECONDS or true
+    end, function(err)
+        if worker.syncing ~= mine then return end
+        if err then worker.syncing = nil else Ensure(true) end
+    end)
+    return true
+end
+
 -- Whether the pass has the latest snapshot and day still to read: a trade pass then notes what it reads of the items' records
 -- for it (trade/calc/Reading.lua, FRV-869)
 function FM.DatabaseNeeds()
@@ -412,7 +452,7 @@ end
 
 -- What the pass has not read yet (FM.TabWaits); the rows on screen are current either way (FM.DatabaseFresh)
 function FM.DatabaseWaits()
-    if not worker.sig or worker.sig == PassSig() then return nil end
+    if worker.syncing or not worker.sig or worker.sig == PassSig() then return nil end
     return "newer AH data"
 end
 
@@ -433,7 +473,7 @@ end
 -- the marketplace is off (FRV-253). True while it runs
 function FM.DatabaseStartPass(why)
     if FM.MarketEnabled and not FM.MarketEnabled() or not FM.AutoTrigger(why) then return false end
-    return Ensure(true)
+    return StartInPieces()
 end
 
 -- After login: the realm's data is there from PLAYER_LOGIN on; the pass waits LOGIN_DELAY seconds more, a pass a feed
@@ -453,16 +493,17 @@ function FM.DatabaseFresh(row)
     if not row.info then ReadInfo(row) end
 end
 
--- Whether the pass runs (or waits, Held): the Items footer says how far it is, the sweep of the saved data waits
+-- Whether the pass runs (or waits, Held, or its rows are being made): the Items footer says how far it is, the sweep of the
+-- saved data waits
 function FM.DatabaseBusy()
-    return worker.running
+    return worker.running or worker.syncing ~= nil
 end
 
 -- How far the pass is: rows done and all rows (the Items footer)
 function FM.DatabaseProgress()
     local done = 0
     for _, row in ipairs(D.rows) do
-        if row.sig == worker.sig then done = done + 1 end
+        if worker.sig and row.sig == worker.sig then done = done + 1 end
     end
     return done, #D.rows
 end
