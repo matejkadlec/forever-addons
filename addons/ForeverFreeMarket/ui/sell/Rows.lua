@@ -51,7 +51,8 @@ local _, FM = ...
 --     click on one setting the bar's price, and under them where the bar's price stands among them
 --   * A bag item right-clicked at the AH opens this page with its row selected, whatever page showed (FRV-733, FRV-1231)
 --   * Check price (FRV-1232): a price nobody typed that is under what the units cost you, or, without a known cost, under
---     half of the item's usual price, is posted only after a right-click and a window's Confirm (ui/sell/Ask.lua)
+--     half of the item's usual price, is posted only after a right-click and a window's Confirm (ui/sell/Ask.lua), by that click or, when
+--     the game blocks it, by the next one on the button, which reads "Post at <price>" then (FRV-1326)
 
 local type = type
 local ipairs = ipairs
@@ -101,7 +102,9 @@ end
 -- that page is asking for ({ id }); shown = what the bar last offered to post ({ id, price, duration }); movedAt = an
 -- answer changed that price or that length (moved: which), or your click made the button ask something else (moved nil); doubt = the texts of Check price while
 -- the button reads it (Post.lua, Doubt); word =
--- what the last click on a control that took none was told ({ text, at }); panel = the listings panel
+-- what the last click on a control that took none was told ({ text, at }); yes = what you said yes to in Check price's window and
+-- the button posts at your next click ({ an Offer of Post.lua, ask, blocked = the game blocked the window's own call }); askBlocked =
+-- it did this session; posting = the name of the item whose post call runs; blocked = the game blocked that call; panel = the listings panel
 local S = { selected = nil, form = nil, sentAt = nil, confirm = nil, armed = nil, note = nil, bar = nil, holdings = nil }
 FM.sellState = S -- for the tests
 

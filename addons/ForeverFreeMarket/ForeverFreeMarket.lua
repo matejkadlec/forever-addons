@@ -24,12 +24,16 @@ FM.On("PLAYER_LOGOUT", FM.PackLogout)
 -- (core/SavedLimit.lua, FRV-1174)
 FM.On("PLAYER_LOGOUT", FM.SavedLogout)
 
--- If the game ever blocks something because of this AddOn, say which function it was (once per function)
+-- If the game ever blocks something because of this AddOn, say which function it was (once per function), or what Selling was
+-- posting: the game names a post's call only "UNKNOWN()" (FRV-1326)
 local reportedBlocks = {}
 local function ReportBlocked(addon, func)
-    if addon ~= FM.ADDON_FULL_NAME or reportedBlocks[func or "?"] then return end
-    reportedBlocks[func or "?"] = true
-    FM.PrintError("Failed to call " .. tostring(func) .. ": the game blocked it.")
+    if addon ~= FM.ADDON_FULL_NAME then return end
+    local posting = FM.sellState and FM.sellState.posting
+    local text = posting and "Failed to post " .. posting .. ": the game blocked the click." or "Failed to call " .. tostring(func) .. ": the game blocked it."
+    if reportedBlocks[text] then return end
+    reportedBlocks[text] = true
+    FM.PrintError(text)
     if FM.realm then
         FM.Log("events", table.concat({ FM.Stamp(), FM.PlayerName(), "blocked", tostring(func) }, ","), FM.LIMITS.eventsMax)
     end

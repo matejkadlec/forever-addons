@@ -18,7 +18,10 @@
 --   faults, once: w.nextLate[kind] = seconds, w.nextLost[kind], w.nextSilent[kind], w.nextMute[kind], w.nextUnheard[kind],
 --                 w.nextRefuse[kind] = error code,
 --                 w.nextDrop, w.ForeignError(code), w.postNeedsConfirm (until it is set to nil),
---                 w.nextBlocked[function name] = "BLOCKED" or "FORBIDDEN" (a commodity's two calls and PlaceBid),
+--                 w.nextBlocked[function name] = "BLOCKED" or "FORBIDDEN" (a commodity's two calls, PlaceBid, the posts and
+--   their confirms); w.blockedAs = the name the event gives the call,
+--                 w.before[function name], w.after[function name] = a function that runs inside every such call, before the
+--   client has seen it or as it returns (the posts),
 --                 w.raises[function name] = "once" (true: every call, until it is nil)
 --   until undone: w.Hold(true) (the throttle stays busy), w.o.ownedPart = rows, w.notLoaded[item], w.cannotCancel[id],
 --                 w.o.forgets, w.o.needsItem[kind], w.o.listUpdates (the minutes after a full scan, FRV-1270),
@@ -662,13 +665,24 @@ local function World(env, options, strict)
     w.raises = {}
     -- w.nextBlocked[name] = "BLOCKED" or "FORBIDDEN": the client does not allow the next call of that function: its event
     -- comes while the call runs, nothing is sent and w.Calls does not have it
+    -- (w.blockedAs: the name the event gives instead, as the game's "UNKNOWN()")
     w.nextBlocked = {}
+    -- w.before[name], w.after[name]: a test's function run inside each call of that function, first and last (the posts)
+    w.before, w.after = {}, {}
+    local function Around(name, call)
+        return function(...)
+            if w.before[name] then w.before[name]() end
+            local answer = call(...)
+            if w.after[name] then w.after[name]() end
+            return answer
+        end
+    end
     local function Blocked(name)
         local how = w.nextBlocked[name]
         w.nextBlocked[name] = nil
         if not how then return false end
         Trace("(the client does not allow this " .. name .. ": " .. how .. ")")
-        Fire("ADDON_ACTION_" .. how, NAME, "C_AuctionHouse." .. name .. "()")
+        Fire("ADDON_ACTION_" .. how, NAME, w.blockedAs or "C_AuctionHouse." .. name .. "()")
         return true
     end
     local function Delay(kind)
@@ -1255,6 +1269,7 @@ local function World(env, options, strict)
     ---- posting
 
     local function Post(call, loc, duration, units, unit, bid)
+        if Blocked(call) then return end
         local s = Slot(loc)
         Called(call, s and s.id, duration, units, unit)
         -- what the call named besides: the bag slot, the starting bid, the variant in the slot (w.Calls(name)[n].post)
@@ -1311,9 +1326,10 @@ local function World(env, options, strict)
         end
         One(1)
     end
-    api.PostCommodity = function(loc, duration, units, unit) return Post("PostCommodity", loc, duration, units, unit) end
-    api.PostItem = function(loc, duration, units, bid, buyout) return Post("PostItem", loc, duration, units, buyout, bid) end
+    api.PostCommodity = Around("PostCommodity", function(loc, duration, units, unit) return Post("PostCommodity", loc, duration, units, unit) end)
+    api.PostItem = Around("PostItem", function(loc, duration, units, bid, buyout) return Post("PostItem", loc, duration, units, buyout, bid) end)
     local function ConfirmPost(call, loc, duration, units, unit, bid)
+        if Blocked(call) then return end
         local s = Slot(loc)
         Called(call, s and s.id, duration, units, unit)
         w.calls[#w.calls].post = { slot = loc and loc.slot, bid = bid, variant = s and s.variant }

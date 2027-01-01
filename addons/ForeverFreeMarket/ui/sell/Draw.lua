@@ -125,7 +125,7 @@ end
 
 local function UpdateBar()
     local bar = S.bar
-    if not (bar and bar:IsVisible()) then return FM.SellAskClose() end
+    if not (bar and bar:IsVisible()) then return FM.SellAskDrop() end
     Holdings() -- (the selected row's id follows a new reading of the bags)
     local id = S.selected
     local row = RowOf(id)

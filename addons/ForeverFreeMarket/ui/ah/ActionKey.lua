@@ -31,7 +31,9 @@ local PAGES = {
         local bar = view and view.frame.buyBar
         return bar and bar.buy
     end },
-    sell = { Button = function() return FM.SellPostButton() end, Dropped = function() FM.SellPostBlocked() end },
+    sell = { Button = function() return FM.SellPostButton() end, Dropped = function(during)
+        if not during then FM.SellPostBlocked() end -- (ui/sell/Clicks.lua sees one during its call by itself: its newest post is another)
+    end },
     auctions = { Button = function() return FM.AuctionsNextButton() end, Dropped = function() FM.AuctionsCancelDropped() end },
 }
 
@@ -83,10 +85,10 @@ function FM.AHKeyHint()
     return key and (key .. ": presses this button (Settings > Marketplace: Action key at the AH).") or nil
 end
 
--- A post or a cancel whose call was blocked never gets an answer
-local function Drop(page)
+-- A post or a cancel whose call was blocked never gets an answer. during: the game said so while the press ran
+local function Drop(page, during)
     local dropped = page and PAGES[page].Dropped
-    if dropped then dropped() end
+    if dropped then dropped(during) end
 end
 
 -- One press: the shown page's button as a click on it
@@ -102,7 +104,7 @@ local function Press()
     pressing, pressedAt, pressedPage = page, GetTime(), page
     local ok, err = pcall(click, button, "LeftButton")
     pressing = nil
-    if off then Drop(page) end -- blocked during the call
+    if off then Drop(page, true) end -- blocked during the call
     if not ok and geterrorhandler then geterrorhandler()(err) end
 end
 

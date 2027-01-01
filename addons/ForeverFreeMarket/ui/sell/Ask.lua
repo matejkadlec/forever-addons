@@ -5,7 +5,10 @@ local _, FM = ...
 -- (what the files of ui/sell/ share: the first of these, Rows.lua)
 --   * a window of the AddOn's own, never one of Blizzard's shared popups (StaticPopup), as ui/ShareAsk.lua
 --   * Confirm posts from its own click (the post calls need a real one) exactly what the window shows; the AH's own question,
---     when it has one, is the bar's Confirm as after Post
+--     when it has one, is the bar's Confirm as after Post. The call comes first: the window closes and the bar is drawn after
+--     it. In game the call was blocked while they came before it (FRV-1326)
+--   * should the game block it all the same, your yes goes to the bar: its button reads "Post at <price>" and a click on it
+--     posts exactly that, once (Clicks.lua, Agree). Until /reload Confirm does so without trying its own call again
 --   * no key confirms; Back and Esc close it. It reads Esc itself: the game's own list of windows (UISpecialFrames) closes the
 --     Auction House and the bags with it
 --   * it closes by itself, and nothing is posted, as soon as anything it shows is not so any more: another row, price, length,
@@ -13,14 +16,13 @@ local _, FM = ...
 --     While the AH is busy it stays and Confirm is grey
 
 local CreateFrame = CreateFrame
-local ipairs = ipairs
 local type = type
 local math_ceil = math.ceil
 local string_format = string.format
 
 local SP = FM.SellParts
-local S, Held, Stack, Location, Holds, Hours, QualityName = SP.S, SP.Held, SP.Stack, SP.Location, SP.Holds, SP.Hours, SP.QualityName
-local Kind, TakesBid = SP.Kind, SP.TakesBid
+local S, Held, Location, Holds, Hours, QualityName = SP.S, SP.Held, SP.Location, SP.Holds, SP.Hours, SP.QualityName
+local Offer, SameOffer, Agree = SP.Offer, SP.SameOffer, SP.Agree
 local PostState, UpdateBar, BUSY, SendPost, Clicked, Word = SP.PostState, SP.UpdateBar, SP.BUSY, SP.SendPost, SP.Clicked, SP.Word
 
 local NAME = "ForeverMarketSellAsk"
@@ -29,32 +31,24 @@ local PAD = 18
 local BUTTON_W, BUTTON_H = 120, 24
 
 local window
-local asked -- what the window shows: { id, key, units, price, duration, bid, bag, slot, link, text }; nil while it is closed
+local asked -- what the window shows: an Offer (Post.lua) with its text and ask, the doubt's words; nil while it is closed
 
 -- What a right-click now would ask, nil without a row or its stack
 local function Question(doubt)
-    local form, held = S.form, Held(S.selected)
-    local stack = held and Stack(held)
-    if not (form and stack and form.id == held.id) then return nil end
-    local bid = TakesBid(Kind(held.key, Location(held.id))) and form.bid or nil
-    return { id = held.id, key = held.key, units = form.units, price = form.price, duration = form.duration, bid = bid,
-        bag = stack.bag, slot = stack.slot, link = held.variants and form.link or nil,
-        text = string_format("%s x %s at %s each%s for %s.\n%s", FM.FormatCount(form.units), QualityName(held.key, held.name),
-            FM.FormatMoney(form.price), bid and (", bids from " .. FM.FormatMoney(bid)) or "", Hours(form.duration),
-            doubt.ask) }
+    local offer = Offer()
+    if not offer then return nil end
+    offer.ask = doubt.ask
+    offer.text = string_format("%s x %s at %s each%s for %s.\n%s", FM.FormatCount(offer.units), QualityName(offer.key, Held(offer.id).name),
+        FM.FormatMoney(offer.price), offer.bid and (", bids from " .. FM.FormatMoney(offer.bid)) or "", Hours(offer.duration), doubt.ask)
+    return offer
 end
-
-local FIELDS = { "id", "units", "price", "duration", "bid", "bag", "slot", "link" }
 
 -- Whether all the window shows is still so: "yes", "busy" (it is, and the AH takes nothing this moment) or nil
 local function Still(kind, why, doubt)
     local busy = kind == "off" and why == BUSY
     if not busy and kind ~= "check" then return nil end
     local now = Question(doubt or { ask = "" })
-    if not now or S.confirm then return nil end
-    for _, field in ipairs(FIELDS) do
-        if now[field] ~= asked[field] then return nil end
-    end
+    if S.confirm or not SameOffer(now, asked) then return nil end
     if not Holds(Location(asked.id), asked.key, nil, asked.link, asked.bag, asked.slot) then return nil end
     if busy then return "busy" end
     return now.text == asked.text and "yes" or nil -- (what they cost you)
@@ -63,6 +57,12 @@ end
 function FM.SellAskClose()
     asked = nil
     if window then window:Hide() end
+end
+
+-- The page is left or a fight starts: what you said yes to is not posted later either
+function FM.SellAskDrop()
+    S.yes = nil
+    FM.SellAskClose()
 end
 
 -- The bar was drawn (Draw.lua) with this state of its button
@@ -76,14 +76,18 @@ end
 local function Confirm()
     if not asked then return end
     Clicked()
-    UpdateBar() -- (your bags and the price as they are now: it closes the window when they are not what it shows)
+    -- your bags and the price as they are now, only read: nothing is drawn, hidden or switched before the call (FRV-1326)
     local kind, _, why, _, doubt = PostState()
-    local still = asked and Still(kind, why, doubt)
+    local yes, still = asked, Still(kind, why, doubt)
+    if still == "yes" and not S.askBlocked then
+        S.word = nil
+        SendPost(yes)
+        return FM.SellAskClose()
+    end
     if still == "busy" then return Word(FM.AH_BUSY_CLICK) end
     FM.SellAskClose()
     if not still then return Word("Not posted: what the window showed has changed.") end
-    S.word = nil
-    SendPost()
+    Agree(yes)
 end
 
 local function Create()
@@ -147,7 +151,7 @@ local function AskOpen()
     UpdateBar()
 end
 
-FM.On("PLAYER_REGEN_DISABLED", FM.SellAskClose) -- (InCombatLockdown is not true yet)
+FM.On("PLAYER_REGEN_DISABLED", FM.SellAskDrop) -- (InCombatLockdown is not true yet)
 
 -- The window's frame, nil until it was up (the tests)
 function FM.SellAskFrame()

@@ -14,7 +14,7 @@ local RED, ORANGE, PAGE_WAIT, Page, Shows, S, Name = SP.RED, SP.ORANGE, SP.PAGE_
 local IdOf, Held, Stack, Location, Kind, AskedSince, FreshAge = SP.IdOf, SP.Held, SP.Stack, SP.Location, SP.Kind, SP.AskedSince, SP.FreshAge
 local Hours, RowOf, Holds, MaxUnits, TakesBid, StartCheck, Note = SP.Hours, SP.RowOf, SP.Holds, SP.MaxUnits, SP.TakesBid, SP.StartCheck, SP.Note
 local ConfirmStillHolds, PostState, PriceUnder, UpdateBar = SP.ConfirmStillHolds, SP.PostState, SP.PriceUnder, SP.UpdateBar
-local BUSY, Turn = SP.BUSY, SP.Turn
+local BUSY, Turn, YesTexts = SP.BUSY, SP.Turn, SP.YesTexts
 
 -- Why the click that just came did nothing: the bar says it before anything else, for a moment. color: orange without one
 local function Word(text, color)
@@ -62,7 +62,7 @@ local function Choose(id, keepNote)
     if S.selected == id then return end
     S.selected = id
     local waited = S.confirm
-    S.form, S.armed, S.confirm, S.await, S.shown, S.movedAt, S.check, S.word = nil, nil, nil, nil, nil, nil, nil, nil
+    S.form, S.armed, S.confirm, S.await, S.shown, S.movedAt, S.check, S.word, S.yes = nil, nil, nil, nil, nil, nil, nil, nil, nil
     if keepNote then return end
     Note(waited and "The post of " .. waited.name .. " waited for Confirm: it was not made." or nil, ORANGE)
 end
@@ -177,14 +177,31 @@ local function SelectNext(id)
             break
         end
     end
-    S.selected, S.form, S.armed, S.await, S.shown, S.movedAt, S.check = nextID, nil, nil, nil, nil, nil, nil
+    S.selected, S.form, S.armed, S.await, S.shown, S.movedAt, S.check, S.yes = nextID, nil, nil, nil, nil, nil, nil, nil
     if S.selected and not FreshAge(S.selected) then Check(S.selected) end
+end
+
+-- Your yes in the window of Check price (ui/sell/Ask.lua) is the bar's from now on: its button posts exactly that, once
+-- (FRV-1326). blocked: the game did not let the window's own click post it
+local function Agree(yes, blocked)
+    yes.blocked = blocked
+    S.yes, S.armed = yes, nil
+    Turn() -- (a double click on Confirm does not post it)
+    local _, line = YesTexts(yes)
+    Word(line)
 end
 
 -- The client did not take the call of a post (scan/AHClicks.lua): nothing was asked, its row can be posted again at once
 local function NotTaken(post)
     FM.SellNotTaken(post)
     S.sentAt = nil
+    if S.selected == post.id and S.form and S.form.id == post.id then
+        S.form.units = post.units -- (the bar had taken them off as on their way)
+        if post.yes then
+            S.yes, post.yes.blocked = post.yes, nil
+            Turn()
+        end
+    end
     if FM.RefreshTable then FM.RefreshTable() end
     UpdateBar()
 end
@@ -222,7 +239,24 @@ local function HideBlizzardWarning()
     end
 end
 
--- Posts what the bar holds: from the click on Post, or on Confirm of the window that asks about its price (ui/sell/Ask.lua)
+-- The game blocks a call it does not count as a click's, with an event inside the call; the call then returns as if nothing
+-- was wrong (docs/forever-api-notes.md). S.posting: the name of the item whose call runs
+local function OnBlocked(addon)
+    if addon == FM.ADDON_FULL_NAME and S.posting then S.blocked = true end
+end
+FM.On("ADDON_ACTION_BLOCKED", OnBlocked)
+FM.On("ADDON_ACTION_FORBIDDEN", OnBlocked)
+
+-- Whether the game blocked the call of a post that just ran. One the client sent or kept is out, whatever else was blocked
+-- meanwhile: it must not be offered again
+local function WasBlocked(mark)
+    local blocked = S.blocked
+    S.blocked = nil
+    return blocked and not (FM.AHEventSince(mark, "s") or FM.AHEventSince(mark, "q")) or false
+end
+
+-- Posts what the bar holds: from the click on Post, or on Confirm of the window that asks about its price (ui/sell/Ask.lua:
+-- yes = what it shows)
 local SendPost
 
 -- The button's click (a hardware event: PostCommodity / PostItem and their confirms are HasRestrictions)
@@ -252,9 +286,16 @@ local function PostClicked()
         local c = S.confirm
         local fn = c.kind == "c" and ah.ConfirmPostCommodity or ah.ConfirmPostItem
         local mark, readings = FM.AHTrafficMark(), FM.ClickReadings(c.key, c.link)
-        S.posting = true
+        S.posting, S.blocked = c.name, nil
         local ok, err = pcall(fn, unpack(c.args, 1, c.n))
         S.posting = nil
+        if WasBlocked(mark) then
+            FM.LogClick("p", c.key, nil, false, readings)
+            S.confirm, S.yes = nil, c.yes
+            Note("Failed to post " .. c.name .. ": the game blocked the click.", RED)
+            UpdateBar()
+            return
+        end
         if not ok then
             S.confirm = nil
             Note("Failed to confirm the post: " .. tostring(err), RED)
@@ -269,7 +310,9 @@ local function PostClicked()
 end
 FM.SellPostClicked = PostClicked -- for the tests
 
-function SendPost()
+-- Nothing is drawn, shown, hidden or switched on or off before the call: the game did not take Confirm's click for one while
+-- its window closed first (FRV-1326)
+function SendPost(yes)
     local id, ah = S.selected, C_AuctionHouse
     local held, form = Held(id), S.form
     local key, loc = held.key, Location(id)
@@ -305,9 +348,19 @@ function SendPost()
     end
     S.armed = nil
     local mark, readings = FM.AHTrafficMark(), FM.ClickReadings(key, variantLink)
-    S.posting = true -- the warning event may come during the call itself
+    S.posting, S.blocked = name, nil -- the warning event may come during the call itself
     local ok, needs = pcall(fn, unpack(args, 1, n))
     S.posting = nil
+    if WasBlocked(mark) then
+        FM.LogClick("p", key, nil, false, readings)
+        if yes then
+            S.askBlocked = true -- until /reload Confirm hands its yes to the bar without this call
+            return Agree(yes, true)
+        end
+        Note("Failed to post " .. name .. ": the game blocked the click.", RED)
+        UpdateBar()
+        return
+    end
     if not ok then
         Note("Failed to post " .. name .. ": " .. tostring(needs), RED)
         UpdateBar()
@@ -315,7 +368,8 @@ function SendPost()
     end
     local post = { id = id, key = key, bonus = held.variants and held.bonus or nil, name = name, link = variantLink,
         bag = stack.bag, slot = stack.slot, kind = itemKind, args = args, n = n, units = units, price = form.price,
-        duration = form.duration, hours = Hours(form.duration), bid = bid }
+        duration = form.duration, hours = Hours(form.duration), bid = bid, yes = yes or S.yes }
+    S.yes = nil -- (it was for one post)
     if not needs then return Sent(post, mark, readings) end
     S.confirm = post -- the next click confirms it; Blizzard's popup for it is hidden when it comes
     Turn() -- (a double click does not confirm it)
@@ -328,7 +382,7 @@ function FM.SellPostButton()
     return S.bar and S.bar.post
 end
 
--- The game blocked the call of the post that just went: nothing of it did, and its row is the bar's again
+-- The game named the call of the post that just went only after it: nothing of it did, and its row is the bar's again
 function FM.SellPostBlocked()
     local p = FM.SellNotSent()
     if not p then return end
@@ -339,4 +393,4 @@ function FM.SellPostBlocked()
 end
 
 -- Handed on to the files after this one
-SP.Check, SP.PostClicked, SP.HideBlizzardWarning, SP.SendPost, SP.Clicked, SP.Word = Check, PostClicked, HideBlizzardWarning, SendPost, Clicked, Word
+SP.Check, SP.PostClicked, SP.HideBlizzardWarning, SP.SendPost, SP.Clicked, SP.Word, SP.Agree = Check, PostClicked, HideBlizzardWarning, SendPost, Clicked, Word, Agree

@@ -13,6 +13,7 @@
 
 local H = require("harness")
 local AH = require("test_ah")
+local UI = require("ui_stubs")
 local Sc = require("ah_scene")
 
 local LEATHER, LINEN, SACK, GLOVES = 2318, 2589, 4499, 9401
@@ -251,10 +252,46 @@ H.test("selling, sent posts: a call the game blocked gives the row back at once"
     w.nextMute.post = true
     w.Post()
     w.FM.SellPostBlocked()
-    H.same({ w.Selected(), w.Note() }, { tostring(LEATHER), "Failed to post Light Leather: the game blocked the call." }, "blocked: that is known")
+    H.same({ w.Selected(), w.Note() }, { tostring(LEATHER), "Failed to post Light Leather: the game blocked the click." }, "blocked: that is known")
     w.Until(function() return Sc.Sell(w).enabled end, 5) -- (the next row's search is under way)
     w.Post()
     w.Run(2)
     H.same({ #w.server.posted, w.Note() }, { 1, "Posted 20 Light Leather at 2s 4c for 24h." }, "the next click posts")
+    Clean(w)
+end)
+
+H.test("selling, sent posts: a post the game blocks from Post or the action key leaves the one before it on its way (FRV-1326)", function()
+    for _, by in ipairs({ "click", "key" }) do
+        local w = World({ { LEATHER, 20 }, { SACK, 1 } })
+        w.Select(SACK) -- (both prices are fresh: the second post follows while the first is on its way)
+        w.Select(LEATHER)
+        w.nextLate.post = 25
+        w.Post()
+        assert(w.Until(function() return Sc.Sell(w).enabled end, 20), "Post is on for the next row: " .. w.Note())
+        H.same({ w.Selected(), w.FM.SellOnWay(tostring(LEATHER)) }, { tostring(SACK), 20 }, "(the first is on its way)")
+        w.nextBlocked.PostItem = "BLOCKED"
+        if by == "click" then
+            w.Post()
+        else
+            w.inClick = true -- (a key press is a hardware event, as a click is)
+            UI.Fire(w.env.ForeverMarketActionKeyButton, "OnClick", "LeftButton", true)
+            w.inClick = nil
+        end
+        H.same({ w.nextBlocked.PostItem, w.Selected(), w.FM.SellOnWay(tostring(LEATHER)), w.FM.SellOnWay(tostring(SACK)) },
+            { nil, tostring(SACK), 20, 0 }, by .. ": only the blocked one did not go")
+        H.eq(w.Note():find(": the game blocked the click.", 1, true) ~= nil, true, by .. ": " .. w.Note())
+        w.Until(function() return #w.server.posted == 1 end, 30)
+        H.eq(#w.server.posted, 1, by .. ": the first is posted")
+        Clean(w)
+    end
+end)
+
+H.test("selling, sent posts: part of a stack the client did not take keeps its units for the next click (FRV-1326)", function()
+    local w = World({ { LEATHER, 20 }, { SACK, 1 } })
+    w.Units(15)
+    w.nextMute.post = true
+    w.Post()
+    w.Run(0.1)
+    H.eq(w.FM.sellState.form.units, 15, "not the 5 that would be left")
     Clean(w)
 end)

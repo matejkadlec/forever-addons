@@ -223,7 +223,7 @@ function FM.SellCreateBar(f, geo)
         end
         GameTooltip:Show()
     end, function() return S.doubt and "hover" or "shift" end) -- (why it does not post shows without Shift)
-    bar:HookScript("OnHide", FM.SellAskClose)
+    bar:HookScript("OnHide", FM.SellAskDrop)
     bar:Hide()
     S.bar = bar
     return bar

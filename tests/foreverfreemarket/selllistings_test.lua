@@ -18,6 +18,8 @@
 --   * FRV-1232: a price the AddOn filled in, or a click on a listing set, that is under what the units cost you is not posted
 --     by a click or the action key: the button reads "Check price". A typed price brings Post back. A right-click asks in a
 --     window of its own; its Confirm posts exactly what it shows, and it closes, nothing posted, when any of that changes.
+--   * FRV-1326: Confirm calls before anything is hidden, shown or switched. A call the game blocks posts nothing and hands the
+--     yes to the bar: "Post at <price>" posts exactly that by one click; any change of it asks again, and it is for one post
 --     Without a known cost: a price under half of the usual one. The setting off: as before
 -- How it looks and whether the client's hook taints nothing is the in-game test's job.
 
@@ -1007,6 +1009,177 @@ end)
 H.test("Check price: the 5% cut alone makes the loss: told as that (FRV-1232)", function()
     local w = Loss({ cost = 33000 })
     H.same({ w.Button(), w.Line() }, { "Check price", "After the 5% cut under what it cost you (3g 30s 0c each)." })
+end)
+
+---------------------------------------------------------------- Confirm's click and a call the game blocks (FRV-1326)
+
+local AT = "Post at 1g 49s 99c" -- (set from WOOLIES below)
+
+-- Loss with the window open; w.Block(): the game blocks the next post and names it as it does in game
+local function Asked(o)
+    local w, FM, row = Loss(o)
+    AT = "Post at " .. Plain(FM.FormatMoney(WOOLIES - 1))
+    w.post = { { id = BAG, units = 1, price = WOOLIES - 1 } }
+    w.ah.blockedAs = "UNKNOWN()"
+    function w.Block() w.ah.nextBlocked.PostItem = "BLOCKED" end
+    function w.Said(text)
+        local n = 0
+        for _, line in ipairs(w.env.printed) do if Plain(line):find(text, 1, true) then n = n + 1 end end
+        return n
+    end
+    w.Right()
+    H.eq(w.Asks(), true, "(the window is open)")
+    return w, FM, row
+end
+
+-- ... whose Confirm the game blocked; the bar's button is ready
+local function Refused(o)
+    local w, FM = Asked(o)
+    w.Block()
+    w.Confirm()
+    w.ah.Run(0.6)
+    H.same({ #w.Posted(), w.Asks(), w.Button() }, { 0, false, AT }, "(blocked: the bar has it)")
+    return w, FM
+end
+
+H.test("Confirm: nothing is hidden, shown or switched between the click and the call (FRV-1326)", function()
+    local w, FM = Asked()
+    local bar, f = FM.sellState.bar, FM.SellAskFrame()
+    local touched, before = {}, nil
+    for name, frame in pairs({ window = f, confirm = f.confirm, back = f.back, bar = bar, post = bar.post, units = bar.units, length = bar.length }) do
+        for _, method in ipairs({ "Hide", "Show", "SetShown", "SetEnabled", "Enable", "Disable", "SetText" }) do
+            local call = frame[method]
+            if type(call) == "function" then
+                frame[method] = function(...)
+                    touched[#touched + 1] = name .. ":" .. method
+                    return call(...)
+                end
+            end
+        end
+    end
+    w.ah.before.PostItem = function() before = before or table.concat(touched, " ") end
+    H.eq(w.Confirm(), "clicked")
+    H.eq(before, "", "before the call")
+    H.eq(table.concat(touched, " "):find("window:Hide", 1, true) ~= nil, true, "after it the window closes")
+    H.same({ w.Posted(), w.Asks(), w.ah.outside[1] }, { w.post, false, nil }, "one post, from the click")
+end)
+
+H.test("Confirm blocked: nothing counts as posted, one click on \"Post at\" posts what the window showed (FRV-1326)", function()
+    local w, FM = Asked()
+    w.Block()
+    w.Confirm()
+    H.same({ #w.Posted(), FM.SellSending(), w.Asks(), w.Selected() }, { 0, false, false, B }, "nothing sent, the row stays")
+    H.same({ w.Button(), w.Line() }, { AT .. " (off)", "The game blocked that click: click " .. AT .. "." }, "said, no click for a moment")
+    w.Post()
+    H.eq(#w.Posted(), 0, "a double click posts nothing")
+    H.same({ w.Said("the game blocked the click."), w.Said("UNKNOWN") }, { 1, 0 }, "the chat names the item, not the call")
+    w.ah.Run(4)
+    H.same({ w.Button(), w.Line() }, { AT, "The game blocked that click: click " .. AT .. "." }, "the line stays")
+    w.Post()
+    H.same(w.Posted(), w.post, "posted as shown")
+    w.ah.Run(3)
+    H.same({ #w.ah.server.posted, FM.sellState.yes }, { 1, nil }, "once")
+end)
+
+H.test("Confirm blocked once: until /reload it hands over without the call; the yes is for one post (FRV-1326)", function()
+    local w, FM = Refused()
+    FM.SellSelect(C)
+    w.Wait(2.5)
+    w.Take()
+    H.eq(w.Button(), "Check price", "(another row dropped it)")
+    w.Right()
+    w.Block() -- (stays unused: no call is tried)
+    w.Confirm()
+    H.same({ w.ah.nextBlocked.PostItem, w.Line() }, { "BLOCKED", "Now click " .. AT .. "." }, "no call")
+    w.ah.nextBlocked.PostItem = nil
+    w.ah.Give(BAG, 1) -- a second bag: the form keeps its one unit
+    w.ah.Fire("BAG_UPDATE_DELAYED")
+    w.ah.Run(0.6)
+    w.Post()
+    H.same(w.Posted(), w.post, "the click posts it")
+    w.ah.Run(3)
+    FM.SellSelect(B)
+    w.Wait(2.5)
+    w.Click(1)
+    H.eq(w.Button(), "Check price", "the next one is asked about again")
+end)
+
+H.test("Confirm blocked: any change of the post brings Check price back, and no old yes returns (FRV-1326)", function()
+    local function Price(w, price) w.FM.sellState.form.price = price w.FM.SellUpdateBar() end
+    local changes = {
+        { "the price", function(w) Price(w, WOOLIES - 2) end, function(w) Price(w, WOOLIES - 1) end },
+        { "the length", function(w) w.was = w.FM.sellState.form.duration w.FM.sellState.form.duration, w.FM.sellState.form.lengthSet = w.was == 3 and 2 or 3, true w.FM.SellUpdateBar() end,
+            function(w) w.FM.sellState.form.duration = w.was w.FM.SellUpdateBar() end },
+        { "the cost", function(w) w.cost = 90000 w.FM.SellUpdateBar() end, function(w) w.cost = 102000 w.FM.SellUpdateBar() end },
+        { "a fight", function(w) w.ah.Fire("PLAYER_REGEN_DISABLED") w.FM.SellUpdateBar() end },
+        { "another page", function(w) w.LeaveOurs() w.Open() end },
+    }
+    for _, change in ipairs(changes) do
+        local w = Refused()
+        change[2](w)
+        H.eq(w.Button(), "Check price", change[1])
+        if change[3] then
+            change[3](w)
+            H.eq(w.Button(), "Check price", change[1] .. ", and back")
+        end
+        w.Post()
+        H.eq(#w.Posted(), 0, change[1] .. ": a click posts nothing")
+    end
+    -- the number of units
+    local w, FM = Loss()
+    w.ah.blockedAs = "UNKNOWN()"
+    w.ah.Give(BAG, 1)
+    w.ah.Fire("BAG_UPDATE_DELAYED")
+    w.Wait(1)
+    w.TypedUnits(2)
+    w.Right()
+    w.ah.nextBlocked.PostItem = "FORBIDDEN"
+    w.Confirm()
+    w.ah.Run(0.6)
+    H.eq(w.Button(), AT, "two units, forbidden: as blocked")
+    w.TypedUnits(1)
+    H.eq(w.Button(), "Check price", "one unit")
+    w.TypedUnits(2)
+    H.eq(w.Button(), "Check price", "two again")
+    H.eq(FM.sellState.yes, nil)
+    -- a price typed is yours: Post as before
+    w = Refused()
+    w.Typed(60000)
+    w.Leave()
+    H.eq(w.Button(), "Post", "a typed price")
+end)
+
+H.test("Confirm: a call the client did not take leaves the yes with the bar, so \"click again\" is true (FRV-1326)", function()
+    local w = Asked()
+    w.ah.nextMute.post = true
+    w.Confirm()
+    w.ah.Run(0.6)
+    H.same({ w.Line(), w.Button() }, { "The AH did not take the click: click again.", AT }, "said, and the button posts it")
+    w.Post()
+    w.ah.Run(3)
+    H.eq(#w.ah.server.posted, 1, "the next click did")
+end)
+
+H.test("a post the client sent counts as sent, whatever the game blocks during its call (FRV-1326)", function()
+    local w, FM = Asked()
+    w.ah.after.PostItem = function() w.ah.Fire("ADDON_ACTION_BLOCKED", "ForeverFreeMarket", "UNKNOWN()") end
+    w.Confirm()
+    H.same({ #w.Posted(), FM.SellSending(), FM.sellState.yes }, { 1, true, nil }, "on its way, nothing to post again")
+end)
+
+H.test("the AH's own Confirm blocked: the yes is back at the bar, nothing counts as posted (FRV-1326)", function()
+    local w, FM = Asked()
+    w.ah.postNeedsConfirm = true
+    w.Confirm()
+    w.ah.Run(0.6)
+    H.eq(w.Button(), "Confirm", "(the AH asks)")
+    w.ah.nextBlocked.ConfirmPostItem = "BLOCKED"
+    w.Post()
+    H.same({ FM.SellSending(), w.Button(), w.Line():find("the game blocked the click.", 1, true) ~= nil }, { false, AT, true }, "said")
+    w.ah.postNeedsConfirm = nil
+    w.Post()
+    w.ah.Run(3)
+    H.eq(#w.ah.server.posted, 1, "the next click posts")
 end)
 
 ---------------------------------------------------------------- the starting bid (FRV-810)
