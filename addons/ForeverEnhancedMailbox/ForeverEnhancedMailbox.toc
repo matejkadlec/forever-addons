@@ -4,10 +4,11 @@
 ## Category: Jim's Forever AddOns
 ## IconTexture: Interface\Icons\INV_Letter_15
 ## Author: Matej Kadlec (https://github.com/matejkadlec)
-## Version: 1.7.2
+## Version: 1.8.0
 ## X-License: All Rights Reserved
 ## X-Repository: https://github.com/matejkadlec/forever-addons
 ## X-Curse-Project-ID: 1878691
+## OptionalDeps: ForeverFreeMarket
 ## SavedVariables: ForeverEnhancedMailboxSettings, ForeverEnhancedMailboxDB, JimsForeverAddOnsDB
 
 JimsForeverAddOns.lua
@@ -17,6 +18,7 @@ Core.lua
 CoreSelection.lua
 CoreRun.lua
 CoreInbox.lua
+CorePick.lua
 RecipientList.lua
 SettingsList.lua
 ForeverEnhancedMailbox.lua
@@ -25,6 +27,8 @@ Collect.lua
 Letters.lua
 Commands.lua
 MailButton.lua
+Picks.lua
+PickButton.lua
 Selection.lua
 RowColors.lua
 Recipients.lua

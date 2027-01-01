@@ -5,7 +5,8 @@ local _, ns = ...
 -- they take from; a stop sign while a collection runs), the line in an inbox row's tooltip that names the modified
 -- click taking the whole mail, and the hooks that stop a collection when the inbox hides or Open All starts (the
 -- selection's checkboxes are in Selection.lua, the row colors in RowColors.lua, the recipient list on Send Mail in
--- Recipients.lua). A right-click on the arrow starts the run picked in the settings (FRV-593). Nothing is written onto
+-- Recipients.lua, the "#" button left of Open All in PickButton.lua). A right-click on the arrow starts the run picked in the settings (FRV-593).
+-- Nothing is written onto
 -- Blizzard's frames: the arrow is the AddOn's own child of Open All, the rest are hooksecurefunc and HookScript.
 
 local L = ns.L
@@ -47,7 +48,8 @@ local STOP_LINES = {
     gold = L.ARROW_STOP_GOLD,
     items = L.ARROW_STOP_ITEMS,
     all = L.ARROW_STOP_ALL,
-    selected = L.ARROW_STOP_SELECTED
+    selected = L.ARROW_STOP_SELECTED,
+    pick = L.ARROW_STOP_PICK
 }
 
 -- What the arrow's tooltip says a right-click does, per setting (nothing for the default)
@@ -219,8 +221,9 @@ function ns.ShowMenu(owner)
 end
 
 -- Show or hide the arrow and set its look: hidden while the AddOn is off, a stop sign while a run goes or empty
--- letters are being deleted, greyed while Blizzard's Open All runs
+-- letters are being deleted, greyed while Blizzard's Open All runs. The "#" button goes along (PickButton.lua)
 function ns.RefreshButton()
+    ns.RefreshPickButton()
     if not arrow then
         return
     end
@@ -320,6 +323,7 @@ function ns.HookMailFrame()
     end
     hooked = true
     arrow = CreateArrow()
+    ns.HookPickButton()
     if type(InboxFrameItem_OnEnter) == "function" then
         hooksecurefunc("InboxFrameItem_OnEnter", OnInboxItemEnter)
     end

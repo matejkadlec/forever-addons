@@ -60,7 +60,8 @@ end
 local DEFAULTS = { enabled = true, keepFree = 5, stacks = true, refresh = true, autoItems = true, autoGold = true,
     hint = true, rowColors = true, rowColorsExpiring = false, expireDays = 3, recipients = true, recipientsAlts = true,
     recentCount = 5, goldSubject = true, kinds = { sold = true, won = true, expired = true, cancelled = true,
-        outbid = true, other = true }, rightClick = "none", endSound = false, selectBoxes = true, deleteLetters = false }
+        outbid = true, other = true }, rightClick = "none", endSound = false, selectBoxes = true, deleteLetters = false,
+    pickButton = true }
 
 -- A set as saved, without the characters' own ones
 local function Saved(set)
@@ -78,9 +79,9 @@ end)
 H.test("the settings of an earlier version load unchanged (FRV-583)", function()
     local saved = P.Copy(DEFAULTS)
     saved.keepFree, saved.stacks, saved.expireDays, saved.recentCount, saved.kinds.won = 0, false, 12, 9, false
-    saved.rightClick, saved.endSound, saved.selectBoxes, saved.deleteLetters = nil, nil, nil, nil
+    saved.rightClick, saved.endSound, saved.selectBoxes, saved.deleteLetters, saved.pickButton = nil, nil, nil, nil, nil
     local ns = Login(P.Copy(saved))
-    saved.rightClick, saved.endSound, saved.selectBoxes, saved.deleteLetters = "none", false, true, false
+    saved.rightClick, saved.endSound, saved.selectBoxes, saved.deleteLetters, saved.pickButton = "none", false, true, false, true
     H.same(ns.GetDB(), saved, "as saved, the new settings at their defaults")
 end)
 
@@ -161,7 +162,8 @@ H.test("the wording of the page (FRV-583, FRV-593)", function()
         hint = "Show the click hints in mail tooltips",
         selectBoxes = "Show the selection boxes on the mail rows",
         endSound = "Play a sound when a collection ends",
-        deleteLetters = "Automatically delete empty letters"
+        deleteLetters = "Automatically delete empty letters",
+        pickButton = "Show the pick button"
     }) do
         H.eq(Control(path).Text:GetText(), label, path)
     end

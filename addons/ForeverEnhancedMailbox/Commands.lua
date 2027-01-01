@@ -7,6 +7,7 @@ local S = ns.shared
 
 local print = print
 local ipairs = ipairs
+local tonumber = tonumber
 local tostring = tostring
 local select = select
 local string_format = string.format
@@ -37,6 +38,7 @@ local function PrintHelp()
         { " items", L.HELP_ITEMS },
         { " all", L.HELP_ALL },
         { " selected", L.HELP_SELECTED },
+        { " pick <n>", L.HELP_PICK },
         { " clear", L.HELP_CLEAR },
         { " stop", L.HELP_STOP },
         { " options", L.HELP_OPTIONS },
@@ -162,10 +164,11 @@ local function PrintDebug()
             pending, ns.FreeSlots(), db.keepFree, S.run and S.run.mode or "nothing", tostring(db.hint),
             ShowValue(GetModifiedClick and GetModifiedClick("MAILAUTOLOOTTOGGLE"))),
         string_format("options (%s): top up stacks %s, wait for the next mails %s; when the mailbox opens: items %s, "
-            .. "gold %s; delete empty letters %s; selection boxes %s, right-click %s, end sound %s",
+            .. "gold %s; delete empty letters %s; selection boxes %s, right-click %s, end sound %s, pick button %s (%s)",
             db == ns.settings.saved and "All characters" or "the character's own", OnOffText(db.stacks),
             OnOffText(db.refresh), OnOffText(db.autoItems), OnOffText(db.autoGold), OnOffText(db.deleteLetters),
-            OnOffText(db.selectBoxes), db.rightClick, OnOffText(db.endSound)),
+            OnOffText(db.selectBoxes), db.rightClick, OnOffText(db.endSound),
+            OnOffText(db.pickButton), ns.PicksBlocked() or "picks there"),
         "bags: " .. BagsText(),
         ns.RecipientDebug and ns.RecipientDebug() or "recipients: missing",
         "mail types: " .. KindsText(),
@@ -238,6 +241,16 @@ end
 
 local function CollectSelected()
     ns.Start("selected")
+end
+
+-- /fem pick <n>: the items the pick of that number on Free Market's Picks tab needs, /fem pick all: those of every pick
+local function CollectPick(value)
+    local rank = value:match("^%d+$") and tonumber(value)
+    if not rank and value ~= "all" then
+        ns.PrintError(string_format(L.ERROR_INVALID_VALUE, value, "pick", L.ERROR_PICK_RANGE))
+        return
+    end
+    ns.StartPick(rank or nil)
 end
 
 -- /fem clear: the selection emptied
@@ -331,6 +344,7 @@ local SUBCOMMANDS = {
     ["items"] = { handler = CollectItems, args = 0 },
     ["all"] = { handler = CollectAll, args = 0 },
     ["selected"] = { handler = CollectSelected, args = 0 },
+    ["pick"] = { handler = CollectPick, args = 1 },
     ["clear"] = { handler = ClearCommand, args = 0 },
     ["stop"] = { handler = StopCommand, args = 0 },
     ["keep"] = { handler = KeepCommand, args = 1 },

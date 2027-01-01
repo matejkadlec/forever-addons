@@ -373,6 +373,7 @@ local function BuildGeneral(tab)
     Check(collecting, "autoGold")
     Check(collecting, "deleteLetters")
     ChoiceRow(collecting, "rightClick")
+    Check(collecting, "pickButton")
     Check(collecting, "endSound")
     EndCard(collecting)
 

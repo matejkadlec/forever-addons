@@ -91,8 +91,9 @@ function ns.ReadMail(index, headersOnly)
     return mail
 end
 
--- Every mail the inbox shows, and how many the server holds in all (headersOnly: as ns.ReadMail)
-function ns.ReadInbox(headersOnly)
+-- Every mail the inbox shows, and how many the server holds in all (headersOnly: as ns.ReadMail). pick: what a run of mode
+-- "pick" is for, its items get the keys it goes by (Picks.lua)
+function ns.ReadInbox(headersOnly, pick)
     local shown, total = GetInboxNumItems()
     shown = Num(shown) or 0
     total = Num(total) or shown
@@ -100,7 +101,11 @@ function ns.ReadInbox(headersOnly)
     for index = 1, shown do
         mails[index] = ns.ReadMail(index, headersOnly)
     end
-    return ns.AddPlaces({ shown = shown, total = total, mails = mails })
+    local snapshot = ns.AddPlaces({ shown = shown, total = total, mails = mails })
+    if pick then
+        ns.KeyItems(snapshot, pick)
+    end
+    return snapshot
 end
 
 -- The item class and subclass of the bag in a bag slot (1, 0 for a normal bag), nil for the backpack (no item) and
