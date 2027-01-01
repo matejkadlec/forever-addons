@@ -659,6 +659,29 @@ H.test("learn queue: what was crafted for a stretch is not the pick's queued aft
     w.Pick(M.VEST).mats[M.CURED] = { stock = 30 }
     w.Click(M.VEST, true)
     H.eq(w.q.Rows(), CURED .. " x30, " .. VEST .. " x20", "also when the plan crafts none")
+    w = Crafted()
+    w.Pick(M.VEST).runs, w.Pick(M.VEST).target, w.Pick(M.VEST).planAt = 10, 10, w.at + 90
+    w.Pick(M.VEST).mats[M.CURED] = { stock = 30 }
+    table.insert(w.FM.trade.picks, { key = M.CURED, kind = "craft", runs = 7, target = 7, since = w.at + 90, planAt = w.at + 90 })
+    w.Click(M.VEST, true)
+    w.Click(M.VEST, true)
+    H.eq(w.q.Rows(), CURED .. " x30, " .. VEST .. " x20", "a pick of the leather that was never clicked stays out")
+    -- 4 of the stretch's vests made, then its row clicked again: the 12 leather in them are still no pick's
+    w = Crafted({ craft = 50, ah = 30 })
+    w.Crafted(M.VEST, 4)
+    w.held = 48
+    Learn(w, "levelup")
+    w.Click(Stretch(w, M.VEST, 104, 110, 6), true)
+    w.FM.TableSelectTab("picks")
+    w.Click(M.BELT, true)
+    H.eq(w.q.Rows(), VEST .. " x6, " .. CURED .. " x50, " .. BELT .. " x40", "the 50 the belts' plan crafts")
+    -- replaced by a shorter stretch: the leather it does not use is free
+    w = Crafted()
+    Learn(w, "levelup")
+    w.Click(Stretch(w, M.VEST, 100, 110, 5), true)
+    w.FM.TableSelectTab("picks")
+    w.Click(M.VEST, true)
+    H.eq(w.q.Rows(), CURED .. " x75, " .. VEST .. " x35", "15 of the 30 are the pick's")
     -- the stretch's row removed: its leather is free
     w = Crafted()
     w.q.ns.ClearQueue()

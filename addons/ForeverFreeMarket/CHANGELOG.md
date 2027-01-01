@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.274.9 (replaces 1.270.1)
+## 1.274.10 (replaces 1.270.1)
 
 - **Craft queue:** a pick you Ctrl+click after a Level up stretch no longer gets too few crafted materials. What you already crafted for the stretch stays the stretch's, so the queue holds all the cured leather or bars both need, and the last row no longer stops with "materials missing"
 

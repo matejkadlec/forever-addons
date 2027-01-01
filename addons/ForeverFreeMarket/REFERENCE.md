@@ -5383,7 +5383,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     format). What you crafted since the last click is taken off once: the queued picks' part first, then the stretches as you
     level through them, then the numbers you typed
   * What was crafted for a stretch or a number you typed stays its own while its row is queued: a pick queued after it gets
-    the full number of its materials (1.274.9, FRV-1308). Remove the row and the pick uses them
+    the full number of its materials (1.274.10, FRV-1308). Remove the row and the pick uses them
   * The materials this character would craft itself go before it (`FM.PickPreview`, the plan of a pick of so many), without the
     units of yours that earlier rows use. When the Marketplace has no numbers for that yet, the recipe alone is queued and a
     line says so
@@ -8878,7 +8878,7 @@ Picks skip).
   item, s = the recipe ID, n = crafts left, y = units one makes, a and b = the skill its Level up stretch goes from and to (none
   for a number you typed), m = `{ [material] = { n = units left to craft on the way, y = units a craft takes } }`, h =
   `{ [material] = units of yours that it uses }`, those
-  crafted for it since too, c = `{ [material] = { { t, n }, ... } }` (1.274.9, FRV-1308, none without one): the units crafted for
+  crafted for it since too, c = `{ [material] = { { t, n }, ... } }` (1.274.10, FRV-1308, none without one): the units crafted for
   it, n of them found by the click at t, which count for no pick. from = `{ [item] = { t, c, p } }`: the numbers count from c, the units crafted
   since t, and p, the units the queued picks had left. picks = `{ [item] = true }`, the queued picks. Broken entries are dropped
 * `craftsFor` (1.188, FRV-739, optional) `{ [key] = { ["t,char"] = { [pick's item] = crafts } } }`: of a batch of the craft

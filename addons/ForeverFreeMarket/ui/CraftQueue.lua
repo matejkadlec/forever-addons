@@ -304,6 +304,8 @@ local function QueuedPicks(ctx, pick)
     for _, e in ipairs(ctx.list) do
         learn[e.k] = true
         for key in pairs(e.m) do learn[key] = true end
+        -- (crafted already: a pick's plan that counts on those units has them crafted again)
+        for key in pairs(e.c or {}) do learn[key] = true end
     end
     for _, p in ipairs(ctx.picks) do
         local c = p ~= pick and RecipeOf(p.key)
@@ -331,7 +333,7 @@ local function IsEntry(e)
     return true
 end
 
--- Drops what is broken of an entry's crafted units (none in an entry saved before 1.274.9)
+-- Drops what is broken of an entry's crafted units (none in an entry saved before 1.274.10)
 local function CheckCrafted(e)
     if type(e.c) ~= "table" then e.c = nil end
     for key, list in pairs(e.c or {}) do
@@ -432,20 +434,27 @@ local function PlanMaterials(entry, craft, kept)
     return nil
 end
 
--- An entry that replaces others uses what was crafted for them, as far as it uses units of yours
+-- An entry that replaces others takes over what was crafted for them, the units used already too; those you still have and
+-- it does not use are free
 local function TakeOver(entry, replaced)
+    local all = {}
     for _, e in ipairs(replaced) do
         for key, list in pairs(e.c or {}) do
+            all[key] = all[key] or {}
+            for _, c in ipairs(list) do table_insert(all[key], { t = c.t, n = c.n }) end
+        end
+    end
+    for key, list in pairs(all) do
+        local _, held = KeptForList(replaced, key)
+        local free = math_max(0, held - (entry.h[key] or 0))
+        for i = #list, 1, -1 do
+            local n = math_min(list[i].n, free)
+            list[i].n, free = list[i].n - n, free - n
+            if list[i].n <= 0 then table_remove(list, i) end
+        end
+        if list[1] then
             entry.c = entry.c or {}
-            local own = entry.c[key] or {}
-            local room = entry.h[key] or 0
-            for _, c in ipairs(own) do room = room - c.n end
-            for i = #list, 1, -1 do
-                local n = math_min(list[i].n, room)
-                if n > 0 then own[#own + 1] = { t = list[i].t, n = n } end
-                room = room - math_max(0, n)
-            end
-            entry.c[key] = own[1] and own or nil
+            entry.c[key] = list
         end
     end
 end
