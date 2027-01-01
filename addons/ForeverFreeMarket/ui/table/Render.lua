@@ -10,6 +10,7 @@ local tostring = tostring
 local tonumber = tonumber
 local next = next
 local string_format = string.format
+local math_min = math.min
 
 local W, FILTER_Y = T.W, T.FILTER_Y
 local H, GREY, view, Name = T.H, T.GREY, T.view, T.Name
@@ -255,6 +256,17 @@ end
 -- data is short of what a flip needs, or no vendor was seen (FRV-419); Farm without an area in its levels (before its
 -- filters, FRV-701) or without Questie; on Picks the reason its
 -- plan has no pick (FM.PICKS_COUNT_UI.Empty, FRV-417)
+-- What the search finds but a filter hides, each with its filter (FRV-1335, BuildRows' v.dropped.hidden): "Hidden by your
+-- filters: Soul Pouch (Skill up)", the first three
+local function HiddenText(hidden)
+    local bits = {}
+    for i = 1, math_min(3, #hidden) do
+        local h = hidden[i]
+        bits[i] = string_format("%s (%s)", h.name or Name(h.key), h.why)
+    end
+    return "Hidden by your filters: " .. table.concat(bits, ", ") .. (#hidden > 3 and string_format(" and %d more", #hidden - 3) or "") .. "."
+end
+
 local function EmptyReason(v, tab, total)
     local trade = FM.trade
     if trade and trade.empty and not (tab.upgrades or tab.auctions or tab.sell or tab.buy)
@@ -290,6 +302,7 @@ local function EmptyReason(v, tab, total)
     local search = v.search[tab.gearOf or tab.id]
     local dropped = v.dropped
     dropped = (type(dropped) == "table" and dropped.tab == tab.id) and dropped or nil
+    if search and dropped and dropped.hidden[1] then return HiddenText(dropped.hidden) end
     if search and (not dropped or dropped.search > 0 or not dropped.filters[1]) then
         return string_format("No match for \"%s\".", search)
     end

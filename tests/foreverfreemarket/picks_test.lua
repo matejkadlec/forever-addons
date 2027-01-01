@@ -3945,7 +3945,7 @@ H.test("picks: All characters, a known craft filtered out and a recipe that does
     FM.GetSettings().tableChar = "all"
     FM.FilterSet("picks").skillUp = 1
     FM.SkillUpPasses = function(craft) return craft.char ~= "Bankalt" end
-    FM.SkillUpLevel, FM.SKILL_UP_NAMES = function() return nil end, {}
+    FM.SkillUpLevel, FM.SkillUpWhenLearned, FM.SKILL_UP_NAMES = function() return nil end, function() return nil end, {}
     OnChars(FM, { ["136"] = { { "Bankalt", 10 } } }, true)
     local pick = Compute(FM, env, { crafts = { theirs } }, nil, { profs = { { short = "lw", skill = 280 } } })["136"]
     H.same({ pick and pick.kind, pick and pick.listUnits, pick and pick.char }, { "stock", 10, "Bankalt" },
@@ -5380,7 +5380,7 @@ end)
 H.test("picks: Skill up leaves out a recipe to learn above your skill, a color not known and keeps a Stock pick of a gray one", function()
     local FM, env, rows = SetupSkillUp({ ["100"] = 125 }) -- gray
     FM.FilterSet("picks").skillUp = FM.SKILL_UP_GREEN
-    -- a recipe still to learn at skill 130 while you have 105: red, no Learn or Level for
+    -- a recipe still to learn at skill 130 while you have 105: gray by then, no Learn or Level for
     local recipe = LevelRecipe("134", 0, 130)
     recipe.craft.spell, recipe.craft.skillNow, recipe.craft.learned = 7, 105, false -- as trade/sources/ makes it
     -- a recipe the data does not hold, its color never read: not known
@@ -5392,10 +5392,36 @@ H.test("picks: Skill up leaves out a recipe to learn above your skill, a color n
     local picks = Compute(FM, env, out)
     H.eq(picks["134"], nil, "no pick of a recipe you cannot learn yet")
     H.eq(HasLevel(out, "134"), false, "no Level for either")
-    H.eq(out.pickWhy["134"], "not learnable at your skill 105 yet (Skill up: Green and up)", "its reason")
+    H.eq(out.pickWhy["134"], "gray as soon as it can be learned, not learnable at your skill 105 yet (Skill up: Green and up)", "its reason")
     H.eq(out.pickWhy["135"], "its skill-up color is not known (Skill up: Green and up)", "a color not known: no pick")
     H.eq(picks["100"] and picks["100"].kind, "stock", "the gray craft you hold is still a Stock pick")
     H.eq(picks["100"].makeStep, nil, "it makes nothing")
+end)
+
+-- FRV-1335: a recipe above your skill counts by its color once you can learn it, also one over your rank's cap; the plan
+-- itself stays what it is without them
+H.test("picks: Skill up Orange lists the recipes to level for that will be orange, the rest of the plan does not change", function()
+    local function Run(skillUp, later)
+        local FM, env, rows = SetupSkillUp({ ["100"] = 90 })
+        for _, key in ipairs({ "100", "136" }) do FM.R().items[key] = { d = Records(27) } end
+        env.UnitLevel = function() return 60 end
+        FM.FilterSet("picks").skillUp = skillUp
+        local recipe = LevelRecipe("136", 0, 95)
+        recipe.craft.spell, recipe.craft.skillNow, recipe.craft.learned = 7, 90, false
+        recipe.craft.profName, recipe.craft.later, recipe.craft.skillCap = "Tailoring", later, later and 90 or 150
+        local out = later and { crafts = rows, learn = { recipe } } or { crafts = { rows[1], recipe } }
+        local picks = Compute(FM, env, out)
+        local craft = picks["100"]
+        return HasLevel(out, "136"), { craft.kind, craft.runs, craft.invest, craft.expected }, picks["136"], out.pickWhy["136"]
+    end
+    local level, plan, own = Run(0)
+    H.same({ level, own }, { true, nil }, "Gray: Level for, no pick, as before")
+    for _, skillUp in ipairs({ 2, 3 }) do
+        for _, later in ipairs({ false, true }) do
+            local has, same, pick = Run(skillUp, later)
+            H.same({ has, same, pick }, { true, plan, nil }, "Skill up " .. skillUp .. (later and ", over the rank's cap" or ""))
+        end
+    end
 end)
 
 ---------------------------------------------------------------- a pick only as a wait, the weighted week (FRV-748, FRV-750)

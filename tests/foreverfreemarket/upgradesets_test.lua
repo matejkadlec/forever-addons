@@ -21,7 +21,7 @@ local H = require("harness")
 local BASE = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua",
     "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/Upgrades.lua" }
 local SETS = { "trade/ItemSetData.lua", "trade/UpgradeSets.lua", "trade/UpgradePairs.lua" }
-local UI = { "ui/Upgrades.lua", H.MARKET_TABLE }
+local UI = { "ui/UpgradeChecks.lua", "ui/Upgrades.lua", H.MARKET_TABLE }
 
 local MM = '"Classic":HUNTER2'
 local BEAST = 1668 -- Beaststalker Armor on WoW: Forever: bonuses at 2, 4, 6 and 8 pieces

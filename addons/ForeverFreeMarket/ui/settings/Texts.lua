@@ -5,8 +5,9 @@ local _, FM = ...
 --
 -- One page with tabs (FRV-255; until then one long column of options): a header on every tab (the title with the
 -- version, the one-line description, Defaults and Settings scope at the top right), Blizzard's top tabs under it
--- (General, Marketplace, Picks, Sniper, Watchlist, Tabs (FRV-330: which tabs the marketplace shows), Tooltips (FRV-546:
--- what each tab's row tooltip shows), About; the tab used last comes back for the session), and on each tab
+-- (General, Marketplace, Picks, Learn and Upgrades (FRV-1341), Sniper, Watchlist, Tabs (FRV-330: which tabs the marketplace shows), Tooltips (FRV-546:
+-- what each tab's row tooltip shows), About; the row scrolls where they do not fit, FRV-1341; the tab used last comes back
+-- for the session), and on each tab
 -- groups in thin bordered boxes with a gold header (Tabs and Tooltips: each in its tab group's color). Labels are short, the explanations are the tooltips; an option
 -- that depends on another is indented under it and greyed while it is off, a part that is off (FRV-253) greys its
 -- controls. Percentages and hours are sliders with a value box, money is gold, silver and copper boxes; every control

@@ -535,6 +535,25 @@ H.test("Profit's footer and the texts on its right stay in the window and show w
     H.eq(f.footer:GetRight() <= f:GetRight() - 16, true, "it ends inside the window")
 end)
 
+H.test("Level up's Skill column holds its longest stretch beside the icon, its rows as in the narrowest window (FRV-1340)", function()
+    local FM, env = Load()
+    FM.OpenTable("picks")
+    env.Settle()
+    Select(FM, env, "learn:levelup")
+    local T = FM.TableUI
+    local row = { stretch = { from = 225, to = 300, gap = true }, levelUp = true, mode = "cheapest", prof = "Tailoring" }
+    T.view.rowsCache = { row }
+    T.Render()
+    local cell
+    for _, window in ipairs(FM.LayoutWindows()) do
+        EachText(window, true, function(fs)
+            if fs:GetText() == "225 - 300" then cell = fs end
+        end)
+    end
+    H.eq(cell ~= nil, true, "the row is drawn")
+    H.eq(cell:GetUnboundedStringWidth() <= cell:GetWidth(), true, cell:GetUnboundedStringWidth() .. " in " .. cell:GetWidth())
+end)
+
 H.test("Shift over a row adds the whole of its cut texts to its tooltip", function()
     local FM, env = Load()
     LongData(FM, env)

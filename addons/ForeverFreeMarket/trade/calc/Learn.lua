@@ -20,12 +20,17 @@ function FM.RecipeLimits(filters, skillNow, level)
 end
 
 -- A recipe still to learn passes a tab's limits when one way to learn it fits both the skill and the level (an
--- unknown skill or level counts as none). A recipe without any known way passes: nothing tells it apart
-function FM.RecipeFits(craft, maxSkill, maxLevel)
+-- unknown skill or level counts as none). A recipe without any known way passes: nothing tells it apart. ranks (Craft,
+-- FRV-1335): a way over the cap of the character's rank also asks for the level of the ranks up to it
+function FM.RecipeFits(craft, maxSkill, maxLevel, ranks)
     local routes = craft.learnAll or craft.learn or {}
     if not routes[1] then return true end
     for _, r in ipairs(routes) do
-        if (r.req or 0) <= maxSkill and (r.level or 0) <= maxLevel then return true end
+        if (r.req or 0) <= maxSkill and (r.level or 0) <= maxLevel then
+            local _, level = nil, nil
+            if ranks and FM.RankFor then _, level = FM.RankFor(craft.profName, craft.skillCap, r.req) end
+            if (level or 0) <= maxLevel then return true end
+        end
     end
     return false
 end

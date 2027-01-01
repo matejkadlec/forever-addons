@@ -1062,7 +1062,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   "No price for Coarse Thread: it is not listed on the AH, and no vendor that sells it was opened yet.", "... and a
   vendor sells it: open one once to read its price." where QuestieDB names one, `FM.QuestieSells`; until 1.116 "(not
   listed, no vendor)") say so.
-  Recipes that need a higher skill cap (`FM.sources.later`) only go to the Learn tab.
+  Recipes that need a higher skill cap (`FM.sources.later`) go to the Learn tab, and since 1.278 (FRV-1335) to Craft and,
+  as Level for information, to Picks, where the filters list them (Over skill level, Filters below); nothing is crafted,
+  learned or bought for one.
 * Specializations (Leatherworking 1.39, FRV-110; Blacksmithing 1.161, FRV-536; trade/sources/Specs.lua): Leatherworking's
   Dragonscale, Elemental and Tribal, Blacksmithing's Armorsmith and Weaponsmith, and a Weaponsmith's Master Swordsmith,
   Master Hammersmith and Master Axesmith. A recipe still to learn that needs one (`craft.spec`) is gone in every tab
@@ -1482,8 +1484,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   skill-up (`SKILL_LINES_CHANGED`, `CHAT_MSG_SKILL`) that changes it belongs to Auto-refresh's trigger "Recipes, skills and characters"; the
   colors follow your skill with the next pass. The
   row tooltip of a craft or recipe says it under the recipe line, short (1.151, FRV-547): the color and where it
-  changes next, "Skill up: Yellow (green at 245)" (orange: the yellow point, red: the skill to learn it, "Skill up: Red
-  (learnable at 250)"), and nothing at Gray (until 1.150 also your skill and every later point, "Skill up: Yellow (your
+  changes next, "Skill up: Yellow (green at 245)" (orange: the yellow point, red: the skill to learn it and the color it has then, "Skill up: Red
+  (learnable at 250, then Orange)", 1.278, FRV-1335; over the cap of its character's rank a red line below it, "Needs Artisan
+  Tailoring (your rank ends at 225)", with the rank's level while the character lacks it), and nothing at Gray (until 1.150 also your skill and every later point, "Skill up: Yellow (your
   skill 230; green at 245, gray at 265)", and a Gray line). No profession goes above 300 (`FM.PROFESSION_MAX_SKILL`),
   though the client's data has points above it (1.106, FRV-380): the line names no point above 300, one past it reads
   "never ...: max skill 300" ("Skill up: Orange (never yellow: max skill 300)"), and at 300 every recipe is Gray, so
@@ -1691,7 +1694,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   every kind excluded; Upgrades' own reasons (Pawn, its scale, gear data, scoring);
   "Computing..." while a pass runs (from 0.2 s on the loader says it instead, below); "Not computed yet: click Refresh." when you
   cancelled a first computing (1.252, FRV-1208, below); the own words of a Gear view, Buy, Sell, Auctions and Items' list of every item; an empty
-  Watchlist, Favorites or Ignored list (how to add its first item); a search that matched nothing ("No match for
+  Watchlist, Favorites or Ignored list (how to add its first item); a search that finds only what filters
+  hide, each with its filter ("Hidden by your filters: Soul Pouch (Skill up).", the first three, 1.278, FRV-1335,
+  `view.dropped.hidden`); a search that matched nothing ("No match for
   "leather"."); filters that hid every row, named ("Everything here is hidden by your filters: Minimum profit, Is
   profitable.", the filters `BuildRows` saw drop a row, `view.dropped`); on Craft and Learn no recipe known
   (`FM.RecipesMissing` in trade/sources/Build.lua, its texts `FM.RECIPES_MISSING_TEXT`, 1.117, FRV-420), one of three
@@ -1845,7 +1850,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   crafts that earn, at least the settings page's minimum profit per item (until 1.80 that minimum alone made Craft list
   only what earns); unchecked, every craft, losing ones and those without a known profit too, their negative PPD and
   PPG in red (the minus and the numbers; the coin letters keep their colors), so sorted by PPD or PPG the smallest loss
-  comes right after the crafts that earn, and the footer says "losing crafts too". **Skill up** (last in its filters):
+  comes right after the crafts that earn, and the footer says "losing crafts too". How far above your skill its recipes go stands there too (1.278, FRV-1335,
+  `FM.CraftSkillNote`): "up to skill 215" with one profession and one character chosen, else "up to 10 over your skill".
+  **Skill up** (last in its filters):
   only the recipes of at least that skill-up color (Skill-up colors above), the footer says "skill up Yellow and up".
   **PPD** (`FM.ProfitPerDay`, trade/calc/Learn.lua) = the profit of what you sell of the item in a day / (1 + the hours of
   crafting that takes). What you sell in a day = its buyers a day (`row.buyersDay`, `FM.Buyers`) x `FM.PAYBACK_PACE`
@@ -2209,7 +2216,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     the stretch that starts at that cap, and a stretch that would cross it is cut there:
     * The row: "Train Expert Alchemy", then grey the trainer, place and price. The price counts in Result and in the
       line above the list ("ranks 55s"). A search hides it, and a click on it does no more than on a row without a recipe
-    * Its color: white while the cap is ahead, orange once the skill stands at it, red while the character's level is
+    * Its icon is the profession's own (1.278, FRV-1340, `FM.ProfessionIcon`), also for another character's
+    * Its color: light blue while the cap is ahead (white until 1.277), orange once the skill stands at it, red while the character's level is
       too low ("needs level 20, you are 18"). Where the route ends for that (Learn over character level off), the row
       says "Expert Tailoring needs level 20 (you are 18)"
     * Its tooltip: from which skill and level, where, the price, and that it can be done on the way
@@ -2257,16 +2265,18 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     marketplace computes again. Another profession, character, Target skill or filter, or a mode not looked at
     yet, is saved and waits for that or for Refresh, which glows (1.175, FRV-673, `FM.LevelWaits`); the route shown
     stays, with the choices it was made for. A mode looked at before shows at once
-  * **Columns:** Skill (from - to; the default sort, the route's order), Recipe (icon, name, then grey where it is
-    learned and its price: "known", "Trainer, Zone 1s", "a Blacksmithing trainer, not opened yet, price not known",
+  * **Columns:** Skill (from - to; the default sort, the route's order), Recipe (icon, name, then grey the skill it can be
+    learned at while it is not known, "from 215", a "*" behind an estimated one (1.278, FRV-1340), where it is learned and its price: "known", "Trainer, Zone 1s", "a Blacksmithing trainer, not opened yet, price not known",
     "Pattern on the AH 2g"), Crafts, Materials, Comes back (its money and "AH", "vendor" or "disenchant", or "AH" with one of these), Result (comes back -
     materials - the recipe, green or red), Time (the crafts' cast time plus half a second each). Above the header one
     line sums the route: "Blacksmithing 1 - 300 (Cheapest): materials ... · comes back ... · recipes ... · result ... ·
     casting time 3.2 h", on Profitable also "· 129 points without a profitable recipe"; too long for the window, it
     leaves out the materials, comes back, recipes and ranks. Footer "1-12 of 12 stretches" ("stretches and ranks" with a
     rank among them)
-  * **Row tooltip:** the skill, how it is learned, the chance at the stretch's start and end with the yellow and gray
-    points, the crafts, one craft's materials with their source (AH, vendor, crafted, last seen), where the products go
+  * **Row tooltip** (its head since 1.278, FRV-1340): "Needs: Tailoring 215   (you have 205)", the skill red until the
+    character has it, or "Known"; "Colors: orange 215, yellow 230, green 245, gray 260", as far as they are known and none
+    above 300 (`FM.SkillUpPoints`); "This stretch: 215 - 225, 10 crafts on average"; the chance at its start and end;
+    where a recipe not known yet is learned; then one craft's materials with their source (AH, vendor, crafted, last seen), where the products go
     (units on the AH after the cut with the buyers a day, units at the vendor), and the stretch's materials, comes back,
     recipe, result and time. A row's click, Shift+click and right-click act on its recipe as on Learn, Ctrl+click adds the
     stretch's crafts to the craft queue (1.270, FRV-1306, Learn's rows into the craft queue); the
@@ -2428,12 +2438,13 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       stations with its children, Skill up, Exclude stock for crafting) are greyed out while it is checked, their tooltip says why
       * **Skill up** [Gray] (Picks and Craft, 1.80, FRV-291; on Picks indented under Exclude crafting, on Craft in its
         filter row since 1.89, last in its dialog before): a dropdown (`WowStyle1DropdownTemplate`, a radio per color in its color: Gray, Green, Yellow,
-        Orange; `skillUp` 0 to 3): only recipes that give at least that skill-up chance at your skill now (Skill-up
-        colors above); Gray, the default, every recipe as before; a red recipe (not learnable yet) and one whose color
-        is not known pass only Gray. Tooltip: "Show only recipes that give at least this skill-up chance at your skill
-        now. Gray: every recipe. ...". On Picks it limits the crafting picks (Craft and sell, Craft and wait, Learn,
-        Level for), the reason names it ("green at your skill 250 (Skill up: Yellow and up)", "not learnable at your
-        skill 105 yet (...)", "its skill-up color is not known (...)", "no more skill-ups at your skill 300, the max
+        Orange; `skillUp` 0 to 3): only recipes that give at least that skill-up chance, at your skill now or, for a
+        red one (not learnable yet), at the skill it is learned at (1.278, FRV-1335, `FM.SkillUpWhenLearned`: nearly always
+        Orange, Yellow where it is learned past its yellow point; only Gray kept red ones until 1.277); Gray, the
+        default, every recipe; one whose color is not known passes only Gray. Which red ones are listed is
+        Over skill level's matter alone. On Picks it limits the crafting picks (Craft and sell, Craft and wait, Learn,
+        Level for), the reason names it ("green at your skill 250 (Skill up: Yellow and up)", "gray as soon as it can be
+        learned, not learnable at your skill 105 yet (...)", "its skill-up color is not known (...)", "no more skill-ups at your skill 300, the max
         (...)"); units you hold of such a recipe stay a Stock pick
         as with Exclude crafting; vendor and AH flips stay. The footer of Picks and Craft
         says "skill up Yellow and up"
@@ -2522,7 +2533,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     the recipe makes, which its tooltip shows too (Pattern: Green Whelp Bracers shows the bracers' "Requires Level 33";
     [forever-api-notes](../../docs/forever-api-notes.md)). A recipe
     passes a tab's filters when one way to learn it fits both the skill limit and the level limit (`FM.RecipeFits`);
-    an unknown level counts as none; learned recipes are never affected. Your level: `UnitLevel("player")`.
+    on Craft and Picks a way past the cap of the character's rank needs the level of the ranks up to it too (1.278,
+    FRV-1335, `FM.RankFor` in trade/Ranks.lua: at 150 of 150 a level 18 character gets no recipe over 150 unless "Over
+    character level" is on), and the skill limit is the skill now + the cap, whatever the rank ends at; an unknown level counts as none; learned recipes are never affected. Your level: `UnitLevel("player")`.
   * Saved values (1.29): "Not learned", "Ignore vendor", "Above current skill" and "Max. above current skill" carried
     over into each tab's own set where they applied; "Ignore stock" has no successor with its meaning, the new options
     (and the global set, until 1.78) start at their defaults; the old keys (`tableLearn`, `tableIgnoreStock`, `tableIgnoreVendor`,
@@ -5061,10 +5074,13 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   `MinimalSliderWithSteppersTemplate`, the Settings window's own; drag, the arrows or type into the box, Enter or a
   click elsewhere applies, Esc keeps the saved value; a drag plans the picks once, when it rests), money is gold,
   silver and copper boxes; every control shows its value from the first look on (1.75, FRV-251: boxes filled at load
-  and again a frame after the page or a tab shows). A tab taller than the page scrolls (each its own
+  and again a frame after the page or a tab shows). Where the tabs are wider than the page (1.278, FRV-1341) their row
+  scrolls by one tab with the arrow at each end, greyed at the end reached, or the mouse wheel over the row; the tab
+  shown is always whole, also one opened by `FM.OpenSettings(tabName)`, with a piece of the next beside it; where all fit
+  there are no arrows. A tab taller than the page scrolls (each its own
   `ScrollFrameTemplate`). The tabs and their groups, with the saved keys (unchanged by FRV-255 and by FRV-587, which
-  in 1.173 ordered the tabs General, Marketplace, Picks, Sniper, Watchlist, Tabs, Tooltips, About, named the groups
-  after where a thing happens and put the number inputs most players never change into an *Advanced* group at the end):
+  in 1.173 ordered the tabs General, Marketplace, Picks, Sniper, Watchlist, Tabs, Tooltips, About (Learn and Upgrades
+  after Picks since 1.278), named the groups after where a thing happens and put the number inputs most players never change into an *Advanced* group at the end):
   * **General**: *Marketplace and sniper* (*Parts* until 1.163) "Enable marketplace", "Enable sniper" (`marketEnabled`, `sniperEnabled`; see below), "Open marketplace" and "Open
     sniper", each with its key as bound now ("key: U", "no key"), and where the keys are changed;
     *At the Auction House* (*Scanning* until 1.172) "Deep scan when the AH opens" (`autoDeepScan`) and under it "Repeat every 15 min while it stays open"
@@ -5120,6 +5136,12 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     "A pick sells at most [25] % of the item's sales in 24 hours (C/24h)" (`tableCircPct`, 1 to 100) and "First pick of
     an item you never sold: [2] % of its C/24h" (`tableFirstPct`, 1 to 10). The group *Thresholds* (1.107, FRV-389) is
     gone since 1.173 (FRV-587): its four boxes are in the Picks Filters dialog (see Exclude already listed items)
+  * **Learn** (1.278, FRV-1341): *Level up* "Route" (`levelUpMode`) and "Sell products to vendors only"
+    (`levelUpVendorOnly`), the choices of its dropdown and its Filters dialog, each character's own; no setting of another tab is about
+    Recipes alone, so that list has no group
+  * **Upgrades** (1.278, FRV-1341): *What it lists* "Only upgrades" (`upgradeOnly`), "BIS: the biggest upgrade of each slot"
+    (`upgradeBIS`), "BCS: the best deal of each slot" (`upgradeBCS`; never both) and "Set bonuses" (`upgradeSets`), the four
+    checkboxes of the tab's row; a change on one side shows on the other
   * **Sniper**: *Budget* (1.180, FRV-597) the line "The budget is set in the sniper window." with **Open sniper**;
     *Purchases* "Enable offer sound" and "Enable purchase sound" (1.155, FRV-560; one "Sounds for an offer
     and a purchase", `snipeSound`, until 1.154), each with Sound, Sound channel and "Time between sounds for the same

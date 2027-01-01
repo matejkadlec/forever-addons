@@ -25,7 +25,7 @@ local H = require("harness")
 local UI = require("ui_stubs")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Characters.lua", "trade/sources/",
-    "trade/Places.lua", "trade/calc/", "trade/Crafters.lua" }
+    "trade/Places.lua", "trade/calc/", "trade/Ranks.lua", "trade/SkillUpData.lua", "trade/SkillUp.lua", "trade/Crafters.lua" }
 local NOW = 1795100000 -- epoch seconds
 local ME, ALT, STRANGER = "Player-1-0000000A", "Player-1-0000000B", "Player-1-0000000C"
 
@@ -433,6 +433,58 @@ H.test("crafters: their order: the logged-in one, the better placed one, the hig
         CharRow("Bob", { learned = false, skill = 100, route = ah }) }), "Bob,Ann", "a pattern on the AH: the capital city")
 end)
 
+-- FRV-1335: Skill up counts a recipe to learn by the color it has once it can be learned, Over skill level alone says how
+-- far above the skill Craft goes, past the cap of the rank too, whose level counts as the recipe's
+H.test("crafters: Craft's recipes above the skill: Orange with the cap, over the rank's cap, the rank's level", function()
+    local FM, env = Load()
+    Chars(FM, env, {})
+    FM.SkillUpBands = function(craft) return craft.y, craft.y and craft.y + 15, craft.y and craft.y + 30 end
+    local filters = { learn = true, overSkill = true, overSkillCap = 10, overLevel = false, overLevelCap = 5, overRep = false, skillUp = 3 }
+    local function Out(skill, cap, level, req, yellow, change)
+        local ways = { { kind = "trainer", req = req, level = 0, price = 100 } }
+        local row = CharRow("Ann", { learned = false, skill = skill, level = level, learnAll = ways })
+        row.craft.learn, row.craft.profName, row.craft.skillCap, row.craft.y = ways, "Tailoring", cap, yellow
+        local f = {}
+        for k, v in pairs(filters) do f[k] = v end
+        for k, v in pairs(change or {}) do f[k] = v end
+        return FM.CrafterOut(row, "latest", f)
+    end
+    H.eq(Out(205, 225, 60, 215, 230), nil, "Soul Pouch: 215 at 205, within 10")
+    H.eq(Out(205, 225, 60, 215, 230, { overSkillCap = 5 }), "Over skill level", "a cap of 5")
+    H.eq(Out(205, 225, 60, 215, 230, { overSkill = false }), "Over skill level", "the filter off")
+    H.eq(Out(205, 225, 60, 200, 190), "Skill up", "learnable now and yellow: Orange leaves it out as before")
+    H.eq(Out(205, 225, 60, 215, 210), "Skill up", "learned past its yellow point: not Orange")
+    H.eq(Out(205, 225, 60, 215, 210, { skillUp = 2 }), nil, "but Yellow")
+    H.eq(Out(205, 225, 60, 215, nil), nil, "its points not known: Orange")
+    -- the rank's cap
+    H.same({ Out(150, 150, 60, 155, 170, { overSkillCap = 5 }), (Out(150, 150, 60, 160, 170, { overSkillCap = 5 })) }, { nil, "Over skill level" },
+        "150 of 150, a cap of 5: up to 155")
+    H.same({ Out(150, 150, 60, 300, 310, { overSkillCap = 250, skillUp = 0 }) }, {}, "a cap of 250: all of them")
+    H.eq(Out(150, 150, 18, 155, 170), "Over character level", "level 18: Expert asks for 20")
+    H.eq(Out(150, 150, 18, 155, 170, { overLevel = true }), nil, "with Over character level: 2 levels are within 5")
+    H.eq(Out(140, 150, 18, 150, 170), nil, "up to the rank's cap no rank counts")
+    -- Learn asks neither
+    local ways = { { kind = "trainer", req = 155, level = 0, price = 100 } }
+    local row = CharRow("Ann", { learned = false, skill = 150, level = 18, learnAll = ways })
+    row.craft.learn, row.craft.profName, row.craft.skillCap = ways, "Tailoring", 150
+    H.eq(FM.CrafterOut(row, "learn", filters), nil, "Learn's list does not change")
+end)
+
+H.test("crafters: Craft lists the recipes over the rank's cap too, and its footer says how far it goes (FRV-1335)", function()
+    local FM = Load()
+    local craft, later, other = { key = "1", craft = {} }, { key = "2", craft = { later = true } }, { key = "3", craft = {} }
+    local trade = { crafts = { craft }, learn = { later, other } }
+    H.same({ FM.CrafterSource(trade, "latest") }, { { craft, later } }, "Craft: its rows and the later ones")
+    H.eq(#FM.CrafterSource(trade, "learn"), 2, "Learn's as before")
+    H.eq(#trade.crafts, 1, "the pass's own list is not changed")
+    FM.sources = { profs = { { char = "Ann", short = "TA", value = "TA", skill = 205 }, { char = "Bob", short = "TA", value = "TA", skill = 295 } } }
+    local on = { learn = true, overSkill = true, overSkillCap = 10 }
+    H.same({ FM.CraftSkillNote(on, "Ann", "TA"), FM.CraftSkillNote(on, "Bob", "TA"), FM.CraftSkillNote(on, "Ann") },
+        { "up to skill 215", "up to skill 300", "up to 10 over your skill" }, "one profession, never past 300, any")
+    H.same({ FM.CraftSkillNote({ learn = true, overSkill = false }, "Ann", "TA"), FM.CraftSkillNote({ learn = true, overSkill = false }, "Ann"),
+        FM.CraftSkillNote({ learn = false, overSkill = true, overSkillCap = 10 }, "Ann", "TA") }, { "up to skill 205" }, "the filters off")
+end)
+
 H.test("crafters: All characters: each is judged by the tab's filters at its own skill, level and standing", function()
     local FM, env = Load()
     Chars(FM, env, {})
@@ -455,7 +507,11 @@ H.test("crafters: All characters: each is judged by the tab's filters at its own
     H.eq(Names({ Ann(L(200, nil, Way(200, 45))), Bob(L(200, 60, Way(200, 45))) }), "Ann,Bob", "a level not known is no limit")
     local row, why = Names({ Ann(L(100, 60, Way(200, 0))), Bob(L(120, 60, Way(200, 0))) })
     H.eq(row, nil, "nobody passes")
-    H.eq(why, "Over skill level / Over character level", "the filter that left it out")
+    H.eq(why, "Over skill level", "the filter that left it out")
+    row, why = Names({ Ann(L(200, 40, Way(200, 46))) })
+    H.same({ row, why }, { nil, "Over character level" }, "the level alone")
+    row, why = Names({ Ann(L(100, 40, Way(200, 46))) })
+    H.same({ row, why }, { nil, "Over skill level, Over character level" }, "both")
     -- a standing one of them has
     FM.RepLocked = function(craft) return craft.char == "Ann" end
     H.eq(Names({ Ann(L(200, 60, Way(200, 0))), Bob(L(200, 60, Way(200, 0))) }), "Bob", "the reputation: Ann lacks it")
@@ -468,7 +524,7 @@ H.test("crafters: All characters: each is judged by the tab's filters at its own
     row, why = Names({ Ann(L(100, 60, Way(200, 0))), Bob(L(300, 60, Way(200, 0))) })
     H.same({ row, why }, { nil, "Exclude BoP" }, "Bob does, Ann is short of skill")
     row, why = Names({ Ann(L(100, 60, Way(200, 0))), Bob(L(100, 60, Way(200, 0))) })
-    H.same({ row, why }, { nil, "Over skill level / Over character level" }, "both short of skill: that filter's row")
+    H.same({ row, why }, { nil, "Over skill level" }, "both short of skill: that filter's row")
     H.eq(Names({ Ann(L(300, 60, Way(200, 0))) }, "latest"), "Ann", "Craft does not read it")
     filters.learnNoBop = false
     H.eq(Names({ Ann(L(300, 60, Way(200, 0))) }), "Ann", "unchecked")

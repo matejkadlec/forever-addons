@@ -87,8 +87,9 @@ H.test("skill up: at least the color chosen, Gray keeps every recipe", function(
         { red, "red" }, { unknown, "not known" } }
     local expect = {
         [0] = { true, true, true, true, true, true },
-        [1] = { true, true, true, false, false, false },
-        [2] = { true, true, false, false, false, false },
+        -- (the red one is yellow at the 225 it is learned at, FRV-1335)
+        [1] = { true, true, true, false, true, false },
+        [2] = { true, true, false, false, true, false },
         [3] = { true, false, false, false, false, false },
     }
     for want = 0, 3 do
@@ -110,7 +111,7 @@ H.test("skill up: the row tooltip's line names the color and where it changes ne
     H.eq(Text(205), "Skill up: Yellow (green at 210)", "yellow")
     H.eq(Text(215), "Skill up: Green (gray at 220)", "green")
     H.eq(FM.SkillUpText({ spell = 10509, skillNow = 225, learned = true }), nil, "gray: no line")
-    H.eq(Text(180, { learned = false, learn = { { req = 185 } } }), "Skill up: Red (learnable at 185)", "red")
+    H.eq(Text(180, { learned = false, learn = { { req = 185 } } }), "Skill up: Red (learnable at 185, then Orange)", "red")
     H.eq(Text(205, { spell = 99, grayAt = 230 }), "Skill up: not known (gray at 230)", "not known")
     H.eq(FM.SkillUpText({ spell = 10509 }), nil, "no skill: no line")
 end)
@@ -129,7 +130,7 @@ H.test("skill up: no point above 300 in the line, the first past it says never; 
     H.eq(Text(16657, 295), "Skill up: Yellow (green at 300)", "the ticket's case")
     -- Spiritcaller Epaulets (1292975): 320, 325, 330, every point past 300: only the first one, as never
     H.eq(Text(1292975, 297), "Skill up: Orange (never yellow: max skill 300)", "every point past 300")
-    H.eq(Text(1292975, 280, { learned = false, learn = { { req = 290 } } }), "Skill up: Red (learnable at 290)",
+    H.eq(Text(1292975, 280, { learned = false, learn = { { req = 290 } } }), "Skill up: Red (learnable at 290, then Orange)",
         "a recipe still to learn")
     H.eq(FM.SkillUpText({ spell = 16657, skillNow = 300, learned = true }), nil, "maxed: no line")
     H.eq(FM.SkillUpText({ spell = 1292975, skillNow = 300, learned = true }), nil, "maxed, an orange one by its points: none")
@@ -138,6 +139,29 @@ H.test("skill up: no point above 300 in the line, the first past it says never; 
     -- another character's recipe names that character
     FM.CraftOtherChar = function() return "Bankalt" end
     H.eq(FM.SkillUpText({ spell = 16657, skillNow = 300, learned = true }), nil, "another character's, maxed: no line")
+end)
+
+-- FRV-1335, FRV-1340
+H.test("skill up: a red recipe counts by its color once it can be learned; the points where the colors change", function()
+    local FM = H.LoadAddon("addons/ForeverFreeMarket", SKILL_FILES)
+    local function At(skill, req) return { spell = 10509, skillNow = skill, learned = false, learn = { { req = req } } } end
+    local function Later(skill, req) return FM.SKILL_UP_NAMES[FM.SkillUpWhenLearned(At(skill, req))] end
+    -- 10509: yellow at 200, green at 210, gray at 220
+    H.same({ Later(150, 190), Later(150, 200), Later(150, 212), Later(150, 220), Later(150, 300) },
+        { "Orange", "Yellow", "Green", "Gray", "Gray" }, "by the skill it is learned at")
+    H.same({ FM.SkillUpPasses(At(150, 190), 3), FM.SkillUpPasses(At(150, 200), 3), FM.SkillUpPasses(At(150, 200), 2),
+        FM.SkillUpPasses(At(150, 220), 1), FM.SkillUpPasses(At(150, 220), 0) }, { true, false, true, false, true }, "what the filter keeps")
+    H.eq(Later(205, 190), "Yellow", "learnable now: the color of now")
+    local function Points(need, spell)
+        local out = {}
+        for i, p in ipairs(FM.SkillUpPoints({ spell = spell or 10509 }, need)) do out[i] = FM.SKILL_UP_NAMES[p[1]] .. " " .. p[2] end
+        return table.concat(out, ", ")
+    end
+    H.eq(Points(190), "Orange 190, Yellow 200, Green 210, Gray 220", "all four")
+    H.eq(Points(205), "Yellow 205, Green 210, Gray 220", "learned past its yellow point")
+    H.eq(Points(nil), "Yellow 200, Green 210, Gray 220", "a known recipe: no orange point")
+    H.eq(Points(280, 16657), "Orange 280, Yellow 290, Green 300", "none above 300")
+    H.eq(Points(50, 99), "Orange 50", "only as far as they are known")
 end)
 
 H.test("skill up: at 300 every recipe is gray, so Skill up above Gray leaves it out (FRV-380)", function()

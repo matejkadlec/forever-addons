@@ -31,7 +31,7 @@ local UI = require("ui_stubs")
 local ItemTip = require("item_tooltip")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/AHTraffic.lua", "scan/ItemList.lua", "trade/Upgrades.lua",
-    "trade/Purchase.lua", "ui/Layers.lua", "ui/Tooltip.lua", "ui/Upgrades.lua", "ui/UpgradeBuy.lua" }
+    "trade/Purchase.lua", "ui/Layers.lua", "ui/Tooltip.lua", "ui/UpgradeChecks.lua", "ui/Upgrades.lua", "ui/UpgradeBuy.lua" }
 
 local GREAVES, OTHER_ITEM, LEVEL = 7542, 2488, 44
 local SUFFIX = { ["12733"] = 33, ["12724"] = 24 } -- the suffixes of the greaves' variants by their bonus IDs

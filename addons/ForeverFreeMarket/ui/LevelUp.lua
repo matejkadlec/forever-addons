@@ -30,6 +30,7 @@ local LABEL = "|cFFB0B0B0"
 local HEAD = "|cFFFFD100"
 local RED = "|cFFFF5555"
 local ORANGE = "|cFFFF9933"
+local BLUE = FM.COLOR and FM.COLOR.BLUE or "|cFF66CCFF"
 
 local function Money(copper)
     if type(copper) ~= "number" then return GREY .. "-|r" end
@@ -185,7 +186,14 @@ function FM.SetLevelUpMode(mode)
     if not FM.LEVEL_MODES_UI.name[mode] or FM.LevelUpMode() == mode then return false end
     FM.GetSettings().levelUpMode = mode
     if FM.TableFiltersChanged then FM.TableFiltersChanged("levelup") end
+    if FM.RefreshSettingsPanel then FM.RefreshSettingsPanel() end -- the same choice on an open settings page (FRV-1341)
     return true
+end
+
+-- Sell products to vendors only, from the settings page (its Learn tab, FRV-1341) as from the filters: off saves nothing
+function FM.SetLevelUpVendorOnly(on)
+    FM.GetSettings().levelUpVendorOnly = on and true or nil
+    if FM.TableFiltersChanged then FM.TableFiltersChanged("levelup") end
 end
 
 -- What the route shown is made for: the choices when the marketplace's pass last ran ({ trade = its numbers, p = the
@@ -330,14 +338,21 @@ local function RankLow(rank, who, level)
     return string_format("%s needs level %d (%s %d)", rank.title, rank.level, who, level)
 end
 
--- A rank's row: red while the character's level is too low, orange once its skill stands at the cap
+-- A rank's row: red while the character's level is too low, orange once its skill stands at the cap, else light blue
 local function RankCell(row)
     local rank = row.stretch.rank
     if rank.stop then return RED .. RankLow(rank, row.who, row.level) .. "|r" .. GREY .. "  the route ends here|r" end
-    local color = rank.low and RED or row.skill >= rank.at and ORANGE or WHITE
+    local color = rank.low and RED or row.skill >= rank.at and ORANGE or BLUE
     local low = rank.low and string_format("  needs level %d, %s %d", rank.level, row.who, row.level) or ""
     local where, cost = RankWhere(row)
     return color .. "Train " .. rank.title .. low .. "|r" .. GREY .. "  " .. where .. (cost and " " .. Money(cost) or "") .. "|r"
+end
+
+-- The skill a stretch's recipe is learned at while it is not known: the skill, whether it is an estimate; nil when known
+local function LearnSkill(st)
+    local c = st.cand
+    if not c or c.craft and c.craft.learned or type(c.way) ~= "table" or type(c.way.req) ~= "number" then return nil end
+    return c.way.req, c.way.route ~= nil and c.way.route.est == true
 end
 
 local function RecipeCell(row)
@@ -354,7 +369,9 @@ local function RecipeCell(row)
     local icon = T and T.IconText and T.IconText(row.key) or ""
     local color = T and T.QualityColor and T.QualityColor(row.key) or WHITE
     local marks = FM.TableNameMarks and FM.TableNameMarks(row) or ""
-    return icon .. color .. Name(row.key) .. "|r" .. marks .. GREY .. "  " .. LearnText(st) .. "|r"
+    local need, est = LearnSkill(st)
+    return icon .. color .. Name(row.key) .. "|r" .. marks .. GREY .. "  "
+        .. (need and string_format("from %d%s  ", need, est and "*" or "") or "") .. LearnText(st) .. "|r"
 end
 
 -- Where the products go: "AH", "vendor" or "disenchant" (FRV-550), or "AH, " and one of these
@@ -378,7 +395,7 @@ local function TimeText(t)
 end
 
 local SKILL_TIP = "Skill: the stretch from this skill to that one. Each stretch crafts one recipe; a stretch with no recipe that gives a point (on Profitable: none that earns gold) is listed too. A single number is a rank to train: past it crafts give no skill until you have it."
-local RECIPE_TIP = "Recipe: what to craft, then where you learn it and what it costs (known: nothing; a recipe bought for an earlier stretch counts there). A trainer you have not opened yet has no price: its skill is estimated."
+local RECIPE_TIP = "Recipe: what to craft, then the skill you can learn it at (a \"*\": estimated), where you learn it and what it costs (known: nothing; a recipe bought for an earlier stretch counts there). A trainer you have not opened yet has no price: its skill is estimated."
 local CRAFTS_TIP = "Crafts: how many crafts the stretch takes on average, the sum of 1 / the chance of a point at each skill (a recipe's chance falls from yellow to gray). The Legacy perk Working Overtime raises the chance, an estimate."
 local MATS_TIP = "Materials: what its crafts' materials cost, each at the cheapest of the AH, a vendor and crafting it, as on Craft."
 local BACK_TIP = "Comes back: what the products bring. One that really sells on the AH counts at its price there after the cut: a stacking product from 30 bought a day, gear from 8, at most half a day's buyers per recipe. The rest goes to a vendor, or is disenchanted where one of your characters can and that gives more (an estimate). With the filter Sell products to vendors only, everything goes to a vendor."
@@ -389,7 +406,7 @@ local TIME_TIP = "Time: the crafts' casting time (plus half a second each), with
 local function Place(row) return row.stretch.from - (row.stretch.rank and 0.5 or 0) end
 
 FM.LEVEL_COLUMNS = {
-    { title = "Skill", tip = SKILL_TIP, width = 70, align = "LEFT",
+    { title = "Skill", tip = SKILL_TIP, width = 92, align = "LEFT",
         text = function(r)
             if r.stretch.rank then return tostring(r.stretch.from) end
             return string_format("%d - %d", r.stretch.from, r.stretch.to)
@@ -431,7 +448,7 @@ function FM.LevelUpTabRows(needle, levels, columns, lookup)
         if needle and not lookup then return end
         out[#out + 1] = { stretch = { from = rank.at, to = rank.at, gap = true, rank = rank,
             result = not rank.stop and rank.cost and -rank.cost or nil }, levelUp = true, mode = mode, prof = p.name,
-            skill = p.skill or 0, level = route.level, who = p.current and "you are" or tostring(p.char) .. " is" }
+            iconTexture = FM.ProfessionIcon and FM.ProfessionIcon(p.name), skill = p.skill or 0, level = route.level, who = p.current and "you are" or tostring(p.char) .. " is" }
     end
     local ranks, next = route.ranks or {}, 1
     for _, st in ipairs(route.stretches) do
@@ -620,8 +637,25 @@ function FM.LevelUpRankLines(tip, row, Line, Note)
     end
 end
 
--- The row tooltip: what one craft takes with each material's source, the chance at the stretch's start and end, where
--- the products go, the numbers of the stretch
+-- "215   (you have 205)" behind the profession's name: the skill the recipe is learned at, red until the character has it
+local function NeedText(craft, need, est)
+    local who = FM.CraftOtherChar and FM.CraftOtherChar(craft)
+    local skill = tonumber(craft.skillNow)
+    return (skill and skill >= need and WHITE or RED) .. string_format("%s %d|r", craft.profName or craft.prof or "skill", need)
+        .. (est and GREY .. "*|r" or "") .. (skill and GREY .. string_format("   (%s %d)|r", who and who .. " has" or "you have", skill) or "")
+end
+
+-- "orange 215, yellow 230, green 245, gray 260", each in its color; nil when none is known
+local function ColorsText(craft, need)
+    local bits = {}
+    for i, point in ipairs(FM.SkillUpPoints(craft, need)) do
+        bits[i] = FM.SKILL_UP_COLORS[point[1]] .. string_format("%s %d|r", string_lower(FM.SKILL_UP_NAMES[point[1]]), point[2])
+    end
+    return bits[1] and table_concat(bits, ", ") or nil
+end
+
+-- The row tooltip: the skill the recipe needs, its colors, the stretch with the chance at its start and end (FRV-1340), what
+-- one craft takes with each material's source, where the products go, the numbers of the stretch
 function FM.LevelUpTooltipLines(tip, row)
     local st = row.stretch
     local function Header(text)
@@ -652,22 +686,25 @@ function FM.LevelUpTooltipLines(tip, row)
     local c = st.cand
     tip:AddLine((T and T.IconText and T.IconText(row.key) or "") .. (T and T.QualityColor and T.QualityColor(row.key) or WHITE)
         .. Name(row.key) .. "|r")
-    Line("Skill", string_format("%d - %d", st.from, st.to))
-    Line("Learn", LearnText(st))
+    local need, est = LearnSkill(st)
+    if need then Line("Needs", NeedText(c.craft, need, est)) else tip:AddLine("Known", 1, 1, 1) end
+    local colors = ColorsText(c.craft, need)
+    if colors then Line("Colors", colors) end
+    Line("This stretch", string_format("%d - %d, %s craft%s on average", st.from, st.to, Count(st.crafts), Count(st.crafts) == "1" and "" or "s"))
+    Line("Chance", string_format("%d%% at %d, %d%% at %d", math_floor(st.chanceFrom * 100 + 0.5), st.from,
+        math_floor(st.chanceTo * 100 + 0.5), st.to - 1))
+    local route = Route()
+    local perk = PerkText(route)
+    if perk then
+        Note(string_format("Your %s adds %d points to each chance, counted in: an estimate, not seen in game yet.", perk,
+            math_floor(route.bonus * 100 + 0.5)))
+    end
+    if need then Line("Learn", LearnText(st)) end
     -- why that trainer or vendor (FRV-1321)
     local way = not c.craft.learned and c.way and c.way.route
     local why, maybe = way and FM.LearnNearText(c.craft, way), way and FM.LearnMaybe(c.craft, way)
     if why then Note(why) end
     if maybe then Note(maybe) end
-    local route = Route()
-    local perk = PerkText(route)
-    Line("Chance", string_format("%d%% at %d, %d%% at %d", math_floor(st.chanceFrom * 100 + 0.5), st.from,
-        math_floor(st.chanceTo * 100 + 0.5), st.to - 1) .. GREY .. string_format("  yellow %d, gray %d|r", c.yellow, c.gray))
-    if perk then
-        Note(string_format("Your %s adds %d points to each chance, counted in: an estimate, not seen in game yet.", perk,
-            math_floor(route.bonus * 100 + 0.5)))
-    end
-    Line("Crafts", Count(st.crafts) .. GREY .. "  on average|r")
     Header("One craft")
     local src = row.src or {}
     local labels = { vendor = "vendor", ah = "AH", last = "last seen", craft = "crafted" }

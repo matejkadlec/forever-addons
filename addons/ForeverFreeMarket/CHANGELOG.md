@@ -1,5 +1,13 @@
 # Changelog: Forever Free Market
 
+## 1.278.0
+
+- **Skill up on Craft and Picks no longer hides what you can level with next:** a recipe you cannot learn yet counts by the color it has once you can learn it, nearly always orange. With Orange and "Over skill level" on, its cap alone says how far above your skill the list goes, also past your rank: the row's tooltip then names the rank to train ("Needs Artisan Tailoring")
+- **The list says what it leaves out:** the line under Craft names how far it goes ("up to skill 215"), and a search for an item a filter hides says which one ("Hidden by your filters: Soul Pouch (Skill up)")
+- **What Picks buys, crafts and learns does not change:** these recipes are "Level for" information there
+- **Learn, Level up is easier to read:** a row says from which skill you can learn its recipe ("from 215"), its tooltip starts with the skill it needs and the skills where its color changes, the Skill column is no longer cut off, and a rank to train has its profession's icon and is light blue
+- **Settings: two new tabs, Learn and Upgrades**, with the route and "Sell products to vendors only" of Level up, and with Only upgrades, BIS, BCS and Set bonuses. They are the same choices as in the marketplace. The row of tabs scrolls with arrows or the mouse wheel where it is too long, and the tab you open is always fully visible
+
 ## 1.277.5
 
 - **Selling, Check price:** Confirm in "Are you sure?" posts your auction again. The game blocked that click, so nothing was listed
