@@ -272,9 +272,9 @@ local function Match(posts, sales, cancels, expired, since)
         end
     end
     -- The sales take their units off units ({ [post] = n }); each(post, n, inv) sees them. only = a price: just the sales at
-    -- it, without the last pass. Returns the units of the sales that found no post and those the first pass gave
-    local function Sell(units, each, only)
-        local unmet, ended1 = 0, 0
+    -- it, without the last pass. Returns the units of the sales that found no post and those they took of posts over by over
+    local function Sell(units, each, only, over)
+        local unmet, old = 0, 0
         for _, inv in ipairs(sales or {}) do
             local unit = inv.money / math_max(inv.qty, 1)
             local left, sent = (not only or math_abs(only - unit) < 1) and inv.qty or 0, inv.sent or inv.t
@@ -291,7 +291,7 @@ local function Match(posts, sales, cancels, expired, since)
                             or pass == 4 and runs then
                             local n = math_min(units[post], left)
                             units[post], left = units[post] - n, left - n
-                            if pass == 1 then ended1 = ended1 + n end
+                            if over and post.ends <= over then old = old + n end
                             if each then each(post, n, inv) end
                         end
                     end
@@ -299,18 +299,18 @@ local function Match(posts, sales, cancels, expired, since)
             end
             unmet = unmet + left
         end
-        return unmet, ended1
+        return unmet, old
     end
-    -- How much the sales at the post's price need n units of it: 2 = without them one finds no goods, 1 = one has to go from an
-    -- ended auction to one that could still run, 0 = not at all
-    local function Need(post, n)
+    -- How much the sales at the post's price need n units of it: 2 = without them one finds no goods, 1 = one has to go to an
+    -- auction that ran on after the expired mail of t, 0 = not at all
+    local function Need(post, n, t)
         if not post.unit then return 0 end
         local with, without = {}, {}
         for p, u in pairs(free) do with[p], without[p] = u, u end
         without[post] = without[post] - n
-        local unmet, ended = Sell(with, nil, post.unit)
-        local unmet2, ended2 = Sell(without, nil, post.unit)
-        return unmet2 > unmet + TINY and 2 or ended2 < ended - TINY and 1 or 0
+        local unmet, old = Sell(with, nil, post.unit, t + MAIL_EARLY)
+        local unmet2, old2 = Sell(without, nil, post.unit, t + MAIL_EARLY)
+        return unmet2 > unmet + TINY and 2 or old2 < old - TINY and 1 or 0
     end
     -- The units of an expired mail leave the post it fits best; alone: only when it fits no other. Returns the units left over
     local function ComeBack(x, left, alone)
@@ -324,7 +324,7 @@ local function Match(posts, sales, cancels, expired, since)
             for _, post in ipairs(near[2] and near or {}) do
                 -- a post with all the units comes first, then the one the sales need the least, then the nearest end
                 local gap = math_abs(x.t - post.ends) + (free[post] < left and 8 * MAIL_LATE or 0)
-                    + 2 * MAIL_LATE * Need(post, math_min(free[post], left))
+                    + 2 * MAIL_LATE * Need(post, math_min(free[post], left), x.t)
                 if gap < bestGap then best, bestGap = post, gap end
             end
             local n = math_min(free[best], left)

@@ -435,6 +435,34 @@ H.test("expected line: an expired mail goes to the auction no sale was of, which
     end
 end)
 
+H.test("expected line: an expired mail spares a sold auction whose mail came before its end, while a later one runs", function()
+    -- 24 hours each: 900 and 950 up on the 21st at 20:00, the next at 900 on the 22nd at 09:00; the first at 900 sells, its
+    -- mail of 12:00; the one at 950 expires at 20:00; looked at at 21:00
+    for _, kind in ipairs({ "c", "i" }) do
+        for _, case in ipairs({ { 900, 950, 0, 0 }, { 950, 900, 0, 0 }, { 900, 950, 5, -4 }, { 950, 900, 5, 6 } }) do
+            local key, qty = kind == "c" and LEATHER or GLOVES, kind == "c" and 5 or 1
+            local FM, env, state, r = Session(DAY1 + DAY + 21 * HOUR)
+            Buy(r, DAY1 + 8 * HOUR, key, 3 * qty, 1200 * qty)
+            ReadAt(FM, env, state, DAY1 + 9 * HOUR, key, 3 * qty)
+            state.bags[key] = qty
+            r.mailbox.Ada = FM.Stamp(DAY1 + DAY + 20.5 * HOUR) .. "|0|"
+            local function Up(t, unit)
+                r.posts[#r.posts + 1] = table.concat({ FM.Stamp(t), "Ada", key, B(qty), B(unit), "3", kind, "" }, ",")
+            end
+            for i = 1, 2 do Up(DAY1 + 20 * HOUR + (i - 1) * case[3] * 60, case[i]) end
+            Up(DAY1 + DAY + 9 * HOUR, 900)
+            r.events[#r.events + 1] = FM.Stamp(DAY1 + DAY + 20 * HOUR + case[4] * 60) .. ",Ada,mexpired," .. NAMES[key]
+                .. (qty > 1 and " (5)" or "")
+            Sale(FM, r, key, qty, 900 * qty, DAY1 + DAY + 12 * HOUR)
+            local at = Line(FM, env)
+            local what = string.format("%s, %d first, %d minutes apart: ", kind, case[1], case[3])
+            Near(at[21].sold + at[21].later, 900 * qty * 0.95 - 400 * qty - 100 * qty, what .. "the sale and one lost deposit")
+            H.eq(at[21].units, qty, what .. "the one that came back is for sale")
+            H.eq(at[22].units, qty, what .. "the next one runs")
+        end
+    end
+end)
+
 H.test("expected line: an auction sold by a bid, its mail after the end, keeps its sale", function()
     local FM, env, _, r = Session(DAY1 + DAY + 16 * HOUR)
     Buy(r, DAY1 + 8 * HOUR, GLOVES, 1, 6000)

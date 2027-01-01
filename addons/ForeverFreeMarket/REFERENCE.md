@@ -7016,12 +7016,12 @@ AH (below): loot, quests, trainers, repairs and flights never move it.
       you held, so one that misses auctions, or sees a sale's money before the goods are gone, moves nothing
     * Sold later: what was put up by then and sold after it, with what it brought after the cut, less its cost, less the
       deposits lost on the way. A deposit is lost once its auction ended unsold or was cancelled, not while it runs, also
-      when the logs' book gave a newer auction's sale to it (1.274.7)
+      when the logs' book gave a newer auction's sale to it (1.274.8)
     * Still for sale, expected: what was put up by then and is for sale now, with today's estimate (below)
     * A unit counts from its **first** post: one that comes back unsold (or cancelled) and is posted again within 7 days
       keeps that day. New posts take the units put up first. Which post a sale was of (`Match`): the oldest at its price
       that could still run when the mail went out, else (a bid) the oldest that could still run. A commodity's mail has the
-      minute you read it: there the newest at its price that had ended comes first (1.274.7, FRV-1317), unless its goods came
+      minute you read it: there the newest at its price that had ended comes first (1.274.8, FRV-1317), unless its goods came
       back. A cancel: the auction of its ID, else one at its price. An expired mail: the auction that ended nearest to it,
       one that a sale at its price needs only when no other fits (the mail names no auction, so those that fit one alone
       go first).
