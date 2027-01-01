@@ -6819,7 +6819,10 @@ Overview group; its tooltip says what it holds.
   Craft, Flip and Learn), else links it; Ctrl+click opens its recipe where its best use is a craft; Ctrl+Alt+click makes the
   tooltip sticky; right-click: Add to Favorites, Ignore, Snipe (where Shift+click snipes), Watch item price..., Track, Show
   history
-* **Speed** (the maintainer's data of 2026-12-02: 7,674 items): the rows are made once per data change (21 ms); the
+* **Speed** (the maintainer's data of 2026-12-02: 7,674 items): the rows are made once per data change, for the pass in
+  the background in pieces (1.284.3, FRV-1312: `Sync` inside `FM.InPieces`, 20 rows between two looks at the frame's time; in one
+  frame of 0.1 s until then, 25 ms for a later change). The pieces wait as the pass does (`Held`) and begin again for data
+  that changed meanwhile, at most 3 times, then the rows are made at once; so they are for whoever reads them before they are done (the tab opened). The
   numbers of every row are those the trade pass noted when it split the item's records (`FM.NotedNumbers`, 1.260.3, FRV-869;
   One parse per item, above), else its records are parsed once (`FM.DatabaseNumbers`, the same functions as the other tabs, with the
   records passed in; without a trade pass before it about 3 s of work in all), done 6 ms per frame, again whenever the latest snapshot or the day
