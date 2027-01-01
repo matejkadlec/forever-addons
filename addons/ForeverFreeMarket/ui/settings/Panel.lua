@@ -6,6 +6,8 @@ local _, FM = ...
 
 local CreateFrame = CreateFrame
 local math_floor = math.floor
+local math_max = math.max
+local math_min = math.min
 local type = type
 local ipairs = ipairs
 
@@ -23,6 +25,109 @@ local CHILD_CATEGORY_NAME = "Free Market"
 local CHILD_DESCRIPTION = "Auction House logger, marketplace and sniper"
 local tabs = {} -- per tab: { name, button, scroll, content, y }
 local current = 1 -- the tab shown: the one used last, for the session (FRV-255)
+
+---------------------------------------------------------------- the row of tabs (FRV-1341)
+-- The tabs sit in a scroll frame of their own. Where they are wider than the page, an arrow at each end and the mouse wheel
+-- over the row move it by one tab, and the one chosen is scrolled into view; where all fit, no arrow and no scrolling
+
+local STRIP_X, STRIP_Y = 10, -58  -- from the page's top left corner
+local TAB_START = 4               -- the first tab in the row: its art starts 3 px left of it
+local TAB_END = 9                 -- past the last one: the selected tab's art ends 8 px right of it
+local TAB_GAP = 3                 -- PanelTemplates_AnchorTabs'
+local ARROW = 22
+local PEEK = 16                   -- what shows of the next tab beside one that was scrolled to: there are more
+local strip = { offset = 0 }      -- frame, row, left, right (the arrows), offset (px scrolled), most, room, places
+
+local function Width(frame)
+    local w = frame:GetWidth()
+    return type(w) == "number" and w or 0
+end
+
+-- Where each tab stands in the row ({ left, right }), and the row's whole width
+local function TabPlaces()
+    local places, x = {}, TAB_START
+    for i, tab in ipairs(tabs) do
+        places[i] = { x, x + Width(tab.button) }
+        x = places[i][2] + TAB_GAP
+    end
+    return places, x - TAB_GAP + TAB_END
+end
+
+local function ScrollTabs(offset)
+    strip.offset = math_max(0, math_min(strip.most, offset))
+    strip.frame:SetHorizontalScroll(strip.offset)
+    strip.left:SetEnabled(strip.offset > 0.5)
+    strip.right:SetEnabled(strip.offset < strip.most - 0.5)
+end
+
+-- One tab further: -1 to the left, 1 to the right
+local function StepTabs(by)
+    if strip.most <= 0 then return end
+    local target = by > 0 and strip.most or 0
+    for i = 1, #strip.places do
+        local at = math_max(0, strip.places[i][1] - PEEK)
+        if by > 0 and at > strip.offset + 0.5 then
+            target = at
+            break
+        elseif by < 0 and at < strip.offset - 0.5 then
+            target = at
+        end
+    end
+    ScrollTabs(target)
+end
+
+-- The row at the page's width now: the arrows while the tabs do not fit, the one shown in view
+local function LayoutTabs()
+    if not strip.frame then return end
+    local page, whole = Width(SP.page), nil
+    strip.places, whole = TabPlaces()
+    local room = page - 2 * STRIP_X
+    local scrolls = page > 0 and whole > room
+    local side = scrolls and ARROW + 2 or 0
+    strip.room = room - 2 * side
+    strip.most = scrolls and whole - strip.room or 0
+    strip.frame:ClearAllPoints()
+    strip.frame:SetPoint("TOPLEFT", SP.page, "TOPLEFT", STRIP_X + side, STRIP_Y)
+    strip.frame:SetPoint("BOTTOMRIGHT", SP.page, "TOPRIGHT", -STRIP_X - side, CONTENT_TOP)
+    strip.row:SetSize(math_max(whole, 1), STRIP_Y - CONTENT_TOP)
+    strip.left:SetShown(scrolls)
+    strip.right:SetShown(scrolls)
+    local place, offset = strip.places[current], strip.offset
+    if place then
+        offset = math_max(offset, place[2] + PEEK - strip.room)
+        offset = math_min(offset, place[1] - PEEK)
+    end
+    ScrollTabs(offset)
+end
+
+local function Arrow(side, by)
+    local arrow = CreateFrame("Button", nil, SP.page)
+    arrow:SetSize(ARROW, ARROW)
+    arrow:SetPoint("TOP" .. side, SP.page, "TOP" .. side, side == "LEFT" and STRIP_X - 2 or 2 - STRIP_X, STRIP_Y - 7)
+    local art = "Interface\\Buttons\\UI-SpellbookIcon-" .. (by < 0 and "PrevPage" or "NextPage")
+    arrow:SetNormalTexture(art .. "-Up")
+    arrow:SetPushedTexture(art .. "-Down")
+    arrow:SetDisabledTexture(art .. "-Disabled")
+    arrow:SetHighlightTexture("Interface\\Buttons\\UI-Common-MouseHilight", "ADD")
+    arrow:SetScript("OnClick", function()
+        if PlaySound and SOUNDKIT then PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB) end
+        StepTabs(by)
+    end)
+    arrow:Hide()
+    return arrow
+end
+
+-- The row's frames; the tabs' buttons are made in strip.row
+local function CreateStrip()
+    strip.frame = CreateFrame("ScrollFrame", "ForeverMarketSettingsTabRow", SP.page)
+    strip.row = CreateFrame("Frame", nil, strip.frame)
+    strip.frame:SetScrollChild(strip.row)
+    strip.frame:SetPoint("TOPLEFT", SP.page, "TOPLEFT", STRIP_X, STRIP_Y)
+    strip.frame:EnableMouseWheel(true)
+    strip.frame:SetScript("OnMouseWheel", function(_, delta) StepTabs(delta > 0 and -1 or 1) end) -- guide: settings.tabs
+    strip.left, strip.right = Arrow("LEFT", -1), Arrow("RIGHT", 1)
+end
+FM.SettingsTabRow = strip -- for the tests
 
 local function GetCategoryID(category)
     if not category then return nil end
@@ -89,6 +194,7 @@ local function ShowTab(index)
     current = index
     for i, tab in ipairs(tabs) do tab.scroll:SetShown(i == index) end
     if PanelTemplates_SetTab then PanelTemplates_SetTab(SP.page, index) end
+    LayoutTabs()
     RefreshInputsLater()
 end
 FM.SettingsShowTab = ShowTab -- for the tests
@@ -173,8 +279,9 @@ function FM.RegisterSettingsPanel()
 
     -- Blizzard's top tabs (PanelTopTabButtonTemplate, the macro window's) under the header, 3 px apart
     -- (PanelTemplates_AnchorTabs); the template puts each into page.Tabs (parentArray "Tabs")
+    CreateStrip()
     for i, name in ipairs(TAB_NAMES) do
-        local button = CreateFrame("Button", "ForeverMarketSettingsTab" .. i, SP.page, "PanelTopTabButtonTemplate")
+        local button = CreateFrame("Button", "ForeverMarketSettingsTab" .. i, strip.row, "PanelTopTabButtonTemplate")
         if type(SP.page.Tabs) ~= "table" then SP.page.Tabs = {} end
         if SP.page.Tabs[#SP.page.Tabs] ~= button then SP.page.Tabs[#SP.page.Tabs + 1] = button end -- a client without the parentArray
         button:SetID(i)
@@ -184,7 +291,7 @@ function FM.RegisterSettingsPanel()
             if PlaySound and SOUNDKIT then PlaySound(SOUNDKIT.IG_CHARACTER_INFO_TAB) end
             ShowTab(self.tabIndex)
         end)
-        if i == 1 then button:SetPoint("TOPLEFT", SP.page, "TOPLEFT", 14, -58) end
+        if i == 1 then button:SetPoint("TOPLEFT", strip.row, "TOPLEFT", TAB_START, 0) end
         -- each tab scrolls on its own (FRV-145: the page outgrew the settings area of about 600 px; FRV-255 one per tab)
         local scroll = CreateFrame("ScrollFrame", "ForeverMarketSettingsScroll" .. i, SP.page, "ScrollFrameTemplate")
         scroll:SetPoint("TOPLEFT", SP.page, "TOPLEFT", 0, CONTENT_TOP)
@@ -216,7 +323,11 @@ function FM.RegisterSettingsPanel()
     SP.page:SetScript("OnShow", function()
         Refresh()
         RefreshInputsLater()
+        -- the tabs have their width once they have shown (their template sizes them to their text then)
+        LayoutTabs()
+        C_Timer.After(0, LayoutTabs)
     end)
+    SP.page:HookScript("OnSizeChanged", LayoutTabs)
     -- Settings' own callbacks: its "Restore All Defaults" (asked there already: every tab, nothing of the windows, with
     -- the same Undo, FRV-601) and a refresh when the page is shown
     SP.page.OnDefault = function() FM.ResetSettings(nil, false) end

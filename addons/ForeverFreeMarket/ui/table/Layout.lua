@@ -407,6 +407,9 @@ local function FooterText(total, tab, v)
         else
             text = text .. MinProfitNote("tableMinCraft")
         end
+        -- how far above your skill its recipes to learn go (FRV-1335)
+        local reach = FM.CraftSkillNote and FM.CraftSkillNote(FM.TableFilters("latest"), FM.TableChar(), ProfFilter())
+        if reach then text = text .. "  ·  " .. reach end
     elseif tab.id == "flips" then
         -- the kinds its filters leave out (FRV-259, FRV-327); the minimum profit it keeps (FRV-559)
         text = text .. MinProfitNote("tableMinFlip")

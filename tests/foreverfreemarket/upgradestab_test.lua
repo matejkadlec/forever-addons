@@ -26,7 +26,7 @@ local ItemTip = require("item_tooltip")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua",
     "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/Upgrades.lua", "trade/ItemSetData.lua",
-    "trade/UpgradeSets.lua", "ui/Tooltip.lua", "ui/Upgrades.lua", H.MARKET_TABLE } -- Set (FRV-289) checked: none of these items is of a set
+    "trade/UpgradeSets.lua", "ui/Tooltip.lua", "ui/UpgradeChecks.lua", "ui/Upgrades.lua", H.MARKET_TABLE } -- Set (FRV-289) checked: none of these items is of a set
 
 local FILES_FILTERS = {}
 for i, file in ipairs(FILES) do FILES_FILTERS[i] = file end

@@ -946,12 +946,35 @@ H.test("level up list: a row's menu adds the stretch's items to Picks, its click
     H.eq(FM.LevelUpCrafter({ key = "903" }), nil, "a stretch without a recipe")
     -- a sticky window per stretch
     H.eq(T.RowId(FM.TableUI.TAB_BY_ID.levelup, rows[2]), "levelup:902:32", "its id")
-    -- the tooltip: the chance, one craft's materials, where the products go
-    local lines = {}
+    -- the tooltip: the skill, the colors, the chance, one craft's materials, where the products go (FRV-1340)
+    local lines
     local tip = { AddLine = function(_, text) lines[#lines + 1] = Plain(text) end }
-    FM.LevelUpTooltipLines(tip, rows[1])
-    local text = table.concat(lines, "\n")
-    H.eq(text:find("Chance:  100% at 1, 45% at 31", 1, true) ~= nil, true, "the chance: " .. text)
+    local function Tip(row)
+        lines = {}
+        FM.LevelUpTooltipLines(tip, row)
+        return table.concat(lines, "\n")
+    end
+    local function Has(t, want, what) H.eq(t:find(want, 1, true) ~= nil, true, what .. ": " .. t) end
+    local text = Tip(rows[1])
+    Has(text, "Chance:  100% at 1, 45% at 31", "the chance")
+    Has(text, "\nKnown\n", "a known recipe")
+    H.same({ text:find("Needs", 1, true), text:find("Learn:", 1, true) }, {}, "needs nothing, nothing to learn")
+    rows[2].stretch.cand.craft.skillNow = 1
+    local mace = Tip(rows[2])
+    Has(mace, "Needs:  Blacksmithing 30   (you have 1)", "the skill it is learned at")
+    Has(mace, "Colors:  orange 30", "its colors")
+    Has(mace, "This stretch:  32 - 60, ", "its stretch")
+    Has(mace, " crafts on average", "its crafts")
+    Has(mace, "Learn:  ", "where to learn it")
+    H.eq(Plain(FM.LEVEL_COLUMNS[2].text(rows[2])):find("  from 30  ", 1, true) ~= nil, true, "the row says from which skill")
+    H.eq(Plain(FM.LEVEL_COLUMNS[2].text(rows[1])):find("  from ", 1, true), nil, "a known one does not")
+    local way = rows[2].stretch.cand.way
+    local route = way.route
+    way.route = setmetatable({ est = true }, { __index = route })
+    Has(Tip(rows[2]), "Blacksmithing 30*", "an estimated skill keeps its star")
+    Has(Plain(FM.LEVEL_COLUMNS[2].text(rows[2])), "from 30*", "on the row too")
+    way.route = route
+    text = Tip(rows[1])
     H.eq(text:find("x 5c  AH", 1, true) ~= nil, true, "a material and its source")
     H.eq(text:find("AH:  20 at 95c after the cut", 1, true) ~= nil, true, "half a day's buyers on the AH")
 end)
@@ -1074,7 +1097,9 @@ H.test("level up list: a rank has a row of its own before the stretch at its cap
     local rows = FM.TableTabRows("levelup")
     local rank, cols = rows[4], FM.LEVEL_COLUMNS
     H.eq(Plain(cols[2].text(rank)), "Train Journeyman Blacksmithing  a Blacksmithing trainer 5s 00c", "what, where, its price")
-    H.eq(cols[2].text(rank):sub(1, 10), "|cFFFFFFFF", "the normal color while the cap is ahead")
+    H.eq(cols[2].text(rank):sub(1, 10), "|cFF66CCFF", "light blue while the cap is ahead (FRV-1340)")
+    H.eq(type(rank.iconTexture) == "string" and rank.iconTexture:find("Interface\\Icons\\", 1, true) == 1, true, "the profession's icon")
+    H.eq(rank.iconTexture, FM.ProfessionIcon("Blacksmithing"), "Blacksmithing's")
     H.same({ cols[3].text(rank), cols[4].text(rank), cols[5].text(rank), cols[7].text(rank) }, { "", "", "", "" }, "no crafts, no materials")
     H.eq(cols[6].text(rank), FM.P1gText(-500), "its cost in Result")
     local summary = Plain(FM.LevelUpSummary())

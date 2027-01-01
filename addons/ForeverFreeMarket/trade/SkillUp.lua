@@ -2,7 +2,8 @@ local _, FM = ...
 
 -- A recipe's skill-up color at your skill now (FRV-291): Orange (every craft a skill-up), Yellow (usually), Green
 -- (sometimes), Gray (never), and Red for a recipe still to learn that needs more skill than you have. The "Skill up"
--- option of the Picks and Craft filters keeps the recipes of at least the color chosen (Gray: every recipe).
+-- option of the Picks and Craft filters keeps the recipes of at least the color chosen (Gray: every recipe); a Red one
+-- counts there by the color it has once you can learn it (FM.SkillUpWhenLearned, FRV-1335).
 -- Where a recipe turns yellow and gray comes from the client's own data (trade/SkillUpData.lua, SkillLineAbility,
 -- made by tools/build_skillup.py), green starts halfway, as in the game. The client's profession window knows only
 -- where a recipe turns gray (TradeSkillRecipeInfo.maxTrivialLevel, ForeverArtisan's grayAt) and its color now
@@ -137,17 +138,43 @@ function FM.SkillUpLevel(craft)
     return nil, skill, nil, nil, craft.grayAt, need
 end
 
--- Whether a recipe gives at least the skill-up chance of the option chosen (0 Gray: every recipe; a color not known
--- and Red pass only Gray)
+-- The color a recipe counts by in the filter (FRV-1335): the one now, of a Red one the one at the skill it is learned at:
+-- nearly always Orange, Yellow where it is learned past its yellow point, Orange too while nothing tells its points; Gray
+-- where the highest skill teaches it (no skill-up is left then). nil when the color now is not known
+function FM.SkillUpWhenLearned(craft)
+    local level, _, yellow, green, gray, need = FM.SkillUpLevel(craft)
+    if level ~= FM.SKILL_UP_RED then return level end
+    if need >= FM.PROFESSION_MAX_SKILL or type(gray) == "number" and need >= gray then return FM.SKILL_UP_GRAY end
+    if not yellow or need < yellow then return FM.SKILL_UP_ORANGE end
+    return need >= green and FM.SKILL_UP_GREEN or FM.SKILL_UP_YELLOW
+end
+
+-- The skills a recipe changes color at, in order (FRV-1340): { { FM.SKILL_UP_ORANGE, 215 }, { FM.SKILL_UP_YELLOW, 230 }, ... },
+-- from the skill it is learned at (need; nil: not known, then no orange) and only as far as they are known; a color that
+-- ends before it is learned is left out, and so is a point above the highest skill (FRV-380)
+function FM.SkillUpPoints(craft, need)
+    local yellow, green, gray = FM.SkillUpBands(craft)
+    local starts = { { FM.SKILL_UP_ORANGE, need }, { FM.SKILL_UP_YELLOW, yellow }, { FM.SKILL_UP_GREEN, green }, { FM.SKILL_UP_GRAY, gray } }
+    local out = {}
+    for i = 1, 4 do
+        local color, at, ends = starts[i][1], starts[i][2], starts[i + 1] and starts[i + 1][2]
+        if at and need and at < need then at = need end
+        if at and at <= FM.PROFESSION_MAX_SKILL and not (ends and ends <= at) then out[#out + 1] = { color, at } end
+    end
+    return out
+end
+
+-- Whether a recipe gives at least the skill-up chance of the option chosen, now or as soon as it can be learned (0 Gray:
+-- every recipe; a color not known passes only Gray). Craft's and Picks' one rule
 function FM.SkillUpPasses(craft, want)
     want = tonumber(want) or 0
     if want <= 0 then return true end
-    local level = FM.SkillUpLevel(craft)
+    local level = FM.SkillUpWhenLearned(craft)
     return level ~= nil and level >= want
 end
 
 -- The row tooltip's line, short (FRV-547): the color and where it changes next, "Skill up: Yellow (green at 245)",
--- "Skill up: Red (learnable at 250)"; nil without a skill and at Gray (no more skill-ups; at the highest skill too).
+-- "Skill up: Red (learnable at 250, then Orange)"; nil without a skill and at Gray (no more skill-ups; at the highest skill too).
 -- Never a point above the highest skill (FRV-380): "Skill up: Green (never gray: max skill 300)"
 function FM.SkillUpText(craft)
     local level, skill, yellow, green, gray, need = FM.SkillUpLevel(craft)
@@ -162,7 +189,7 @@ function FM.SkillUpText(craft)
     end
     local mark
     if need and need > skill then
-        mark = string_format("learnable at %d", need)
+        mark = string_format("learnable at %d, then %s", need, FM.SkillUpName(FM.SkillUpWhenLearned(craft)))
     elseif yellow then
         if level == FM.SKILL_UP_ORANGE then
             mark = Mark("yellow", yellow)

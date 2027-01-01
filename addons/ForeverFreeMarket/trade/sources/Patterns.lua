@@ -25,18 +25,34 @@ local string_find = string.find
 local string_match = string.match
 
 -- line: the profession's skill line (the IDs of ui/OpenRecipe.lua's SKILL_LINES and FM.PATTERN_SKILL_LINES); smelts:
--- Mining (FRV-537), whose recipes come from the client's data (trade/Mining.lua: ForeverArtisan saves none)
+-- Mining (FRV-537), whose recipes come from the client's data (trade/Mining.lua: ForeverArtisan saves none); icon: its
+-- icon while the client names none (FM.ProfessionIcon)
 local PROFESSIONS = {
-    { db = "ForeverArtisanLeatherworkingDB", name = "Leatherworking", short = "LW", line = 165 },
-    { db = "ForeverArtisanCookingDB", name = "Cooking", short = "Cook", line = 185 },
-    { db = "ForeverArtisanFirstAidDB", name = "First Aid", short = "FA", line = 129 },
-    { db = "ForeverArtisanTailoringDB", name = "Tailoring", short = "Tail", line = 197 },
-    { db = "ForeverArtisanBlacksmithingDB", name = "Blacksmithing", short = "BS", line = 164 },
-    { db = "ForeverArtisanAlchemyDB", name = "Alchemy", short = "Alch", line = 171 },
-    { db = "ForeverArtisanEngineeringDB", name = "Engineering", short = "Eng", line = 202 },
-    { db = "ForeverArtisanMiningDB", name = "Mining", short = "Mine", line = 186, smelts = true },
+    { db = "ForeverArtisanLeatherworkingDB", name = "Leatherworking", short = "LW", line = 165, icon = "INV_Misc_ArmorKit_17" },
+    { db = "ForeverArtisanCookingDB", name = "Cooking", short = "Cook", line = 185, icon = "INV_Misc_Food_15" },
+    { db = "ForeverArtisanFirstAidDB", name = "First Aid", short = "FA", line = 129, icon = "Spell_Holy_SealOfSacrifice" },
+    { db = "ForeverArtisanTailoringDB", name = "Tailoring", short = "Tail", line = 197, icon = "Trade_Tailoring" },
+    { db = "ForeverArtisanBlacksmithingDB", name = "Blacksmithing", short = "BS", line = 164, icon = "Trade_BlackSmithing" },
+    { db = "ForeverArtisanAlchemyDB", name = "Alchemy", short = "Alch", line = 171, icon = "Trade_Alchemy" },
+    { db = "ForeverArtisanEngineeringDB", name = "Engineering", short = "Eng", line = 202, icon = "Trade_Engineering" },
+    { db = "ForeverArtisanMiningDB", name = "Mining", short = "Mine", line = 186, icon = "Trade_Mining", smelts = true },
 }
 FM.PROFESSIONS = PROFESSIONS
+
+-- A profession's own icon (FRV-1340), by its English name as FM.PROFESSIONS has it: the client's for its skill line, which
+-- needs neither the profession nor the client's language; nil for a name that is no profession here
+function FM.ProfessionIcon(name)
+    for _, prof in ipairs(PROFESSIONS) do
+        if prof.name == name then
+            local api = C_TradeSkillUI and C_TradeSkillUI.GetTradeSkillTexture
+            local ok, icon = false, nil
+            if api then ok, icon = pcall(api, prof.line) end
+            if ok and not FM.IsSecret(icon) and (type(icon) == "number" and icon > 0 or type(icon) == "string" and icon ~= "") then return icon end
+            return "Interface\\Icons\\" .. prof.icon
+        end
+    end
+    return nil
+end
 
 -- The professions' names in the client's language (FRV-433: Forever's realms have French, German, Spanish, Russian and
 -- Portuguese players), which a trainer's skill requirement (ForeverArtisan Contacts' skillReq, the client's

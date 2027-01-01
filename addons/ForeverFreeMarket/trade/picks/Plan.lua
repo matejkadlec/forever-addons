@@ -1766,7 +1766,7 @@ function FM.PlanPass(out, ctx)
                     local needs = {}
                     local who = FM.CraftOtherChar(c.row.craft)
                     if c.req and c.skill and c.req > c.skill then
-                        needs[#needs + 1] = string_format("skill %d (%s %d)", c.req, who and (who .. " has") or "you have", c.skill)
+                        needs[#needs + 1] = string_format("skill %d%s (%s %d)", c.req, c.rank and " and " .. c.rank or "", who and (who .. " has") or "you have", c.skill)
                     end
                     if c.charLevel and (c.level or 0) > c.charLevel then
                         needs[#needs + 1] = string_format("level %d (%s %d)", c.level, who and (who .. " is") or "you are", c.charLevel)

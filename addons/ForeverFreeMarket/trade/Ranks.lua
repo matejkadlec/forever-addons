@@ -12,6 +12,7 @@ local ipairs = ipairs
 local pairs = pairs
 local tonumber = tonumber
 local string_find = string.find
+local string_format = string.format
 local string_match = string.match
 local table_insert = table.insert
 
@@ -53,6 +54,34 @@ local function Value(prof, rank, field)
     local v = own and own[field]
     if v == nil then v = rank[field] end
     return v or nil
+end
+
+-- What a recipe over the cap of a character's rank needs first (FRV-1335): the title of the last rank on the way ("Artisan
+-- Tailoring") and the highest character level those ranks ask for (0: none, or not known); nil within the cap (req: the
+-- recipe's skill) and while the cap is not known
+function FM.RankFor(prof, cap, req)
+    if not (prof and type(cap) == "number" and cap > 0 and type(req) == "number" and req > cap) then return nil end
+    local title, level
+    for _, rank in ipairs(FM.PROFESSION_RANKS) do
+        if rank.max > cap and rank.cap < req then
+            local needs = Value(prof, rank, "level") or 0
+            title, level = rank.name .. " " .. prof, level and level > needs and level or needs
+        end
+    end
+    return title, level
+end
+
+-- The row tooltip's line of a recipe still to learn over the cap of its character's rank: "Needs Artisan Tailoring (your
+-- rank ends at 225)", with the rank's level while the character lacks it; nil for any other
+function FM.RankLine(craft)
+    if type(craft) ~= "table" or craft.learned ~= false then return nil end
+    local need = select(6, FM.SkillUpLevel(craft))
+    local title, level = FM.RankFor(craft.profName, craft.skillCap, need)
+    if not title then return nil end
+    local have = FM.CraftLevel(craft)
+    local who = FM.CraftOtherChar(craft)
+    return string_format("Needs %s%s (%s rank ends at %d)", title, have and level > have and string_format(" and level %d", level) or "",
+        who and who .. "'s" or "your", craft.skillCap)
 end
 
 -- The level of the character a profession's entry (FM.sources.profs) is of: yours now, another one's as last saved; nil

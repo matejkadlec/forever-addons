@@ -321,38 +321,6 @@ function FM.UpgradeSetScale(name)
     if info then info.upgradeScale = name end
 end
 
--- "BIS" and "BCS" (FRV-605): which row of each slot the tab shows, "bis" (the biggest upgrade, BIS checked: the
--- default), "bcs" (the best deal, BCS checked) or nil (both unchecked: every row). Never both: BIS wins a saved pair
-function FM.UpgradesBestMode()
-    local s = Settings()
-    if s.upgradeBIS ~= false then return "bis" end
-    if s.upgradeBCS == true then return "bcs" end
-    return nil
-end
-
--- A click on BIS ("bis") or BCS ("bcs"), on = checked now: they work as a switch, checking one unchecks the other;
--- unchecking one leaves both unchecked (saved). The other key is always written: a character's own settings table of
--- before 1.154 gets a missing key from the account's value only when it is read, which may be BCS on (review round 1)
-function FM.UpgradesSetBestMode(mode, on)
-    local s = Settings()
-    on = on and true or false
-    if mode == "bis" then
-        s.upgradeBIS, s.upgradeBCS = on, false
-    elseif mode == "bcs" then
-        s.upgradeBIS, s.upgradeBCS = false, on
-    end
-end
-
--- "Upgrade" (FRV-244): only Pawn's upgrades for the chosen spec; on unless unchecked (saved)
-function FM.UpgradesOnlyOn()
-    return Settings().upgradeOnly ~= false
-end
-
--- "Set" (FRV-289): the item set bonuses count in the numbers, set bundles are listed; on unless unchecked (saved)
-function FM.UpgradesSetOn()
-    return Settings().upgradeSets ~= false
-end
-
 -- The filter of the tab now: { minLevel, maxLevel, quality = { [n] = true }, scale, all, set, keys }
 -- (FM.EnsureUpgrades, FM.UpgradeRows); all = Upgrade unchecked: the gear that is no upgrade too (FRV-244); set = Set
 -- checked (FRV-289; the gear you own is scored only then, as set pieces, FRV-605, but the other hands you own always
@@ -1301,35 +1269,30 @@ function FM.UpgradesCreateFilters(f)
     -- Upgrade (FRV-244): only real upgrades, checked by default
     w.only = FM.TextCheck(f, "Upgrade")
     w.only:SetScript("OnClick", function(self)
-        Settings().upgradeOnly = self:GetChecked() and true or false
-        Changed()
+        FM.UpgradesSetCheck("upgradeOnly", self:GetChecked())
     end)
-    Tip(w.only, "Upgrade", "Only gear that is an upgrade for the chosen spec. Uncheck to see the other gear you can wear too.")
+    Tip(w.only, "Upgrade", FM.UPGRADE_CHECK_TIPS.upgradeOnly)
     -- BIS and BCS (FRV-605; "BiS" of 1.100 to 1.153 is BCS now): a switch, checking one unchecks the other, both may be
     -- unchecked; BIS checked by default
     w.bis = FM.TextCheck(f, "BIS")
     w.bcs = FM.TextCheck(f, "BCS")
-    local function Pick(mode)
+    local function Pick(key)
         return function(self)
-            FM.UpgradesSetBestMode(mode, self:GetChecked())
-            local now = FM.UpgradesBestMode()
-            w.bis:SetChecked(now == "bis")
-            w.bcs:SetChecked(now == "bcs")
-            Changed()
+            FM.UpgradesSetCheck(key, self:GetChecked())
+            w.bis:SetChecked(FM.UpgradesCheckOn("upgradeBIS"))
+            w.bcs:SetChecked(FM.UpgradesCheckOn("upgradeBCS"))
         end
     end
-    w.bis:SetScript("OnClick", Pick("bis"))
-    w.bcs:SetScript("OnClick", Pick("bcs"))
-    local BUNDLE_TIP = " A set bundle or a pair for both hands shows in place of the rows of its slots when it beats them."
-    Tip(w.bis, "BIS", "Best in slot: only the biggest upgrade of each slot (the two best rings), whatever its price. Excludes BCS." .. BUNDLE_TIP)
-    Tip(w.bcs, "BCS", "Best cost-benefit: only the best deal of each slot (the two best rings). Excludes BIS." .. BUNDLE_TIP)
+    w.bis:SetScript("OnClick", Pick("upgradeBIS"))
+    w.bcs:SetScript("OnClick", Pick("upgradeBCS"))
+    Tip(w.bis, "BIS", FM.UPGRADE_CHECK_TIPS.upgradeBIS)
+    Tip(w.bcs, "BCS", FM.UPGRADE_CHECK_TIPS.upgradeBCS)
     -- Set (FRV-289): the item set bonuses, checked by default
     w.set = FM.TextCheck(f, "Set")
     w.set:SetScript("OnClick", function(self)
-        Settings().upgradeSets = self:GetChecked() and true or false
-        Changed()
+        FM.UpgradesSetCheck("upgradeSets", self:GetChecked())
     end)
-    Tip(w.set, "Set", "Count item set bonuses: the pieces you wear or own, the bonuses a piece adds or a replacement loses, and pieces of one set bought together. Unchecked: each item on its own stats.")
+    Tip(w.set, "Set", FM.UPGRADE_CHECK_TIPS.upgradeSets)
     f.upgradeFilters = w
     FM.UpgradesShowFilters(f, false)
 end

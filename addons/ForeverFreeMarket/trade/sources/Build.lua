@@ -691,6 +691,7 @@ local function Build(pause)
                             learnAll = learnAll,
                             spell = type(r.id) == "number" and r.id or nil, -- the recipe ID is its spell ID
                             reagents = reagents, skillNow = data.skill, later = later or nil,
+                            skillCap = tonumber(data.skillMax), -- where its character's rank ends (FRV-1335)
                             made = CraftsSeen(data, recipeName), -- crafts ForeverArtisan counted (trade/Basis.lua)
                             -- the specialization it needs, and specNeed while that choice is open (FRV-110)
                             spec = spec, specNeed = specState == "open" and spec or nil,
@@ -715,7 +716,7 @@ local function Build(pause)
                             end
                         end
                         if later then
-                            -- the Learn tab only: no craft row, no picks
+                            -- over the cap of its character's rank: a row of Learn and Craft, no pick but "Level for"
                             Keep(laterList, laterByKey, craft)
                         else
                             Keep(crafts, byKey, craft)

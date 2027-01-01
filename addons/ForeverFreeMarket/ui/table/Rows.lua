@@ -294,11 +294,29 @@ end
 local function BuildRows(tab, lookup, v)
     v = v or view
     tab = tab or CurrentTab(v)
-    local dropped = { tab = tab.id, search = 0, filters = {}, seen = {} }
+    local dropped = { tab = tab.id, search = 0, filters = {}, seen = {}, hidden = {}, hiddenOf = {} }
     if not lookup then v.dropped = dropped end
     -- a filter that left out a row, by its name
-    local function Drop(name)
-        if lookup or dropped.seen[name] then return end
+    local needle -- the search, in lower case
+    -- Whether the search finds a row by its name. Upgrades: the name with its suffix ("... of the Monkey"), not the item
+    -- ID's base name; a crafting station's recipe (FRV-454) also by its Blueprint's name ("Blueprint: Sewing Machine")
+    local function Found(row)
+        -- (Sell, Auctions: a variant's own name too, FRV-744)
+        local hay = tab.upgrades and (row.name or "") or (tab.sell or tab.auctions) and row.name or Name(row.key)
+        if row.craft and row.craft.camping then hay = hay .. " Blueprint: " .. tostring(row.craft.recipe or "") end
+        -- one made by using an item also by that item's name, as its name shows it (FRV-544)
+        local use = not tab.upgrades and FM.TableUseCraft and FM.TableUseCraft(row)
+        if use then hay = hay .. " " .. tostring(use.useName or "") end
+        return string_find(string_lower(hay), needle, 1, true) ~= nil
+    end
+    -- row: the one it left out; one the search finds is named with its filter when nothing else is found (FRV-1335)
+    local function Drop(name, row)
+        if lookup then return end
+        if row and needle and not dropped.hiddenOf[row] and Found(row) then
+            dropped.hiddenOf[row] = true
+            dropped.hidden[#dropped.hidden + 1] = { key = row.key, name = row.name, why = name }
+        end
+        if dropped.seen[name] then return end
         dropped.seen[name] = true
         dropped.filters[#dropped.filters + 1] = name
     end
@@ -326,7 +344,7 @@ local function BuildRows(tab, lookup, v)
     local trade = FM.trade
     local s = Settings()
     local text = not lookup and (v.search[tab.gearOf or tab.id] or "") or "" -- a Gear view searches as its tab
-    local needle = text ~= "" and string_lower(text) or nil
+    needle = text ~= "" and string_lower(text) or nil
     local source
     if tab.farm then
         source = FM.farm and FM.farm.rows or {}
@@ -384,8 +402,13 @@ local function BuildRows(tab, lookup, v)
             if row then
                 rows[#rows + 1] = row
                 crafterWhy[row] = why
+                -- a recipe over the cap of its rank that the filters leave out moves no fence of Hide outlier rows
+                if why and why ~= FM.EXCLUDE_BOP and tab.crafts and row.craft.later then
+                    rows[#rows] = nil
+                    Drop(why, row)
+                end
             elseif why then
-                Drop(why)
+                Drop(why, base)
             end
         end
         source = rows
@@ -412,7 +435,7 @@ local function BuildRows(tab, lookup, v)
         if row.kind == "vendor" and tab.id == "flips" then rlo, rhi = vlo, vhi end -- a Vendor flip: its own kind's fences
         if hideOutliers and IsOutlier(row, tab, rlo, rhi) then
             keep = false
-            Drop("Hide outlier rows")
+            Drop("Hide outlier rows", row)
             if not lookup then v.outliers = v.outliers + 1 end
         end
         if tab.farm then
@@ -432,17 +455,17 @@ local function BuildRows(tab, lookup, v)
             local bop = crafterWhy[row] == FM.EXCLUDE_BOP
             if crafterWhy[row] and not bop then
                 keep = false
-                Drop(crafterWhy[row])
+                Drop(crafterWhy[row], row)
             end
             if noDip and row.kind == "dip" then
                 keep = false
-                Drop("Exclude dip flips")
+                Drop("Exclude dip flips", row)
             end
             -- Learn's Profitable (FRV-290, unchecked by default): only recipes whose craft earns, a PPG of at least 1c, by
             -- the numbers the row shows (its week where it has one, in profit on 80% of the weighted days; FRV-749)
             if keep and tab.learn and filters.learnProfitable and not FM.LearnPays(row) then
                 keep = false
-                Drop("Profitable")
+                Drop("Profitable", row)
             end
             -- the settings page's Min. Craft profit and Min. Flip profit (FRV-559, Settings > Marketplace > Rows): a % of
             -- what one item costs and / or an amount per item (FM.SettingRule, FM.PicksMinUnit); neither checked: no
@@ -453,17 +476,17 @@ local function BuildRows(tab, lookup, v)
                 local per = filters.profitable ~= false and ProfitPerItem(row)
                 if per == nil or (per and per < 0.5) then
                     keep = false
-                    Drop("Profitable")
+                    Drop("Profitable", row)
                 elseif per and per < FM.TableMinProfit("Craft", row) then
                     keep = false
-                    Drop("Min. Craft profit (Settings)")
+                    Drop("Min. Craft profit (Settings)", row)
                 end
             elseif keep and tab.id == "flips" then
                 local min = FM.TableMinProfit("Flip", row)
                 local per = min > 0 and ProfitPerItem(row)
                 if min > 0 and (not per or per < min) then
                     keep = false
-                    Drop("Min. Flip profit (Settings)")
+                    Drop("Min. Flip profit (Settings)", row)
                 end
             end
             -- ignored items show only in Items' Ignored list (FRV-83, FRV-328), a favorite too; the Watchlist lists every
@@ -471,34 +494,24 @@ local function BuildRows(tab, lookup, v)
             -- your own auctions (FRV-136) are listed whether the item is ignored or not
             if keep and not tab.ignored and not tab.watch and not tab.auctions and FM.IsExcluded(row.key) then
                 keep = false
-                Drop("your Ignored list")
+                Drop("your Ignored list", row)
             end
             -- Rarities of Craft, Flip and Learn (FRV-278, FRV-290): the crafted or resold item's quality; Picks
             -- applies its own in its plan (a pick you set stays)
             if keep and not tab.picks and FM.TableRarityHidden(tab.id, row.key) then
                 keep = false
-                Drop("Rarities")
+                Drop("Rarities", row)
             end
             -- a pick hidden just now (FRV-193, FRV-627): gone at once, the next plan is made without it
             if keep and tab.picks and row.hiddenNow then keep = false end
-            -- Upgrades: the name with its suffix ("... of the Monkey"), not the item ID's base name; a crafting station's
-            -- recipe (FRV-454) also by its Blueprint's name ("Blueprint: Sewing Machine")
-            if keep and needle then
-                -- (Sell, Auctions: a variant's own name too, FRV-744)
-                local hay = tab.upgrades and (row.name or "") or (tab.sell or tab.auctions) and row.name or Name(row.key)
-                if row.craft and row.craft.camping then hay = hay .. " Blueprint: " .. tostring(row.craft.recipe or "") end
-                -- one made by using an item also by that item's name, as its name shows it (FRV-544)
-                local use = not tab.upgrades and FM.TableUseCraft and FM.TableUseCraft(row)
-                if use then hay = hay .. " " .. tostring(use.useName or "") end
-                if not string_find(string_lower(hay), needle, 1, true) then
-                    keep = false
-                    dropped.search = dropped.search + 1
-                end
+            if keep and needle and not Found(row) then
+                keep = false
+                dropped.search = dropped.search + 1
             end
             -- Learn's Exclude BoP (FRV-1282): the rows it alone leaves out, counted for the footer
             if keep and bop then
                 keep = false
-                Drop(FM.EXCLUDE_BOP)
+                Drop(FM.EXCLUDE_BOP, row)
                 if not lookup then v.bopHidden = v.bopHidden + 1 end
             end
         end

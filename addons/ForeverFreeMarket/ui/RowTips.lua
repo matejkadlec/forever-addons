@@ -408,6 +408,9 @@ function FM.TipRecipe(tt, craft, key, who)
     if chef then Note(tt, chef) end
     local skillUp = FM.SkillUpText and FM.SkillUpText(craft)
     if skillUp then Note(tt, skillUp, LABEL) end
+    -- the rank it needs first (FRV-1335)
+    local rank = FM.RankLine and FM.RankLine(craft)
+    if rank then Note(tt, rank, RED) end
     -- a recipe with a cooldown (FRV-520, FRV-521): "Cooldown: 47 h, shared with the other transmutes", whether it is
     -- ready for its character (a learned one), and the recipe that earns more with the cooldown it shares
     local cooldown = FM.CooldownLine and FM.CooldownLine(craft)

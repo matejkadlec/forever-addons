@@ -38,7 +38,7 @@ local function LimitReason(e, skill, level, who)
             F.overSkill and string_format("Over skill level cap is %d", F.overSkillCap) or "Over skill level is off")
     end
     if e.level > maxLevel then
-        bits[#bits + 1] = string_format("needs level %d, %s %d (%s)", e.level, who and (who .. " is") or "you are", level or 0,
+        bits[#bits + 1] = string_format("needs level %d%s, %s %d (%s)", e.level, e.rankLevel and " for " .. e.rank or "", who and (who .. " is") or "you are", level or 0,
             F.overLevel and string_format("Over character level cap is %d", F.overLevelCap) or "Over character level is off")
     end
     return table_concat(bits, "; ")
@@ -53,7 +53,8 @@ end
 -- another vendor or a pattern on the AH teaches without it is learned there. The skill and level are those of the
 -- recipe's character (FRV-12: another character's as ForeverArtisan and its last login saved them). A vendor paid in
 -- items counts at their price on the market (FRV-533, row.learnPrices); one paid in something without a price
--- (Merchant's Favor) and a pattern that only drops (FRV-535) are no way to plan with, the reason names them.
+-- (Merchant's Favor) and a pattern that only drops (FRV-535) are no way to plan with, the reason names them. A recipe over
+-- the cap of its character's rank (craft.later, FRV-1335) needs the level of the ranks up to it too: "level" at best.
 -- Returns it, or nil and why none fits
 local function Learnable(row)
     local skill = tonumber(row.craft.skillNow) or 0
@@ -62,7 +63,7 @@ local function Learnable(row)
     if row.craft.other then level = row.craft.charLevel end
     local maxSkill, maxLevel = FM.RecipeLimits(PP.P.filters, skill, level)
     local now, later, blocked, lockedNow, lockedLater, unpriced
-    for _, route in ipairs(FM.PicksLearnWays(row.craft, true)) do
+    for _, route in ipairs(FM.PicksLearnWays(row.craft, not row.craft.later)) do
         local price = FM.LearnRoutePrice(row, route)
         if route.kind == "ah" then
             local ladder = Ladder(route.key)
@@ -70,7 +71,11 @@ local function Learnable(row)
         end
         if not price and (route.costs or route.kind == "drop") then unpriced = unpriced or route end
         if price and route.req and not route.est then
-            local e = { price = price, req = route.req, level = route.level or 0, ah = route.kind == "ah",
+            local rank, rankLevel = nil, nil
+            if row.craft.later and FM.RankFor then rank, rankLevel = FM.RankFor(row.craft.profName, row.craft.skillCap, route.req) end
+            local own = route.level or 0
+            local e = { price = price, req = route.req, level = math_max(own, rankLevel or 0),
+                rank = rank, rankLevel = (rankLevel or 0) > own or nil, ah = route.kind == "ah",
                 pattern = route.kind == "ah" and route.key or nil,
                 where = route.kind == "ah" and "pattern on the AH" or (route.where or "?"),
                 repNeed = FM.RouteRepLocked and FM.RouteRepLocked(row.craft, route) or nil,
@@ -224,6 +229,33 @@ local function TooLittle(row)
     return not row.profit or not Earns(row.profit / makes, row.cost / makes)
 end
 
+-- Why a recipe is under the Skill up of Picks' filters (FRV-291): "green at your skill 250 (Skill up: Yellow and up)"
+local function SkillUpWhy(craft)
+    local level, skill = FM.SkillUpLevel(craft)
+    local want = PP.P.filters.skillUp or 0
+    local option = string_format("Skill up: %s%s", FM.SKILL_UP_NAMES[want] or "?", want < 3 and " and up" or "")
+    -- another character's recipe (FRV-12): "at Bankalt's skill 250"
+    local whose = FM.CraftOtherChar(craft)
+    whose = whose and (whose .. "'s") or "your"
+    if level == FM.SKILL_UP_RED then -- by the color it has once it can be learned (FRV-1335)
+        return string_format("%s as soon as it can be learned, not learnable at %s skill %d yet (%s)",
+            string.lower(FM.SKILL_UP_NAMES[FM.SkillUpWhenLearned(craft)] or "?"), whose, skill or 0, option)
+    end
+    if not level then return string_format("its skill-up color is not known (%s)", option) end
+    -- the highest skill (FRV-380): no recipe gives a skill-up any more
+    if skill and skill >= FM.PROFESSION_MAX_SKILL then
+        return string_format("no more skill-ups at %s skill %d, the max (%s)", whose, skill, option)
+    end
+    return string_format("%s at %s skill %d (%s)", string.lower(FM.SKILL_UP_NAMES[level] or "?"), whose, skill or 0, option)
+end
+
+-- Whether a recipe to level for shows only since FRV-1335: over the cap of its character's rank, or not learnable yet with a
+-- Skill up chosen. It is a candidate only where the product has no other, so the plan stays what it was without it
+local function OnlyInfo(row)
+    if row.craft.later then return true end
+    return (PP.P.filters.skillUp or 0) > 0 and row.learned == false and FM.SkillUpLevel(row.craft) == FM.SKILL_UP_RED
+end
+
 -- Break: called between two rows by a plan, which goes on in the next frame there (FM.PlanBreak, FRV-570). only: the items
 -- to make candidates for, { [key] = true } (a light pass, FRV-768), nil: every row's
 local function Candidates(out, why, Break, only)
@@ -244,23 +276,6 @@ local function Candidates(out, why, Break, only)
         local hidden, quality = FM.TableRarityHidden("picks", key)
         if hidden then why[key] = string_format("%s items are hidden (Rarities)", FM.RarityName(quality)) end
         return hidden
-    end
-    -- Why a recipe is under the Skill up of Picks' filters (FRV-291): "green at your skill 250 (Skill up: Yellow and
-    -- up)"; a local of this function, as the one file's main chunk was at Lua 5.1's 200 locals until FRV-1069
-    local function SkillUpWhy(craft)
-        local level, skill = FM.SkillUpLevel(craft)
-        local want = PP.P.filters.skillUp or 0
-        local option = string_format("Skill up: %s%s", FM.SKILL_UP_NAMES[want] or "?", want < 3 and " and up" or "")
-        -- another character's recipe (FRV-12): "at Bankalt's skill 250"
-        local whose = FM.CraftOtherChar(craft)
-        whose = whose and (whose .. "'s") or "your"
-        if level == FM.SKILL_UP_RED then return string_format("not learnable at %s skill %d yet (%s)", whose, skill or 0, option) end
-        if not level then return string_format("its skill-up color is not known (%s)", option) end
-        -- the highest skill (FRV-380): no recipe gives a skill-up any more
-        if skill and skill >= FM.PROFESSION_MAX_SKILL then
-            return string_format("no more skill-ups at %s skill %d, the max (%s)", whose, skill, option)
-        end
-        return string_format("%s at %s skill %d (%s)", string.lower(FM.SKILL_UP_NAMES[level] or "?"), whose, skill or 0, option)
     end
     -- whether a crafting station is on the AH (FRV-407): the plan can buy it, whatever Include not learned crafting
     -- stations says
@@ -379,9 +394,11 @@ local function Candidates(out, why, Break, only)
         elseif PP.P.filters.noCraft then
             -- Exclude crafting keeps what you hold of it (review round 3): a Stock pick lists it, nothing is made or learned
             return { kind = "craft", row = row, stockOnly = true, stockOf = holder }
-        elseif (PP.P.filters.skillUp or 0) > 0 and not FM.SkillUpPasses(row.craft, PP.P.filters.skillUp) then
+        elseif (PP.P.filters.skillUp or 0) > 0 and (not FM.SkillUpPasses(row.craft, PP.P.filters.skillUp)
+            or holder and not row.craft.later and OnlyInfo(row)) then
             -- Skill up (FRV-291): a recipe under the color chosen makes no craft, wait, learn or level pick; units of it
-            -- you hold can still be a Stock pick, as with Exclude crafting (listing them crafts nothing)
+            -- you hold can still be a Stock pick, as with Exclude crafting (listing them crafts nothing), also of one you
+            -- cannot learn yet (FRV-1335)
             local skillWhy = SkillUpWhy(row.craft)
             if holder then
                 return { kind = "craft", row = row, stockOnly = true, stockOf = holder, stockWhy = skillWhy }
@@ -438,7 +455,7 @@ local function Candidates(out, why, Break, only)
                 -- a station over your skill (FRV-362), or one with none on the AH (FRV-407), makes a recipe you could learn
                 -- now information only too
                 local info = stationOver or stationNone
-                return { kind = info and "level" or l.kind, row = row, dipOnly = TooLittle(row) or nil, learnCost = l.price, req = l.req,
+                return { kind = info and "level" or l.kind, row = row, dipOnly = TooLittle(row) or nil, learnCost = l.price, req = l.req, rank = l.rank,
                     skill = l.skill, level = l.level, charLevel = l.charLevel,
                     where = l.where, ah = l.ah, pattern = l.pattern, repNeed = l.repNeed, barter = l.barter,
                     costs = l.costs, paidIn = l.paidIn, station = stationOver,
@@ -455,6 +472,7 @@ local function Candidates(out, why, Break, only)
     local function Crafted(base)
         local rows = FM.CrafterRows(base, PP.P.char)
         local best, group, byRow, first, stock = nil, {}, {}, nil, nil
+        local info, infoWhy = {}, nil -- those to level for that only inform (OnlyInfo), and why one is not even that
         local function Take(row, foreign)
             local c, notWhy = Judge(row, foreign)
             -- a recipe not learned that earns too little now is a candidate only to learn it and wait (FRV-748): none to
@@ -463,7 +481,11 @@ local function Candidates(out, why, Break, only)
                 local makes = FM.CraftYield(row.craft)
                 c, notWhy = nil, UnderProfit((row.profit or 0) / makes, row.cost / makes)
             end
-            if c then
+            if row.craft.later and not (c and c.kind == "level") then
+                infoWhy = infoWhy or notWhy or c and c.stockWhy -- (units held of its item were no Stock pick before)
+            elseif c and c.kind == "level" and OnlyInfo(row) then
+                info[#info + 1], byRow[row] = row, c
+            elseif c then
                 -- (a craft judged from held materials alone, FRV-782, after every other use of the item: the look may
                 -- give no pick, and then nothing else may be lost for it)
                 local tier = c.heldOnly and 5 or c.stockOnly and 3 or (c.kind == "craft" and 1 or c.kind == "learn" and 2 or 4)
@@ -475,7 +497,7 @@ local function Candidates(out, why, Break, only)
             end
         end
         for _, row in ipairs(rows) do
-            if not row.craft.later then Take(row, false) end
+            Take(row, false)
         end
         -- the character chosen has no craft of it, but another one knows the recipe: the units it holds stay a Stock
         -- pick, whether or not it has the recipe still to learn (review round 1 of PR 231)
@@ -489,6 +511,7 @@ local function Candidates(out, why, Break, only)
                 end
             end
         end
+        if not best and info[1] then best, group = 4, info end
         local c = byRow[group[1]]
         if group[2] then
             if PP.P.asked then PP.P.asked.clock = true end -- (their order goes by where they are)
@@ -507,7 +530,7 @@ local function Candidates(out, why, Break, only)
         -- a recipe to learn one of them knows already: when learning it gives no pick (it does not pay back), the units
         -- held are the pick (EvaluateKind; review round 2 of PR 231)
         if best == 2 then c.orStock = stock end
-        return c, not c and (first or OUT_OF_SCOPE) or nil
+        return c, not c and (first or infoWhy or OUT_OF_SCOPE) or nil
     end
     for _, base in ipairs(Rows(out.crafts)) do
         Break()
@@ -589,6 +612,15 @@ local function Candidates(out, why, Break, only)
     -- of it keeps its own reason
     local listed = {}
     for _, c in ipairs(list) do listed[c.row.key] = true end
+    -- the recipes over the cap of every character's rank (FRV-1335): one to level for where the item has no other candidate
+    for _, base in ipairs(Rows(out.learn)) do
+        local key = base.key
+        if base.craft.later and not listed[key] and not PP.P.want[key] then
+            Break()
+            local c, notWhy = FM.PicksCandidate(out, base, Crafted)
+            if c then list[#list + 1], listed[key] = c, true else why[key] = why[key] or notWhy end
+        end
+    end
     for _, whyOf in ipairs({ out.flipVendorWhy or EMPTY, out.flipGoneWhy or EMPTY }) do
         for key, text in pairs(whyOf) do
             if not why[key] and not listed[key] then why[key] = text end

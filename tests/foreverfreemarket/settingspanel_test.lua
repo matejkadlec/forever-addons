@@ -1,4 +1,4 @@
--- ForeverFreeMarket ui/settings/: the settings page (FRV-255: tabs General, Marketplace, Picks, Sniper, Watchlist,
+-- ForeverFreeMarket ui/settings/: the settings page (FRV-255: tabs General, Marketplace, Picks, Learn and Upgrades (FRV-1341), Sniper, Watchlist,
 -- Tabs since FRV-330, Tooltips since FRV-546 and About, in this order since FRV-587; groups in bordered boxes; short labels with the details in tooltips; sliders for
 -- percentages and hours).
 -- Rules:
@@ -49,10 +49,14 @@ local function Stubs(env)
     local made = { frames = {}, boxes = {}, dropdowns = {}, checks = {}, buttons = {}, sliders = {}, tabs = {}, scrolls = {}, texts = {} }
     env.CreateFrame = function(kind, name, parent, template)
         local f = create(kind, name, parent, template)
-        if kind == "Frame" then table.insert(made.frames, f) end
+        if kind == "Frame" then
+            table.insert(made.frames, f)
+            function f:HookScript(script, fn) self.scripts[script] = self.scripts[script] or fn end
+        end
         if kind == nil then table.insert(made.texts, f) end -- a font string (CreateFontString makes one this way)
         f.Text = create() -- a check button's label
         if kind == "CheckButton" then
+            f.globalName = name
             function f:SetChecked(on) self.checked = on and true or false end
             function f:GetChecked() return self.checked == true end
             function f:SetEnabled(on) self.enabled = on and true or false end
@@ -63,7 +67,11 @@ local function Stubs(env)
             if template == "PanelTopTabButtonTemplate" then table.insert(made.tabs, f) else table.insert(made.buttons, f) end
             function f:SetEnabled(on) self.enabled = on and true or false end
         end
-        if kind == "ScrollFrame" then table.insert(made.scrolls, f) end
+        if name == "ForeverMarketSettingsTabRow" then
+            function f:SetHorizontalScroll(x) self.x = x end
+        elseif kind == "ScrollFrame" then
+            table.insert(made.scrolls, f)
+        end
         if kind == "DropdownButton" then
             function f:SetupMenu(generator) self.generator = generator end
             function f:SetMotionScriptsWhileDisabled(on) self.hoverDisabled = on end
@@ -108,12 +116,12 @@ end
 -- withTable: the marketplace's files too (ui/table/*.lua and what it needs), for the Tabs tab
 local TABLE_FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/Ledger.lua",
     "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/Upgrades.lua", "ui/Layers.lua",
-    "ui/SettingsDefaults.lua", "ui/Upgrades.lua", "ui/Chart.lua", H.MARKET_TABLE, "ui/Database.lua", "ui/Filters.lua",
+    "trade/Leveling.lua", "ui/LevelUp.lua", "ui/SettingsDefaults.lua", "ui/UpgradeChecks.lua", "ui/Upgrades.lua", "ui/Chart.lua", H.MARKET_TABLE, "ui/Database.lua", "ui/Filters.lua",
     "core/SlashCommands.lua" }
 
 local function Load(saved, withTable, withTour, setup)
     local files = withTable and TABLE_FILES or { "core/Core.lua", "core/SlashCommands.lua", "ui/Layers.lua", "ui/Filters.lua",
-        "ui/SettingsDefaults.lua", "trade/SnipePrice.lua" }
+        "ui/SettingsDefaults.lua", "trade/SnipePrice.lua", "trade/Leveling.lua", "ui/LevelUp.lua", "ui/UpgradeChecks.lua", "ui/Upgrades.lua" }
     if withTour then
         files = { unpack(files) }
         files[#files + 1] = "core/Tour.lua"
@@ -225,12 +233,12 @@ local function Defaults(made, own, windows)
     return q
 end
 
-H.test("settings page: eight tabs, every setting of the page before FRV-255 on one of them with the same key", function()
+H.test("settings page: ten tabs, every setting of the page before FRV-255 on one of them with the same key", function()
     local FM, made = Load(nil)
     local names = {}
     for _, tab in ipairs(made.tabs) do names[#names + 1] = tab.text end
-    H.same(names, { "General", "Marketplace", "Picks", "Sniper", "Watchlist", "Tabs", "Tooltips", "About" }, "the tabs")
-    H.eq(#made.scrolls, 8, "each tab scrolls on its own")
+    H.same(names, { "General", "Marketplace", "Picks", "Learn", "Upgrades", "Sniper", "Watchlist", "Tabs", "Tooltips", "About" }, "the tabs")
+    H.eq(#made.scrolls, 10, "each tab scrolls on its own")
     local keys = FM.SettingsPageKeys()
     -- every key the page had in 1.81 (FRV-145) to 1.84 (FRV-77), and the new one of FRV-151, and where it is now
     local PLACES = {
@@ -273,6 +281,9 @@ H.test("settings page: eight tabs, every setting of the page before FRV-255 on o
         tableTabSize = "Tabs > Tab buttons", tableTabFont = "Tabs > Tab buttons", -- FRV-332
         stockOtherChars = "Marketplace > Characters", -- FRV-11
         farmDropTables = "Marketplace > Farm", -- FRV-699
+        levelUpMode = "Learn > Level up", levelUpVendorOnly = "Learn > Level up", -- FRV-1341
+        upgradeOnly = "Upgrades > What it lists", upgradeBIS = "Upgrades > What it lists",
+        upgradeBCS = "Upgrades > What it lists", upgradeSets = "Upgrades > What it lists",
     }
     -- FRV-558 to FRV-560: Min. Craft and Flip profit (in place of tableMinProfit), the sniper's sounds (in place of
     -- snipeSound) and its price thresholds
@@ -356,6 +367,107 @@ H.test("settings page: the tab used last comes back", function()
     H.same({ made.scrolls[1]:IsShown(), made.scrolls[3]:IsShown() }, { false, true }, "its scroll frame alone")
     FM.OpenSettings()
     H.eq(FM.SettingsTab(), "Picks", "opened again (the gear, /ffm options): still Picks")
+end)
+
+-- FRV-1341: the row of tabs, each 80 px wide, 3 px apart, on a page of a given width
+H.test("settings page: the row of tabs scrolls where they do not fit: arrows, wheel, the chosen tab in view", function()
+    local FM, made = Load(nil)
+    local strip, page = FM.SettingsTabRow, FM.SettingsPage()
+    for _, tab in ipairs(made.tabs) do function tab:GetWidth() return 80 end end
+    local width = 2000
+    function page:GetWidth() return width end
+    local function State() return { strip.left:IsShown(), strip.right:IsShown(), strip.frame.x } end
+    FM.SettingsShowTab(1)
+    H.same(State(), { false, false, 0 }, "all fit: no arrows, not scrolled")
+    strip.frame.scripts.OnMouseWheel(strip.frame, -1)
+    H.eq(strip.frame.x, 0, "the wheel moves nothing")
+    -- 10 tabs of 80 and 9 gaps of 3, 4 before and 9 after: 840 in 660 - 20 - 48
+    width = 660
+    FM.SettingsShowTab(1)
+    local most = 840 - 592
+    H.same({ State(), strip.left.enabled, strip.right.enabled }, { { true, true, 0 }, false, true }, "the left end")
+    local function Visible(i)
+        local left = 4 + (i - 1) * 83
+        return left >= strip.frame.x and left + 80 <= strip.frame.x + 592
+    end
+    strip.right.scripts.OnClick(strip.right)
+    H.eq(strip.frame.x, 4 + 83 - 16, "one tab on: the second first, the end of the one before it beside it")
+    H.same({ strip.left.enabled, strip.right.enabled }, { true, true }, "both ways")
+    strip.frame.scripts.OnMouseWheel(strip.frame, -1)
+    H.eq(strip.frame.x, 4 + 2 * 83 - 16, "the wheel down: one more")
+    strip.frame.scripts.OnMouseWheel(strip.frame, 1)
+    H.eq(strip.frame.x, 4 + 83 - 16, "up: back")
+    for _ = 1, 9 do strip.right.scripts.OnClick(strip.right) end
+    H.same({ strip.frame.x, strip.left.enabled, strip.right.enabled }, { most, true, false }, "the right end")
+    for _ = 1, 9 do strip.left.scripts.OnClick(strip.left) end
+    H.same({ strip.frame.x, strip.left.enabled }, { 0, false }, "and back")
+    for _, w in ipairs({ 660, 400, 250 }) do
+        width = w
+        for _, name in ipairs({ "About", "General", "Tooltips", "Upgrades", "Learn", "About" }) do
+            FM.OpenSettings(name)
+            local i
+            for n, tab in ipairs(made.tabs) do if tab.text == name then i = n end end
+            local left, room = 4 + (i - 1) * 83, w - 68
+            H.same({ FM.SettingsTab(), left >= strip.frame.x, left + 80 <= strip.frame.x + room }, { name, true, true }, name .. " whole at " .. w)
+        end
+    end
+    width = 660
+    FM.OpenSettings("About")
+    H.same({ Visible(10), Visible(1) }, { true, false }, "About in view, General scrolled out")
+    width = 2000
+    page.scripts.OnSizeChanged(page)
+    H.same(State(), { false, false, 0 }, "a wider page: all of them again")
+end)
+
+H.test("settings page: Learn and Upgrades hold the same settings as the marketplace (FRV-1341)", function()
+    local FM, made, plans = Load(nil)
+    local s, asked = FM.GetSettings(), {}
+    FM.TableFiltersChanged = function(tab) asked[#asked + 1] = tab end
+    local function Box(key)
+        for _, f in ipairs(made.checks) do if f.globalName == "ForeverMarketSettings_" .. key then return f end end
+    end
+    local function Click(key, on)
+        local box = Box(key)
+        box:SetChecked(on)
+        box.scripts.OnClick(box)
+    end
+    local function State() return { Box("upgradeOnly"):GetChecked(), Box("upgradeBIS"):GetChecked(), Box("upgradeBCS"):GetChecked(), Box("upgradeSets"):GetChecked() } end
+    H.same(State(), { true, true, false, true }, "the defaults")
+    Click("upgradeBCS", true)
+    H.same({ State(), s.upgradeBIS, s.upgradeBCS }, { { true, false, true, true }, false, true }, "BCS: BIS off")
+    Click("upgradeBIS", true)
+    H.same(State(), { true, true, false, true }, "BIS: BCS off")
+    Click("upgradeOnly", false)
+    Click("upgradeSets", false)
+    H.same({ s.upgradeOnly, s.upgradeSets }, { false, false }, "saved")
+    H.eq(table.concat(asked, " "), "upgrades upgrades upgrades upgrades", "the tab follows each")
+    FM.UpgradesSetCheck("upgradeOnly", true) -- from the tab's row
+    H.eq(Box("upgradeOnly"):GetChecked(), true, "the open page follows the window")
+    -- Level up
+    local radios = Radios(DropdownOf(made, "levelUpMode"))
+    H.same({ #radios, radios[1].text, radios[2].IsSelected(radios[2].value) }, { 4, "Profitable", true }, "its four routes, Cheapest chosen")
+    radios[4].SetSelected(radios[4].value)
+    H.same({ s.levelUpMode, FM.LevelUpMode() }, { "fastest", "fastest" }, "the route")
+    Click("levelUpVendorOnly", true)
+    H.same({ s.levelUpVendorOnly, FM.LevelUpVendorOnly() }, { true, true }, "vendors only")
+    Click("levelUpVendorOnly", false)
+    H.eq(s.levelUpVendorOnly, nil, "off: nothing saved")
+    H.eq(plans(), 0, "no plan")
+    -- the marketplace off greys them
+    FM.SetPartEnabled("market", false)
+    FM.RefreshSettingsPanel()
+    H.same({ Box("upgradeBIS").enabled, Box("levelUpVendorOnly").enabled, DropdownOf(made, "levelUpMode").enabled }, { false, false, false }, "greyed")
+    FM.SetPartEnabled("market", true)
+    -- Defaults of each
+    s.levelUpMode, s.levelUpVendorOnly = "fastest", true
+    FM.OpenSettings("Learn")
+    FM.SettingsShowTab(4)
+    Defaults(made, true)
+    H.same({ s.levelUpMode, s.upgradeSets }, { "cheapest", false }, "Learn's alone")
+    H.eq(FM.LevelUpVendorOnly(), false, "both of them")
+    FM.SettingsShowTab(5)
+    Defaults(made, true)
+    H.same(State(), { true, true, false, true }, "Upgrades'")
 end)
 
 H.test("settings page: a new install shows 10% and 0g 0s 0c, 25%, 2%, 2% per second and 8 hours", function()
@@ -569,7 +681,7 @@ H.test("settings page: Share market data shows and changes the account's answer,
     end)
     local box
     for _, f in ipairs(made.checks) do
-        if f.answer then
+        if f.answer and f.globalName == "ForeverMarketSettings_share" then
             H.eq(box, nil, "one such checkbox")
             box = f
         end
@@ -1360,7 +1472,7 @@ end)
 
 ---------------------------------------------------------------- Defaults (FRV-601, ui/SettingsDefaults.lua)
 
-local TAB_NAMES = { "General", "Marketplace", "Picks", "Sniper", "Watchlist", "Tabs", "Tooltips", "About" }
+local TAB_NAMES = { "General", "Marketplace", "Picks", "Learn", "Upgrades", "Sniper", "Watchlist", "Tabs", "Tooltips", "About" }
 
 -- A value that is not the setting's default
 local function Other(FM, key)
@@ -1398,13 +1510,13 @@ H.test("settings defaults: every key of the page belongs to exactly one tab, the
     for key in pairs(FM.SettingsPageKeys()) do
         local part = key == "marketEnabled" or key == "sniperEnabled"
         H.same({ owner[key] == nil, all[key] == nil }, { part, part }, key)
-        H.eq(FM.DEFAULTS[key] ~= nil, true, key .. " has a default")
+        H.eq(FM.DEFAULTS[key] ~= nil or FM.CHAR_NIL[key] == true, true, key .. " has a default")
     end
     H.eq(next(FM.SettingsResetKeys("About", false)), nil, "About has none")
 end)
 
 H.test("settings defaults: This tab resets its settings alone, All tabs all of them, never the Enable switches", function()
-    for _, tab in ipairs({ "General", "Marketplace", "Picks", "Sniper", "Watchlist", "Tabs", "Tooltips", false }) do
+    for _, tab in ipairs({ "General", "Marketplace", "Picks", "Learn", "Upgrades", "Sniper", "Watchlist", "Tabs", "Tooltips", false }) do
         local FM, made = Load(nil, true)
         local s = FM.GetSettings()
         local window = FM.SettingsResetKeys("About", true)
@@ -1424,7 +1536,7 @@ H.test("settings defaults: This tab resets its settings alone, All tabs all of t
             H.same({ s[key] }, { want }, (tab or "all") .. ": " .. key)
         end
         for key in pairs(window) do
-            if key ~= "tableFilters" then
+            if key ~= "tableFilters" and not FM.SettingsPageKeys()[key] then -- (Learn's and Upgrades' are on the page too)
                 H.same({ s[key] }, { key == "tableInvestPct" and 60 or Other(FM, key) }, (tab or "all") .. ", the box not ticked: " .. key)
             end
         end
@@ -1455,11 +1567,12 @@ local function ChangeWindows(FM)
     FM.UpgradeSetScale("A scale")
 end
 
-local function WindowsAre(FM, default, what)
-    local s = FM.GetSettings()
+-- page: a reset of every tab of the page, which has some of them too (Learn, Upgrades; FRV-1341)
+local function WindowsAre(FM, default, what, page)
+    local s, mine = FM.GetSettings(), page and FM.SettingsPageKeys() or {}
     for _, group in ipairs({ PICKS_ROW, BUDGET, FILTERS }) do
         for key, value in pairs(group) do
-            if default then value = FM.DEFAULTS[key] end
+            if default or mine[key] then value = FM.DEFAULTS[key] end
             H.same({ s[key] }, { value }, what .. ": " .. key)
         end
     end
@@ -1547,7 +1660,7 @@ H.test("settings defaults: the game's own Defaults resets every tab, nothing of 
     FM.SettingsPage().OnDefault()
     H.eq(FM.SettingsQuestion(), nil, "no question")
     H.same({ s.tableCircPct, s.autoDeepScan, FM.PartEnabled("sniper") }, { 25, true, false }, "every tab, the sniper stays off")
-    WindowsAre(FM, false, "the windows")
+    WindowsAre(FM, false, "the windows", true)
     env.Click(UndoLink(env))
     H.same({ s.tableCircPct, s.autoDeepScan, FM.PartEnabled("sniper") }, { 40, false, false }, "undone")
     FM.SettingsPage().OnDefault()
@@ -1596,7 +1709,7 @@ H.test("settings defaults: the question counts what differs, says what is shared
     H.same({ q:IsShown(), s.tableCircPct, s.autoDeepScan, s.tableProf }, { false, 25, true, "Cooking" }, "Reset: done and closed")
     H.eq(env.printed[#env.printed]:find("all tabs back to the defaults, 5 settings changed", 1, true) ~= nil, true, env.printed[#env.printed])
     -- About has no settings
-    FM.SettingsShowTab(8)
+    FM.SettingsShowTab(10)
     Defaults(made)
     H.same({ q.tabRadio.enabled, q.tabRadio.checked, q.allRadio.checked, q.tabRadio.label:GetText() },
         { false, false, true, "This tab (About): no settings" }, "About: all tabs")

@@ -802,7 +802,7 @@ local function EvaluateCraft(c, half, fewer)
         -- another character's recipe (FRV-12): who learns it, at its skill and level
         local who = FM.CraftOtherChar(row.craft)
         if who then list[#list + 1] = { "l", "Who", FM.CraftCharLabel(row.craft) } end
-        list[#list + 1] = { "l", "Skill", string_format("%d (%s %d)", c.req, who and (who .. " has") or "you have", c.skill) }
+        list[#list + 1] = { "l", "Skill", string_format("%d (%s %d)%s", c.req, who and (who .. " has") or "you have", c.skill, c.rank and ", |cFFFF5555needs " .. c.rank .. "|r" or "") }
         if (c.level or 0) > 0 then
             list[#list + 1] = { "l", "Level", c.charLevel and string_format("%d (%s %d)", c.level,
                 who and (who .. " is") or "you are", c.charLevel) or tostring(c.level) }

@@ -1,6 +1,6 @@
 local _, FM = ...
 
--- The eight tabs of the settings page: what each one holds (BUILD.<name>, in the order of TAB_NAMES)
+-- The ten tabs of the settings page: what each one holds (BUILD.<name>, in the order of TAB_NAMES)
 -- (what the files of ui/settings/ share: its first one, Texts.lua)
 
 local CreateFrame = CreateFrame
@@ -31,10 +31,11 @@ local Keybinds, AHKeyRow = SP.Keybinds, SP.AHKeyRow
 ---------------------------------------------------------------- the tabs
 
 -- Every tab with its groups: first what the AddOn does, then how it looks (Tabs, Tooltips), About last (FRV-587; the
--- tabs are FRV-255's). Watchlist is a tab of its own (nine controls that would make the Marketplace tab scroll); Tabs
--- (FRV-330) shows or hides the marketplace's tabs, Tooltips (FRV-546) chooses what their row tooltips show (eight tabs
--- fit the strip, a ninth would not). Inner numbers of a rule stand in the tab's last group, Advanced
-local TAB_NAMES = { "General", "Marketplace", "Picks", "Sniper", "Watchlist", "Tabs", "Tooltips", "About" }
+-- tabs are FRV-255's). Learn and Upgrades (FRV-1341) hold choices of those tabs of the marketplace, the same settings as in
+-- the window; Watchlist is a tab of its own (nine controls that would make the Marketplace tab scroll); Tabs (FRV-330) shows
+-- or hides the marketplace's tabs, Tooltips (FRV-546) chooses what their row tooltips show. The row of tabs scrolls where
+-- they do not fit (Panel.lua). Inner numbers of a rule stand in the tab's last group, Advanced
+local TAB_NAMES = { "General", "Marketplace", "Picks", "Learn", "Upgrades", "Sniper", "Watchlist", "Tabs", "Tooltips", "About" }
 
 -- "key: U" right of a button of the page: the key bound to it now; Refresh fills it
 local function KeyText(g, button, binding)
@@ -350,6 +351,36 @@ function BUILD.Picks(tab)
         suffix = "% of the item's sales in 24 hours (C/24h)", x = 150, part = "market" })
     SliderRow(g, { key = "tableFirstPct", label = "First pick of an item you never sold:",
         suffix = "% of its C/24h", x = 250, part = "market" })
+    EndGroup(g)
+end
+
+-- The same choices as on Learn's Level up list (FRV-1341), by the functions its dropdown and its filters use
+function BUILD.Learn(tab)
+    local g = Group(tab, "Level up")
+    local choices, lines = {}, { FM.LEVEL_MODES_UI.tip }
+    for i, mode in ipairs(FM.LEVEL_MODES) do
+        choices[i] = { value = mode, text = FM.LEVEL_MODES_UI.name[mode] }
+        lines[i + 1] = FM.LEVEL_MODES_UI.name[mode] .. ": " .. FM.LEVEL_MODES_UI.line[mode]
+    end
+    DropdownRow(g, { key = "levelUpMode", choices = choices, label = "Route", part = "market", Set = FM.SetLevelUpMode,
+        tip = table.concat(lines, "\n") .. "\n" .. FM.FILTER_OWN })
+    Check(g, { name = "levelUpVendorOnly", keep = "levelUpVendorOnly", part = "market", label = "Sell products to vendors only",
+        tip = "Counts every product at what a vendor pays, none on the AH (default off). " .. FM.FILTER_OWN,
+        answer = { Get = FM.LevelUpVendorOnly, Set = FM.SetLevelUpVendorOnly } })
+    Text(g, "The same choices as on Learn's Level up list.", "GameFontDisableSmall")
+    EndGroup(g)
+end
+
+-- The same four checkboxes as in the Upgrades tab's row (FRV-1341)
+function BUILD.Upgrades(tab)
+    local g = Group(tab, "What it lists")
+    for _, c in ipairs({ { "upgradeOnly", "Only upgrades" }, { "upgradeBIS", "BIS: the biggest upgrade of each slot" },
+        { "upgradeBCS", "BCS: the best deal of each slot" }, { "upgradeSets", "Set bonuses" } }) do
+        local key = c[1]
+        Check(g, { name = key, keep = key, part = "market", label = c[2], tip = FM.UPGRADE_CHECK_TIPS[key] .. " " .. FM.FILTER_OWN,
+            answer = { Get = function() return FM.UpgradesCheckOn(key) end, Set = function(on) FM.UpgradesSetCheck(key, on) end } })
+    end
+    Text(g, "The same choices as Upgrade, BIS, BCS and Set in the tab's row.", "GameFontDisableSmall")
     EndGroup(g)
 end
 

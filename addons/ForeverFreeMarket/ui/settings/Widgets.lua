@@ -264,12 +264,13 @@ end
 
 -- A checkbox on the group's next row, or (col 2) right of the one before it. def: key (a setting) or part (a part's
 -- switch, FRV-253), label, tip (a text, or a function that returns it when it shows); part / part2: greyed while that
--- part is off; answer (with name): a switch that is no setting, { Get, Set }: saved elsewhere, Defaults leaves it alone;
+-- part is off; answer (with name): a switch that is no setting, { Get, Set }: saved elsewhere, Defaults leaves it alone
+-- (keep: a setting another window sets too, by its own rule, FRV-1341: Defaults knows it);
 -- parent: indented under that checkbox and greyed while it is off; needs: greyed while it returns false
 -- (another AddOn the option works with is not there, FRV-432); replan: an input of the picks plan; indent: its x
 -- under the box's edge (else CHILD_INDENT under a parent); title: its tooltip's title when the label is not one
 local function Check(g, def, col)
-    local checkbox = CreateFrame("CheckButton", "ForeverMarketSettings_" .. (def.key or def.part or def.name), g.box, "UICheckButtonTemplate")
+    local checkbox = CreateFrame("CheckButton", "ForeverMarketSettings_" .. (def.key or def.name or def.part), g.box, "UICheckButtonTemplate")
     checkbox:SetSize(26, 26)
     if col == 2 then
         checkbox:SetPoint("TOPLEFT", g.box, "TOPLEFT", COL2_X, g.lastY)
@@ -286,6 +287,8 @@ local function Check(g, def, col)
             self.answer.Set(self:GetChecked() and true or false)
             Refresh()
         end)
+        if def.keep then Keep(g, def.keep) end
+        if def.part then dependents[#dependents + 1] = { controls = { checkbox }, part = def.part, checkbox = true } end
     elseif def.part and not def.key then
         -- a part's switch (FRV-253): on or off at once, the page follows
         checkbox.part = def.part
@@ -602,6 +605,8 @@ local function DropdownRow(g, def)
                 if def.kind == "priority" then
                     FM.GetSettings()[def.key] = value
                     if FM.LayersApply then FM.LayersApply() end
+                elseif def.Set then
+                    def.Set(value) -- a setting another window sets too, by its own rule (FRV-1341)
                 else
                     SaveSetting(def.key, value)
                 end

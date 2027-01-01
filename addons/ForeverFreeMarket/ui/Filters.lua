@@ -87,11 +87,11 @@ local OPTIONS = {
     { key = "learn", label = "Include not learned recipes", craftOnly = true,
         tip = "Recipes you have not learned yet: the ones you can learn now, and with the options below also those above your level or skill (default on)." },
     { key = "overLevel", parent = "learn", label = "Over character level", craftOnly = true,
-        tip = "Also recipes that need a higher character level than yours, up to the cap below (Lobster Stew needs 45). On Picks they are information only (\"Level for\"): nothing in the plan learns them. Unchecked (default): only what your level can learn." },
+        tip = "Also recipes that need a higher character level than yours, up to the cap below (Lobster Stew needs 45); a recipe that needs a higher rank of the profession counts that rank's level too. On Picks they are information only (\"Level for\"): nothing in the plan learns them. Unchecked (default): only what your level can learn." },
     { key = "overLevelCap", parent = "overLevel", label = "Over character level cap", box = 2, craftOnly = true,
         tip = "How many levels above yours a recipe may need (default 5)." },
     { key = "overSkill", parent = "learn", label = "Over skill level", craftOnly = true,
-        tip = "Also recipes that need more skill than you have now, up to the cap below (their skill is red). Unchecked: only what your skill can learn now (default on). On Picks they are information only (\"Level for\")." },
+        tip = "Also recipes that need more skill than you have now, up to the cap below, also past your rank's cap: the row's tooltip names the rank to train. Unchecked: only what your skill can learn now (default on). On Picks they are information only (\"Level for\")." },
     { key = "overSkillCap", parent = "overSkill", label = "Over skill level cap", box = 3, craftOnly = true,
         tip = "How many skill points above yours a recipe may need (default 10)." },
     -- FRV-325: the same words on Picks and Craft (unchecked by default) and on Learn (its own key, checked by default)
@@ -116,7 +116,7 @@ local OPTIONS = {
         tip = "The most different items you crafted that you have on the AH at once (all your characters), the plan's new crafts included. An item you already list takes no new place. 0 or empty: no limit (default 12)." },
     -- FRV-291: last on Craft; on Picks under Exclude crafting with Exclude stock for crafting, both off while it is checked
     { key = "skillUp", under = "noCraft", label = "Skill up", choices = SkillUpChoices, craftOnly = true,
-        tip = "Only recipes that give at least this skill-up chance at your skill now. Gray (default): every recipe. Green: sometimes, Yellow: usually, Orange: every craft. On Picks it limits the crafting picks; vendor resells and flips stay." },
+        tip = "Only recipes that give at least this skill-up chance, now or as soon as you can learn them. Gray (default): every recipe. Green: sometimes, Yellow: usually, Orange: a sure point with every craft. How far above your skill they go is Over skill level's. On Picks it limits the crafting picks; vendor resells and flips stay." },
     { key = "noStock", under = "noCraft", label = "Exclude stock for crafting", craftOnly = true,
         tip = "Checked: the plan buys every material, as if your bags, bank and mail were empty. Unchecked (default): the materials you hold are used first and only the rest is bought. Units of the pick's own item that you hold count either way." },
     { key = "noVendor", label = "Exclude vendor flips",
@@ -442,6 +442,7 @@ end
 local function ApplySetting(opt, on)
     if opt.input then
         Settings()[opt.setting] = on or nil
+        if FM.RefreshSettingsPanel then FM.RefreshSettingsPanel() end -- the same choice on an open settings page (FRV-1341)
         FM.TableFiltersChanged(dialog.setName)
         return
     end

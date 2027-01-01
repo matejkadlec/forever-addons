@@ -373,8 +373,8 @@ FillRow = function(button, e)
             (color or HEAD) .. ((e and e.text) or SECTION_TEXT[e and e.section] or "") .. "|r")
     else
         local shown = ShownCount(tab)
-        -- a set bundle of the Upgrades tab (FRV-289) shows its first piece's icon
-        PutTexture(button.icon, Icon(row.iconKey or row.key) or "Interface\\Icons\\INV_Misc_QuestionMark")
+        -- a set bundle of the Upgrades tab (FRV-289) shows its first piece's icon, a rank to train its profession's (FRV-1340)
+        PutTexture(button.icon, row.iconTexture or Icon(row.iconKey or row.key) or "Interface\\Icons\\INV_Misc_QuestionMark")
         PutShown(button.icon, not tab.inlineIcon)
         for c, cell in ipairs(button.cells) do
             local col = c <= shown and tab.columns[c] or nil

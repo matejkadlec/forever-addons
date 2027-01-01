@@ -600,6 +600,7 @@ function FM.StartTrade(planOnly)
                 for _, craft in ipairs(sources.later or {}) do
                     local row = CraftRow(craft, view, budget)
                     JudgeSell(row)
+                    row.sold3d = Sold(row.key, HISTORY_MIN) -- (Craft lists them too, FRV-1335)
                     rows[#rows + 1] = row
                     pause()
                 end

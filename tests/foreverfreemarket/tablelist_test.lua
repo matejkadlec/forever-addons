@@ -54,6 +54,24 @@ local function Load()
     return FM, env
 end
 
+-- FRV-1335: a search for an item a filter hides names the filter
+H.test("empty list: a search that finds only what a filter hides says which filter, else No match for", function()
+    local FM = Load()
+    local r = FM.R()
+    r.names["700"], r.names["701"], r.names["702"] = "Soul Pouch", "Soul Bag", "Linen Cloak"
+    local filters = FM.TableFilters("latest")
+    filters.skillUp, filters.profitable = 0, true
+    local function Search(text)
+        return #FM.TableRowsOf("latest", text), FM.TableEmptyText("latest")
+    end
+    local n, text = Search("soul bag")
+    H.same({ n, text }, { 0, "Hidden by your filters: Soul Bag (Profitable)." }, "hidden by one filter")
+    n = Search("soul")
+    H.eq(n, 1, "one found: the list shows it")
+    n, text = Search("nothing like it")
+    H.same({ n, text:find("Hidden by", 1, true), text:find("No match for", 1, true) ~= nil }, { 0, nil, true }, "found nowhere")
+end)
+
 ---------------------------------------------------------------- the list's elements
 
 H.test("list: a pick and its steps line are one element two rows high, a row and a section one row", function()
