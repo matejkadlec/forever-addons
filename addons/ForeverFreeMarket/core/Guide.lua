@@ -31,8 +31,11 @@ GUIDE.tabs = {
         needs = "your recipes read" },
     flips = { text = "Items to buy and list again: AH flips (Underpriced, Buy-out, Dip) and Vendor flips, items vendors sell for less than the AH pays.",
         needs = "24 scans of an item within 72 hours (6 hours at the Auction House), and for Vendor flips prices on 3 of the 7 days before today and the vendors you opened once" },
-    buy = { text = "A tab of the Auction House window: what to buy (the plan's AH purchases, flips, your favorites, watches and own lists, a search) with live prices that stay while you buy.",
-        needs = "the Auction House open" },
+    buy = { text = "A tab of the Auction House window: what to buy (the plan's AH purchases, flips, gear to disenchant, your favorites, watches and own lists, a search) with live prices that stay while you buy.",
+        needs = "the Auction House open",
+        more = {
+            { name = "Disenchant", text = "With an enchanter among your characters the List menu has Disenchant: the green and blue gear the latest scan saw for less than its materials sell for, the largest gain per piece first. Up to is what the materials bring after the AH cut, an estimate, so Buy never pays more than that." },
+        } },
     sell = { text = "A tab of the Auction House window: what you hold with a price to list at, and the button that posts it.",
         needs = "the Auction House open" },
     auctions = { text = "A tab of the Auction House window: your auctions on this character: running, sold and ended ones, with Undercut and Ahead.",

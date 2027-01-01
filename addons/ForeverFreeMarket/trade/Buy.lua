@@ -10,6 +10,8 @@ local _, FM = ...
 --         material two picks share is in both groups, each with its own units. First in it the pattern of a recipe to learn
 --         while the AH sells it, without a number: the plan's purchases and sums do not count it (FRV-1333)
 --       Flips: the Flip tab's AH flip rows (its filters too), their units and the price they buy up to
+--       Disenchant (FRV-1327, trade/BuyDisenchant.lua): the gear listed for less than its materials sell for, up to that;
+--         only with an enchanter (FM.BuyListOffered)
 --       Favorites, Watchlist: no number; an item's price watch gives its "Drops to" price as Up to
 --       Selection: what a click on a row or its menu's "Show on Buy tab" sent (that row's shopping list; a pick's and a
 --         flip's with its units and price, an Upgrades row's one piece of its variant, FRV-503). A pick's numbers are the
@@ -46,10 +48,15 @@ local string_lower = string.lower
 local string_find = string.find
 local table_sort = table.sort
 
-local LISTS = { "search", "plan", "flips", "favs", "watch", "selection" } -- in the order of the List menu
-local LIST_NAMES = { search = "All items", plan = "Plan", flips = "Flips", favs = "Favorites", watch = "Watchlist",
-    selection = "Selection" }
+local LISTS = { "search", "plan", "flips", "disenchant", "favs", "watch", "selection" } -- in the order of the List menu
+local LIST_NAMES = { search = "All items", plan = "Plan", flips = "Flips", disenchant = "Disenchant", favs = "Favorites",
+    watch = "Watchlist", selection = "Selection" }
 FM.BUY_LISTS, FM.BUY_LIST_NAMES = LISTS, LIST_NAMES
+
+-- Whether the tab has this list of its own now: Disenchant needs an enchanter among your characters
+function FM.BuyListOffered(id)
+    return LIST_NAMES[id] ~= nil and (id ~= "disenchant" or FM.HasEnchanter ~= nil and FM.HasEnchanter())
+end
 
 local HISTORY_MAX = 30 -- the search texts kept
 local SEARCH_MAX = 200 -- the most items the name search lists
@@ -308,6 +315,7 @@ end
 function FM.BuyGroups(listId, text)
     if listId == "plan" then return PlanGroups() end
     if listId == "flips" then return FlipGroups() end
+    if listId == "disenchant" then return FM.BuyDisenchantGroups(FM.BuyDisenchantRead) end
     if listId == "favs" then return SetGroup("favs", "Favorites", FM.GetSettings().favorites) end
     if listId == "watch" then return SetGroup("watch", "Watchlist", WatchSet(), true) end
     if listId == "selection" then
@@ -352,7 +360,7 @@ function FM.BuySetSelection(title, keys, pick)
     return #items
 end
 
--- Units of an item (of this variant) just bought on the tab: Flips' Need follows at once, and that of the Selection or the
+-- Units of an item (of this variant) just bought on the tab: Flips' and Disenchant's Need follows at once, and that of the Selection or the
 -- named list they were bought from (group: the row's). The plan's groups, and the Selection of a pick the plan shown has,
 -- count the purchases themselves (FM.PickBuysLeft)
 function FM.BuyBought(key, units, bonus, group)
@@ -363,6 +371,7 @@ function FM.BuyBought(key, units, bonus, group)
             if item.key == key and item.bonus == bonus and item.need then item.need = math_max(0, item.need - units) end
         end
     end
+    if FM.BuyDisenchantBought then FM.BuyDisenchantBought(key, units, bonus) end
     B.flips[key] = B.flips[key] or {}
     table.insert(B.flips[key], { at = GetTime(), n = units })
 end

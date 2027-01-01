@@ -89,10 +89,10 @@ function FM.BuyLists()
     return out
 end
 
--- The name of a list of the tab, one of its own (Plan, Flips, ...) or a named one; nil for none
+-- The name of a list of the tab, one of its own (Plan, Flips, ...) or a named one; nil for none, or one not offered now
 function FM.BuyListName(id)
     local list = ListOf(id)
-    return FM.BUY_LIST_NAMES[id] or list and list.name or nil
+    return FM.BuyListOffered(id) and FM.BUY_LIST_NAMES[id] or list and list.name or nil
 end
 
 -- A name as it is saved, nil and why when it cannot be one; id: of the list that gets it (its own name is free)

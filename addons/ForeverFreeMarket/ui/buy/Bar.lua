@@ -33,10 +33,10 @@ FM.BUY_COLUMNS = {
     { title = "Item", width = 180, align = "LEFT",
         text = function(r) return QualityName(r.key, r.name) .. (FM.WatchMark and FM.WatchMark(r.key) or "") end,
         sort = function(r) return r.name or Name(r.key) end },
-    { title = "Need", tip = "Need: the units still to buy; a purchase counts at once. Plan, and a pick shown on Selection: what the pick's plan buys at the AH less what you bought for it since; Flips: the flip's units; a list of yours: the number you typed below, less what you bought from it since you logged in. \"-\": a list without a number (Favorites, Watchlist, Search).",
+    { title = "Need", tip = "Need: the units still to buy; a purchase counts at once. Plan, and a pick shown on Selection: what the pick's plan buys at the AH less what you bought for it since; Flips: the flip's units; Disenchant: the pieces the latest scan saw at or under Up to, less what you bought here since; a list of yours: the number you typed below, less what you bought from it since you logged in. \"-\": a list without a number (Favorites, Watchlist, Search).",
         width = 55, text = function(r) return IsNumber(r.need) and Count(r.need) or (GREY .. "-|r") end,
         sort = function(r) return r.need end },
-    { title = "Up to", tip = "Up to: the most to pay per unit. Plan: the plan's max price; Flips: the price the flip buys up to; a list of yours: the price you typed; else the \"Drops to\" price of the item's price watch.",
+    { title = "Up to", tip = "Up to: the most to pay per unit. Plan: the plan's max price; Flips: the price the flip buys up to; Disenchant: what its materials sell for, the AH cut taken off (an estimate); a list of yours: the price you typed; else the \"Drops to\" price of the item's price watch.",
         width = 85, text = function(r) return Money(r.upTo) end, sort = function(r) return r.upTo end },
     { title = "Cheapest", tip = "Cheapest: the cheapest unit of others now. Green: at or under Up to; orange: above it. \"~\": not checked live, the latest snapshot's price or the search's. Select the row, or use Check all. Grey: from before what you just bought, posted or cancelled of it.",
         width = 85, text = CheapestText, sort = function(r) return r.cheapest end },
@@ -316,6 +316,11 @@ function FM.BuyEmptyText()
     end
     if id == "plan" then return "The plan buys nothing at the AH: its picks need vendor materials, your bags, or there is no pick yet (Picks)." end
     if id == "flips" then return "No AH flip on the Flip tab right now." end
+    if id == "disenchant" then
+        local reads, scan = FM.BuyDisenchantReads()
+        if not scan then return "No scan of the Auction House yet: the list shows what a deep scan finds." end
+        return reads and "Reading the gear of the latest scan..." or "No green or blue gear is listed for less than its materials sell for."
+    end
     if id == "favs" then return "No favorites yet: right-click a row in any tab > Add to Favorites." end
     if id == "watch" then return "No price watches yet: right-click a row in any tab > Watch item price..." end
     if id == "selection" then return "Nothing sent here yet: click a row in any tab, or right-click it > Show on Buying tab." end
