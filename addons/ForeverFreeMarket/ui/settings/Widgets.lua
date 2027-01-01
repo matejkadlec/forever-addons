@@ -155,6 +155,7 @@ local function Refresh()
         end
     end
     for _, d in ipairs(dependents) do ShowEnabled(d, settings) end
+    if FM.VendorListText then FM.VendorListText() end
     ShowBindings()
     for _, c in ipairs(tabChecks) do ShowTabCheck(c) end
     for _, c in ipairs(sectionChecks) do c:SetChecked(FM.RowTipSectionOn(c.tipTab, c.tipSection)) end
@@ -881,10 +882,43 @@ local function ThresholdRows(g, section)
         title = title .. "both checked", indent = CHILD_INDENT, part = "sniper", needs = Live("logic"), tip = THR_TIP })
 end
 
+-- Vendor items (FRV-1319, FRV-1320, Settings > Sniper; trade/VendorSnipe.lua): the switch, what the sniper may pay above the
+-- vendor's price (a pair as Price thresholds') and the list of the only ones sent, in its dialog (ui/ItemListDialog.lua)
+local function VendorRows(g)
+    local s = FM.GetSettings
+    local function On() return s().snipeVendor == true end
+    local function Live(control) return function() return On() and FM.SettingPairLive(s(), "snipeVendor", control) end end
+    Check(g, { key = "snipeVendor", part = "sniper", label = "Add vendor items to sniper", tip = SP.VENDOR_TIP })
+    local caption = Text(g, "Max. price above vendor's:", "GameFontHighlight", 16 + CHILD_INDENT)
+    dependents[#dependents + 1] = { controls = {}, label = caption, part = "sniper", needs = On }
+    PairRow(g, { key = "snipeVendorPctOn", valueKey = "snipeVendorPct", decimals = true, label = "", suffix = "%",
+        title = "Max. price above vendor's: %", indent = CHILD_INDENT, part = "sniper", checkNeeds = On,
+        inputNeeds = Live("pct"), tip = SP.VENDOR_PCT_TIP })
+    PairRow(g, { key = "snipeVendorAmountOn", valueKey = "snipeVendorAmount", money = true, label = "",
+        title = "Max. price above vendor's: amount", indent = CHILD_INDENT, part = "sniper", checkNeeds = On,
+        inputNeeds = Live("amount"), tip = SP.VENDOR_AMOUNT_TIP })
+    DropdownRow(g, { key = "snipeVendorLogic", kind = "pair", verb = "Add", label = "When both are checked:",
+        title = "Max. price above vendor's", indent = CHILD_INDENT, part = "sniper", needs = Live("logic"), tip = SP.VENDOR_LOGIC_TIP })
+    Check(g, { key = "snipeVendorOnly", part = "sniper", label = "Only snipe selected vendor items", parent = "snipeVendor",
+        tip = SP.VENDOR_ONLY_TIP })
+    local show = Button(g, "Show list", 130, function() FM.ItemListOpen("vendor", true) end, 16 + CHILD_INDENT, "sniper",
+        "Opens the list of vendor items the sniper may buy, also while the checkbox above is off.")
+    local note = g.box:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    note:SetPoint("LEFT", show, "RIGHT", 10, 0)
+    g.y = g.y - 30
+    -- the button's count, and that an empty list sends nothing
+    function FM.VendorListText()
+        local n = FM.ItemListCount("vendor")
+        show:SetText("Show list (" .. FM.FormatCount(n) .. ")")
+        note:SetText(On() and s().snipeVendorOnly == true and n == 0
+            and FM.COLOR.ORANGE .. "The list is empty: no vendor item is sniped|r" or "")
+    end
+end
+
 -- Handed on to the files after this one
 SP.ShowBindings, SP.Refresh, SP.RefreshInputsLater, SP.ShowTip = ShowBindings, Refresh, RefreshInputsLater, ShowTip
 SP.HideTip, SP.HookTip, SP.CheckTip, SP.Group, SP.EndGroup = HideTip, HookTip, CheckTip, Group, EndGroup
 SP.Keep, SP.Check, SP.TabCheck, SP.BoxRow, SP.ScaleBox = Keep, Check, TabCheck, BoxRow, ScaleBox
 SP.SliderRow, SP.DropdownRow, SP.TabSizeRow, SP.NoPlanRow = SliderRow, DropdownRow, TabSizeRow, NoPlanRow
 SP.Button, SP.Text, SP.SoundPicker, SP.SniperSoundRows = Button, Text, SoundPicker, SniperSoundRows
-SP.MinProfitRows, SP.ThresholdRows = MinProfitRows, ThresholdRows
+SP.MinProfitRows, SP.ThresholdRows, SP.VendorRows = MinProfitRows, ThresholdRows, VendorRows

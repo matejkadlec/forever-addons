@@ -208,6 +208,9 @@ local function SnipeLine(line, e)
         line.note:SetText(HINT .. "sold per auction: not sniped|r")
     elseif e.flip then
         line.note:SetText(WHITE .. string_format("buys %s", Count(e.missing)) .. "|r" .. HINT .. ", max. price " .. Money(e.price) .. "|r")
+    elseif e.shop and not e.atAH then -- a vendor sells it (FRV-1319)
+        line.note:SetText(WHITE .. string_format("missing %s", Count(e.missing)) .. "|r" .. HINT .. string_format(" of %s (you have %s), "
+            .. "vendor: %s, max. price %s|r", Count(e.need), Count(e.have + (e.kept or 0)), Money(e.shop.unit), Money(e.shop.price)))
     elseif e.sniped then -- (a crafting station, FRV-740)
         line.note:SetText(HINT .. (e.paused and "in the sniper already, paused|r" or e.mat and "the sniper already buys the station or its materials|r" or "the sniper already buys one|r"))
     elseif e.missing <= 0 then
@@ -217,7 +220,8 @@ local function SnipeLine(line, e)
         local have = e.kept and string_format("%s, %s of them kept for what you sent before", Count(e.have + e.kept), Count(e.kept))
             or Count(e.have)
         line.note:SetText(WHITE .. string_format("missing %s", Count(e.missing)) .. "|r" .. HINT .. string_format(" of %s (you have %s), "
-            .. "max. price %s|r", Count(e.need), have, Money(e.price)))
+            .. "max. price %s|r", Count(e.need), have, Money(e.price))
+            .. (e.shop and HINT .. string_format(", %s of them vendor: %s, max. price %s|r", Count(e.shop.units), Money(e.shop.unit), Money(e.shop.price)) or ""))
     end
 end
 

@@ -950,13 +950,11 @@ end
 -- What Shift-click and the menu's Snipe entry send to the sniper (FRV-44): a pick every AH purchase of its plan,
 -- each at its "up to" price with what the sniper shall still buy of it for the pick (ClickUnits: what is still to buy,
 -- FRV-185, FM.PickBuysLeft: its plan's units less what was bought for the pick since the plan, by hand or by the sniper,
--- shared with the other picks in plan order as the buy step counts it; a purchase bought in full is left out; vendor
--- purchases stay out), a craft or recipe asks for its number first (FRV-1233), a flip its units at its buy-up-to
--- price. Returns { { key, price, units }, ... } (the biggest spend first; a pick's also add = the units the click adds
+-- shared with the other picks in plan order as the buy step counts it; a purchase bought in full is left out) and what it needs
+-- from a vendor (shop: FM.VendorTargets), a craft or recipe asks for its number first (FRV-1233), a flip its units at its buy-up-to price. Returns { { key, price, units }, ... } (the biggest spend first; a pick's also add = the units the click adds
 -- and traced, over as ClickUnits has them, FRV-608), the row it is for, for a pick its
 -- trace { pick, at, bought, lost } (FRV-143: the sniper remembers the pick and its plan; bought = { { key, units }, ... } the
--- purchases left out because they were bought in full since the plan, which the chat line names, FRV-608; lost = { [key] =
--- the units it buys again because they are gone from your bags }, FRV-739; shared = { { key, paused }, ... }, the
+-- purchases left out, bought in full since the plan, which the chat line names, FRV-608; lost = { [key] = the units it buys again }, FRV-739; shared = { { key, paused }, ... }, the
 -- crafting stations left out because the sniper has one, FRV-740; nil for none),
 -- and "left" when a pick sends less than its plan's units; nil where there is nothing to snipe, with
 -- the row and "bought" for a pick whose AH purchases were all bought since the plan ("noflip": pick.noFlip, "linked": your other picks make
@@ -1023,6 +1021,7 @@ local function SnipeTargets(row, mode, shown)
                     end
                 end
             end
+            FM.VendorTargets(row, mode, list) -- (FRV-1319, trade/VendorSnipe.lua)
             if perAuction and not list[1] then return nil, row, nil, "auction" end
             if shared[1] and not list[1] then return nil, row, nil, "shared", shared[1].paused end
             if keys[1] and not list[1] then
@@ -1043,7 +1042,7 @@ local function SnipeTargets(row, mode, shown)
     end
     if FM.SnipeThrTargets then FM.SnipeThrTargets(list, clicked and clicked.id, tab.picks and row or nil) end
     local trace = tab.picks and FM.trade and FM.trade.pickAt and { pick = row.key, at = FM.trade.pickAt, bought = done[1] and done,
-        lost = next(lost) and lost, shared = shared[1] and shared, vendor = FM.StationVendorText(row) } or nil
+        lost = next(lost) and lost, shared = shared[1] and shared, vendor = FM.VendorLeftText(row) } or nil
     return list, row, trace, status
 end
 
@@ -1057,7 +1056,7 @@ local function SnipedForPlan(targets, trace)
     for _, t in ipairs(targets) do
         if not t.traced or (t.add or 0) > 0 then return false end
         for _, e in ipairs(FM.SnipeTrace(t.key) or {}) do
-            if e.mine and e.pick == trace.pick and e.price ~= t.price then repriced = true end
+            if e.mine and e.pick == (t.shop or trace.pick) and e.price ~= t.price then repriced = true end
         end
         if (t.move or 0) > 0 then repriced = true end
     end
@@ -1081,6 +1080,7 @@ local function PickSnipeLines(pick)
             end
         end
     end
+    for _, l in ipairs(FM.VendorSnipeLines(pick, at)) do lines[#lines + 1], open = l, open or l[2] > 0 or l[3] or l[4] or l[5] > 0 end
     if not lines[1] then return end
     Sec("sniped")
     if not open then return Line("Sniped for this pick", "all bought") end -- (one line for all of them, FRV-1211)
@@ -1119,7 +1119,7 @@ end
 
 -- A pick whose AH purchases were all bought since the plan (FRV-185): the click adds nothing and says so
 local function NothingLeft(row)
-    FM.Print("Nothing left to buy at the AH for " .. Name(row.key) .. ": its plan's AH purchases were bought since the plan, nothing added" .. FM.StationVendorText(row) .. ".")
+    FM.Print("Nothing left to buy at the AH for " .. Name(row.key) .. ": its plan's AH purchases were bought since the plan, nothing added" .. FM.VendorLeftText(row) .. ".")
 end
 FM.TableSnipeTargets, FM.TableSnipeLabel = SnipeTargets, SnipeLabel -- for the tests
 
@@ -1349,7 +1349,7 @@ local function TabHints(tab, row)
     local snipeId = tab.picks and "pick.snipe" or "row.snipe"
     if status == "bought" or status == "noflip" then
         FM.HintLine(GameTooltip, FM.GuideHint("pick.snipe", "add plan to sniper, " .. (status == "noflip" and "no flip now" or "nothing left to buy at the AH")
-            .. ", adds nothing" .. FM.StationVendorText(row)), HINT_R, HINT_G, HINT_B)
+            .. ", adds nothing" .. FM.VendorLeftText(row)), HINT_R, HINT_G, HINT_B)
     elseif status == "linked" then
         FM.HintLine(GameTooltip, FM.GuideHint("pick.snipe", "add plan to sniper, your other picks make what it needs, adds nothing"),
             HINT_R, HINT_G, HINT_B)
@@ -1378,7 +1378,7 @@ local function TabHints(tab, row)
             .. " (adds to what it already snipes)") or "snipe its materials", nil, tab), HINT_R, HINT_G, HINT_B)
         FM.HintLine(GameTooltip, FM.GuideHint("row.snipeRestart", verb .. " with Bought now from 0", nil, tab), HINT_R, HINT_G, HINT_B)
     elseif tab.picks then
-        FM.HintLine(GameTooltip, FM.GuideHint("pick.snipe", "accept its plan (it buys nothing at the AH" .. FM.StationVendorText(row) .. ")"), HINT_R, HINT_G, HINT_B)
+        FM.HintLine(GameTooltip, FM.GuideHint("pick.snipe", "accept its plan (it buys nothing at the AH" .. FM.VendorLeftText(row) .. ")"), HINT_R, HINT_G, HINT_B)
     end
     -- the game's click for a chat link: where no action has it on this row
     FM.HintLine(GameTooltip, FM.GuideHint("row.link", nil, row, tab), HINT_R, HINT_G, HINT_B)

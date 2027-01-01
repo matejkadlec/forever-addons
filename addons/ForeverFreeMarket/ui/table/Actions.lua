@@ -185,7 +185,7 @@ local function PickToSniper(pick, mode, tab)
             .. " items (commodities) can be sniped. Nothing added.")
     else
         FM.Print("Nothing to snipe for " .. Name(pick.key) .. ": what it needs comes from a vendor or your bags"
-            .. FM.StationVendorText(pick) .. ".")
+            .. FM.VendorLeftText(pick) .. ".")
     end
     if FM.AcceptPick and FM.AcceptPick(pick.key) then FM.RefreshTable() end
 end
@@ -286,7 +286,7 @@ local function AddFavoriteIgnore(add, key, row, tab)
     add(ignored and "Stop ignoring this item" or "Ignore this item", function()
         FM.SetExcluded(key, not ignored)
         FM.Print(ignored and (Name(key) .. " is back in the marketplace.")
-            or (Name(key) .. " ignored: hidden from the other tabs and the picks. Items > Ignored lists it."))
+            or (Name(key) .. " ignored: hidden from the other tabs and the picks, not from Selling. Items > Ignored lists it."))
         FM.PicksHeldSync() -- it leaves the plan shown, the next one counts without it (FRV-646, FRV-673)
         FM.RefreshTable()
     end)
@@ -475,6 +475,14 @@ local function ShowRowMenu(button, row)
         end
         if not tab.buy and FM.BuyShowSelection then
             AddShowOnBuy(Add, gear and (row.name or Name(key)) or Name(key), ShoppingList(row, tab))
+        end
+        -- Selling's own list (FRV-1342, ui/sell/Clicks.lua)
+        if tab.sell then
+            if FM.SellRemoved(key) then
+                Add("Back to Selling tab", function() FM.ItemListRemove("sell", key) end)
+            else
+                Add(FM.COLOR.ORANGE .. "Remove from Selling tab|r", function() FM.SellRemove(row) end)
+            end
         end
         -- the Ignored list's row of a pick you hid (FRV-218, FRV-627): its hidden entry goes, the next plan counts with it
         if row.hiddenPick and FM.UnhidePick then

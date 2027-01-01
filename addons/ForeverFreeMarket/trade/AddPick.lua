@@ -79,7 +79,8 @@ function FM.AddPickLines(preview)
     end
     if pick.kind == "vendor" then
         local units = math_max(0, (tonumber(pick.listUnits) or 0) - (tonumber(pick.held) or 0))
-        lines[1] = { key = pick.key, depth = 0, need = units, held = 0, ah = 0, vendor = units, vendorUnit = row.vendorUnit }
+        lines[1] = { key = pick.key, depth = 0, need = units, held = 0, ah = 0, vendor = units, vendorUnit = row.vendorUnit,
+            resell = true }
         return lines
     end
     local mats = type(pick.mats) == "table" and pick.mats or {}
@@ -112,16 +113,19 @@ function FM.AddPickLines(preview)
         if made then sniped, paused = FM.StationElsewhere(pick, s.key, true, true) end
         for _, m in ipairs(made or {}) do
             local left = (m.craft or m.vendor) and 0 or m.left
+            -- (shop: what it still needs of it from a vendor, which the sniper may buy, FRV-1319; shopSniped: it buys the station)
+            local shop = m.vendor and not m.craft and m.left > 0 and m.left or nil
             local own = seen[m.key]
             if own then
                 own.more, own.moreOf = (own.more or 0) + (sniped and 0 or left), (own.moreOf or 0) + m.need
                 own.moreFor, own.camps = s.name, own.camps or {}
-                own.camps[#own.camps + 1] = { camp = FM.StationTrace(s.key, pick), units = sniped and 0 or left, top = m.top, cap = m.cap }
+                own.camps[#own.camps + 1] = { camp = FM.StationTrace(s.key, pick), units = sniped and 0 or left, top = m.top, cap = m.cap,
+                    shop = shop, shopSniped = shop and sniped or nil }
             else
                 local note, tint = FM.StationMatText(m)
                 seen[m.key] = { key = m.key, depth = m.depth, need = m.need, held = m.have, ah = left, top = m.top, vendor = 0, station = true,
                     mat = true, missing = left, sniped = left > 0 and sniped or nil, paused = paused or nil, text = note, color = tint,
-                    camp = FM.StationTrace(s.key, pick), cap = m.cap }
+                    camp = FM.StationTrace(s.key, pick), cap = m.cap, shop = shop, shopSniped = shop and sniped or nil }
                 lines[#lines + 1] = seen[m.key]
             end
         end
@@ -145,23 +149,40 @@ end
 -- per auction (auctioned(key)) is listed but never sent. Returns { list = { { key, depth, need, have, missing, price,
 -- auction } }, buys = { { key, price, units, camp, cap } } (the sniper's, FM.SnipeFromPlan; camp: those for a crafting station,
 -- a purchase of their own, FRV-1064, with their cap), gold = what the missing units cost at most, auction = true when some are sold per
--- auction, vendor = true when it still needs units from a vendor }; an entry's flip: a flip's item
-function FM.SnipeNeeds(lines, heldOf, auctioned)
+-- auction, vendor = true when it still needs units from a vendor that the sniper does not get }; an entry's flip: a flip's item.
+-- shopOf(key) (FM.VendorSnipePrice): what the sniper pays at most for an item a vendor sells, and the vendor's price; nil: it does
+-- not buy it. Those units are purchases of their own (shop, FRV-1319), an entry's shop = { units, price, unit }
+function FM.SnipeNeeds(lines, heldOf, auctioned, shopOf)
     local out = { list = {}, buys = {}, gold = 0 }
     for _, l in ipairs(type(lines) == "table" and lines or {}) do
-        if (tonumber(l.vendor) or 0) > 0 then out.vendor = true end
+        local most, unit
+        if shopOf and not l.resell then most, unit = shopOf(l.key) end
+        local vendor, shops = tonumber(l.vendor) or 0, {} -- shops: the crafting stations' units of it from a vendor
+        if (l.shop or 0) > 0 then shops[1] = { units = l.shop, camp = l.camp, sniped = l.shopSniped } end
+        for _, c in ipairs(l.camps or {}) do
+            if (c.shop or 0) > 0 then shops[#shops + 1] = { units = c.shop, camp = c.camp, sniped = c.shopSniped } end
+        end
+        if not most and (vendor > 0 or shops[1]) then out.vendor = true end
+        local buysShop = most and (vendor > 0 or shops[1] ~= nil)
         local more = l.more or 0 -- for the crafting station (FRV-1064)
         local top = tonumber(l.top) or 0
         for _, c in ipairs(more > 0 and l.camps or {}) do top = math_max(top, c.units > 0 and tonumber(c.top) or 0) end
-        if (tonumber(l.ah) or 0) + more > 0 and top >= 1 then
+        local atAH = (tonumber(l.ah) or 0) + more > 0 and top >= 1
+        if atAH or buysShop then
             local need = math_max(0, math_floor(tonumber(l.need) or 0))
             local have = l.mat and l.held or l.flip and 0 or math_max(0, math_floor(tonumber(heldOf and heldOf(l.key)) or 0))
             local own = l.flip and math_floor(l.ah) or l.sniped and 0 or l.missing or math_max(0, need - have)
-            local missing = own + more
-            local price = math_floor(top)
-            need = need + (more > 0 and l.moreOf or 0)
+            -- what of it the sniper buys in a vendor's place: the units the plan buys there, then the stations'
+            local shop = buysShop and vendor > 0 and ((tonumber(l.ah) or 0) > 0 and math_min(vendor, own) or own) or 0
+            own = own - shop
+            local shopAll = shop
+            for _, c in ipairs(buysShop and shops or {}) do shopAll = shopAll + (c.sniped and 0 or c.units) end
+            local missing = own + more + shopAll
+            local price = atAH and math_floor(top) or most
+            need = need + ((more > 0 or buysShop and shops[1]) and l.moreOf or 0)
             local auction = auctioned and auctioned(l.key) and true or nil
-            out.list[#out.list + 1] = { key = l.key, depth = l.depth or 0, need = need, have = have, missing = missing,
+            out.list[#out.list + 1] = { shop = shopAll > 0 and { units = shopAll, price = most, unit = unit } or nil,
+                atAH = atAH or nil, key = l.key, depth = l.depth or 0, need = need, have = have, missing = missing,
                 price = price, auction = auction, flip = l.flip, sniped = l.sniped and more < 1 or nil, paused = l.paused, mat = l.mat }
             if l.sniped then out.sniped, out.paused = true, l.paused end
             if auction then
@@ -174,6 +195,13 @@ function FM.SnipeNeeds(lines, heldOf, auctioned)
                 end
                 Buy(own, tonumber(l.top) or top, l.camp, l.cap)
                 for _, c in ipairs(more > 0 and l.camps or {}) do Buy(c.units, tonumber(c.top) or top, c.camp, c.cap) end
+                local function BuyShop(units, id, camp)
+                    if units < 1 then return end
+                    out.buys[#out.buys + 1] = { key = l.key, price = most, units = units, camp = camp, shop = id }
+                    out.gold = out.gold + units * most
+                end
+                if shop > 0 then BuyShop(shop, FM.ShopTrace()) end
+                for _, c in ipairs(buysShop and shops or {}) do BuyShop(c.sniped and 0 or c.units, c.camp, c.camp) end
             end
         end
     end
@@ -340,7 +368,7 @@ function FM.SnipeNeedsOf(preview, tabId, kept)
     kept = kept or {}
     local needs = FM.SnipeNeeds(FM.AddPickLines(preview), function(key)
         return math_max(0, HeldHere(key) - (kept[key] or 0))
-    end, Auctioned)
+    end, Auctioned, FM.VendorSnipePrice)
     for _, e in ipairs(needs.list) do
         local taken = not e.flip and not e.mat and math_min(HeldHere(e.key), kept[e.key] or 0) or 0
         e.kept = taken > 0 and taken or nil
@@ -369,15 +397,15 @@ local function MadeOf(preview)
 end
 
 -- The materials of a preview that come from a vendor (FRV-1305), those of its crafting station last (FRV-1064): "160 Crystal
--- Vial, 3 Fine Thread"; nil for none
+-- Vial, 3 Fine Thread"; nil for none. Without those the sniper buys (FRV-1319)
 local function VendorText(preview)
     local parts = {}
     for _, l in ipairs(FM.AddPickLines(preview)) do
-        if not l.station and preview.pick.kind ~= "vendor" and (tonumber(l.vendor) or 0) > 0 then
+        if not l.station and preview.pick.kind ~= "vendor" and (tonumber(l.vendor) or 0) > 0 and not FM.VendorSnipePrice(l.key) then
             parts[#parts + 1] = FM.FormatCount(l.vendor) .. " " .. (FM.GetName(l.key) or l.key)
         end
     end
-    parts[#parts + 1] = FM.StationVendorText(preview.pick):match("vendor: (.+)$")
+    parts[#parts + 1] = FM.StationVendorText(preview.pick, FM.VendorSnipePrice):match("vendor: (.+)$")
     return parts[1] and table_concat(parts, ", ") or nil
 end
 

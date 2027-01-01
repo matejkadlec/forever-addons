@@ -75,12 +75,19 @@ function FM.SellSelect(id)
     if FM.RefreshTable then FM.RefreshTable(Page()) else UpdateBar() end
 end
 
--- Whether the list has the row of an id now
+-- Whether the list has the row of an id now; one removed from Selling counts: it is asked for by hand
 local function Listed(id)
-    for _, row in ipairs(FM.TableRowsOf("sell", nil, Page()) or {}) do
-        if row.id == id then return true end
-    end
-    return false
+    S.probe = id
+    local there = false
+    for _, row in ipairs(FM.TableRowsOf("sell", nil, Page()) or {}) do there = there or row.id == id end
+    S.probe = nil
+    return there
+end
+
+-- Whether a row removed from Selling (FRV-1342) shows all the same: you right-clicked the item in your bags (S.opened, its key),
+-- and no other row was selected since
+function FM.SellOpened(row)
+    return row.id == S.probe or S.opened == row.key and row.id == S.selected
 end
 
 -- An item of your bags was given to the AH's Sell page (FRV-733): its row is the bar's, as after a click on it, whether the
@@ -103,6 +110,7 @@ function FM.SellSelectLink(link, back)
             return false
         end
     end
+    S.opened = FM.SellRemoved(key) and key or nil
     Choose(id)
     if not FreshAge(id) then
         local await = { id = id }
@@ -163,22 +171,45 @@ end
 
 -- The row after a post's: the next one in the list as shown (its search and sort) that has units to post and a price (one the
 -- price rule names none for is posted only when you select it, FRV-1024), else the one before
--- it, else its own when some of it is left, else the first of the list; it is searched at once
-local function SelectNext(id)
-    local list = FM.TableRowsOf and FM.TableRowsOf("sell", nil, Page()) or {}
+-- it, else its own when some of it is left, else the first of the list; it is searched at once. Never one removed from Selling
+-- (FRV-1342). list: the rows it is the next one of, as shown without one
+local function SelectNext(id, list)
+    list = list or FM.TableRowsOf and FM.TableRowsOf("sell", nil, Page()) or {}
     local at = 0
     for i, row in ipairs(list) do
         if row.id == id then at = i end
     end
     local nextID
     for _, row in ipairs({ list[at + 1] or false, list[at - 1] or false, list[at] or false, unpack(list) }) do
-        if row and not row.why and row.units > FM.SellOnWay(row.id) then
+        if row and not row.why and not FM.SellRemoved(row.key) and row.units > FM.SellOnWay(row.id) then
             nextID = row.id
             break
         end
     end
     S.selected, S.form, S.armed, S.await, S.shown, S.movedAt, S.check, S.yes = nextID, nil, nil, nil, nil, nil, nil, nil
     if S.selected and not FreshAge(S.selected) then Check(S.selected) end
+end
+
+-- Items were put on Selling's list (the row menu, its dialog): the bar's row, when it is one of them, gives way to the next
+-- (list: the rows shown before)
+local function Grew(list)
+    local id = S.selected
+    local key = id and id:match("^[^/]+")
+    if not key or not FM.SellRemoved(key) then return end
+    local waited = S.confirm
+    S.opened, S.confirm, S.word = nil, nil, nil
+    if Shows() then SelectNext(id, list) else S.selected, S.form = nil, nil end
+    if waited then Note("The post of " .. waited.name .. " waited for Confirm: it was not made.", ORANGE) end
+end
+function FM.SellListGrew() Grew(S.before) end
+
+-- "Remove from Selling tab" in a row's menu (FRV-1342): its item leaves Selling, all its "of the ..." variants with it
+function FM.SellRemove(row)
+    Clicked()
+    S.before = FM.TableRowsOf("sell", nil, Page())
+    FM.ItemListAdd("sell", row.key)
+    S.before = nil
+    FM.Print(Name(row.key) .. " removed from Selling. Show ignored brings it back.")
 end
 
 -- Your yes in the window of Check price (ui/sell/Ask.lua) is the bar's from now on: its button posts exactly that, once

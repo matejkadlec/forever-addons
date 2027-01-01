@@ -98,29 +98,38 @@ local function Prune()
     end
 end
 
--- A purchase into the log: "t,key,qty,total,char" (the sniper's from its own confirmed quote, FRV-102)
-function FM.LogPurchase(key, qty, total)
+-- A purchase into the log: "t,key,qty,total,char" (the sniper's from its own confirmed quote, FRV-102). vendor: the units of it
+-- the sniper bought for what picks need from a vendor (FRV-1319), which count as bought there (trade/VendorSnipe.lua)
+function FM.LogPurchase(key, qty, total, vendor)
     if type(key) ~= "string" or not IsNumber(qty) or qty <= 0 or not IsNumber(total) or total <= 0 then return end
     local mark = FM.PickMark and FM.PickMark(key) -- what the picks still had to buy of it (FRV-626)
     local buys = Buys()
     buys[#buys + 1] = string.format("%d,%s,%d,%d,%s", FM.Now(), key, qty, math_floor(total + 0.5), FM.PlayerName())
     Prune()
+    vendor = FM.LogVendorSnipe and (vendor or 0) > 0 and vendor or nil
+    if vendor then FM.LogVendorSnipe(key, vendor) end
     if FM.StockBought then FM.StockBought(key, qty) end -- on its way to you: no second change when it arrives
     if FM.ListingsTouched then FM.ListingsTouched(key, "purchase") end -- the lists asked for before it are old (FRV-1040)
     if FM.DataMoved then FM.DataMoved("buy") end -- (FRV-673)
     -- its units enter your pool of the item when they reach your bags (trade/Pool.lua, FRV-88)
     if FM.PoolBought then FM.PoolBought(key, qty, math_floor(total + 0.5), "c") end
     if FM.PickBought then FM.PickBought(key, mark) end -- the picks it was for are accepted (FRV-626, trade/PickState.lua)
+    if vendor then
+        if FM.PickVendorBought then FM.PickVendorBought(key) end
+        FM.SnipeVendorBought(key)
+    end
 end
 
 -- Units of an item this character bought on the AH since `since` (time()): what a Picks plan made then has bought of
 -- its purchases since (FRV-104, review round 1); a line without a character (before 1.15.5) is its writer's
 -- (FM.BuyOwner, FRV-230)
--- Of a key FM.VendorKey made (trade/picks/Progress.lua), the units bought from a vendor (FRV-634)
+-- Of a key FM.VendorKey made (trade/picks/Progress.lua), the units bought from a vendor (FRV-634), with those the sniper bought
+-- in a vendor's place, which are none of the item's own key (FRV-1319)
 function FM.BoughtSince(key, since)
     if type(key) ~= "string" or type(since) ~= "number" then return 0 end
     local item = FM.VendorItem and FM.VendorItem(key)
-    if item then return FM.VendorBoughtSince and FM.VendorBoughtSince(item, since) or 0 end
+    local sniped = FM.SnipedVendorSince and FM.SnipedVendorSince(item or key, since) or 0
+    if item then return (FM.VendorBoughtSince and FM.VendorBoughtSince(item, since) or 0) + sniped end
     local r = FM.R()
     local buys = r and type(r.buys) == "table" and r.buys or nil
     if not buys then return 0 end
@@ -136,7 +145,7 @@ function FM.BoughtSince(key, since)
             if who == "" or who == me then n = n + (tonumber(qty) or 0) end
         end
     end
-    return n
+    return n > sniped and n - sniped or 0
 end
 
 -- The same purchases from `since` on and before `upTo` as price levels, { price per unit, units } each, with this

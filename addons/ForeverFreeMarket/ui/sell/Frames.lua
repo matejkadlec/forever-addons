@@ -244,9 +244,25 @@ function FM.SellCreatePanel(f, geo)
     return S.panel
 end
 
+-- "Show ignored (5)" above the panel's Refresh: the items removed from Selling (FRV-1342), in the dialog of item lists
+function FM.SellCreateIgnored(f, geo)
+    local b = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    b:SetSize(130, 22)
+    b:SetPoint("RIGHT", f, "TOPLEFT", 14 + geo.w, geo.searchY)
+    b:SetScript("OnClick", function() FM.ItemListOpen("sell") end) -- guide: sell.ignored
+    FM.TableTipHook(b, function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_TOP")
+        GameTooltip:AddLine("Show ignored")
+        GameTooltip:AddLine("The items you removed from Selling: bring one back, add others, export or import the list. Your Ignored list (Items) is another one: its items stay on Selling.", 1, 1, 1, true)
+        GameTooltip:Show()
+    end, "shift")
+    S.ignored = b
+end
+
 -- The page was drawn (ui/table/Render.lua): the bar and the panel with it
 function FM.SellShowBar()
     if not S.bar then return end
+    if S.ignored then S.ignored:SetText("Show ignored (" .. FM.FormatCount(FM.ItemListCount("sell")) .. ")") end
     S.bar:Show()
     if S.panel then S.panel:Show() end
     -- selected while another page showed, and Blizzard's Sell page got no answer for it: checked now, once

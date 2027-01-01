@@ -198,8 +198,15 @@ local function Buys(pick, steps, made)
     if not vendors[1] and any.vendor and bought then steps.Add("buy", "buy the materials at the vendor", true) end
     for _, v in ipairs(vendors) do
         local shared = FM.VendorSharedText and FM.VendorSharedText(pick, v[1].key) or ""
+        -- the sniper buys all of them in the vendor's place (FRV-1319)
+        local sniped = FM.VendorSniped and "buys" or nil
+        for _, e in ipairs(sniped and v or EMPTY) do
+            local how = FM.VendorSniped(pick, e.key)
+            sniped = how and sniped and (how == "paused" and how or sniped) or nil
+        end
         steps.Add("buy", string_format("buy %s %s%s%s at %s%s", Count(v[1].n), Name(v[1].key), shared,
-            v[2] and string_format(" and %d more", #v - 1) or "", v.npc or "a vendor", v.zone and " (" .. v.zone .. ")" or ""))
+            v[2] and string_format(" and %d more", #v - 1) or "", v.npc or "a vendor", v.zone and " (" .. v.zone .. ")" or ""), false,
+            sniped and (sniped == "paused" and "(paused in the sniper)" or "(the sniper buys " .. (v[2] and "them" or v[1].n == 1 and "it" or "them") .. ")"))
     end
 end
 

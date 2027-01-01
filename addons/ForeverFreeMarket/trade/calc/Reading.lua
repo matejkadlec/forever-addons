@@ -324,6 +324,7 @@ end
 function FM.FlipGoneWhy(key, since, search, top)
     local mine = (FM.BoughtSince and FM.BoughtSince(key, since or 0) or 0)
         + (FM.ItemBoughtSince and FM.ItemBoughtSince(key, since or 0) or 0)
+        + (FM.SnipedVendorSince and FM.SnipedVendorSince(key, since or 0) or 0)
     if mine > 0 then
         return string_format("you bought %s since the scan: list them once they are in your bags", FM.FormatCount(mine))
     end

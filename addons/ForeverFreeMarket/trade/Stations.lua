@@ -570,23 +570,23 @@ function FM.StationMain(s)
 end
 
 -- "5 Medium Leather, 2 Coarse Thread": the units missing of a station's materials (FM.StationMats), of those bought at the
--- AH or (vendor) at a vendor; nil for none
-local function Missing(list, vendor)
+-- AH or (vendor) at a vendor; nil for none. skip(key): true for an item that is left out
+local function Missing(list, vendor, skip)
     local parts = {}
     for _, m in ipairs(list or EMPTY) do
-        if not m.craft and m.left > 0 and (m.vendor or false) == vendor then
+        if not m.craft and m.left > 0 and (m.vendor or false) == vendor and not (skip and skip(m.key)) then
             parts[#parts + 1] = FM.FormatCount(m.left) .. " " .. tostring(FM.GetName(m.key))
         end
     end
     return parts[1] and table.concat(parts, ", ") or nil
 end
 
--- What a pick still needs from a vendor for the station it crafts, which the sniper cannot buy: "; from a vendor: 3 Fine
--- Thread, 2 Simple Wood" for the end of a line, "" for nothing
-function FM.StationVendorText(pick)
+-- What a pick still needs from a vendor for the station it crafts: "; from a vendor: 3 Fine Thread, 2 Simple Wood" for the end
+-- of a line, "" for nothing. FM.VendorLeftText (trade/VendorSnipe.lua) names what of it the sniper does not buy
+function FM.StationVendorText(pick, skip)
     local parts = {}
     for _, s in ipairs(type(pick) == "table" and type(pick.stations) == "table" and pick.stations or EMPTY) do
-        parts[#parts + 1] = Missing(FM.StationMats(pick, s), true)
+        parts[#parts + 1] = Missing(FM.StationMats(pick, s), true, skip)
     end
     return parts[1] and "; from a vendor: " .. table.concat(parts, ", ") or ""
 end

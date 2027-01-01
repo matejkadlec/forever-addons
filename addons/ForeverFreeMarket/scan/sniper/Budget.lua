@@ -169,7 +169,11 @@ local function CountUnits(buy)
     saved.got = (tonumber(saved.got) or 0) + buy.qty
     local rest, after = TracedNow(saved)
     buy.traceQty, buy.took = left - after, {} -- (the units of each pick among them, for a refusal: the list's order is fixed)
-    for i, t in ipairs(rest) do buy.took[t.id] = list[i].left - t.left end
+    buy.vendor = 0 -- and those for a pick's vendor share (FRV-1319)
+    for i, t in ipairs(rest) do
+        buy.took[t.id] = list[i].left - t.left
+        if (FM.ShopTraceOf and FM.ShopTraceOf(t.pick) or "") ~= "" then buy.vendor = buy.vendor + buy.took[t.id] end
+    end
     saved.paid = (tonumber(saved.paid) or 0) + (buy.reserved or 0)
     buy.counted = S.countSet[buy.key] or 0 -- the count it went into
 end
@@ -201,15 +205,19 @@ end
 -- The units of an item in purchases the sniper confirmed and the server has not answered yet (FRV-608): bought as far as
 -- the sniper knows (CountUnits), not in the purchase log until the answer. One without an answer counts as long as its
 -- late answer may still come
-function FM.SnipeInFlight(key)
-    local n = 0
-    if S.buy and S.buy.stage == "confirm" and S.buy.key == key then n = S.buy.qty end
+-- vendor: only those of them for a pick's vendor share (FRV-1319)
+function FM.SnipeInFlight(key, vendor)
+    local field, n = vendor and "vendor" or "qty", 0
+    if S.buy and S.buy.stage == "confirm" and S.buy.key == key then n = S.buy[field] or 0 end
     local now = GetTime()
     for _, buy in ipairs(S.orphans) do
-        if buy.key == key and now - buy.orphanedAt <= ORPHAN_KEEP then n = n + buy.qty end
+        if buy.key == key and now - buy.orphanedAt <= ORPHAN_KEEP then n = n + (buy[field] or 0) end
     end
     return n
 end
+
+-- Those for a pick's vendor share alone
+function FM.SnipeVendorFlight(key) return FM.SnipeInFlight(key, true) end
 
 -- Handed on to the files after this one
 SN.Budget, SN.Allowance, SN.Room, SN.Reserve, SN.Release = Budget, Allowance, Room, Reserve, Release

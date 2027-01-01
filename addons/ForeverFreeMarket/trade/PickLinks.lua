@@ -152,7 +152,7 @@ local function Own(p, key, upTo, mine)
         if e.key == key then
             -- (as of then without a purchase that waits for the server's answer now)
             if Int(e.ah) > 0 then own = own + math_min(e.ah, FM.UnitsBought(p, key, logged or upTo and true, upTo)) end
-            if Int(e.vendor) > 0 then own = own + math_min(e.vendor, FM.UnitsBought(p, FM.VendorKey(key), true, upTo)) end
+            if Int(e.vendor) > 0 then own = own + math_min(e.vendor, FM.UnitsBought(p, FM.VendorKey(key), logged or upTo and true, upTo)) end
         end
     end
     for _, c in ipairs(mine or EMPTY) do
@@ -234,7 +234,7 @@ local function ToBuy(p, key, logged)
     local ah, vendor = 0, 0
     for _, e in ipairs(type(p.purchases) == "table" and p.purchases or EMPTY) do
         if e.key == key and Int(e.ah) > 0 then ah = ah + math_max(0, e.ah - FM.UnitsBought(p, key, logged)) end
-        if e.key == key and Int(e.vendor) > 0 then vendor = vendor + math_max(0, e.vendor - FM.UnitsBought(p, FM.VendorKey(key), true)) end
+        if e.key == key and Int(e.vendor) > 0 then vendor = vendor + math_max(0, e.vendor - FM.UnitsBought(p, FM.VendorKey(key), logged)) end
     end
     return ah, vendor
 end
@@ -445,7 +445,7 @@ function FM.PickLinks(picks, noStock, allStock)
                 for _, e in ipairs((p.char or me) == me and p.purchases or EMPTY) do
                     if e.key == key then
                         local ah = Int(e.ah) > 0 and math_max(0, e.ah - FM.UnitsBought(p, key, logged)) or 0
-                        local all = Int(e.vendor) > 0 and math_max(0, e.vendor - FM.UnitsBought(p, FM.VendorKey(key), true)) or 0
+                        local all = Int(e.vendor) > 0 and math_max(0, e.vendor - FM.UnitsBought(p, FM.VendorKey(key), logged)) or 0
                         -- (one that crafts the item too has no link for what it buys)
                         if CraftsIt(p, key) or key == p.key then all, ah = all + ah, 0 end
                         if not FM.PickDone(p) then n = n + all end

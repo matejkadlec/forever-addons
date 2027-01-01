@@ -276,9 +276,11 @@ function FM.VendorReadPurchases()
         local units = math_min(p.units, BagUnits(p.key, true) - floor)
         if units > 0 then
             if FM.PicksBeforeVendor then FM.PicksBeforeVendor() end
+            local mark = FM.VendorMark and FM.VendorMark(p.key) -- what the picks need of it from a vendor (FRV-1319)
             Write("b", p.key, units, units * p.unit)
             reached[p.key] = floor + units
             if FM.PickVendorBought then FM.PickVendorBought(p.key) end -- its vendor flip is accepted (FRV-626)
+            if mark then FM.SnipeVendorBought(p.key, units, mark) end -- the sniper buys that many fewer
             table_remove(purchases, i)
         elseif now - p.at > PURCHASE_WAIT then
             table_remove(purchases, i)

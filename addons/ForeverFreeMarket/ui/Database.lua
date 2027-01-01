@@ -316,7 +316,7 @@ end
 local LIST_TIPS = {
     watch = "Watchlist: your price watches. Right-click any row on any tab > Watch item price... adds one.",
     favs = "Favorites: right-click any row > Add to Favorites adds it here; best use = the highest PPG of its tabs.",
-    ignored = "Ignored: hidden from the other tabs and the picks. Right-click a row > Stop ignoring this item (a hidden flip pick: Show this pick again) brings it back.",
+    ignored = "Ignored: hidden from the other tabs and the picks, not from Selling. Right-click a row > Stop ignoring this item (a hidden flip pick: Show this pick again) brings it back.",
 }
 
 -- What the tab is, on its tab button
@@ -382,7 +382,7 @@ local LIST_TIP = {
     all = { "All items", "Every item " .. FM.DISPLAY_NAME .. " has prices for, to look any of them up by name, whatever its profit." },
     watch = { "Watchlist", "Your price watches, one row each; met ones first, in green. Right-click a row in any tab > Watch item price... adds one; here, Edit price watch... changes, pauses or removes it. They are checked after every " .. FM.IfFeed("deep scan, feed import and search", "deep scan and search") .. " of the item, and a met one says so in one chat line." },
     favs = { "Favorites", "Your favorite items, one row each with its best use among Craft, Flip and Learn (the highest PPG). Right-click a row in any tab > Add to Favorites adds one; here, Remove from Favorites takes it out. Search all at the AH searches every favorite at once; the dropdown left of Refresh shows their gear with the Upgrades tab's numbers." },
-    ignored = { "Ignored", "Every item you ignored, a table like Favorites. Ignored items show in no other tab and never become picks. Right-click a row in any tab > Ignore this item adds it here; here, Stop ignoring this item brings it back. Also /ffm exclude, /ffm include, /ffm excluded. The picks you hid (Hide plan from Picks) are listed here too, \"(hidden)\", until their time is over (Settings > Picks: Hide plan for); right-click > Show this pick again brings one back." },
+    ignored = { "Ignored", "Every item you ignored, a table like Favorites. Ignored items show in no other tab but Selling, which has a list of its own, and never become picks. Right-click a row in any tab > Ignore this item adds it here; here, Stop ignoring this item brings it back. Also /ffm exclude, /ffm include, /ffm excluded. The picks you hid (Hide plan from Picks) are listed here too, \"(hidden)\", until their time is over (Settings > Picks: Hide plan for); right-click > Show this pick again brings one back." },
 }
 function FM.ItemsListTip(tooltip, list)
     local tip = LIST_TIP[list] or LIST_TIP.all

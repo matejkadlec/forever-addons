@@ -2095,7 +2095,8 @@ local function WithSniper()
     local w = Sn.World({ "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Ledger.lua",
         "trade/Cost.lua", "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", H.MARKET_TABLE,
         "scan/SearchQueue.lua", "scan/sniper/", "trade/AddPick.lua" }, { units = true, start = false, money = 1000000000, frame = 0.25,
-        items = AH.Goods({ [tonumber(LEATHER)] = "Medium Leather", [tonumber(SEWING)] = "Sewing Machine" }) })
+        items = AH.Goods({ [tonumber(LEATHER)] = "Medium Leather", [tonumber(SEWING)] = "Sewing Machine", [tonumber(FINE)] = "Fine Thread",
+            [tonumber(WOOD)] = "Simple Wood" }) })
     local FM, env = w.FM, w.env
     env.GameTooltip = setmetatable({}, { __index = function() return function() end end })
     local held = Bags(FM, (Stub(FM, env)))
@@ -2166,6 +2167,35 @@ H.test("station materials: the real sniper gets them once, follows what is missi
     H.eq(State(), 5, "without it: the click adds them")
     -- a purchase of them is one of this pick (trade/PickState.lua)
     H.eq(FM.PickMark(LEATHER)[a], 5, "left to buy for it")
+end)
+
+H.test("station materials: a vendor's go to the sniper too, at its price and the addition, and leave with the station (FRV-1319)", function()
+    local FM, env, held, _, Click, State, a, b = WithSniper()
+    FM.VendorUnit = function(key) return ({ [FINE] = 100, [WOOD] = 50 })[key] end
+    local function Of(key) return FM.IsSniped(key) and { FM.SnipeSaved(key).p, FM.SnipeItemState(key).left } or nil end
+    local line = Click(a)
+    H.same({ State(), Of(FINE), Of(WOOD) }, { 5, { 200, 3 }, { 150, 2 } }, "1s above the vendor each")
+    H.eq(line:find("from a vendor", 1, true), nil, line)
+    Says(Click(b), "one is enough")
+    H.same({ Of(FINE), Of(WOOD) }, { { 200, 3 }, { 150, 2 } }, "another pick's station: nothing more")
+    held[FINE] = 2
+    FM.SnipeFollowPlan(FM.trade.picks, env.clock, true)
+    H.same(Of(FINE), { 200, 1 }, "2 bought at the vendor: 1 left")
+    held[SEWING] = 1
+    FM.SnipeFollowPlan(FM.trade.picks, env.clock, true)
+    H.same({ State(), Of(FINE), Of(WOOD) }, {}, "the station is there: all leave")
+end)
+
+H.test("station materials: with the AH's held and the vendor's missing nothing says that you hold every unit (FRV-1241)", function()
+    local FM, _, held, pick, out = MatsPlan()
+    local function Why()
+        local needs = FM.SnipeNeeds(FM.AddPickLines({ pick = pick, row = out.crafts[1] }), function(key) return held[key] or 0 end)
+        return select(2, FM.SnipeCheck(needs))
+    end
+    held["900"], held[LEATHER] = pick.buys[1].ah + 50, 5
+    H.eq(Why(), "nothing to buy at the AH: what it needs comes from a vendor or your bags", "3 Fine Thread and 2 Simple Wood are missing")
+    held[FINE], held[WOOD] = 3, 2
+    H.eq(Why(), "nothing left to buy: you hold every unit it needs", "with them too")
 end)
 
 H.test("station materials: Snipe materials... sends those of one station once, and they leave with it (FRV-1064)", function()

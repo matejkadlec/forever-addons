@@ -433,7 +433,9 @@ local function FooterText(total, tab, v)
         -- "1-9 of 9 stretches  ·  chance with Working Overtime 3/5 (estimate)" (FRV-539, ui/LevelUp.lua)
         text = text .. (FM.LevelUpFooterNoun and FM.LevelUpFooterNoun(count) or "") .. (FM.LevelUpFooterNote and FM.LevelUpFooterNote() or "")
     elseif tab.sell then
-        text = text .. (count == 1 and " item" or " items") -- "1-20 of 34 items" (FRV-50)
+        -- "1-20 of 34 items  ·  5 ignored" (FRV-50; those removed from Selling that you hold, FRV-1342)
+        text = text .. (count == 1 and " item" or " items")
+        if (v.sellHidden or 0) > 0 then text = text .. "  ·  " .. FM.FormatCount(v.sellHidden) .. " ignored" end
     elseif tab.buy then
         -- "1-20 of 34 items  ·  12 of 34 checked live" (FRV-97, ui/buy/Bar.lua)
         -- a search of the AH (FRV-732): "120 items, more on scrolling", "All 342 items"

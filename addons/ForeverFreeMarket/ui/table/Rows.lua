@@ -422,7 +422,7 @@ local function BuildRows(tab, lookup, v)
     elseif hideOutliers then
         lo, hi = Fences(source)
     end
-    if not lookup then v.outliers, v.bopHidden = 0, 0 end
+    if not lookup then v.outliers, v.bopHidden, v.sellHidden = 0, 0, 0 end
     -- Flip: Exclude dip flips of its filters (FRV-259, on by default)
     local noDip = tab.id == "flips" and FM.TableFilters("flips").noDip == true
     -- Farm (FRV-701): the zone chosen, only the rows with a measured pace (FRV-702), and one line per zone; a sticky window
@@ -491,10 +491,16 @@ local function BuildRows(tab, lookup, v)
             end
             -- ignored items show only in Items' Ignored list (FRV-83, FRV-328), a favorite too; the Watchlist lists every
             -- watch (FRV-146)
-            -- your own auctions (FRV-136) are listed whether the item is ignored or not
-            if keep and not tab.ignored and not tab.watch and not tab.auctions and FM.IsExcluded(row.key) then
+            -- your own auctions (FRV-136) and what you hold (FRV-1342) are listed whether the item is ignored or not
+            if keep and not tab.ignored and not tab.watch and not tab.auctions and not tab.sell and FM.IsExcluded(row.key) then
                 keep = false
                 Drop("your Ignored list", row)
+            end
+            -- Selling has a list of its own; an item on it shows while you opened it by hand (ui/sell/Clicks.lua)
+            if keep and tab.sell and FM.SellRemoved(row.key) and not FM.SellOpened(row) then
+                keep = false
+                Drop("removed from Selling, \"Show ignored\" lists it", row)
+                if not lookup then v.sellHidden = v.sellHidden + 1 end
             end
             -- Rarities of Craft, Flip and Learn (FRV-278, FRV-290): the crafted or resold item's quality; Picks
             -- applies its own in its plan (a pick you set stays)

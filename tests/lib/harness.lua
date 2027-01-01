@@ -92,6 +92,7 @@ local FOLLOWS = { ["addons/ForeverFreeMarket"] = { ["core/Core.lua"] = "core/Def
     ["core/Timing.lua"] = "core/FitText.lua",
     ["core/FitText.lua"] = "core/House.lua",
     ["core/House.lua"] = "core/ItemAnswers.lua",
+    ["core/ItemAnswers.lua"] = "trade/ItemLists.lua",
     ["core/Store.lua"] = "core/Rollups.lua",
     ["core/Rollups.lua"] = "core/Logs.lua",
     ["core/Logs.lua"] = "scan/VariantKeys.lua",
@@ -117,7 +118,8 @@ local FOLLOWS = { ["addons/ForeverFreeMarket"] = { ["core/Core.lua"] = "core/Def
     ["ui/table/Frame.lua"] = "ui/RowTips.lua", ["trade/picks/Remake.lua"] = "trade/PickLinks.lua",
     ["trade/PickLinks.lua"] = "trade/PickState.lua",
     ["trade/PickState.lua"] = "trade/SnipePrice.lua",
-    ["trade/SnipePrice.lua"] = "trade/Stations.lua",
+    ["trade/SnipePrice.lua"] = "trade/VendorSnipe.lua",
+    ["trade/VendorSnipe.lua"] = "trade/Stations.lua",
     ["trade/Stations.lua"] = "trade/PickMaterials.lua",
     ["trade/PickMaterials.lua"] = "trade/PickSteps.lua",
     ["trade/PickSteps.lua"] = "trade/PickCut.lua" } }

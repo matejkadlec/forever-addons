@@ -549,7 +549,7 @@ end
 function FM.BoughtForNone(key, since, picks)
     local n = 0
     for _, k in ipairs(FM.BoughtSince and { key, FM.VendorKey(key) } or EMPTY) do
-        local flight = k == key and FM.SnipeInFlight and FM.SnipeInFlight(key) or 0
+        local flight = FM.InFlightOf and FM.InFlightOf(k) or 0
         if flight + (FM.BoughtSince(k, since) or 0) > 0 then
             n = n + FM.FrozenBoughtFor({ none = true }, k, since, 0, picks, nil, flight)
         end
@@ -807,7 +807,7 @@ end
 local function TakenSince(key, at, search)
     if search and search.sent and FM.ListingsOld and not FM.ListingsOld(key, nil, search) then at = at + 1 end
     return (FM.BoughtSince and FM.BoughtSince(key, at) or 0) + (FM.ItemBoughtSince and FM.ItemBoughtSince(key, at) or 0)
-        + (FM.SnipeInFlight and FM.SnipeInFlight(key) or 0)
+        + (FM.SnipeInFlight and FM.SnipeInFlight(key) or 0) + (FM.SnipedVendorSince and FM.SnipedVendorSince(key, at) or 0)
 end
 
 FM.TakenSince = TakenSince -- (for trade/PickCut.lua)

@@ -585,7 +585,9 @@ local function OwnedOf(key)
         -- bought wait in the mail until taken out, then in your bags
         local asOf = PP.P.asOf or PP.P.now
         if asOf then
-            local bought = FM.BoughtSince and FM.BoughtSince(key, asOf) or 0
+            -- (what the sniper bought in a vendor's place comes by mail too, FRV-1319)
+            local sniped = FM.SnipedVendorSince and FM.SnipedVendorSince(key, asOf) or 0
+            local bought = (FM.BoughtSince and FM.BoughtSince(key, asOf) or 0) + sniped
             if bought > 0 then
                 local fromMail, fromMailSellable = math_min(bought, o[5]), math_min(bought, o[6])
                 o[1], o[2] = math_max(0, o[1] - bought), math_max(0, o[2] - bought)
@@ -594,7 +596,7 @@ local function OwnedOf(key)
                 if o[4] then o[4] = math_max(0, o[4] - (bought - fromMail)) end
             end
             -- what a vendor sold you since is progress too (FRV-634): it went into your bags at once
-            local sold = FM.BoughtSince and FM.BoughtSince(FM.VendorKey(key), asOf) or 0
+            local sold = (FM.BoughtSince and FM.BoughtSince(FM.VendorKey(key), asOf) or 0) - sniped
             if sold > 0 then
                 for i = 1, 4 do
                     if o[i] then o[i] = math_max(0, o[i] - sold) end

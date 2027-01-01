@@ -699,7 +699,7 @@ end
 -- an accepted flip of the item got that left while this plan was made (trade.pickSpent). logged and upTo as in
 -- FM.PickBuysLeft
 function FM.FlipBoughtFor(pick, key, logged, upTo)
-    local flight = not logged and FM.SnipeInFlight and FM.SnipeInFlight(key) or 0
+    local flight = not logged and FM.InFlightOf(key) or 0
     local later = upTo and FM.BoughtSince and FM.BoughtSince(key, upTo) or 0
     local bought = BoughtSince(key, pick.buysAt) - later + flight
     if bought <= 0 then return 0 end
@@ -813,7 +813,7 @@ function FM.UnitsBought(pick, key, logged, upTo)
     if pick.kind == "flip" and (pick.frozen or pick.boughtAt) then
         -- a frozen flip (FRV-404) stays after you bought it: what you bought for it is its own, as its live check counts
         -- it (FM.FlipLiveState); also one you unfroze, in the plan held
-        return FM.FrozenFlipBought(pick, key, upTo, nil, not logged and FM.SnipeInFlight and FM.SnipeInFlight(key) or 0)
+        return FM.FrozenFlipBought(pick, key, upTo, nil, not logged and FM.InFlightOf(key) or 0)
     end
     if type(pick.buysAt) ~= "number" then return 0 end
     return math_max(0, FM.FlipBoughtFor(pick, key, logged, upTo) - (pick.buysOff or 0))

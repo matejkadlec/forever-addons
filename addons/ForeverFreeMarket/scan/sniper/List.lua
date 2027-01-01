@@ -265,6 +265,9 @@ local function AddFromTable(key, price, units, mode, restarted, trace, bare)
     -- this character's entry of the pick (FRV-169): the same pick sent by another character is a pick of its own
     local me = FM.PlayerName()
     local traced = trace and units and sniped and not reset and saved and MyTrace((TracedNow(saved)), trace.pick, me) or nil
+    -- a vendor's material for a craft that is no pick (FRV-1319): each send adds to the last one's units
+    local loose = trace and FM.ShopTraceOf and FM.ShopTraceOf(trace.pick) == ""
+    if traced and loose then units = units + traced.left end
     local lost = trace and type(trace.lost) == "table" and trace.lost[key] or nil -- (of the units: those it buys again, FRV-739)
     -- the item's price beside a pick: your part's, the pick's where nothing of the limit is yours
     local ofItem = price
@@ -290,7 +293,7 @@ local function AddFromTable(key, price, units, mode, restarted, trace, bare)
     if units and traced then
         if traced.p ~= math_floor(price) then Forget(key) end
         limit, added = Topped(saved, traced.id, units, trace.at, lost, math_floor(price))
-        if traced.at ~= trace.at then how = "updated" end
+        if traced.at ~= trace.at and not loose then how = "updated" end
     elseif units and sniped and not reset then
         limit, added = (n or (saved and math_max(0, math_floor(tonumber(saved.got) or 0)) or 0)) + units, units
     end
@@ -467,15 +470,17 @@ function FM.SnipeFromPlan(name, buys, mainKey, mode, trace, items)
     end
     if trace then
         -- a traced pick sends each material once: one listed twice sums up, at the dearer price
+        -- (what it needs from a vendor apart, at its own price: FRV-1319)
         local merged, byKey = {}, {}
         for _, b in ipairs(type(buys) == "table" and buys or {}) do
-            local m = byKey[b.key]
+            local id = b.key .. (b.shop or "")
+            local m = byKey[id]
             if m then
                 m.units = (m.units or 0) + (b.units or 0)
                 if (b.price or 0) > (m.price or 0) then m.price = b.price end
             else
-                m = { key = b.key, price = b.price, units = b.units }
-                byKey[b.key] = m
+                m = { key = b.key, price = b.price, units = b.units, shop = b.shop }
+                byKey[id] = m
                 merged[#merged + 1] = m
             end
         end
@@ -484,20 +489,27 @@ function FM.SnipeFromPlan(name, buys, mainKey, mode, trace, items)
             shared = trace.shared, vendor = trace.vendor }
         if FM.PickSniped then FM.PickSniped(trace.pick) end
     end
+    -- whose units a purchase is: the pick's, its vendor share's or a crafting station's
+    local function TraceOf(b)
+        local id = b.shop or not trace and b.camp
+        if not id then return trace end
+        return { pick = id, at = trace and trace.at, name = name, bought = trace and trace.bought, shared = trace and trace.shared,
+            vendor = trace and trace.vendor }
+    end
     local noun = items and "material" or "item"
     if items then name = FM.FormatCount(items) .. " " .. tostring(name) end
     if type(buys) ~= "table" or #buys <= (items and 0 or 1) then
         local b = type(buys) == "table" and buys[1]
-        return b and FM.SnipeFromTable(b.key, b.price, b.units, mode, trace or b.camp and { pick = b.camp, name = name }) or false
+        return b and FM.SnipeFromTable(b.key, b.price, b.units, mode, TraceOf(b)) or false
     end
     local order, addedOf, before, skipped, first, restarted, hows, bare = {}, {}, {}, {}, nil, {}, {}, {}
     for _, b in ipairs(buys) do
         if before[b.key] == nil then before[b.key] = FM.IsSniped(b.key) end
-        local ok, why, more, how = AddFromTable(b.key, b.price, b.units, mode, restarted, trace or b.camp and { pick = b.camp })
+        local ok, why, more, how = AddFromTable(b.key, b.price, b.units, mode, restarted, TraceOf(b))
         if ok then
             if addedOf[b.key] == nil then order[#order + 1] = b.key end
             addedOf[b.key] = (addedOf[b.key] or 0) + (more or 0)
-            hows[b.key] = how
+            if addedOf[b.key] == more or hows[b.key] == "again" then hows[b.key] = how end -- (its vendor share after it)
             first = first or b.key
         elseif why == "auction" then
             skipped[#skipped + 1] = Name(b.key)
@@ -575,7 +587,7 @@ end
 function FM.SnipeFollowPlan(picks, at, changed, reread, free)
     local s = Data()
     if not s or type(at) ~= "number" then return end
-    local plan, lostOf, matsOf, campsOf = {}, {}, {}, {}
+    local plan, lostOf, matsOf, campsOf, shopOf = {}, {}, {}, {}, {}
     for _, p in ipairs(type(picks) == "table" and picks or {}) do
         if type(p) == "table" and type(p.key) == "string" then
             local units, lost, mats, camps = {}, {}, {}, {}
@@ -592,7 +604,13 @@ function FM.SnipeFollowPlan(picks, at, changed, reread, free)
                 end
                 if type(b.key) == "string" and IsNumber(b.lost) then lost[b.key] = (lost[b.key] or 0) + b.lost end
             end
-            plan[p.key], lostOf[p.key], matsOf[p.key], campsOf[p.key] = units, lost, mats, camps
+            -- what it needs from a vendor (FRV-1319, trade/VendorSnipe.lua), also for the station it crafts
+            local shop = p.shop or planned and FM.VendorNeeds and FM.VendorNeeds(p) or nil
+            for station, list in pairs(shop and shop.camps or {}) do
+                camps[station] = camps[station] or {}
+                for key, n in pairs(list) do camps[station][key] = (camps[station][key] or 0) + n end
+            end
+            plan[p.key], lostOf[p.key], matsOf[p.key], campsOf[p.key], shopOf[p.key] = units, lost, mats, camps, shop and shop.units or {}
         end
     end
     local keys = {}
@@ -602,7 +620,9 @@ function FM.SnipeFollowPlan(picks, at, changed, reread, free)
     for _, key in ipairs(keys) do
         local saved = s.saved[key]
         local shares, keep, lost, follow = {}, {}, {}, false
-        for _, t in ipairs((TracedNow(saved))) do
+        local traced, wants = TracedNow(saved), {} -- wants: of the vendor shares
+        for _, t in ipairs(traced) do
+            local shop = FM.ShopTraceOf and FM.ShopTraceOf(t.pick)
             -- only a pick this plan has (review round 1: a filter or profession you only look at keeps the others),
             -- and only one this character sent (FRV-169)
             local within = changed == true or t.pick == changed
@@ -612,10 +632,20 @@ function FM.SnipeFollowPlan(picks, at, changed, reread, free)
                 shares[t.id] = own + math_min(matsOf[t.pick][key] or 0, math_max(0, t.left - own))
                 lost[t.id] = lostOf[t.pick][key]
                 if within then keep[t.id] = true end
+            elseif (t.char == nil or t.char == me) and shop then
+                if shop == "" then
+                    shares[t.id] = FM.ShopLooseLeft(key, t.left)
+                    follow = follow or shares[t.id] < t.left
+                elseif shopOf[shop] then
+                    follow, wants[t.id], keep[t.id] = true, shopOf[shop][key] or 0, changed ~= nil or nil
+                end
             elseif (t.char == nil or t.char == me) and FM.StationTraceLeft then
                 local most = FM.StationTraceLeft(t.pick, key, campsOf)
                 if most then follow, shares[t.id] = true, math_min(most, t.left) end
             end
+        end
+        if next(wants) then
+            for id, n in pairs(FM.ShopShares(traced, wants)) do shares[id] = n end
         end
         if follow then
             local before, was = Left(key), FM.SnipePriceText(key)

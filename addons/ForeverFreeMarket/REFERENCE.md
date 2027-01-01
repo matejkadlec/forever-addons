@@ -1238,7 +1238,9 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       before this one need; an item both take is one
       entry with the sum. A material the station's recipe crafts itself is bought as the plan counts it: itself, or what it
       is made of. Their prices together are never over the station's own at the AH, whatever the Picks price threshold
-      * What a vendor sells is named, never sniped: the chat line ends with "from a vendor: 3 Fine Thread, 2 Simple Wood"
+      * What a vendor sells goes to the sniper too, at the vendor's price and the addition of Settings > Sniper > Vendor items
+        (1.279, FRV-1319, see Vendor items there); what is not sent is named: the chat line ends with "from a vendor: 3 Fine
+        Thread, 2 Simple Wood"
       * The step starts with what is missing: "buy 5 Medium Leather for the Tanning Rack (from a vendor: 3 Fine Thread, 2
         Simple Wood)  >  craft a Tanning Rack and use it". The tooltip lists each material under the Station line with its
         number, price, what you have and what is left
@@ -1550,7 +1552,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   vendor's (FRV-887; until 1.225.12 the whole batch at the few units' price, with "too few listed"): of 25 with 3 on the AH
   at 10c and a vendor at 1s a unit costs 89c. The row tooltip says "AH and vendor" and "of 25: 3 on the AH, 22 from a
   vendor at 1s"; such a material is never short. Everywhere else it counts as the vendor's: never the main material (Max
-  mat buy) nor sniped, and no AH material for the cap on a craft of vendor materials alone
+  mat buy), sniped only as a vendor item (1.279, FRV-1319), and no AH material for the cap on a craft of vendor materials alone
 * Tabs at the window's bottom edge (1.72, FRV-25: Blizzard's `PanelTabButtonTemplate` with `PanelTemplates_SetNumTabs` /
   `PanelTemplates_SetTab`, as under the Auction House and the battleground scoreboard), eight tabs in three colored groups (FRV-329)
   with a wider gap between them: **Market** (gold) **Picks**,
@@ -2572,7 +2574,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     watch dialog, see Price watch).
   * **Add to Favorites** / Remove from Favorites (`settings.favorites`; "Favorize this item" / "Unfavorize this item"
     until 1.122, FRV-427), **Ignore this item** / Stop ignoring this item (hidden
-    from the other tabs and the picks, `settings.excluded`; listed in Items' Ignored list, the only one that offers
+    from the other tabs and the picks, since 1.279 not from Selling, `settings.excluded`; listed in Items' Ignored list, the only one that offers
     Stop ignoring; `/ffm exclude|include|excluded`). **Forget: answered within minutes** (1.260, FRV-1023), only while the
     item is marked so (Answered within minutes, under The Confidence): drops the mark.
   * **Track <NPC>**, the NPC's name in light blue and no "(learn)" since 1.104, its tooltip "Teaches the recipe of
@@ -2664,7 +2666,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   prefill as Add item to Picks); last the crafting station the plan buys (1.203, FRV-740; in Add item to Picks a line
   without price boxes: the plan's price), or the materials of the one it crafts (1.232, FRV-1064; one the item's crafts
   take too stays one line, "5 more for the Tanning Rack"; what of them a vendor sells follows in a chat line of its own,
-  "... also needs from a vendor: 3 Fine Thread, 2 Simple Wood.", since 1.269 with the crafts' own vendor materials); a material sold per auction reads "sold per auction: not sniped". A line "Needs 42g ·
+  "... also needs from a vendor: 3 Fine Thread, 2 Simple Wood.", since 1.269 with the crafts' own vendor materials; since 1.279 only
+  those the sniper does not get: a vendor item it gets is a line of its own, "vendor: 45s", and part of "Needs"); a material sold per auction reads "sold per auction: not sniped". A line "Needs 42g ·
   sniper budget left today 120g" (the budget's remaining, or before today's budget started what it would start with).
   **Confirm** sends each material to the sniper with its price and "buy at most N units" added to what it holds of it
   (`FM.SnipeFromPlan`, mode "add"); sniping starts at once where the sniper runs, else the items wait. Confirm is
@@ -2708,7 +2711,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   line's "Watchlist" link open Items with it.
 * **Ignored** (1.30, FRV-83; `settings.excluded`; a tab until 1.88) = the same table as Favorites for every item you ignored
   (`KeptRows` in ui/table/Rows.lua makes both), a grey "(ignored)" after each name; its entry in Items' dropdown counts them
-  (`FM.IgnoredTabCount`), its tooltip says what it is. Ignored items show in no other tab and never become picks;
+  (`FM.IgnoredTabCount`), its tooltip says what it is. Ignored items show in no other tab but Selling (1.279, FRV-1342) and never become picks;
   its right-click menu offers "Stop ignoring this item", the other tabs "Ignore this item". Since 1.57 (FRV-218) the
   picks you hid (Hide plan from Picks, below) are listed there too until their time is over (`FM.HiddenPicks`), with
   a grey "(hidden)" in place of "(ignored)" (`row.hiddenPick`); the label counts them, and right-click > **Show this
@@ -6264,7 +6267,16 @@ them).
   no quest item (`FM.NeverSellable`); all its stacks summed (`FM.BagSlots`, `trade/sources/Owned.lua`), read again after every
   change of the bags. Gear with "of the ..." variants has one row per variant you hold (1.191, FRV-504; below), named as
   the bag's link names it ("Bandit Cloak of the Eagle"). Units in the bank are named in the row tooltip ("+40 in the bank"): they can't be posted from
-  there. Ignored items show in Items' Ignored list only, as in every tab
+  there. Since 1.279 (FRV-1342) your Ignored list hides nothing here; Selling has a list of its own, see Removed from Selling
+* **Removed from Selling** (1.279, FRV-1342; `settings.sellRemoved` = `{ [item ID] = true }`, under the Settings scope, empty at
+  first; `trade/ItemLists.lua`, `ui/sell/Clicks.lua`): the items hidden on Selling alone, a variant with its item
+  * The row menu's **Remove from Selling tab** (orange, after Show on Buying tab) takes the row away and selects the next one:
+    "Thorium Headed Arrow removed from Selling. Show ignored brings it back." New units of it do not bring it back
+  * **Show ignored (5)** above Refresh opens the list ([Lists of items](#lists-of-items-1279-frv-1320-frv-1342)), which also takes
+    items you do not hold; the footer counts the rows it hides: "1-7 of 7 items  ·  5 ignored"
+  * A right-click on a removed item in your bags still opens Selling with its row (`FM.SellOpened`). It stays until another row is
+    selected; the line under the listings says "On your ignored list of Selling", its menu has **Back to Selling tab**. Selling never
+    selects a removed item by itself, also not after a post
 * **Columns:** Item | Units (in your bags) | List at (per unit) | Length | You get (all units
   after the 5% cut, the default sort, largest first) | Profit (You get less the gold these units cost, `FM.PaidBasis`:
   your pool of the item as the item tooltip's cost section shows it, looted units at no cost (1.105, FRV-395), so a
@@ -6344,7 +6356,7 @@ them).
   neither tells, Selling comes. `hooksecurefunc` on `AuctionHouseFrame.SetPostItem`, set once, after Blizzard's code. Blizzard's page searches
   the item itself and its answer prices the row (its first part of a long list only when it proved to come cheapest
   first); without one in 3 s the tab checks it, only while it shows. An item without a row in the table as shown
-  (soulbound, ignored, filtered out), or the marketplace off: nothing is selected, without a message
+  (soulbound, filtered out), or the marketplace off: nothing is selected, without a message
 * **The post bar** (the last two rows of the list). Its first line: the selected row's name, Units (a box, all by
   default; at the AH at most `GetAvailablePostCount`; **Max** right of it sets all of them again, 1.191, FRV-731), Price
   (gold / silver / copper, List at by default, as the row's one check gives it, until you type one or click a
@@ -7782,6 +7794,25 @@ Watchlist is a list of the Items tab, in Marketplace above).
   `watchlist_test.lua`, the notification `watchalert_test.lua`, the sniper `watchsniper_test.lua`, the conditions
   without a price `watchconds_test.lua`, the live checks `sniperwatch_test.lua`)
 
+## Lists of items (1.279, FRV-1320, FRV-1342)
+
+`trade/ItemLists.lua` (the lists, plain Lua) and `ui/ItemListDialog.lua` (one window, `ForeverMarketItemList`) for both lists:
+"Vendor items to snipe" (`snipeVendorList`, Show list on Settings > Sniper > Vendor items) and "Removed from Selling"
+(`sellRemoved`, Show ignored on Selling). The same button closes it, as do Esc and the X; it can be moved.
+
+* **Search:** from two letters at most 10 names that have the text, those that start with it first; the mouse or Up, Down and Enter
+  choose one. Dragging an item onto the window or Shift+clicking one chooses it too. The vendor list offers only items a vendor is
+  known to sell and says so of any other one; Selling's list takes every item, held or not
+* **Add to list** is greyed until an item is chosen; one that is listed already lights up its row
+* **Rows:** icon and name (the item's tooltip), the vendor's price ("not known yet"), the usual price at the AH ("-"); by name, a
+  header sorts by its column, a second click the other way; the icon at the right takes the item off the list
+* **Clear list** asks first: "Remove all 12 items from the list?"
+* **Export:** a window with one line per item, `<item ID>, <name>` ("14341, Rune Thread"), its text selected for Ctrl+C
+* **Import:** paste such a text; only the item ID of a line is read, so a list exported on the Buying tab reads too. The window
+  says how many items it found and how many lines it could not read; **Add to the list** keeps what is there, **Replace the
+  list** does not
+* Each list follows the Settings scope: a character on "This character" has a copy of its own
+
 ## Sniper (`/ffm snipe`, key `Y`, "FFM: snipe" at the AH, scan/sniper/ + ui/sniper/)
 
 Buys commodities the moment someone lists them at or under your price, one mouse wheel step (or a click on Buy)
@@ -7983,6 +8014,23 @@ per purchase.
     price; a craft's row (1.248, FRV-1233) gets it on each material when the number of items is entered
     (`FM.SnipeNeedsOf`), before the budget is checked; the plan's steps line keeps the plan's own price. Not raised: a price watch's Snipe at, the "Add item to
     Picks..." and "Snipe materials..." dialogs (ui/AddPick.lua) and the sniper window's own form
+* Vendor items (1.279, FRV-1319, FRV-1320, `trade/VendorSnipe.lua`, Settings > Sniper > Vendor items): "Add vendor items to
+  sniper" (`snipeVendor`, on by default) also sends what is still to buy at a vendor: a pick's vendor purchases and its crafting
+  station's by Shift+click and Add plan to sniper, a craft's by Shift+click and Snipe materials.... Off: as until 1.278
+  * The most it pays (`FM.VendorSnipePrice`): the vendor's price per unit plus `FM.PicksMinUnit` of the addition (a % and / or an
+    amount, with both the higher, the lower or the sum: `snipeVendorPctOn`, `snipeVendorPct`, `snipeVendorAmountOn`,
+    `snipeVendorAmount`, `snipeVendorLogic`), rounded up to a whole copper. 1s by default; neither box checked: the vendor's price.
+    The price thresholds are not added
+  * Never sent: an item whose vendor price is not known, one sold per auction, the item of a Vendor flip
+  * **Only snipe selected vendor items** (`snipeVendorOnly`, off by default): only the items of `snipeVendorList`, which **Show
+    list (3)** opens ([Lists of items](#lists-of-items-1279-frv-1320-frv-1342)). With an empty list nothing is sent and the line beside
+    the button says so. A change counts from the next click; what the sniper has stays. Both follow the Settings scope, and
+    Defaults leaves the list as it is
+  * A vendor's share is an entry of its own in the sniper's trace (`"shop:" .. pick`, `"shop:"` for a craft that is no pick), with its
+    own price: an item the plan buys partly at the AH keeps its AH price for those units, and neither price raises the other
+  * The units count once. What the sniper buys for a share is logged (`snipedVendor`, Data format) and counts as bought at the
+    vendor, so the pick's vendor step goes; what you buy at a vendor comes off the shares (`FM.SnipeVendorBought`)
+  * The sniper row's tooltip: "A vendor sells it for 45s, sniped up to 46s"
 * Runs only while the window is open at the AH: the sniped items are searched round robin with
   `C_AuctionHouse.SendSearchQuery` through the search queue the Sell tab shares (1.72, FRV-50, `scan/SearchQueue.lua`:
   one search at a time, the sniper's first; a Sell tab search takes the sniper's slot when it has nothing to search or
@@ -8951,6 +8999,9 @@ Picks skip).
   characters or This character; `m` = the version of the rule that chose it at the character's first login with 1.75
   (its own values of 1.68 to 1.74 differed from the account's: "char", else "all" and its table went), absent when you
   chose it. A character without an entry is on All characters. `/ffm forget` removes it, `/ffm wipe confirm` keeps it
+* `snipedVendor` (1.279, FRV-1319, optional) `{ "t,item,units,character", ... }`, oldest first: of the purchases in `buys` the units
+  the sniper bought for a pick's vendor share, which count as bought at the vendor; pruned to the oldest entry of `buys`. Older
+  builds ignore it
 * `snipeHeld` (1.269, FRV-1305, optional) `{ [character] = { { k, n, t, c, m, w }, ... } }`: the materials sent to the sniper for a
   number of items in the last 24 hours, oldest first: k = the item, n = how many, t = when, c = the character whose recipe it is
   (none for your own), m = `{ [material] = units }` those items take, w = `{ [material] = { n, y, u, m } }` for a material crafted on

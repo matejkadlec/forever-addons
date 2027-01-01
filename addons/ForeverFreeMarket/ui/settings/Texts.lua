@@ -150,7 +150,7 @@ end
 -- Settings scope (FRV-254): which values the Picks row and this page's plan and row settings use on the logged-in
 -- character; the tabs' filters are always its own (FRV-674)
 local SCOPE_CHOICES = { { value = "all", text = "All characters" }, { value = "char", text = "This character" } }
-local SCOPE_TIP = "All characters (default): this character uses the values every character on All characters shares. This character: its own values. It covers the Picks row, the tabs shown and their size (Tabs) and this page's Min. Craft profit and Min. Flip profit, Picks, material and logic settings, Count my other characters and the sniper's sounds, taskbar flash and price thresholds; the rest of the page is the same on every character. The tabs' filters are always each character's own."
+local SCOPE_TIP = "All characters (default): this character uses the values every character on All characters shares. This character: its own values. It covers the Picks row, the tabs shown and their size (Tabs) and this page's Min. Craft profit and Min. Flip profit, Picks, material and logic settings, Count my other characters and the sniper's sounds, taskbar flash, price thresholds and vendor items, and the items removed from Selling; the rest of the page is the same on every character. The tabs' filters are always each character's own."
 local SCOPE_KEPT = "The other scope's values are kept: switching back brings them back."
 
 -- The long explanations of the inputs and sliders (their labels are short, FRV-255); the ranges are FM.SETTING_RANGE in
@@ -212,6 +212,14 @@ for _, section in ipairs(FM.SNIPE_THR_SECTIONS) do
     INPUT_TIPS["snipeThr" .. section.id .. "Pct"] = THR_PCT_TIP
     INPUT_TIPS["snipeThr" .. section.id .. "Amount"] = THR_AMOUNT_TIP .. " Silver and copper 0 to 99."
 end
+
+-- Vendor items (FRV-1319, FRV-1320): the tooltips of its controls
+local VENDOR_TIP = "Checked (the default): a click that sends a pick or a craft to the sniper also sends the materials a vendor sells, at the vendor's price and the addition below at most. The plan still counts and names the vendor, and units you buy there come off the sniper. Not sent: an item whose vendor price is not known yet and one sold per auction. Unchecked: they are only named."
+local VENDOR_PCT_TIP = "The sniper pays up to this % more than the vendor, rounded up to a whole copper. 0.1 to 999, one decimal (default 10, unchecked)."
+local VENDOR_AMOUNT_TIP = "The sniper pays up to this much more than the vendor for each unit. Silver and copper 0 to 99 (default 1s, checked). With both boxes unchecked it pays the vendor's price at most."
+local VENDOR_LOGIC_TIP = "With both boxes checked: Add higher value (default) adds the larger of the two to the vendor's price, Add lower value the smaller, Add sum of values both."
+local VENDOR_ONLY_TIP = "Checked: only the items on the list go to the sniper, the other vendor items are named as before. Unchecked (the default): every vendor item goes; the list is kept. A change counts from the next click: what the sniper already has stays."
+INPUT_TIPS.snipeVendorPct, INPUT_TIPS.snipeVendorAmount = VENDOR_PCT_TIP, VENDOR_AMOUNT_TIP
 
 local LOGIC_TIPS = {
     tableInvestLogic = "With both boxes of Invest checked in the Picks row. The smaller budget (default): the plan stays within the % of your gold and within the amount. The larger budget: within at least one of the two.",
@@ -341,6 +349,8 @@ SP.AutoScanTip, SP.AutoChatTip, SP.SCOPE_CHOICES, SP.SCOPE_TIP = AutoScanTip, Au
 SP.SCOPE_KEPT, SP.COIN, SP.COIN_COPPER, SP.INPUT_TIPS = SCOPE_KEPT, COIN, COIN_COPPER, INPUT_TIPS
 SP.LOGIC_CHOICES, SP.PairChoices, SP.MIN_TIP, SP.THR_TIP = LOGIC_CHOICES, PairChoices, MIN_TIP, THR_TIP
 SP.THR_GLOBAL_TIP, SP.THR_DYNAMIC_TIP, SP.THR_PCT_TIP = THR_GLOBAL_TIP, THR_DYNAMIC_TIP, THR_PCT_TIP
+SP.VENDOR_TIP, SP.VENDOR_PCT_TIP, SP.VENDOR_AMOUNT_TIP = VENDOR_TIP, VENDOR_PCT_TIP, VENDOR_AMOUNT_TIP
+SP.VENDOR_LOGIC_TIP, SP.VENDOR_ONLY_TIP = VENDOR_LOGIC_TIP, VENDOR_ONLY_TIP
 SP.THR_AMOUNT_TIP, SP.THR_NAMES, SP.CHANNEL_TIP, SP.LOGIC_TIPS = THR_AMOUNT_TIP, THR_NAMES, CHANNEL_TIP, LOGIC_TIPS
 SP.PRIORITY_TIPS, SP.PRIORITY_CHOICES_TIP, SP.PRIORITY_NOTE = PRIORITY_TIPS, PRIORITY_CHOICES_TIP, PRIORITY_NOTE
 SP.RESET_PLACES_TIP, SP.SELL_LENGTH_CHOICES = RESET_PLACES_TIP, SELL_LENGTH_CHOICES
