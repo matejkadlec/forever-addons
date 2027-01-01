@@ -975,6 +975,21 @@ H.test("upgrades tab: a row frame the list keeps gets a new row: its tooltip fol
     end
 end)
 
+H.test("upgrades tab: the frame last hovered becomes a heading of another tab, then a row again: the next drawing has none to follow (FRV-1289)", function()
+    local w = Hovering(false, true)
+    local T, row = w.FM.TableUI, w.button.row
+    local box = { ForEachFrame = function(_, fn) fn(w.button) end }
+    w.FM.TableTip(w.button, T.ShowRowTooltip, "hover")
+    w.button.scripts.OnEnter(w.button)
+    H.eq(T.rowHover.upgrade ~= nil, true, "the row's Upgrade is remembered")
+    w.button.scripts.OnLeave(w.button)
+    w.button.row = nil
+    T.ListTipFollow(box)
+    w.button.row = row
+    T.RowTipFollow()
+    H.eq(w.tip.shown, nil, "nothing shows, and no error")
+end)
+
 H.test("upgrades tab: clicks: the Buy tab, link, buy window, Dressing Room, sticky window, menu; never the sniper", function()
     local FM, env = Load({ [MM] = true })
     local rows = Rows(FM, env)
