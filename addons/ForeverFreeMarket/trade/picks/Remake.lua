@@ -599,7 +599,8 @@ function FM.RemakeFrozen(out, ctx, old, done, n, prices, own)
         end
         PP.P.perPick = tonumber(out.pickShare) or PP.P.budget / math_max(1, PP.P.slots)
         local e = { key = old.key, from = old.from, n = 1, since = tonumber(old.since) or PP.P.now, at = PP.P.now, held = tonumber(old.heldOwn) or 0,
-            prices = n ~= nil and prices or nil, crafter = FM.PickMaker(old) or PP.P.me, own = own }
+            prices = n ~= nil and prices or nil, crafter = FM.PickMaker(old) or PP.P.me, own = own,
+            dipOne = old.dipOne }
         local c = SetCandidate(out, e)
         if not c then return nil, "the numbers now have no such pick of it" end
         local yours = n ~= nil and not own

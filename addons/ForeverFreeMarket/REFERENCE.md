@@ -4147,7 +4147,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     is every cheap unit under the listing that stays: 6" (Underpriced) or "The buy is 18, one batch: half of the buyers of 8h
     (108 a day). Under your price stay 25 of others: about 6h of buyers" (Dip; a commodity's "one batch: 6% of the buyers of
     8h (2,350 a day)" or "two batches: a short wait and no slide before it", "at most" before it when your gold pays for
-    fewer; 1.246, FRV-853; "The buy is one listing's worth: 18" until then), then your listings; its Market section added "Expected per
+    fewer; 1.246, FRV-853; where a second batch would fit but is not bought "one batch: a second one would not add to its expected
+    profit" or "one batch: with a second one it would be under your minimum profit", 1.284, FRV-1235; "The buy is one listing's worth: 18" until then), then your listings; its Market section added "Expected per
     item", what the Profit minimum is checked on, until 1.150. Since 1.151 (FRV-547) a flip pick's tooltip is One
     listing (Strategy, Buy, You hold, List at, a Dip's Price back, Worst case, Profit per item), Market (Usual price, Today, Buyers),
     Room on the AH and Confidence. Until
@@ -4442,7 +4443,11 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     +13% of its gold, its unit bringing 96% of the first's yield (`FLIP.SECOND`), and so it counts in Expected; both are one
     listing. Every other Dip buys one. A pick's gold and your amount win over the second batch, and the 10g of a shallow Dip
     are those of one batch, so two cost up to about 20g. Units you hold fill the two first, so a pick bought in part still
-    buys its rest.
+    buys its rest. Since 1.284 (FRV-1235) it buys one where the Expected of the market's two batches is not above that of its
+    first: a commodity at 2g with 10 at 1g 64s and 40 at 1g 66s was expected to lose 19s 80c with 12, and earns 9s 65c with 6.
+    And where a pick of two batches is under your Profit minimum and one passes it, the pick buys one (at 72% of a usual
+    price of 2g one batch earns 10.1% per item, two 8.1%); until then such a Dip was no pick at all. An amount you set is
+    bought whatever the second batch earns.
     **A commodity's price may swing** (1.265, FRV-1285, measured in FRV-377 on 45.8 days, 146 full ladders, by the strict
     count): until 1.264 the 60% held for its Dip and Buy-out too, but the commodity Dips it refused earned +11% to +18% on
     the full ladders where those it kept earned +6%, at every swing and in both halves of the days. An item's Dip with a
@@ -5751,6 +5756,10 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
     while each of these has the same answer and the rest is the same: the rows, snapshot, settings, recipes, skills and the
     step of the time; for a judged pick also the gold and the tools the plan has at that point. A flip, a wait, a pick with
     your number and one carried from the plan before are judged each time.
+  * Inside one plan (1.284, FRV-1296; `FM.PicksTried`, tests `campstation_test.lua`): a plan that can choose between stations
+    plans the whole again for each one it tries. It keeps every candidate it judged, whatever the answer, and judges it again
+    only where what it asked or the plan's state (its gold, tools, station) differs. The picks are the same; on the
+    maintainer's data 3,214 candidates judged in place of 5,955, the plan step 2.6 s in place of 4.2 to 4.9 s.
   * A light pass so asks only for the picks out of scope whose items changed, or all of them when the gold the plan leaves
     changed. On the maintainer's data (work, the old and the new code measured in turn): some looted units 75 to 35 ms,
     nothing changed 75 to 30 ms, a unit bought for a pick 74 to 58 ms (the gold changes for every pick), a new plan on the
@@ -6258,7 +6267,7 @@ branches that call them); the panel's frames are the Sell tab's too (`ui/Listing
   open, right-click the menu; a click on a line of the listings panel: see there
 * **The search queue** (scan/SearchQueue.lua) since 1.148: the Sell tab, Undercut scan and the Buy tab ask through
   one short list, never an item twice, since 1.186 (FRV-728) also the live check of flips. It works only while a request
-  waits, is on its way or is read (1.283.2, FRV-1221). It has two classes:
+  waits, is on its way or is read (1.284.2, FRV-1221). It has two classes:
   * **Asked**, the price somebody waits for: the selected row of Buying and of Selling, Refresh, the check after a purchase. The newest goes first and replaces its tab's older one
   * **Background**: Check all of the Buy tab, Undercut scan, the live check of flips. First in first out, at most 8, only
     while no asked one waits, and never on the bar of Buy or Sell: each bar tells its own tab's check only
@@ -6593,7 +6602,7 @@ Blizzard's own Auctions tab is the reference (1.88.1, the maintainer's in-game t
   below)
   * **Time left** counts down from the seconds left the AH gave at the read (an auction posted since: its post time
     plus its length, 2/8/24h), redrawn every 30 seconds; "?" when the AH gave none. The rows themselves are made again only
-    when something they say changed, and once a minute (1.283.2, FRV-1221, `ui/AuctionsKept.lua`). An ended auction shows only what is
+    when something they say changed, and once a minute (1.284.2, FRV-1221, `ui/AuctionsKept.lua`). An ended auction shows only what is
     known, never a guess:
     * **Sold** (the whole row green, as in Auctionator's Auctions tab): the AH lists it sold, a read found it gone
       before it could run out, a part of it was bought, or the AH told you it sold (the chat line "A buyer has been
@@ -6693,7 +6702,7 @@ come back by mail; a new listing pays a new deposit. Only the idea of Auctionato
   counts those apart, "Cancel undercut (2, 1 old)", its tooltip and the chat say "1 older than 5 minutes: scan first."
   Undercut scan makes them count again; the row's own ban icon cancels one whatever its age.
   The button counts from the rows kept since the last change; a click makes them anew first and takes its auction from
-  those (1.283.2, FRV-1221). The button counts exactly these: rows on their way, cancelled ones and those a search in the table hides are not in the
+  those (1.284.2, FRV-1221). The button counts exactly these: rows on their way, cancelled ones and those a search in the table hides are not in the
   number (with a search on its tooltip says so), nor are those whose Undercut is "?"; with none chat says why. A bid on it asks once more, as above. Sort by the
   Cancel column to see them first
 * **When you open the AH** (1.227.2, FRV-1007) the ban icons and Cancel undercut stay grey while your auctions are read and
