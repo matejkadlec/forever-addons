@@ -414,6 +414,15 @@ local function GotFor(pick, key)
     return n > 0 and math_min(n, FM.UnitsBought(pick, key, true)) or 0
 end
 
+-- The same of what its plan buys of the item at a vendor, at one or by the sniper in its place (FRV-1319)
+local function GotAtVendor(pick, key)
+    local n = 0
+    for _, e in ipairs(type(pick.purchases) == "table" and FM.UnitsBought and pick.purchases or EMPTY) do
+        if e.key == key then n = n + (tonumber(e.vendor) or 0) end
+    end
+    return n > 0 and math_min(n, FM.UnitsBought(pick, FM.VendorKey(key), true)) or 0
+end
+
 -- The units of yours a pick has a claim on for its own crafts: those its plan set aside and those bought for it, for the
 -- crafts it has left
 local function Claim(pick, key)
@@ -459,9 +468,10 @@ local function Spare(pick, s, key, logged)
     end
     if FM.BoughtSince and type(pick.planAt) == "number" then
         local at = tonumber(Placed(pick.char)[s.key]) -- (what went into one it placed is used up)
-        sent = (FM.BoughtSince(key, math_max(pick.planAt, at or 0)) or 0) + flight
+        local since = math_max(pick.planAt, at or 0)
+        sent = (FM.BoughtSince(key, since) or 0) + (FM.VendorKey and FM.BoughtSince(FM.VendorKey(key), since) or 0) + flight
         for _, p in ipairs(ShownPicks() or EMPTY) do
-            if not p.hiddenNow then sent = sent - GotFor(p, key) end
+            if not p.hiddenNow then sent = sent - GotFor(p, key) - GotAtVendor(p, key) end
         end
     end
     return math_max(0, there - claims) + math_max(0, sent)
@@ -570,23 +580,23 @@ function FM.StationMain(s)
 end
 
 -- "5 Medium Leather, 2 Coarse Thread": the units missing of a station's materials (FM.StationMats), of those bought at the
--- AH or (vendor) at a vendor; nil for none
-local function Missing(list, vendor)
+-- AH or (vendor) at a vendor; nil for none. skip(key): true for an item that is left out
+local function Missing(list, vendor, skip)
     local parts = {}
     for _, m in ipairs(list or EMPTY) do
-        if not m.craft and m.left > 0 and (m.vendor or false) == vendor then
+        if not m.craft and m.left > 0 and (m.vendor or false) == vendor and not (skip and skip(m.key)) then
             parts[#parts + 1] = FM.FormatCount(m.left) .. " " .. tostring(FM.GetName(m.key))
         end
     end
     return parts[1] and table.concat(parts, ", ") or nil
 end
 
--- What a pick still needs from a vendor for the station it crafts, which the sniper cannot buy: "; from a vendor: 3 Fine
--- Thread, 2 Simple Wood" for the end of a line, "" for nothing
-function FM.StationVendorText(pick)
+-- What a pick still needs from a vendor for the station it crafts: "; from a vendor: 3 Fine Thread, 2 Simple Wood" for the end
+-- of a line, "" for nothing. FM.VendorLeftText (trade/VendorSnipe.lua) names what of it the sniper does not buy
+function FM.StationVendorText(pick, skip)
     local parts = {}
     for _, s in ipairs(type(pick) == "table" and type(pick.stations) == "table" and pick.stations or EMPTY) do
-        parts[#parts + 1] = Missing(FM.StationMats(pick, s), true)
+        parts[#parts + 1] = Missing(FM.StationMats(pick, s), true, skip)
     end
     return parts[1] and "; from a vendor: " .. table.concat(parts, ", ") or ""
 end
@@ -710,6 +720,16 @@ function FM.StationElsewhere(pick, key, mats, own)
             for item in pairs(others) do
                 for _, e in ipairs(FM.IsSniped(item) and FM.SnipeTrace(item) or EMPTY) do
                     if e.mine and e.pick == p.key and (tonumber(e.left) or 0) > (crafts[item] or 0) then
+                        local saved = FM.SnipeSaved and FM.SnipeSaved(item)
+                        return true, saved ~= nil and saved.paused == true, true
+                    end
+                end
+            end
+            -- ... or those a vendor sells (FRV-1319): more than its crafts need of them
+            local needs = FM.VendorNeeds and FM.VendorNeeds(p) or nil
+            for item, n in pairs(needs and needs.camps[key] or EMPTY) do
+                for _, e in ipairs(FM.IsSniped(item) and FM.SnipeTrace(item) or EMPTY) do
+                    if e.mine and e.pick == FM.ShopTrace(p.key) and (tonumber(e.left) or 0) > (needs.units[item] or 0) - n then
                         local saved = FM.SnipeSaved and FM.SnipeSaved(item)
                         return true, saved ~= nil and saved.paused == true, true
                     end

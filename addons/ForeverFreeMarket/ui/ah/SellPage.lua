@@ -12,5 +12,6 @@ FM.AHPage({ id = "sell", tabId = "ForeverMarket_Sell", text = "Selling", title =
         local f, x = v.frame, 14 + FM.SELL_LIST_W + 18
         FM.SellCreateBar(f, { x = 14, y = geo.barY, w = geo.w })
         f.sellPanel = FM.SellCreatePanel(f, { x = x, top = geo.top, bottom = geo.barY - 4, w = 14 + geo.w - x })
+        FM.SellCreateIgnored(f, geo)
         return v
     end })

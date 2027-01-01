@@ -91,6 +91,7 @@ local function Setup(owned, mail)
     for _, key in ipairs({ "201", "202", "203", "204", "205" }) do r.items[key] = { d = Records(27) } end
     local s = FM.GetSettings()
     s.tableInvestManual, s.tableInvestPctOn, s.tableInvestAmount, s.tableInvestPicks = true, false, 70 * G, 3
+    s.snipeVendor = false -- (the vendor items' own test: vendorsnipe_test.lua, FRV-1319)
     return FM, env
 end
 

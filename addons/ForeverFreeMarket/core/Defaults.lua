@@ -207,6 +207,13 @@ FM.DEFAULTS = {
     snipeThrFlipAmount = 0, snipeThrFlipLogic = "higher",
     snipeThrItemsGlobal = true, snipeThrItemsPctOn = true, snipeThrItemsPct = 1, snipeThrItemsAmountOn = false,
     snipeThrItemsAmount = 0, snipeThrItemsLogic = "higher",
+    -- sniper: Settings > Sniper > Vendor items (trade/VendorSnipe.lua): "Add vendor items to sniper" (FRV-1319), what it may pay
+    -- above the vendor's price (a pair as the thresholds'; neither checked: the vendor's price), "Only snipe selected vendor
+    -- items" and its list { [item key] = true } (FRV-1320)
+    snipeVendor = true, snipeVendorPctOn = false, snipeVendorPct = 10, snipeVendorAmountOn = true, snipeVendorAmount = 100,
+    snipeVendorLogic = "higher", snipeVendorOnly = false, snipeVendorList = {},
+    -- the items removed from Selling (FRV-1342, trade/ItemLists.lua): { [item key] = true }
+    sellRemoved = {},
     snipeAutoRefresh = true, -- sniper: "Automatically refresh budget" from your gold every time the window opens (FRV-94)
     snipeManual = false, -- sniper: "Set budget manually": the budget is snipeManualAmount instead of the % (FRV-94)
     snipeManualAmount = 0, -- sniper: the manual budget, in copper
@@ -273,6 +280,8 @@ FM.SETTING_RANGE = {
     snipeThrLearnPct = { 0.1, 999, 1 }, snipeThrLearnAmount = { 0, 999 * 10000 + 9999 },
     snipeThrFlipPct = { 0.1, 999, 1 }, snipeThrFlipAmount = { 0, 999 * 10000 + 9999 },
     snipeThrItemsPct = { 0.1, 999, 1 }, snipeThrItemsAmount = { 0, 999 * 10000 + 9999 },
+    -- and above a vendor's price (FRV-1319)
+    snipeVendorPct = { 0.1, 999, 1 }, snipeVendorAmount = { 0, 999 * 10000 + 9999 },
 }
 
 -- How the % and the amount of a pair of settings combine with both checked (FRV-558, FRV-559; FM.PicksMinUnit):
@@ -304,7 +313,7 @@ FM.SNIPE_THR_SECTIONS = {
 FM.SETTING_CHOICES = {
     levelUpMode = { profitable = true, cheapest = true, balanced = true, fastest = true },
     tableMinCraftLogic = FM.MIN_LOGIC, tableMinFlipLogic = FM.MIN_LOGIC,
-    snipeOfferChannel = CHANNEL_SET, snipePurchaseChannel = CHANNEL_SET,
+    snipeOfferChannel = CHANNEL_SET, snipePurchaseChannel = CHANNEL_SET, snipeVendorLogic = FM.MIN_LOGIC,
     tableSellLength = { auto = true, ["2"] = true, ["8"] = true, ["24"] = true },
     dateFormat = { auto = true, mdy = true, dmy = true, ymd = true },
     ahOpensOn = { blizzard = true, buy = true, sell = true, auctions = true },

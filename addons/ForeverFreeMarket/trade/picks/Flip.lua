@@ -49,6 +49,11 @@ local function BoughtSince(key, since)
         + (FM.ItemBoughtSince and FM.ItemBoughtSince(key, since or 0) or 0)
 end
 
+-- All you took off its listings since then: also what the sniper bought in a vendor's place (FRV-1319)
+local function TakenOff(key, since)
+    return BoughtSince(key, since) + (FM.SnipedVendorSince and FM.SnipedVendorSince(key, since) or 0)
+end
+
 -- The units a search shows at or under a price, and whether it knows them all: a partial answer (FRV-625,
 -- FM.FlipPartial) knows only the listings under its dearest price, the rest of its ladder is what was known before
 function FM.FlipLiveUnits(live, top)
@@ -80,7 +85,7 @@ function FM.FlipLiveState(pick)
     local browse = FM.FlipBrowseGone(pick.key, since, pick.mainTop)
     if not (live or browse) then return nil end
     local need, have
-    local flight = FM.SnipeInFlight and FM.SnipeInFlight(pick.key) or 0
+    local flight = FM.InFlightOf and FM.InFlightOf(pick.key) or 0
     if pick.frozen or pick.boughtAt then
         need, have = 0, FM.FrozenFlipBought(pick, pick.key, nil, nil, flight)
         for _, b in ipairs(type(pick.buys) == "table" and pick.buys or EMPTY) do
@@ -366,7 +371,7 @@ local function MoreOf(pick, strict)
     local p = type(r.last.fp) == "table" and TC.FpView(r.last).Get(key) or nil
     local ladder, live = FM.FlipLadder(key, since, p and p.ladder or EMPTY)
     if not live or live.partial and live.upTo < wall or FM.FlipBrowseGone(key, since, pick.mainTop)
-        or FM.SnipeInFlight and FM.SnipeInFlight(key) > 0 or BoughtSince(key, live.t + (strict and 0 or 1)) > 0 then return nil end
+        or FM.SnipeInFlight and FM.SnipeInFlight(key) > 0 or TakenOff(key, live.t + (strict and 0 or 1)) > 0 then return nil end
     ladder = LadderAfter(ladder, OthersBuy(key))
     local under, cheap = 0, 0
     for _, level in ipairs(ladder) do
@@ -458,7 +463,7 @@ local function JudgeMore(pick, strict)
     if not e then return false end
     local key = pick.key
     if e.units then
-        if BoughtSince(key, FM.Now()) > 0 then -- a purchase of this very second: a second later (its count starts anew)
+        if TakenOff(key, FM.Now()) > 0 then -- a purchase of this very second: a second later (its count starts anew)
             if FM.PickGone then FM.PickGone(key) end
             return false
         end

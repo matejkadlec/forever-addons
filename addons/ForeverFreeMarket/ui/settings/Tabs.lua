@@ -435,6 +435,10 @@ function BUILD.Sniper(tab)
     dependents[#dependents + 1] = { controls = {}, texts = { intro }, part = "sniper" }
     for _, section in ipairs(FM.SNIPE_THR_SECTIONS) do ThresholdRows(g, section) end
     EndGroup(g)
+
+    g = Group(tab, "Vendor items")
+    SP.VendorRows(g)
+    EndGroup(g)
 end
 
 function BUILD.Watchlist(tab)

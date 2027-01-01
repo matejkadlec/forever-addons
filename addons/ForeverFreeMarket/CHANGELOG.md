@@ -1,5 +1,14 @@
 # Changelog: Forever Free Market
 
+## 1.280.0
+
+- **The sniper gets vendor items too:** what a pick or a craft needs from a vendor goes to the sniper with the rest, at most 1s above the vendor's price, so a thread somebody lists on the Auction House saves you the walk. What it buys counts for the vendor step, and what you buy at the vendor it buys that many fewer. Settings > Sniper > Vendor items sets how much above the vendor's price it may go (a %, an amount or both), or switches it off
+- **Only the vendor items you choose:** "Only snipe selected vendor items" there keeps it to a list of your own, with search, export and import
+- **Selling has an ignore list of its own:** right-click a row > "Remove from Selling tab", and "Show ignored" above Refresh lists what you removed and brings it back. You can add items there you do not hold yet
+- **Items you ignore are back on Selling:** "Ignore this item" hides an item from the other tabs and the picks, no longer from Selling. Remove it from Selling if you do not want it there either
+- **Right-click on a removed item in your bags** still opens it on Selling, until you select another row
+- **Snipe materials no longer says that you hold every unit** while a crafting station still needs something from a vendor
+
 ## 1.279.5
 
 - **Tooltips:** when the list changes under your resting mouse and a group's title becomes an item there, the item's tooltip shows at once, without moving the mouse

@@ -513,7 +513,7 @@ FM.On("COMMODITY_PURCHASE_SUCCEEDED", function()
     end
     -- the purchase log (trade/Cost.lua) gets it with the quote this purchase confirmed (FRV-102: its confirm comes
     -- inside this file's handler of the quote, before the log's own handler has seen that quote)
-    if FM.LogPurchase and type(buy.reserved) == "number" then FM.LogPurchase(buy.key, buy.qty, buy.reserved) end
+    if FM.LogPurchase and type(buy.reserved) == "number" then FM.LogPurchase(buy.key, buy.qty, buy.reserved, buy.vendor) end
     SniperSound("Purchase", buy.key)
     local info = FM.SnipeBudgetInfo()
     local left, n = Left(buy.key)

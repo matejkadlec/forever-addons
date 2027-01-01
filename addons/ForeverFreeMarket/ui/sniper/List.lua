@@ -36,6 +36,8 @@ local function RowTooltip(self)
     else
         GameTooltip:AddDoubleLine("Buyout", FM.FormatMoney(state.price), 1, 0.82, 0, 1, 1, 1)
     end
+    local vendor = FM.VendorSnipeText and FM.VendorSnipeText(key) -- (FRV-1319)
+    if vendor then GameTooltip:AddLine(vendor, 0.6, 0.6, 0.6, true) end
     if state.kind == "item" then
         GameTooltip:AddLine(FM.GuideWordTip("perAuction"), 1, 0.35, 0.35, true) -- the help source's Words (FRV-449)
     end
@@ -80,7 +82,8 @@ local function RowTooltip(self)
             -- a pick another character sent is named with it (FRV-169); its plan is not this character's to compare
             local who = not t.mine and t.char and (GREY .. "  (" .. t.char .. ")|r") or ""
             -- a pick the plan gave more than you sent has nothing here until you click it (FRV-608): not "all bought"
-            local camp = FM.StationTraceName and FM.StationTraceName(t.pick) -- (the materials of a crafting station, FRV-1064)
+            -- (the materials of a crafting station, FRV-1064; what a pick needs from a vendor, FRV-1319)
+            local camp = FM.SnipeTraceName and FM.SnipeTraceName(t.pick)
             GameTooltip:AddDoubleLine("  " .. (camp or FM.GetName and FM.GetName(t.pick) or t.pick) .. who,
                 (t.left > 0 and FM.FormatCount(t.left) .. (several and " up to " .. FM.FormatMoney(t.price) or "")
                     or t.sent == 0 and "none" or "all bought") .. (t.mine and not camp and t.at ~= at and "  (older plan)" or ""),

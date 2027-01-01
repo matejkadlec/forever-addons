@@ -236,6 +236,7 @@ local function ScopeDropdown()
                 if FM.SetSettingsScope and FM.SetSettingsScope(value) then
                     -- every view of those values shows the other scope's at once, the plan with the next pass
                     if FM.RefreshTable then FM.RefreshTable() end
+                    if FM.ItemListShown then FM.ItemListShown() end -- (a list of items open in its dialog)
                     Refresh()
                 end
             end

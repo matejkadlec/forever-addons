@@ -131,7 +131,8 @@ local function PlanProfit()
 end
 
 -- The table's targets ({ key, price, units } each, SnipeTargets) at the prices sent, changed in place: tabId = the tab
--- the click came from (its section), pick = the pick they are for (Picks), nil elsewhere. Returns the targets
+-- the click came from (its section), pick = the pick they are for (Picks), nil elsewhere; not those of a vendor share (shop,
+-- trade/VendorSnipe.lua). Returns the targets
 function FM.SnipeThrTargets(targets, tabId, pick)
     local section = FM.SnipeThrSection(tabId)
     if type(targets) ~= "table" or not section then return targets end
@@ -141,12 +142,13 @@ function FM.SnipeThrTargets(targets, tabId, pick)
     if rule == "dynamic" then
         local prices = pick and FM.PickSnipePrices(pick, PlanProfit())
         for _, t in ipairs(prices and targets or {}) do
-            if prices[t.key] and prices[t.key] > t.price then t.price = prices[t.key] end
+            if prices[t.key] and prices[t.key] > t.price and not t.shop then t.price = prices[t.key] end
         end
         return targets
     end
     for _, t in ipairs(targets) do
-        t.price = FM.SnipeThrPrice(t.price, rule)
+        -- (a vendor share has an addition of its own, FRV-1319)
+        t.price = t.shop and t.price or FM.SnipeThrPrice(t.price, rule)
         -- (the materials of a crafting station: together no more than one at the AH, FRV-1064)
         if t.cap then t.price = math_min(t.price, t.cap) end
     end

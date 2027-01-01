@@ -24,7 +24,8 @@ local function ShownBuysLeft(trade)
     for _, p in ipairs(trade.picks or {}) do
         -- (nothing for one that made room for yours, FRV-1146, unless you sent it since, set its amount or accepted it)
         local none = p.madeRoom and not (p.madeRoom.sent or p.amountSet or p.frozen)
-        list[#list + 1] = { key = p.key, buys = not none and FM.PickBuysLeft and FM.PickBuysLeft(p) or {} }
+        list[#list + 1] = { key = p.key, buys = not none and FM.PickBuysLeft and FM.PickBuysLeft(p) or {},
+            shop = not none and FM.VendorNeeds and FM.VendorNeeds(p) or nil }
     end
     for key in pairs(type(trade.pickRemoved) == "table" and trade.pickRemoved or {}) do
         list[#list + 1] = { key = key, buys = {} }
@@ -386,7 +387,8 @@ function FM.ReplanPicks(edited, view, extra, place, pin, still)
     trade.pickEdit = (trade.pickEdit or 0) + 1
     -- one of the plan shares its purchases with the others: the sniper follows them all
     local all = moved or not extra or pick and not pick.extra
-    Follow(trade, all and ShownBuysLeft(trade) or { { key = edited, buys = pick and FM.PickBuysLeft(pick) or {} } }, all and true or edited)
+    Follow(trade, all and ShownBuysLeft(trade) or { { key = edited, buys = pick and FM.PickBuysLeft(pick) or {},
+        shop = pick and FM.VendorNeeds and FM.VendorNeeds(pick) or nil } }, all and true or edited)
     if FM.RefreshTable then FM.RefreshTable() end
     return true
 end

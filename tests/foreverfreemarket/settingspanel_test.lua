@@ -293,6 +293,7 @@ H.test("settings page: ten tabs, every setting of the page before FRV-255 on one
         if key:find("^tableMinCraft") or key:find("^tableMinFlip") then PLACES[key] = "Marketplace > Rows" end
         if key:find("^snipeOffer") or key:find("^snipePurchase") then PLACES[key] = "Sniper > Purchases" end
         if key:find("^snipeThr") then PLACES[key] = "Sniper > Price thresholds" end
+        if key:find("^snipeVendor") and key ~= "snipeVendorList" then PLACES[key] = "Sniper > Vendor items" end -- FRV-1319
         if key:find("^tableAuto") then PLACES[key] = "General > Auto-refresh triggers" end -- FRV-721, with the checkbox in the window
     end
     PLACES.tableAutoFeed = nil -- not without the feed's AddOn (FRV-901)
@@ -1383,6 +1384,34 @@ H.test("settings page: Min. Craft profit and Min. Flip profit, a % and an amount
 end)
 
 -- FRV-558: Sniper > Price thresholds
+H.test("settings page: Vendor items: its pair greyed with its switch, the values stay; the button counts the list (FRV-1319, FRV-1320)", function()
+    local FM, made = Load(nil)
+    local s = FM.GetSettings()
+    local function Live()
+        return { CheckOf(made, "snipeVendorPctOn").enabled, InputOf(FM, "snipeVendorPct")[1].enabled, CheckOf(made, "snipeVendorAmountOn").enabled,
+            InputOf(FM, "snipeVendorAmount")[1].enabled, DropdownOf(made, "snipeVendorLogic").enabled, CheckOf(made, "snipeVendorOnly").enabled }
+    end
+    local function Click(key, on)
+        local c = CheckOf(made, key)
+        c.checked = on
+        c.scripts.OnClick(c)
+    end
+    H.same({ s.snipeVendor, s.snipeVendorPctOn, s.snipeVendorAmountOn, s.snipeVendorAmount, s.snipeVendorOnly }, { true, false, true, 100, false },
+        "on, 1s above the vendor, every item")
+    H.same(Live(), { true, false, true, true, false, true }, "the amount alone")
+    Click("snipeVendorPctOn", true)
+    H.same(Live(), { true, true, true, true, true, true }, "both: the choice too")
+    Click("snipeVendor", false)
+    H.same(Live(), { false, false, false, false, false, false }, "switched off: all greyed")
+    H.same({ s.snipeVendorPctOn, s.snipeVendorAmount }, { true, 100 }, "the values stay")
+    Click("snipeVendor", true)
+    Click("snipeVendorOnly", true)
+    FM.ItemListAdd("vendor", "14341")
+    FM.ItemListAdd("vendor", "2321")
+    local Defaults = FM.SettingsPageKeys()
+    H.eq(Defaults.snipeVendorList, nil, "Defaults leave the list alone")
+end)
+
 H.test("settings page: Price thresholds, six sections greyed by global and dynamic, a % with one decimal", function()
     local FM, made, plans = Load(nil)
     local s = FM.GetSettings()

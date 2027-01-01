@@ -71,7 +71,7 @@ local WHITE = "|cFFFFFFFF"
 --              above that, from the frame's top
 --   listW      the width of its list, false: as wide as the view; nil: as its tab has it in the marketplace (T.ListWidth)
 --   footerX    where its footer starts (nil: 16)
--- and what its draws remember: found, stale, waits, dropped, outliers, bopHidden, cols, iconRoom, layoutGen, filtersOpen, firstScanDue
+-- and what its draws remember: found, stale, waits, dropped, outliers, bopHidden, sellHidden, cols, iconRoom, layoutGen, filtersOpen, firstScanDue
 local function NewView(tab, geo)
     local top = geo.top or TOP
     local lineY = geo.lineY or (top + 24 - ROW_H / 2)

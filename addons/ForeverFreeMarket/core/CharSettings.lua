@@ -15,7 +15,7 @@ local REMOVED_SETTINGS, FillFilterSet = CP.REMOVED_SETTINGS, CP.FillFilterSet
 -- character picks on the settings page ("Settings scope"): "All characters" (the default) reads and writes the
 -- account's values, shared by every character on it; "This character" its own. Everything else stays one value for
 -- the account (windows and their places, tooltips, the open tab, sort orders, Favorites, Ignored, the sniper but its
--- sounds and price thresholds (FRV-558, FRV-560), the scans, Enable marketplace / sniper).
+-- sounds, price thresholds and vendor items (FRV-558, FRV-560, FRV-1319), the scans, Enable marketplace / sniper).
 --   * R.settings[char] = { [key] = value }: a character's own values, in the realm and faction bucket, by the
 --     character's key (FM.PlayerName); R.settingsScope[char] = { s = "all" | "char", m = SCOPE_RULE } its scope (m: the
 --     rule that chose it for a character of before 1.75, nil when you chose it). The account's values are in
@@ -72,6 +72,11 @@ FM.CHAR_SETTINGS = {
     -- the sniper's sounds (FRV-560) and the taskbar flash of an offer (FRV-599)
     snipeOfferSound = true, snipeOfferSoundKit = true, snipeOfferChannel = true, snipeOfferGap = true, snipeOfferFlash = true,
     snipePurchaseSound = true, snipePurchaseSoundKit = true, snipePurchaseChannel = true, snipePurchaseGap = true,
+    -- the sniper's vendor items with their list (FRV-1319, FRV-1320)
+    snipeVendor = true, snipeVendorPctOn = true, snipeVendorPct = true, snipeVendorAmountOn = true, snipeVendorAmount = true,
+    snipeVendorLogic = true, snipeVendorOnly = true, snipeVendorList = true,
+    -- the items removed from the Selling tab (FRV-1342)
+    sellRemoved = true,
 }
 -- and the sniper's price thresholds (FRV-558), every key of every section
 for _, section in ipairs(FM.SNIPE_THR_SECTIONS) do
@@ -173,7 +178,8 @@ local function NormalizeCharSettings(own)
         end
         if own[pair.logic] ~= nil and not FM.PICK_LOGIC[own[pair.logic]] then own[pair.logic] = nil end
     end
-    for _, key in ipairs({ "tableFilters", "tableRarities", "tableTabs", "upgradeRarities", "upgradeSlots" }) do
+    for _, key in ipairs({ "tableFilters", "tableRarities", "tableTabs", "upgradeRarities", "upgradeSlots",
+        "snipeVendorList", "sellRemoved" }) do
         if own[key] ~= nil and type(own[key]) ~= "table" then own[key] = nil end
     end
     if own.tableFilters then

@@ -128,6 +128,15 @@ function FM.VendorKey(key) return "vendor:" .. key end
 -- The item of such a key, nil for an item's own key
 function FM.VendorItem(key) return key:match("^vendor:(.+)$") end
 
+-- The units of an item in purchases the sniper confirmed and the server has not answered yet (FM.SnipeInFlight), as the plan
+-- counts them: under the item's key what was sent from the AH purchases, under FM.VendorKey's what the sniper buys in a vendor's
+-- place (FRV-1319)
+function FM.InFlightOf(key)
+    local item = FM.VendorItem(key)
+    local vendor = FM.SnipeVendorFlight and FM.SnipeVendorFlight(item or key) or 0
+    return item and vendor or (FM.SnipeInFlight and FM.SnipeInFlight(key) or 0) - vendor
+end
+
 -- The units a pick's plan buys of an item: at the AH, for a key of FM.VendorKey at a vendor (FRV-634). e: an entry of
 -- pick.purchases, item: FM.VendorItem(key)
 function FM.PurchaseUnits(e, key, item)
@@ -179,7 +188,7 @@ end
 -- its units again), unless logged: the purchase log alone. upTo: only the purchases before it. A key of FM.VendorKey: of
 -- what you bought of the item from a vendor, shared the same way (FRV-634)
 local function BoughtFor(pick, key, planAt, logged, upTo)
-    local flight = not logged and FM.SnipeInFlight and FM.SnipeInFlight(key) or 0
+    local flight = not logged and FM.InFlightOf(key) or 0
     local later = upTo and FM.BoughtSince and FM.BoughtSince(key, upTo) or 0
     local total = math_max(0, (FM.BoughtSince and FM.BoughtSince(key, planAt) or 0) - later) + flight
     local picks = FM.trade and FM.trade.picks
@@ -240,7 +249,7 @@ local function AtVendor(p, key, upTo)
         if b.key == vendorKey then planned = planned + (tonumber(b.ah) or 0) end
     end
     if planned <= 0 then return 0, 0 end
-    local bought = p.kind == "vendor" and FM.VendorFlipBought(p, upTo) or BoughtFor(p, vendorKey, p.planAt, true, upTo)
+    local bought = p.kind == "vendor" and FM.VendorFlipBought(p, upTo) or BoughtFor(p, vendorKey, p.planAt, upTo ~= nil, upTo)
     return planned, math_min(planned, bought)
 end
 
@@ -412,7 +421,7 @@ function FM.PickPurchases(pick)
     for i, e in ipairs(type(pick.purchases) == "table" and pick.purchases or EMPTY) do
         local ahPlan, vendorPlan = e.ah or 0, e.vendor or 0
         local ah = math_max(0, ahPlan - (ahPlan > 0 and BoughtFor(pick, e.key, pick.planAt) or 0))
-        local vendor = math_max(0, vendorPlan - (vendorPlan > 0 and BoughtFor(pick, FM.VendorKey(e.key), pick.planAt, true) or 0))
+        local vendor = math_max(0, vendorPlan - (vendorPlan > 0 and BoughtFor(pick, FM.VendorKey(e.key), pick.planAt) or 0))
         local bought = ahPlan - ah + vendorPlan - vendor
         local yours = SpareFor(pick, e.key, vendor)
         vendor = vendor - yours

@@ -4,7 +4,7 @@
 --   * on Craft, Learn, Level up and an item of Items, Favorites, the Watchlist and Ignored whose best use is a craft the click
 --     asks "Items to make"; Enter sends the materials for that many: the sniper's list is the one "Snipe materials..." makes
 --     with the same number, each price raised by the price threshold of the tab clicked
---   * what you hold counts once, a vendor's material is never sent, one sold per auction neither; the units add to what the
+--   * what you hold counts once, a vendor's material is sent only with "Add vendor items to sniper" (FRV-1319), one sold per auction never; the units add to what the
 --     sniper has, Shift+right-click starts the counts again
 --   * the box starts empty, on Level up with the stretch's number of items
 --   * what you hold is one send's: a second one that shares a material buys its own, until the first is crafted, its snipe
@@ -89,6 +89,7 @@ local function World(held, more)
     env.IsShiftKeyDown, env.IsControlKeyDown, env.IsAltKeyDown = function() return true end, function() return false end, function() return false end
     env.IsModifiedClick = function() return false end
     FM.GetSettings().snipeManual, FM.GetSettings().snipeManualAmount = true, 10000000
+    FM.GetSettings().snipeVendor = false -- (on: the vendor items' own test, FRV-1319)
 
     w.rows = { latest = out.crafts[1], learn = learn,
         levelup = { key = CLOAK, src = out.crafts[1], crafts = 4, makes = 1 } }
@@ -479,4 +480,32 @@ H.test("craft snipe: the craft queue asks in the same window; nothing goes to th
     w.Enter("0")
     H.eq(w.Said(), "[FFM] Nothing added to the craft queue: no amount for Hillman's Cloak.", "no number")
     H.eq(#queued, 1, "nothing more")
+end)
+
+H.test("craft snipe: with Add vendor items to sniper a vendor's material goes too, at its price and the addition (FRV-1319)", function()
+    for _, how in ipairs({ "click", "menu" }) do
+        local w = World({ [THREAD] = 2 })
+        w.FM.GetSettings().snipeVendor = true
+        w.FM.GetSettings().snipeThrGlobalPctOn = false
+        if how == "click" then
+            w.Click("latest")
+            w.Enter("5")
+        else
+            w.Menu(CLOAK, "craft", 5)
+        end
+        H.eq(w.List(), LEATHER .. ":1000:10:0 " .. SILK .. ":500:5:0 " .. THREAD .. ":150:3:0", how .. ": 3 thread at 50c and 1s, 2 held")
+        H.eq(w.Said("from a vendor"), "", how .. ": nothing left to name")
+    end
+    -- the AH's materials held: the thread alone is still something to send
+    local w = World({ [LEATHER] = 50, [SILK] = 50 })
+    w.FM.GetSettings().snipeVendor = true
+    w.Click("latest")
+    w.Enter("5")
+    H.eq(w.List(), THREAD .. ":150:5:0", "the thread alone")
+    -- not on the list of the selected ones: named, as before
+    w = World()
+    w.FM.GetSettings().snipeVendor, w.FM.GetSettings().snipeVendorOnly = true, true
+    w.Click("latest")
+    w.Enter("5")
+    H.eq(w.Said("from a vendor"), "[FFM] Hillman's Cloak also needs from a vendor: 5 Fine Thread.", "named")
 end)

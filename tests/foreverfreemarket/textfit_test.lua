@@ -130,6 +130,13 @@ local function Dialogs(FM, env)
         { "sniper: max units", function() FM.SnipeAskAmount(KEY, 100, "add") end },
         { "sniper: items to make", function() FM.SnipeAskItems(KEY, "craft", "add", "latest", 12) end },
         { "selling: are you sure", function() SellAsk(FM, env) end },
+        { "item list", function()
+            FM.VendorUnit = function() return 99999999999 end
+            FM.UsualPrice = function() return 99999999999 end
+            FM.ItemListAdd("sell", KEY)
+            FM.ItemListOpen("sell")
+        end },
+        { "item list: import", function() env.ForeverMarketItemList.import.scripts.OnClick(env.ForeverMarketItemList.import) end },
     }
 end
 

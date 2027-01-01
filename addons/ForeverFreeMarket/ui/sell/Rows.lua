@@ -6,8 +6,8 @@ local _, FM = ...
 -- (the marketplace's files in ui/table/ have only the branches that call them). Loaded before them.
 --   * Rows: one per item in your bags that is not soulbound and can go to the AH (FM.NeverSellable: no bind on pickup,
 --     no quest item), of gear with "of the ..." variants one per variant you hold, named as the bag's link names it
---     (FRV-504, FRV-744: row.id = key, or key .. "/" .. bonus IDs; trade/Variants.lua); ignored items show in Items >
---     Ignored only (ui/table/Rows.lua). Units in the bank are named in the
+--     (FRV-504, FRV-744: row.id = key, or key .. "/" .. bonus IDs; trade/Variants.lua); an item removed
+--     from Selling has no row (FRV-1342, FM.SellRemoved), an ignored one has. Units in the bank are named in the
 --     row tooltip: they can't be posted from there
 --   * List at and Length (FRV-1024): the price rule's (FM.SellListing, trade/calc/SellShare.lua, over FM.ConfidencePrices) for
 --     the row's units, what they cost you and their "Sell at least", on the newest search of the item (FM.live, when it is

@@ -120,6 +120,10 @@ local function UpdatePanel(row, form)
         heads = item and { "Auction", "Buyout", "Time left" } or { "Price", "Units", "Total units" },
         sig = table.concat({ row.id, tostring(from.at), tostring(from.p), #lines, table.concat(from.seen or {}, ",") }, ":") })
     local standing = FM.SellStanding(row, lines, from, form.price)
+    if FM.SellRemoved(row.key) then -- (opened by a right-click in your bags, FRV-1342)
+        panel.foot:SetText(ORANGE .. "On your ignored list of Selling|r" .. (standing ~= "" and GREY .. "  ·  " .. standing .. "|r" or ""))
+        return
+    end
     panel.foot:SetText(standing == "Yours would be the cheapest" and (GREEN .. standing .. "|r") or (GREY .. standing .. "|r"))
 end
 
