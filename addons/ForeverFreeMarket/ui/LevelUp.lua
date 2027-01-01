@@ -1,7 +1,8 @@
 local _, FM = ...
 
 -- Learn's "Level up" list (FRV-539): the route from a character's skill in the profession chosen to a target skill
--- (trade/Leveling.lua), one row per stretch of one recipe. Learn's dropdown right of the search box chooses between its
+-- (trade/Leveling.lua), a few rows per span of it: its recipe and the next best ones, each with a box (FRV-1339,
+-- trade/LevelSpans.lua, ui/LevelTicks.lua). Learn's dropdown right of the search box chooses between its
 -- recipes and this list, as Items' dropdown chooses its lists (FRV-328); ui/table/Tabs.lua shows its table
 -- (TAB_BY_ID.levelup). The profession and the character are Learn's two dropdowns' (the profession Level up's own choice,
 -- FRV-1260); left of them stands the mode the
@@ -146,7 +147,7 @@ end
 
 -- Target skill (settings.levelUpTarget, the profession's cap by default); "Sell products to vendors only" of the filters
 -- ("Vendor only" in the filter row until 1.275; settings.levelUpVendorOnly); the other filters (the tab's set
--- "levelup", core/TabFilters.lua) as FM.LevelCandidate reads them
+-- "levelup", core/TabFilters.lua) as FM.LevelCandidate reads them, with the settings' lengths of a stretch (FRV-1338)
 function FM.LevelUpTarget()
     local n = tonumber(FM.GetSettings().levelUpTarget)
     if not n then return FM.PROFESSION_MAX_SKILL end
@@ -157,10 +158,13 @@ function FM.LevelUpVendorOnly()
     return FM.GetSettings().levelUpVendorOnly == true
 end
 
+local function Length(key) return FM.SettingClamp(key, FM.GetSettings()[key] or FM.DEFAULTS[key]) end
+
 function FM.LevelUpFilters()
     local set = FM.TableFilters("levelup")
     return { vendor = set.levelVendor, trainer = set.levelTrainer, ah = set.levelAH, craftOver = set.levelCraftOver,
-        learnOver = set.levelLearnOver }
+        learnOver = set.levelLearnOver, min = Length("levelUpMin"), usual = Length("levelUpUsual"),
+        usualLow = Length("levelUpUsualLow") }
 end
 
 -- The modes as their dropdown shows them (FRV-629), in the order of FM.LEVEL_MODES (trade/Leveling.lua)
@@ -299,6 +303,7 @@ local function Route()
     end
     return route, choices.p, why, choices.mode
 end
+FM.LevelUpRoute = Route
 
 ---------------------------------------------------------------- the columns
 
@@ -394,21 +399,22 @@ local function TimeText(t)
     return (t.secondsEst and GREY .. "~|r" or "") .. Duration(t.seconds)
 end
 
-local SKILL_TIP = "Skill: the stretch from this skill to that one. Each stretch crafts one recipe; a stretch with no recipe that gives a point (on Profitable: none that earns gold) is listed too. A single number is a rank to train: past it crafts give no skill until you have it."
+local SKILL_TIP = "Skill: the span from this skill to that one, and under it the recipes you can craft there, the best first (Settings > Learn: how many, and how long a span is). The box of a row puts its recipe on the route; several ticked craft an equal part each, the dimmed rows show what they would be alone. A span with no recipe that gives a point (on Profitable: none that earns gold) is listed too. A single number is a rank to train: past it crafts give no skill until you have it."
 local RECIPE_TIP = "Recipe: what to craft, then the skill you can learn it at (a \"*\": estimated), where you learn it and what it costs (known: nothing; a recipe bought for an earlier stretch counts there). A trainer you have not opened yet has no price: its skill is estimated."
-local CRAFTS_TIP = "Crafts: how many crafts the stretch takes on average, the sum of 1 / the chance of a point at each skill (a recipe's chance falls from yellow to gray). The Legacy perk Working Overtime raises the chance, an estimate."
+local CRAFTS_TIP = "Crafts: how many crafts the stretch takes on average, the sum of 1 / the chance of a point at each skill, an equal part of it where several recipes are ticked (a recipe's chance falls from yellow to gray). The Legacy perk Working Overtime raises the chance, an estimate."
 local MATS_TIP = "Materials: what its crafts' materials cost, each at the cheapest of the AH, a vendor and crafting it, as on Craft."
 local BACK_TIP = "Comes back: what the products bring. One that really sells on the AH counts at its price there after the cut: a stacking product from 30 bought a day, gear from 8, at most half a day's buyers per recipe. The rest goes to a vendor, or is disenchanted where one of your characters can and that gives more (an estimate). With the filter Sell products to vendors only, everything goes to a vendor."
 local RESULT_TIP = "Result: comes back - materials - the recipe's price; of a rank to train what it costs. Green earns, red costs."
-local TIME_TIP = "Time: the crafts' casting time (plus half a second each), without walking or buying. ~: an estimate, the recipe's casting time is not known, so the usual one of the profession counts."
+local TIME_TIP = "Time: the crafts' casting time (plus half a second each), and 3 minutes for each recipe to learn from a trainer or vendor, without buying materials. ~: an estimate, the recipe's casting time is not known, so the usual one of the profession counts."
 
 -- Where a row stands on the route: a rank right before the stretch that starts at its cap
 local function Place(row) return row.stretch.from - (row.stretch.rank and 0.5 or 0) end
 
 FM.LEVEL_COLUMNS = {
-    { title = "Skill", tip = SKILL_TIP, width = 92, align = "LEFT",
+    { title = "Skill", tip = SKILL_TIP, width = 114, align = "LEFT",
         text = function(r)
             if r.stretch.rank then return tostring(r.stretch.from) end
+            if r.more then return "" end -- a further recipe of the span above
             return string_format("%d - %d", r.stretch.from, r.stretch.to)
         end,
         sort = Place, asc = true },
@@ -437,9 +443,10 @@ local function LeftOut(route, st)
     return n
 end
 
--- The rows of the route shown, its search (a recipe's name; a stretch without a recipe and a rank only without one) and
--- its sort applied; lookup: unsorted, without the search (a sticky window's row, FRV-80). A rank's row (FRV-1307) is a
--- stretch without a recipe of no length, with the rank
+-- The rows of the route shown, one per option of each span (FRV-1339), its search (a recipe's name: the whole span; a
+-- span without a recipe and a rank only without one) and its sort (the spans by what is ticked on them) applied;
+-- lookup: unsorted, without the search (a sticky window's row, FRV-80). A rank's row (FRV-1307) is a stretch without a
+-- recipe of no length, with the rank
 function FM.LevelUpTabRows(needle, levels, columns, lookup)
     local route, p, _, mode = Route()
     local out = {}
@@ -451,32 +458,36 @@ function FM.LevelUpTabRows(needle, levels, columns, lookup)
             iconTexture = FM.ProfessionIcon and FM.ProfessionIcon(p.name), skill = p.skill or 0, level = route.level, who = p.current and "you are" or tostring(p.char) .. " is" }
     end
     local ranks, next = route.ranks or {}, 1
-    for _, st in ipairs(route.stretches) do
-        while ranks[next] and ranks[next].at <= st.from do
+    FM.LevelOptions(route, FM.LevelUpOptions(), mode)
+    -- a span's rows stay together: groups = { { its rows, head = the row it is sorted by (what is ticked on it) }, ... }
+    local groups = {}
+    for _, span in ipairs(route.stretches) do
+        while ranks[next] and ranks[next].at <= span.from do
             AddRank(ranks[next])
             next = next + 1
         end
-        local row = { key = st.key, stretch = st, levelUp = true, mode = mode, src = st.cand and st.cand.row or nil,
-            crafts = st.crafts, makes = st.cand and st.cand.craft and (st.cand.craft.makes or 1) or 1,
-            leftOut = st.gap and LeftOut(route, st) or nil }
-        local keep = true
-        if needle and not lookup then
-            keep = st.key ~= nil and string_find(string_lower(Name(st.key)), needle, 1, true) ~= nil
+        local group = { head = { stretch = span, key = FM.LevelShares(span)[1] and FM.LevelShares(span)[1].key } }
+        local keep = not needle or lookup
+        for i, option in ipairs(span.options or { { st = span } }) do
+            local st = option.st
+            group[i] = { key = st.key, stretch = st, levelUp = true, mode = mode, src = st.cand and st.cand.row or nil,
+                crafts = st.crafts, makes = st.cand and st.cand.craft and (st.cand.craft.makes or 1) or 1,
+                leftOut = st.gap and LeftOut(route, st) or nil, ticked = option.ticked, more = i > 1 or nil, span = not span.gap and span or nil,
+                route = route, of = p }
+            keep = keep or st.key ~= nil and string_find(string_lower(Name(st.key)), needle, 1, true) ~= nil
         end
-        if keep then out[#out + 1] = row end
+        if keep then groups[#groups + 1] = group end
     end
     for i = next, #ranks do AddRank(ranks[i]) end -- where the route ends
-    if lookup then return out end
-    local values = {}
-    for _, row in ipairs(out) do
-        local v = {}
-        for k, level in ipairs(levels or {}) do v[k] = columns[level.col].sort(row) end
-        values[row] = v
+    for _, row in ipairs(out) do groups[#groups + 1] = { row, head = row } end -- (the ranks)
+    if not lookup then
+        for _, group in ipairs(groups) do
+            for k, level in ipairs(levels or {}) do group["v" .. k] = columns[level.col].sort(group.head) end
+        end
     end
-    table_sort(out, function(a, b)
-        local va, vb = values[a], values[b]
-        for k, level in ipairs(levels or {}) do
-            local x, y = va[k], vb[k]
+    table_sort(groups, function(a, b)
+        for k, level in ipairs(not lookup and levels or {}) do
+            local x, y = a["v" .. k], b["v" .. k]
             if x ~= nil or y ~= nil then
                 if x == nil then return false end
                 if y == nil then return true end
@@ -487,9 +498,13 @@ function FM.LevelUpTabRows(needle, levels, columns, lookup)
                 end
             end
         end
-        return Place(a) < Place(b)
+        return Place(a.head) < Place(b.head)
     end)
-    return out
+    local rows = {}
+    for _, group in ipairs(groups) do
+        for _, row in ipairs(group) do rows[#rows + 1] = row end
+    end
+    return rows
 end
 
 -- One sticky window per stretch: its recipe and where it starts
@@ -546,7 +561,7 @@ local function PerkText(route)
 end
 
 -- The line above the header: "Blacksmithing 1 - 300 (Cheapest): materials 12g, comes back 4g, recipes 2g, result -10g,
--- casting time 1.2 h" ("ranks 5g" after the recipes while there are some to train), on Profitable the points no profitable recipe covers too; short: without the three sums behind
+-- time 1.2 h" ("ranks 5g" after the recipes while there are some to train), on Profitable the points no profitable recipe covers too; short: without the three sums behind
 -- the result (a line too long for the window); while it is worked out, what it waits for; without a profession nothing
 -- (the list says why)
 function FM.LevelUpSummary(short)
@@ -568,7 +583,7 @@ function FM.LevelUpSummary(short)
             Money(t.recipes))
         if route.training and route.training > 0 then text = text .. "ranks " .. Money(route.training) .. "  ·  " end
     end
-    text = text .. string_format("result %s  ·  casting time %s", Result(t.result - (route.training or 0)), TimeText(t))
+    text = text .. string_format("result %s  ·  time %s", Result(t.result - (route.training or 0)), TimeText(t))
     if mode == "profitable" and t.gaps > 0 then
         text = text .. string_format("  ·  %d point%s without a profitable recipe", t.gaps, t.gaps == 1 and "" or "s")
     end
@@ -588,9 +603,18 @@ function FM.LevelUpEmptyText(search)
     return nil
 end
 
--- What the footer counts: "1-12 of 12 stretches", with a rank to train among the rows "stretches and ranks"
+-- What the footer counts: "1-18 of 20 rows  ·  6 spans, 18 options"; with one option per span "1-12 of 12 stretches", with
+-- a rank to train among the rows "stretches and ranks"
 function FM.LevelUpFooterNoun(count)
     local route = Route()
+    if route and FM.LevelUpOptions() > 1 then
+        local spans, options = 0, 0
+        for _, span in ipairs(route.stretches) do
+            if not span.gap then spans, options = spans + 1, options + #(span.options or { span }) end
+        end
+        return string_format(" row%s  ·  %d span%s, %d option%s", count == 1 and "" or "s", spans, spans == 1 and "" or "s",
+            options, options == 1 and "" or "s")
+    end
     if route and route.ranks and route.ranks[1] then return " stretches and ranks" end
     return count == 1 and " stretch" or " stretches"
 end
@@ -603,14 +627,22 @@ function FM.LevelUpFooterNote()
     local perk = PerkText(route)
     if perk then text = text .. "  ·  chance with " .. perk .. " (estimate)" end
     local unknown = 0
-    for _, st in ipairs(route and route.stretches or {}) do
-        if st.learnUnknown then unknown = unknown + 1 end
+    for _, span in ipairs(route and route.stretches or {}) do
+        for _, st in ipairs(FM.LevelShares(span)) do
+            if st.learnUnknown then unknown = unknown + 1 end
+        end
     end
     if unknown > 0 then
         text = text .. string_format("  ·  %d recipe%s from trainers not opened yet, not priced", unknown, unknown == 1 and "" or "s")
     end
     local left = route and route.left and #route.left or 0
     if left > 0 then text = text .. string_format("  ·  %d recipe%s left out by filters", left, left == 1 and "" or "s") end
+    -- a recipe you ticked that is no candidate now (FRV-1339)
+    local lost = route and route.lost and route.lost[1]
+    if lost then
+        text = text .. ORANGE .. string_format("  ·  your choice %s (%d - %d)%s is not possible now", lost.key and Name(lost.key) or "",
+            lost.from, lost.to, route.lost[2] and " and " .. #route.lost - 1 .. " more" or "") .. "|r"
+    end
     return text
 end
 
@@ -691,6 +723,11 @@ function FM.LevelUpTooltipLines(tip, row)
     local colors = ColorsText(c.craft, need)
     if colors then Line("Colors", colors) end
     Line("This stretch", string_format("%d - %d, %s craft%s on average", st.from, st.to, Count(st.crafts), Count(st.crafts) == "1" and "" or "s"))
+    if row.ticked == false then
+        Note("Not ticked: what it would be alone on this span.")
+    elseif row.span and row.span.shares then
+        Note(string_format("An equal part of the span: %d recipes are ticked.", #row.span.shares))
+    end
     Line("Chance", string_format("%d%% at %d, %d%% at %d", math_floor(st.chanceFrom * 100 + 0.5), st.from,
         math_floor(st.chanceTo * 100 + 0.5), st.to - 1))
     local route = Route()
@@ -739,6 +776,7 @@ function FM.LevelUpTooltipLines(tip, row)
     Line("Recipe", st.learnUnknown and (GREY .. "not known yet|r") or Money(st.recipe))
     Line("Result", Result(st.result))
     Line("Time", TimeText(st) .. (st.secondsEst and GREY .. "  its casting time is not known: the usual one of the profession|r" or ""))
+    if st.trip then Note(string_format("%s of it to learn the recipe, an estimate.", Duration(st.trip))) end
 end
 
 ---------------------------------------------------------------- the filter row

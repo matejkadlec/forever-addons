@@ -49,6 +49,7 @@ local TAB_NAME = { picks = "Picks", latest = "Craft", flips = "Flip", learn = "L
     levelup = "Level up" }
 local BOX_W = { [1] = 20, [2] = 20, [3] = 28 } -- a number box as wide as its digits
 local USE_W = 22       -- a row's own checkbox before its label (FRV-587)
+local BUTTON_W = 110   -- a row's button (Reset choices, FRV-1339)
 local DROPDOWN_W = 110 -- a dropdown's width (Skill up)
 local COIN = { "|cFFFFD700g|r", "|cFFC7C7CFs|r", "|cFFEDA55Fc|r" }
 local CLOSE_W = 24     -- the X (UIPanelCloseButtonNoScripts), 3 px in from the corner
@@ -193,6 +194,10 @@ local OPTIONS = {
         tip = "Also recipes and ranks that need a higher level than the character has: the route goes on to Target skill. Unticked (default): only what its level can learn, and the route ends at the skill its level can train to (in most professions 150 until level 20, 225 until level 35)." },
     { key = "levelVendorOnly", label = "Sell products to vendors only", setting = "levelUpVendorOnly", input = true,
         tabs = { levelup = true }, tip = "Counts every product at what a vendor pays, none on the AH (default off)." },
+    -- its boxes (FRV-1339, ui/LevelTicks.lua): a button, no filter
+    { key = "levelReset", label = "Recipes you ticked", button = "Reset choices", tabs = { levelup = true },
+        Run = function() FM.LevelUpResetChoices() end, On = function() return FM.LevelUpHasChoices ~= nil and FM.LevelUpHasChoices() end,
+        tip = "Ticks the best recipe of every span again, for this profession." },
 }
 
 -- Zone's choices (FRV-701): all, then the zones and dungeons of Farm's rows by name; the one chosen stays in the list
@@ -543,7 +548,21 @@ end
 
 local function CreateRow(w, opt)
     local row = { opt = opt }
-    if opt.note then
+    if opt.button then
+        -- a button behind its label (Level up's Reset choices, FRV-1339), greyed while opt.On says there is nothing to do
+        row.label = w:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        row.label:SetText(opt.label)
+        row.button = CreateFrame("Button", nil, w, "UIPanelButtonTemplate")
+        row.button:SetText(opt.button)
+        row.button:SetSize(BUTTON_W, 20)
+        row.button:SetPoint("LEFT", row.label, "RIGHT", 10, 0)
+        row.button:SetScript("OnClick", function()
+            opt.Run()
+            row.button:SetEnabled(opt.On())
+        end)
+        Tip(row.button, setmetatable({ title = opt.button }, { __index = opt }))
+        row.width = 10 + BUTTON_W + 4
+    elseif opt.note then
         row.label = w:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         row.label:SetText(opt.label)
         row.width = 4
@@ -716,6 +735,7 @@ local function SetRowShown(row, shown)
     if row.check then row.check:SetShown(shown) end
     if row.use then row.use:SetShown(shown) end
     if row.box then row.box:SetShown(shown) end
+    if row.button then row.button:SetShown(shown) end
     if row.suffix then row.suffix:SetShown(shown) end
     if row.dropdown then row.dropdown:SetShown(shown) end
     for _, b in ipairs(row.boxes or {}) do
@@ -735,6 +755,7 @@ local function SetRowEnabled(row, on, used)
     else
         row.label:SetTextColor(v, v, v)
     end
+    if row.button then row.button:SetEnabled(on) end
     if row.suffix then row.suffix:SetTextColor(v, v, v) end
     if row.use then on = on and used end
     if row.box then
@@ -983,6 +1004,7 @@ local function Refresh(w)
         local key = row.opt.key
         local on = (not row.parent or (enabled[row.parent] and set[row.parent] == true)) and not (craftOff and row.opt.craftOnly)
             and not (row.opt.offBy and set[row.opt.offBy] == true)
+        if row.button then on = on and row.on and row.opt.On() and true or false end
         enabled[key] = on
         if row.check then
             local value = set[key]

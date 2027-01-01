@@ -65,6 +65,8 @@ FM.CHAR_SETTINGS = {
     tableMinCraftLogic = true,
     tableMinFlipPctOn = true, tableMinFlipPct = true, tableMinFlipAmountOn = true, tableMinFlipAmount = true,
     tableMinFlipLogic = true,
+    -- Level up's lengths and options (FRV-1338, FRV-1339)
+    levelUpMin = true, levelUpUsual = true, levelUpUsualLow = true, levelUpOptions = true,
     -- "Count my other characters" (FRV-11): their stock in the tooltips and Picks
     stockOtherChars = true,
     -- the sniper's sounds (FRV-560) and the taskbar flash of an offer (FRV-599)

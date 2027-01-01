@@ -16,7 +16,7 @@
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "core/ItemAnswers.lua", "scan/Characters.lua", "scan/GatherLog.lua",
-    "trade/sources/Patterns.lua", "trade/sources/Items.lua", "trade/DisenchantData.lua", "trade/SkillUp.lua", "trade/Leveling.lua",
+    "trade/sources/Patterns.lua", "trade/sources/Items.lua", "trade/DisenchantData.lua", "trade/SkillUp.lua", "trade/Leveling.lua", "trade/LevelSpans.lua",
     "trade/Listings.lua", "trade/Crafts.lua", "trade/Cost.lua", "trade/Disenchant.lua", "trade/Pool.lua", "ui/Tooltip.lua" }
 local NOW = 1800000000
 local DUST, ESSENCE, SHARD = "10940", "10938", "10978"

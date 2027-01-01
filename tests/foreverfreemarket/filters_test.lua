@@ -626,8 +626,8 @@ H.test("filters dialog: Level up has a set of its own, with Sell products to ven
     FM.FiltersDialogSync("levelup")
     local w, s = env.ForeverMarketFilters, FM.GetSettings()
     H.eq(w.title:GetText(), "Level up filters", "its title")
-    H.same(Shown(env), { "levelFrom", "levelVendor", "levelTrainer", "levelAH", "levelCraftOver", "levelLearnOver", "levelVendorOnly" },
-        "its rows in order")
+    H.same(Shown(env), { "levelFrom", "levelVendor", "levelTrainer", "levelAH", "levelCraftOver", "levelLearnOver", "levelVendorOnly",
+        "levelReset" }, "its rows in order")
     local edge = RowOf(env, "levelFrom").label.pt[4]
     H.same({ RowOf(env, "levelVendor").label.pt[4], RowOf(env, "levelAH").label.pt[4], RowOf(env, "levelCraftOver").label.pt[4] },
         { edge + 18, edge + 18, edge }, "the three under Recipes from")
@@ -640,6 +640,16 @@ H.test("filters dialog: Level up has a set of its own, with Sell products to ven
     end
     H.same(Checked(), { true, true, true, true, false, false }, "the defaults")
     H.eq(Enabled(RowOf(env, "levelVendor")), true, "clickable")
+    -- Reset choices (FRV-1339): a button, grey while nothing is ticked by you
+    local reset, chosen = RowOf(env, "levelReset").button, false
+    H.same({ reset:GetText(), reset.enabled }, { "Reset choices", false }, "no choice yet")
+    FM.LevelUpHasChoices = function() return chosen end
+    FM.LevelUpResetChoices = function() chosen = false end
+    chosen = true
+    FM.FiltersDialogSync("levelup")
+    H.eq(reset.enabled, true, "a choice: clickable")
+    reset.scripts.OnClick(reset)
+    H.same({ chosen, reset.enabled }, { false, false }, "reset, and grey again")
     local function Click(key, on)
         local c = RowOf(env, key).check
         c:SetChecked(on)

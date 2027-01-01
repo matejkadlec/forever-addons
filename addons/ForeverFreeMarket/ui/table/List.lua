@@ -183,6 +183,7 @@ local function BuildRow(b, v)
     b:SetScript("OnClick", OnRowClick)
     -- a running auction's ban icon (FRV-51, ui/AuctionsCancel.lua), shown on the Auctions tab
     if FM.AuctionsCreateRowButton then FM.AuctionsCreateRowButton(b) end
+    if FM.LevelUpCreateBox then FM.LevelUpCreateBox(b, function(delta) Scroll(v, delta) end) end -- (FRV-1339)
     -- the Amount of a pick (FRV-154; its number is text since FRV-626): a click on the number opens the budget row's
     -- number box in its place, right-aligned; a modified click and any other button there are the row's. The wheel over
     -- both still scrolls the list
@@ -407,6 +408,11 @@ FillRow = function(button, e)
     if FM.AuctionsShowRowButton and (tab.auctions or button.wasAuction) then
         button.wasAuction = tab.auctions
         FM.AuctionsShowRowButton(button, tab.auctions and row or nil)
+    end
+    -- the box of a Level up row, its texts dimmed while it is not ticked (FRV-1339, ui/LevelTicks.lua)
+    if FM.LevelUpShowBox and (tab.levelUp or button.wasLevel) then
+        button.wasLevel = tab.levelUp
+        FM.LevelUpShowBox(button, tab.levelUp and row or nil)
     end
     local status = button.status
     status.kind, status.why = statusKind, statusWhy

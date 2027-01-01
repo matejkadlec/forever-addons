@@ -2167,7 +2167,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   list, chosen in the dropdown right of its search box (Recipes or Level up, account-wide like Items' list). It shows
   a route from the skill of a profession, as the character chosen has it (with All characters the one
   you play, else the highest skill; 1.164), to **Target skill**
-  (a box right of the Filters button, 1 to 300, the profession's cap by default), one row per stretch of one recipe, picked by
+  (a box right of the Filters button, 1 to 300, the profession's cap by default), a few rows per span (Options, below), picked by
   the **mode** in the dropdown left of the profession's (1.166, FRV-629; the cheapest route only until 1.165):
   * **The profession** (1.264, FRV-1260; until 1.263 the one of the other tabs, and no route without one): the dropdown
     lists only those the character chosen has (with All characters those of any), without the two "Any profession"
@@ -2191,6 +2191,41 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     * **Fastest:** the least crafting time; equal times take the better total
     * A recipe whose cast time is not known counts with the median of the profession's others and is not dropped; its
       time and the route's have a "~"
+  * **Lengths** (1.279, FRV-1338; the maintainer: no leveling item by item, 15 to 30 crafts of one before the next, as
+    guides do it). Settings > Learn > Level up, following the Settings scope; a change counts as another filter does:
+    * **Min. crafts per item** (`levelUpMin`, 15): a run of one recipe has at least that many crafts. Fewer only where the
+      route ends, or between two others that cannot take its skills: the one before gives no point there any more, the
+      one after cannot be learned earlier (one taught at 215); two short runs in a row where one recipe covers both never pass. The number of short runs counts right
+      after the points without a recipe and before gold and time, in every mode. A rank's cap cuts the rows, not the run.
+      1 gives the routes of until 1.278
+    * **Usual crafts per item** (`levelUpUsual`, 30; `levelUpUsualLow`, 50, while the skill is under 75): after that many
+      a new span starts and every recipe is compared again; the same one may go on, its AH share counted once over all
+      its spans. What is left under the minimum stays with the span before
+    * **A recipe to learn is a trip:** from a trainer or vendor it takes 3 minutes (`FM.LEVEL_TRIP`), in Time and in what
+      Fastest and Balanced compare; a pattern on the AH takes none. Cheapest and Profitable take the route with fewer
+      recipes to learn when it costs at most 1% of the materials more (`FM.LEVEL_FEWER`). Measured on the maintainer's
+      data from 1 to 300: Cheapest Tailoring learns 8 in place of 15 recipes for 6.79g, while 5% would save four more for
+      43.49g
+  * **Options** (1.279, FRV-1339; `trade/LevelSpans.lua`, `ui/LevelTicks.lua`): each span lists its recipe and under it
+    the next best ones, 3 in all (`levelUpOptions`, 1 to 5; 1: no boxes, as until 1.278). An option can be learned where the
+    span starts and gives a point up to its end, so there can be fewer. Their order: the route's own, then by the mode
+    for this span alone (Balanced with what a second is worth between its ends), the recipe's price included unless the
+    route uses it before
+    * **The box** at a row's start puts its recipe on the route. A click ticks or unticks it, Ctrl+click ticks it alone;
+      the last one of a span stays. Only the box ticks: a click on the row opens Buying and Ctrl+click the craft queue, as
+      on every tab. A row not ticked is dimmed and shows what it would be alone
+    * **Several ticked** craft an equal part each of what they would take alone, in whole crafts (25 among 2: 13 and 12),
+      priced for the smaller amounts. The line above the list follows at once, and so do the later spans: a recipe bought
+      for an earlier one is free there, its AH share used up. Every click on a row goes by its part
+    * **Your choices stay** (`levelPicks`, Data model): per character and profession, until the skill is at the span's
+      end. The next route, in every mode, keeps the span, its end and its recipes; from a skill within it the crafts left
+      are split evenly again. A recipe that is none now (no price, filtered out) is passed over, the footer says "your choice
+      Soul Pouch (215 - 240) is not possible now", and it counts again once it is back. **Reset choices** in the Filters
+      dialog ticks the best ones again
+    * **The span you are in stays too**, without a choice: once the skill is past its start, the next route of that mode
+      keeps its recipe and its end
+    * A span's rows stay together: another column sorts the spans by what is ticked on them, and the search shows the whole
+      span of a match
   * **Filters** (1.276, FRV-1322): the **Filters** button right of the list's dropdown opens "Level up filters", a set
     of its own (`tableFilters.levelup`; Recipes keeps its own), each character's. The level they go by is that of the
     character the route is for; while it is not known they limit nothing:
@@ -2260,7 +2295,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     dearer recipe whose products pay for it can win; equal in both total and time, fewer stretches; two neighbouring
     stretches never craft one recipe. A skill where no recipe gives a point is a row of its own in every mode, "no
     recipe gives a point here" (a trainer or pattern not seen yet, a quest, only recipes with a cooldown)
-  * It is worked out in slices (`FM.LEVEL_BUDGET` steps a frame, about 4 ms; Balanced from 1 to 300 up to 140 frames),
+  * It is worked out in slices (`FM.LEVEL_BUDGET` steps a frame, about 4 ms; from 1 to 300 Cheapest 30 to 180 frames, Balanced up to 540; with Min. crafts 1 about 25 and 140),
     the loader over the list meanwhile, "Working out the route... 43%", and every mode's route is kept until the
     marketplace computes again. Another profession, character, Target skill or filter, or a mode not looked at
     yet, is saved and waits for that or for Refresh, which glows (1.175, FRV-673, `FM.LevelWaits`); the route shown
@@ -2268,11 +2303,11 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   * **Columns:** Skill (from - to; the default sort, the route's order), Recipe (icon, name, then grey the skill it can be
     learned at while it is not known, "from 215", a "*" behind an estimated one (1.278, FRV-1340), where it is learned and its price: "known", "Trainer, Zone 1s", "a Blacksmithing trainer, not opened yet, price not known",
     "Pattern on the AH 2g"), Crafts, Materials, Comes back (its money and "AH", "vendor" or "disenchant", or "AH" with one of these), Result (comes back -
-    materials - the recipe, green or red), Time (the crafts' cast time plus half a second each). Above the header one
+    materials - the recipe, green or red), Time (the crafts' cast time plus half a second each, and the trips to who teaches a recipe). Above the header one
     line sums the route: "Blacksmithing 1 - 300 (Cheapest): materials ... · comes back ... · recipes ... · result ... ·
-    casting time 3.2 h", on Profitable also "· 129 points without a profitable recipe"; too long for the window, it
-    leaves out the materials, comes back, recipes and ranks. Footer "1-12 of 12 stretches" ("stretches and ranks" with a
-    rank among them)
+    time 3.2 h" ("casting time" until 1.278), on Profitable also "· 129 points without a profitable recipe"; too long for the window, it
+    leaves out the materials, comes back, recipes and ranks. Footer "1-18 of 20 rows · 6 spans, 18 options"; with one option
+    per span "1-12 of 12 stretches" ("stretches and ranks" with a rank among them)
   * **Row tooltip** (its head since 1.278, FRV-1340): "Needs: Tailoring 215   (you have 205)", the skill red until the
     character has it, or "Known"; "Colors: orange 215, yellow 230, green 245, gray 260", as far as they are known and none
     above 300 (`FM.SkillUpPoints`); "This stretch: 215 - 225, 10 crafts on average"; the chance at its start and end;
@@ -8956,6 +8991,11 @@ Picks skip).
   (none for your own), m = `{ [material] = units }` those items take, w = `{ [material] = { n, y, u, m } }` for a material crafted on
   the way (none without one): n = its units, y = what one craft makes for sure, u = the units of it the items take (more than n
   when you held or buy some), m = the units of its own materials, which m above counts too. Read by `FM.SentKept` (One send after another), which drops the older ones
+* `levelPicks` (1.279, FRV-1339, optional) `{ [character] = { [profession] = { { f, t, s, k, m }, ... } } }`: Level up's
+  spans with a choice of yours, by their first skill: f and t = from and to which skill, s = the spells of the recipes ticked,
+  k = their items' keys (for the line that says one is not possible now). With m, a mode, it is the span a route of that mode started
+  with, which stays while you craft through it (no choice of yours, no k). An entry goes once the skill is at its
+  end, or a new choice covers its skills; the character's goes with it (Forget character)
 * `queueAsked` (1.270, FRV-1306, optional) `{ [character] = { list, from, picks } }`: what Learn's Ctrl+clicks put into Forever
   Craft Queue and is not crafted yet; gone once its recipes leave the queue. list = `{ { k, s, n, y, a, b, m, h }, ... }`: k = the
   item, s = the recipe ID, n = crafts left, y = units one makes, a and b = the skill its Level up stretch goes from and to (none

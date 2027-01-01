@@ -65,7 +65,7 @@ GUIDE.tabs = {
     favs = { text = "Your favorite items; right-click any row > Add to Favorites adds one." },
     ignored = { text = "Items hidden from the other tabs and the picks; right-click a row > Stop ignoring this item brings one back." },
     -- Learn's list (FRV-539)
-    levelup = { text = "The route from your skill in a profession to a target skill, the most gold or the least time as its dropdown says: which recipe to craft from which skill to which, how many crafts, what the materials cost and what comes back, and where the next rank (Journeyman, Expert, Artisan) has to be trained.",
+    levelup = { text = "The route from your skill in a profession to a target skill, the most gold or the least time as its dropdown says: which recipes you can craft from which skill to which, the best ticked and others to tick instead or as well, how many crafts, what the materials cost and what comes back, and where the next rank (Journeyman, Expert, Artisan) has to be trained.",
         needs = "a crafting profession, your recipes read, and prices" },
 }
 
@@ -257,6 +257,11 @@ GUIDE.clicks = {
     { id = "row.queue", section = "rows", where = "A row on Learn", action = "row.queue", hint = "add to the craft queue",
         tabs = { "learn", "levelup" },
         text = "Adds a Level up row's crafts to Forever Craft Queue's queue; a row of Recipes asks how many items to make first. The bars, bolts and other materials you craft for it go before it. Also a recipe you have not learned yet: the queue shows it in red and passes over it until you learn it. Clicked again, the row's number is set, never added on top; a recipe in two stretches of the route gets the sum of both. Needs the AddOn Forever Craft Queue." },
+    -- Level up's boxes (FRV-1339)
+    { id = "levelup.tick", section = "rows", where = "The box of a Level up row", keys = "LMB", hint = "tick or untick it", tabs = { "levelup" },
+        text = "Puts its recipe on the route or takes it off; the last one of a span stays. Several ticked craft an equal part of the span each, and the line above the list and the later spans count with it. Your choice is kept until your skill is past the span; Reset choices in the Filters ticks the best ones again." },
+    { id = "levelup.tickOnly", section = "rows", where = "The box of a Level up row", keys = "Ctrl+LMB", hint = "only this recipe", tabs = { "levelup" },
+        text = "Ticks only this recipe of its span." },
     -- the row tooltip's sections (FRV-546)
     { id = "row.hover", section = "rows", where = "A row", keys = "Hover",
         text = "Shows its tooltip: how its numbers were worked out. Settings > Tooltips chooses what each tab's row tooltip shows." },

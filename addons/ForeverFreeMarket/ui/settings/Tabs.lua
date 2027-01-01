@@ -368,6 +368,10 @@ function BUILD.Learn(tab)
         tip = "Counts every product at what a vendor pays, none on the AH (default off). " .. FM.FILTER_OWN,
         answer = { Get = FM.LevelUpVendorOnly, Set = FM.SetLevelUpVendorOnly } })
     Text(g, "The same choices as on Learn's Level up list.", "GameFontDisableSmall")
+    BoxRow(g, { key = "levelUpMin", label = "Min. crafts per item", part = "market" })
+    BoxRow(g, { key = "levelUpUsual", label = "Usual crafts per item", part = "market" })
+    BoxRow(g, { key = "levelUpUsualLow", label = "... under skill 75", indent = 1, part = "market" })
+    BoxRow(g, { key = "levelUpOptions", label = "Options per skill span", part = "market" })
     EndGroup(g)
 end
 
