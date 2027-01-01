@@ -287,6 +287,15 @@ local DATE_CHOICES = { { value = "auto", text = "Automatic" }, { value = "mdy", 
     { value = "dmy", text = "DD.MM.YYYY" }, { value = "ymd", text = "YYYY-MM-DD" } }
 local DATE_TIP = "How Forever Free Market writes a date in its windows, tooltips and chat lines. Automatic (default): the game's own order, month first, or day first on a British English client. Times and month names stay."
 
+-- The color of the item tooltip's Disenchant line (FRV-1299; the numbers are LOSS of trade/Disenchant.lua)
+local DISENCHANT_CHOICES = { { value = "optimized", text = "Optimized" }, { value = "profit", text = "Maximize profit" },
+    { value = "leveling", text = "Maximize leveling" } }
+local DISENCHANT_TIP = "The color of the Disenchant line. Green: it brings as much as selling the piece, or more. White: a little less, about even. Red: less than that. Selling is the AH after its cut, or a vendor when that is more; for a soulbound piece always a vendor. White is a loss of up to the higher of:"
+    .. "\nOptimized (default): 3s, or 10% of the first gold and 5% of the rest; from Enchanting 60 as Maximize profit"
+    .. "\nMaximize profit: 1s, or 5%"
+    .. "\nMaximize leveling: 10s, or 20% of the first gold and 10% of the rest"
+    .. "\nDisenchanting gives skill points only up to 60. The value is an estimate (~): Classic's chances at what the materials sell for."
+
 -- The sniper's max units (FRV-506): the requirement's tooltip, "After adding an item without a plan to the sniper" with
 -- its choices (the third greyed while the requirement is on, with why) and the footnote under it
 local REQUIRE_UNITS_TIP = "On (the default): an item without max units is not searched or bought, its row says \"set max units\". So no item spends the whole budget by mistake. Off: an item without them buys whatever the budget allows."
@@ -361,6 +370,7 @@ SP.PRIORITY_TIPS, SP.PRIORITY_CHOICES_TIP, SP.PRIORITY_NOTE = PRIORITY_TIPS, PRI
 SP.RESET_PLACES_TIP, SP.SELL_LENGTH_CHOICES = RESET_PLACES_TIP, SELL_LENGTH_CHOICES
 SP.SELL_LENGTH_TIP, SP.SELL_BID_TIP, SP.SELL_CHECK_TIP, SP.AH_OPEN_CHOICES = SELL_LENGTH_TIP, SELL_BID_TIP, SELL_CHECK_TIP, AH_OPEN_CHOICES
 SP.AH_RIGHT_CHOICES, SP.AHRightTip = AH_RIGHT_CHOICES, AHRightTip
+SP.DISENCHANT_CHOICES, SP.DISENCHANT_TIP = DISENCHANT_CHOICES, DISENCHANT_TIP
 SP.AHOpenBlocked, SP.AHOpenTip, SP.DATE_CHOICES, SP.DATE_TIP = AHOpenBlocked, AHOpenTip, DATE_CHOICES, DATE_TIP
 SP.REQUIRE_UNITS_TIP, SP.NO_PLAN_CHOICES, SP.NO_PLAN_TIP = REQUIRE_UNITS_TIP, NO_PLAN_CHOICES, NO_PLAN_TIP
 SP.NO_PLAN_LOCKED, SP.NO_PLAN_KEPT, SP.NoPlanKept = NO_PLAN_LOCKED, NO_PLAN_KEPT, NoPlanKept

@@ -644,7 +644,7 @@ H.test("sell tab: what disenchanting beats is filled in, says so and is posted a
     local row = RowsByKey(FM)[tostring(SWORD)]
     H.same({ row.listAt, row.youGet, row.profit, row.why }, { 546199, 518889, 81089, "disenchant" }, "54g 61s 99c, 51g 88s 89c, 8g 10s 89c")
     H.eq(FM.SELL_COLUMNS[6].text(row):find("|cFF33FF66", 1, true), 1, "Profit in green")
-    H.same(State(FM), { "post", "Post", "Disenchanting gives ~57g 0s 0c (an estimate), this price 51g 88s 89c after the cut.", ORANGE }, "the bar")
+    H.same(State(FM), { "post", "Post", "Disenchanting gives ~57g 0s 0c, this price 51g 88s 89c after the cut.", ORANGE }, "the bar")
     H.eq(FM.sellState.form.price, 546199, "the boxes")
     local tip = {}
     FM.SellTooltipLines({ AddDoubleLine = function() end, AddLine = function(_, l) tip[#tip + 1] = Plain(l) end }, row)

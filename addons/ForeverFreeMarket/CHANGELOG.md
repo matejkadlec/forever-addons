@@ -1,5 +1,13 @@
 # Changelog: Forever Free Market
 
+## 1.281.0
+
+- **Item tooltips show where the Disenchant value comes from:** "Disenchant: ~4s 36c" with a line under it for each material: its chance, how many, and what one brings when you sell it. "Show what it can give" in Settings > Tooltips hides these lines until you hold Shift
+- **Its color says whether it is worth it:** green when it brings as much as selling the piece (on the Auction House after the cut, or to a vendor; a soulbound piece only to a vendor), white when it is about even, red when it is not worth it
+- **You choose what "about even" means:** Settings > Tooltips > Disenchanting. Optimized (the default) accepts a small loss while disenchanting still gives skill points, up to 60; Maximize profit accepts less, Maximize leveling more
+- **No Disenchant line on a character without Enchanting:** it showed on all your characters as soon as one of them was an enchanter. "Show disenchant value" still shows it on every character
+- A material without a price no longer hides the whole value: the line says "at least" and counts the others
+
 ## 1.280.0
 
 - **The sniper gets vendor items too:** what a pick or a craft needs from a vendor goes to the sniper with the rest, at most 1s above the vendor's price, so a thread somebody lists on the Auction House saves you the walk. What it buys counts for the vendor step, and what you buy at the vendor it buys that many fewer. Settings > Sniper > Vendor items sets how much above the vendor's price it may go (a %, an amount or both), or switches it off
