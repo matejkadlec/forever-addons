@@ -1,5 +1,9 @@
 # Changelog: Forever Free Market
 
+## 1.275.0
+
+- **Learn, a new filter "Exclude BoP"**, on by default: a recipe whose pattern only drops and binds when picked up (Wild Leather Armor Kit) is left out, since gold cannot buy it. Recipes a trainer, a vendor or the Auction House sells and those a quest gives always show. The line at the bottom says how many it hides; untick it in Learn's Filters to see them again
+
 ## 1.274.8
 
 - **Profit, Expected:** while two auctions of the same item were out, a past day could be a little wrong until both were settled

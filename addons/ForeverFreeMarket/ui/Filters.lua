@@ -96,6 +96,9 @@ local OPTIONS = {
         tip = "Also recipes you can learn only with a reputation you do not have yet (Might of the Timbermaw: Honored with Timbermaw Hold); their requirement is red. Unchecked (default): they are left out. A recipe you can learn another way shows either way." },
     { key = "learnOverRep", label = "Over reputation level",
         tip = "Also recipes you can learn only with a reputation you do not have yet; their requirement is red. Where the AH sells turn-ins that buy the standing, Cost and Pays back count them (default on)." },
+    -- FRV-1282: under Over reputation level
+    { key = "learnNoBop", label = "Exclude BoP",
+        tip = "Leaves out recipes whose pattern only drops and binds when picked up: you have to loot it yourself, in a dungeon or a raid. Recipes a trainer, a vendor or the AH sells and those a quest gives always show (default on)." },
     -- FRV-362: recipes that need a crafting station (Sewing Machine, Tanning Rack, Iron Oven, ...) you do not have
     { key = "stations", label = "Include not learned crafting stations", craftOnly = true,
         tip = "Also recipes that need a crafting station you do not have (a Sewing Machine, an Iron Oven). On Picks the plan may then also learn and craft the station, when that pays back within 3 days. Unchecked (default): they are left out." },

@@ -26,6 +26,8 @@ FM.FILTER_DEFAULTS = {
     overRep = false,      -- Over reputation level (Picks, Craft; FRV-325): also recipes whose every way to learn them
                           -- asks for a standing you do not have; unchecked by default
     learnOverRep = true,  -- Over reputation level (Learn, FRV-325): the same, checked by default
+    learnNoBop = true,    -- Exclude BoP (Learn, FRV-1282): no recipe whose pattern only drops and binds when picked up
+                          -- (trade/sources/Reputation.lua FM.BopDrop); checked by default
     stations = false,     -- Include not learned crafting stations (Picks, Craft; FRV-362): also recipes that need a
                           -- station you do not have (trade/sources/CraftStations.lua FM.StationsPass); unchecked by default
     stationOverSkill = false, -- its Over skill level: also a station that asks for more skill than yours...
@@ -69,6 +71,7 @@ FM.FILTER_TABS = {
     learn = { picks = true, latest = true },
     overLevel = ALL_TABS, overLevelCap = ALL_TABS, overSkill = ALL_TABS, overSkillCap = ALL_TABS,
     overRep = { picks = true, latest = true }, learnOverRep = { learn = true }, -- FRV-325: Learn's own default
+    learnNoBop = { learn = true }, -- FRV-1282
     stations = { picks = true, latest = true }, stationOverSkill = { picks = true, latest = true }, -- FRV-362
     stationOverSkillCap = { picks = true, latest = true },
     noCraft = { picks = true }, noVendor = { picks = true, flips = true }, noFlip = { picks = true, flips = true },

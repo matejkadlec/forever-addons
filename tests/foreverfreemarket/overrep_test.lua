@@ -334,4 +334,7 @@ H.test("over reputation level: the dialog's option under Over skill level, greye
     H.eq(Row("learnOverRep").label:GetText(), "Over reputation level", "Learn: the same words")
     H.eq(Row("overRep").label:IsShown(), false, "Learn: not Picks' and Craft's")
     H.eq(Row("learnOverRep").check:GetChecked(), true, "Learn: checked")
+    -- FRV-1282
+    H.eq(After(keys, "learnOverRep"), "learnNoBop", "Learn: Exclude BoP under it")
+    H.same({ Row("learnNoBop").label:GetText(), Row("learnNoBop").check:GetChecked() }, { "Exclude BoP", true }, "checked too")
 end)

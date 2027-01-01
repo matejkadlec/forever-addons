@@ -707,5 +707,21 @@ function FM.RepLocked(craft)
     return lowest
 end
 
+-- "Exclude BoP" (Learn, FRV-1282): a recipe still to learn whose pattern only drops (craft.drop: no trainer, no vendor,
+-- none on the AH) while every pattern item that teaches it binds when picked up (FM.PATTERN_BOP, trade/PatternData.lua).
+-- Not one a quest gives (anybody can do it), nor one whose pattern's binding is not known
+function FM.BopDrop(craft)
+    if type(craft) ~= "table" or craft.learned ~= false or not craft.drop then return false end
+    local bop = FM.PATTERN_BOP or {}
+    for _, route in ipairs(craft.learnAll or craft.learn or {}) do
+        if route.kind ~= "drop" or not (route.patterns and route.patterns[1]) then return false end
+        if route.sources and route.sources.quest then return false end
+        for _, id in ipairs(route.patterns) do
+            if not bop[id] then return false end
+        end
+    end
+    return true
+end
+
 -- Handed on to the files after this one
 TS.RepOfLines, TS.DataRep, TS.UnitsHeld = RepOfLines, DataRep, UnitsHeld
