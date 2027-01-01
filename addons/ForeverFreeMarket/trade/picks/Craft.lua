@@ -165,7 +165,7 @@ local function SellAtLeastNote(list, key, n, heldUnit, known, listAt, char)
         least, count, gold = heldUnit / (1 - AH_CUT), n, n
     end
     if not least or listAt >= least then return end
-    local what = kind == "vendor" and "what a vendor pays" or kind == "disenchant" and "what disenchanting gives, an estimate" or gold >= count and "what they cost you"
+    local what = kind == "vendor" and "what a vendor pays" or kind == "disenchant" and "disenchanting gives ~" .. M(info.disenchant) or gold >= count and "what they cost you"
         or string_format("what the %s of them that cost gold cost you", Count(gold))
     local earn = listAt * (1 - AH_CUT) - heldUnit
     list[#list + 1] = { "n", string_format("List at %s is under %s, the Sell at least of your %s%s "

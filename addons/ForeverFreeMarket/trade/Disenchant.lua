@@ -16,6 +16,7 @@ local tonumber = tonumber
 local tostring = tostring
 local math_floor = math.floor
 local math_max = math.max
+local math_min = math.min
 local string_format = string.format
 local table_concat = table.concat
 local table_sort = table.sort
@@ -25,6 +26,8 @@ local AH_CUT = 0.05
 local LOOK_AGAIN = 30  -- seconds until your characters' professions are looked at again
 local WHITE = { 1, 1, 1 }
 local GREEN = { 0.25, 1, 0.25 }
+local RED = { 1, 0.2, 0.2 }
+local GREY = { 0.5, 0.5, 0.5 }
 
 ---------------------------------------------------------------- who can disenchant
 
@@ -46,17 +49,17 @@ local function SavedSkill(who)
 end
 
 -- Your enchanters: the logged-in character and, while "Count my other characters" is on, those of this realm and
--- faction, by key
+-- faction: { any, skills = { [key] = its Enchanting skill } }
 local enchanters, readAt, readFor
 local function Enchanters()
     local now, others = GetTime and GetTime() or 0, FM.OtherCharsOn()
     if enchanters and readFor == others and now - readAt < LOOK_AGAIN and now >= readAt then return enchanters end
-    enchanters, readAt, readFor = { any = false }, now, others
+    enchanters, readAt, readFor = { any = false, skills = {} }, now, others
     for _, c in ipairs(FM.CraftCharacters()) do
         local skill = c.current and FM.GatherSkill(ENCHANTING) or c.who and SavedSkill(c.who) or 0
         if skill > 0 then
             enchanters.any = true
-            enchanters[c.key] = true
+            enchanters.skills[c.key] = skill
         end
     end
     return enchanters
@@ -65,7 +68,7 @@ end
 -- Whether one of your characters is an enchanter; char: whether that one is
 function FM.HasEnchanter(char)
     local list = Enchanters()
-    if char then return list[char] == true end
+    if char then return list.skills[char] ~= nil end
     return list.any
 end
 
@@ -199,44 +202,96 @@ local function MaterialName(key)
     return name
 end
 
--- "Lesser Magic Essence 1-2 (75%), Strange Dust 1-2 (20%)", the likeliest first
-local function MaterialsText(band)
-    local drops, list = {}, {}
-    for i = 3, #band do drops[#drops + 1] = band[i] end
-    table_sort(drops, function(a, b)
-        if a[2] ~= b[2] then return a[2] > b[2] end
-        return a[1] < b[1]
-    end)
-    for i, d in ipairs(drops) do
-        list[i] = string_format("%s %s (%s%%)", MaterialName(tostring(d[1])),
-            d[3] == d[4] and tostring(d[3]) or d[3] .. "-" .. d[4], tostring(d[2] * 100))
-    end
-    return table_concat(list, ", ")
+-- How much less than selling the piece disenchanting may bring and still be "about even", by the setting Disenchanting
+-- (disenchantMode, FRV-1299): the higher of an amount in copper and a share, which counts in two parts like a tax, one rate for
+-- the first gold of what selling brings and one for the rest. So the allowed loss never shrinks as the price grows
+local FIRST_GOLD = 10000
+local LOSS = { -- { copper, share of the first gold, share of what is above it }
+    optimized = { 300, 0.10, 0.05 },
+    profit = { 100, 0.05, 0.05 },
+    leveling = { 1000, 0.20, 0.10 },
+}
+-- From this skill on Disenchant gives no more points (the client's skill bands of spell 13262), so Optimized has nothing left
+-- to pay for and counts as Maximize profit
+local NO_MORE_POINTS = 60
+
+-- The copper disenchanting may bring less than sell; skill: the Enchanting of who would do it (nil: not known)
+function FM.DisenchantLoss(sell, mode, skill)
+    local rule = LOSS[mode] or LOSS.optimized
+    if rule == LOSS.optimized and (skill or 0) >= NO_MORE_POINTS then rule = LOSS.profit end
+    return math_max(rule[1], rule[2] * math_min(sell, FIRST_GOLD) + rule[3] * math_max(0, sell - FIRST_GOLD))
 end
 
--- The "Disenchant" line of an item: { text, color, note = its materials (while Shift is held) }. Shown while one of your
--- characters is an enchanter, or always with "Show disenchant value". Green when it is more than what else you get for the
--- piece: from a vendor, and unless it is bound (soulbound: this one is, by its tooltip) also on the AH after the cut. A
--- bound piece only its holder can disenchant: a character who cannot is told so, never in green. false: no line; nil: not
--- known yet, the client has not loaded the item
-function FM.DisenchantLine(key, shift, soulbound, PriceOf)
-    if not (FM.GetSettings().disenchantTooltip or FM.HasEnchanter()) then return false end
-    local value, band, missing = FM.DisenchantValue(key)
+-- Whether disenchanting for value beats selling for sell: "worth" (as much or more), "even" (less, by no more than the
+-- setting allows) or "loss". Only a loss has a tolerance: the skill point can excuse one, it never makes a gain smaller
+function FM.DisenchantVerdict(value, sell, mode, skill)
+    if value >= sell - 1e-6 then return "worth" end
+    return value >= sell - FM.DisenchantLoss(sell, mode, skill) - 1e-6 and "even" or "loss"
+end
+local VERDICT_COLOR = { worth = GREEN, even = WHITE, loss = RED }
+
+-- The Enchanting skill of who would do it: the logged-in character when it is an enchanter, else the enchanter of yours
+-- with the lowest one; nil without any
+local function DoerSkill()
+    local skills = Enchanters().skills
+    local skill = skills[FM.PlayerName()]
+    if skill then return skill end
+    for _, other in pairs(skills) do
+        if not skill or other < skill then skill = other end
+    end
+    return skill
+end
+
+-- What a band can give, the likeliest first: { id, chance, least, most, unit = what one brings, nil without a price }
+local function Drops(band)
+    local drops = {}
+    for i = 3, #band do
+        local d = band[i]
+        drops[#drops + 1] = { id = d[1], chance = d[2], least = d[3], most = d[4], unit = Unit(d[1]) }
+    end
+    table_sort(drops, function(a, b)
+        if a.chance ~= b.chance then return a.chance > b.chance end
+        return a.id < b.id
+    end)
+    return drops
+end
+
+-- The "Disenchant" line of an item (FRV-550, FRV-1299): { text, color, drops = a text per material it can give (only with
+-- details), unnamed = the client has not loaded a material's name yet: ask again }. Shown while the logged-in character is an
+-- enchanter (FRV-1325), or always with "Show disenchant value". Its color says whether it is worth it against selling the
+-- piece: on the AH after the cut, or to a vendor when that is more or it has no AH price; a bound one (soulbound: this one is,
+-- by its tooltip) only to a vendor. A bound piece only its holder can disenchant: a character who cannot is told so, in red.
+-- false: no line; nil: not known yet, the client has not loaded the item
+function FM.DisenchantLine(key, details, soulbound, PriceOf)
+    local settings, able = FM.GetSettings(), FM.HasEnchanter(FM.PlayerName())
+    if not (settings.disenchantTooltip or able) then return false end
+    local band = Band(key)
     if not band then return band end
-    local line = { color = WHITE, note = shift and MaterialsText(band) or nil }
-    if not value then
-        line.text = "no price for " .. MaterialName(missing)
-        return line
+    local drops = Drops(band)
+    local known, missing = 0, 0
+    for _, d in ipairs(drops) do
+        if d.unit then known = known + d.chance * (d.least + d.most) / 2 * d.unit else missing = missing + 1 end
     end
+    local line = { text = missing == #drops and "no price" or (missing > 0 and "at least ~" or "~") .. FM.FormatMoney(known) }
     local bound = soulbound or BindsOnPickup(key)
-    local money = "about " .. FM.FormatMoney(math_floor(value + 0.5))
-    if bound and not FM.HasEnchanter(FM.PlayerName()) then
-        line.text = money .. " (estimate, this character cannot)"
-        return line
+    if bound and not able then
+        line.text, line.color = line.text .. " (this character cannot)", RED
+    else
+        local sell = FM.VendorPays(key) or 0
+        if not bound then sell = math_max(sell, ((PriceOf or FM.FreshUnitPrice)(key) or 0) * (1 - AH_CUT)) end
+        local verdict = FM.DisenchantVerdict(known, sell, settings.disenchantMode, DoerSkill())
+        -- with a material's price missing the rest is not known: only what is worth it already has a color
+        line.color = missing > 0 and (verdict ~= "worth" or missing == #drops) and GREY or VERDICT_COLOR[verdict]
     end
-    line.text = money .. " (estimate)"
-    local other = FM.VendorPays(key) or 0
-    if not bound then other = math_max(other, ((PriceOf or FM.FreshUnitPrice)(key) or 0) * (1 - AH_CUT)) end
-    if value > other then line.color = GREEN end
+    if not details then return line end
+    line.drops = {}
+    for i, d in ipairs(drops) do
+        local id = tostring(d.id)
+        local name = MaterialName(id)
+        if name == "item:" .. id then line.unnamed = true end
+        line.drops[i] = string_format("%s%% %s %s (%s)", tostring(d.chance * 100), name,
+            d.least == d.most and tostring(d.least) or d.least .. "-" .. d.most,
+            d.unit and FM.FormatMoney(d.unit) .. " each" or "no price")
+    end
     return line
 end

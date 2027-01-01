@@ -6,9 +6,12 @@
 --   * a piece the client flags as not to be disenchanted (the enchanters' own wands) has no line, no value and no floor
 --   * an enchanter: the logged-in character by its own skill, others of the realm by the skill ForeverArtisan last saw
 --     (its record of the character first; recipes alone prove nothing), those only with "Count my other characters"
---   * the tooltip's line: with an enchanter or "Show disenchant value"; green above what a vendor pays and, unless the
---     piece is bound, what the AH leaves; a missing price is named; Shift adds the materials, the likeliest first; a
---     bound piece in the bags of a character who is no enchanter says so and is never green
+--   * the tooltip's line (FRV-1299, FRV-1325): on a character with Enchanting, or with "Show disenchant value" on every one.
+--     Green when it brings as much as selling the piece (the AH after the cut, or a vendor when that is more; a bound one only
+--     a vendor), white when it brings less by no more than the setting allows, else red. A line per material, the likeliest
+--     first; with a price missing the rest is "at least", green or grey; a bound piece on a character who cannot says so in red
+--   * the allowed loss: the higher of an amount and a share in two parts, which never shrinks as the price grows; Optimized
+--     counts as Maximize profit from Enchanting 60 on
 --   * "Sell at least" and an unsold craft of Level up count the higher of vendor and disenchanting with an enchanter,
 --     and name it; without one every number is as before, also with the setting on. Vendor only: a vendor alone
 --   * an item the client has not loaded yet: no line, asked for once, and news for the rows when it comes
@@ -19,7 +22,8 @@ local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "core/ItemA
     "trade/sources/Patterns.lua", "trade/sources/Items.lua", "trade/DisenchantData.lua", "trade/SkillUp.lua", "trade/Leveling.lua", "trade/LevelSpans.lua",
     "trade/Listings.lua", "trade/Crafts.lua", "trade/Cost.lua", "trade/Disenchant.lua", "trade/Pool.lua", "ui/Tooltip.lua" }
 local NOW = 1800000000
-local DUST, ESSENCE, SHARD = "10940", "10938", "10978"
+local DUST, ESSENCE, SHARD, GREATER = "10940", "10938", "10978", "10939"
+local WHITE, GREEN, RED, GREY = { 1, 1, 1 }, { 0.25, 1, 0.25 }, { 1, 0.2, 0.2 }, { 0.5, 0.5, 0.5 }
 
 -- item ID -> { name, quality, item level, class, vendor price, bind type }
 local ITEMS = {
@@ -31,6 +35,11 @@ local ITEMS = {
     [2006] = { "White Shirt", 1, 15, 4, 100, 0 },
     [2007] = { "Low Epic", 4, 39, 2, 100, 2 },             -- under the first epic band
     [2008] = { "Green Potion", 2, 15, 0, 100, 0 },
+    [2009] = { "Quest Bracers", 2, 18, 4, 213, 1 },        -- his three rewards: green armor of item level 16 to 20
+    [2010] = { "Quest Gloves", 2, 16, 4, 275, 1 },
+    [2011] = { "Quest Belt", 2, 20, 4, 337, 1 },
+    [2012] = { "Level 18 Axe", 2, 18, 2, 100, 2 },         -- a green weapon of that level
+    [2013] = { "Level 58 Ring", 3, 58, 4, 100, 2 },
     [11287] = { "Lesser Magic Wand", 2, 15, 2, 110, 2 },   -- green, in a band, but flagged by the client
 }
 
@@ -38,7 +47,9 @@ local ITEMS = {
 local function Session(o)
     o = o or {}
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
-    local state = { ah = { [DUST] = 101, [ESSENCE] = 201, [SHARD] = 1001 }, usual = {}, vendor = {}, unloaded = o.unloaded or {}, asked = 0 }
+    local state = { ah = { [DUST] = 101, [ESSENCE] = 201, [SHARD] = 1001 }, usual = {}, vendor = {}, unloaded = o.unloaded or {}, asked = 0,
+        names = { [DUST] = "Strange Dust", [ESSENCE] = "Lesser Magic Essence", [GREATER] = "Greater Magic Essence",
+            [SHARD] = "Small Glimmering Shard", ["14344"] = "Large Brilliant Shard", ["20725"] = "Nexus Crystal", ["11177"] = "Small Radiant Shard" } }
     env.clock = NOW
     env.UnitName = function() return "Ada" end
     env.UnitNameUnmodified = function() return "Ada" end
@@ -58,7 +69,7 @@ local function Session(o)
             return i[1], "", i[2], i[3], 1, "", "", 1, "", 0, i[5], i[4], 0, i[6]
         end
     end
-    env.C_Item.GetItemNameByID = function(id) return ({ [DUST] = "Strange Dust", [ESSENCE] = "Lesser Magic Essence" })[tostring(id)] end
+    env.C_Item.GetItemNameByID = function(id) return state.names[tostring(id)] end
     FM.InitializeSavedData()
     for k, v in pairs(o.settings or {}) do FM.GetSettings()[k] = v end
     FM.FreshUnitPrice = function(key) return state.ah[key] end
@@ -138,30 +149,182 @@ H.test("disenchant: who is an enchanter", function()
     H.same({ Other({ trades = { enchanting = 5 } }, nil, false) }, { false, false, false }, "not counted: other characters are off")
 end)
 
-H.test("disenchant line: when it shows, its color and its words", function()
-    local FM, _, state = Session()
-    H.eq(Line(FM, "2002"), false, "no enchanter, the setting off")
-    FM = Session({ settings = { disenchantTooltip = true } })
-    H.eq(Line(FM, "2002").text, "about 1s 71c (estimate)", "the setting on")
-    H.eq(Line(FM, "2006"), false, "a white shirt: none")
-    FM, _, state = Session({ skill = 5 })
-    local line = Line(FM, "2002")
-    H.same({ line.text, line.color[1], line.note }, { "about 1s 71c (estimate)", 0.25, nil }, "above the vendor's 1s, none on the AH: green")
-    state.ah["2002"] = 200
-    H.eq(Line(FM, "2002").color[1], 1, "the AH leaves 1s 90c: white")
-    H.eq(Line(FM, "2002", false, true).color[1], 0.25, "soulbound: only the vendor counts")
-    H.eq(Line(FM, "2001").color[1], 1, "a quest reward a vendor pays 5s 32c for")
-    H.eq(Line(FM, "2003", true).note, "Lesser Magic Essence 1-2 (80%), Strange Dust 1-2 (20%)", "Shift: the materials")
-    state.ah[ESSENCE] = nil
+-- A session with another character of yours, "Bea", whose Enchanting ForeverArtisan last saw
+local function WithBea(o, skill)
+    local FM, env, state = Session(o)
+    FM.OtherCharsOn = function() return true end
+    FM.R().charInfo.Bea = { guid = "Player-1-0000000B", full = "Bea", seen = NOW }
+    env.ForeverArtisanSettings = { account = { chars = { ["Bea--0000000B"] = { trades = { enchanting = skill } } } } }
+    return FM, env, state
+end
+
+H.test("disenchant line: only on a character with Enchanting, or with the setting on every one (FRV-1325)", function()
+    H.eq(Line(Session(), "2002"), false, "no enchanter, the setting off")
+    local hunter = WithBea(nil, 5)
+    H.same({ hunter.HasEnchanter(), Line(hunter, "2002") }, { true, false }, "another character's Enchanting shows nothing here")
+    Near(hunter.DisenchantFor("2002"), 171, "but counts for the rules as before")
+    H.eq(Line(Session({ skill = 5 }), "2002").text, "~1s 71c", "the enchanter itself")
+    H.eq(Line(WithBea({ settings = { disenchantTooltip = true } }, 5), "2002").text, "~1s 71c", "the setting on")
+    H.eq(Line(Session({ settings = { disenchantTooltip = true } }), "2002").text, "~1s 71c", "also without any enchanter")
+    H.eq(Line(Session({ settings = { disenchantTooltip = true } }), "2006"), false, "a white shirt: none")
+    -- learned and dropped while you play
+    local o, now = {}, 1000
+    local FM, env = Session(o)
+    env.GetTime = function() return now end
+    H.eq(Line(FM, "2002"), false, "before")
+    o.skill, now = 1, now + 31
+    H.eq(Line(FM, "2002").text, "~1s 71c", "learned")
+    o.skill, now = nil, now + 31
+    H.eq(Line(FM, "2002"), false, "dropped")
+end)
+
+H.test("disenchant line: the mock-ups of FRV-1299, and the lines add up to the first", function()
+    local function Mock(mode)
+        local FM, _, state = Session({ skill = 40, settings = { disenchantMode = mode } })
+        state.ah = {}
+        state.vendor[DUST], state.vendor[GREATER], state.vendor[SHARD] = 134.8, 536, 456 -- (a vendor's price: no cut)
+        return FM
+    end
+    for _, mode in ipairs({ "optimized", "profit", "leveling" }) do
+        for _, key in ipairs({ "2009", "2010", "2011" }) do
+            local line = Line(Mock(mode), key)
+            H.same({ line.text, line.color }, { "~4s 36c", GREEN }, mode .. ", a reward a vendor pays 2s 13c to 3s 37c for")
+        end
+    end
+    local function Texts(line)
+        local out = {}
+        for i, text in ipairs(line.drops or {}) do out[i] = Plain(text) end
+        return out
+    end
+    H.same(Texts(Line(Mock(), "2009", true)), { "75% Strange Dust 2-3 (1s 35c each)", "20% Greater Magic Essence 1-2 (5s 36c each)",
+        "5% Small Glimmering Shard 1 (4s 56c each)" }, "its materials")
+    local axe = Line(Mock(), "2012", true)
+    H.same({ axe.text, Texts(axe) }, { "~6s 93c", { "75% Greater Magic Essence 1-2 (5s 36c each)", "20% Strange Dust 2-3 (1s 35c each)",
+        "5% Small Glimmering Shard 1 (4s 56c each)" } }, "a weapon")
+    H.eq(Line(Mock(), "2009").drops, nil, "none without details")
+    -- blue and epic
+    local FM, _, state = Session({ skill = 5 })
+    H.same(Texts(Line(FM, "2004", true)), { "100% Small Glimmering Shard 1 (9s 50c each)" }, "a blue one")
+    state.ah["11177"], state.ah["14344"], state.ah["20725"] = 2001, 3001, 100001
     state.Moved()
-    H.eq(Line(FM, "2002").text, "no price for Lesser Magic Essence", "a material without a price")
+    H.same(Texts(Line(FM, "2005", true)), { "100% Small Radiant Shard 2-4 (19s 0c each)" }, "an epic")
+    H.same(Texts(Line(FM, "2013", true)), { "99.5% Large Brilliant Shard 1 (28s 50c each)", "0.5% Nexus Crystal 1 (9g 50s 0c each)" },
+        "a chance under 1%")
+    -- at random prices: chance x average count x the price shown
+    math.randomseed(7)
+    for _ = 1, 200 do
+        for _, id in ipairs({ DUST, ESSENCE, GREATER, SHARD }) do state.ah[id] = math.random(2, 90000) end
+        state.Moved()
+        for _, key in ipairs({ "2002", "2003", "2004", "2009", "2012" }) do
+            local line = Line(FM, key, true)
+            local function Copper(text)
+                return (tonumber(text:match("(%d+)g")) or 0) * 10000 + (tonumber(text:match("(%d+)s")) or 0) * 100 + tonumber(text:match("(%d+)c"))
+            end
+            local sum = 0
+            for _, text in ipairs(Texts(line)) do
+                local chance, least, most, price = text:match("^([%d%.]+)%% %D+ (%d+)%-?(%d*) %((.-) each%)$")
+                sum = sum + chance / 100 * (least + (most ~= "" and most or least)) / 2 * Copper(price)
+            end
+            H.eq(math.abs(sum - Copper(line.text)) <= #line.drops + 1e-6, true, key .. ": " .. sum .. " for " .. line.text)
+        end
+    end
+end)
+
+H.test("disenchant: how much less than selling still counts as even (FRV-1299)", function()
+    local FM = Session()
+    local S, G = 100, 10000
+    -- selling brings -> white down to: Optimized under 60, Maximize profit (and Optimized from 60), Maximize leveling
+    for _, row in ipairs({
+        { 4 * S, 1 * S, 3 * S, 0 },
+        { 20 * S, 17 * S, 19 * S, 10 * S },
+        { 1 * G, 90 * S, 95 * S, 80 * S },
+        { 5 * G, 4 * G + 70 * S, 4 * G + 75 * S, 4 * G + 40 * S },
+        { 10 * G, 9 * G + 45 * S, 9 * G + 50 * S, 8 * G + 90 * S },
+        { 12 * G + 50 * S, 11 * G + 82 * S + 50, 11 * G + 87 * S + 50, 11 * G + 15 * S },
+    }) do
+        local sell = row[1]
+        for _, c in ipairs({ { row[2], "optimized", 59 }, { row[2], "optimized", nil }, { row[2], "nonsense", 1 }, { row[3], "profit", 1 },
+            { row[3], "optimized", 60 }, { row[4], "leveling", 1 }, { row[4], "leveling", 300 } }) do
+            local least, mode, skill = c[1], c[2], c[3]
+            local what = sell .. " " .. mode .. " " .. tostring(skill)
+            H.eq(FM.DisenchantVerdict(least, sell, mode, skill), "even", what .. ": white at " .. least)
+            if least > 0 then H.eq(FM.DisenchantVerdict(least - 1, sell, mode, skill), "loss", what .. ": red 1c under it") end
+            H.eq(FM.DisenchantVerdict(sell - 1, sell, mode, skill), "even", what .. ": white 1c under selling")
+            H.eq(FM.DisenchantVerdict(sell, sell, mode, skill), "worth", what .. ": green at selling")
+        end
+    end
+    for _, skill in ipairs({ 59, 60 }) do
+        H.eq(FM.DisenchantVerdict(9 * G, 10 * G, "optimized", skill), "loss", "9g for 10g")
+        H.eq(FM.DisenchantVerdict(12 * G, 12 * G + 50 * S, "optimized", skill), "even", "12g for 12g 50s")
+    end
+    for _, mode in ipairs({ "optimized", "profit", "leveling" }) do
+        local last = 0
+        for sell = 0, 30000 do
+            local loss = FM.DisenchantLoss(sell, mode, 1)
+            if loss < last then H.eq(loss, last, mode .. ": the allowed loss shrinks at " .. sell) end
+            last = loss
+        end
+    end
+end)
+
+H.test("disenchant line: its color, against the AH, a vendor and by whose skill", function()
+    local FM, _, state = Session({ skill = 5 })
+    H.same(Line(FM, "2002").color, GREEN, "above the vendor's 1s, none on the AH")
+    state.ah["2002"] = 200
+    H.same(Line(FM, "2002").color, WHITE, "the AH leaves 1s 90c")
+    H.same(Line(FM, "2002", false, true).color, GREEN, "soulbound: only the vendor counts")
+    state.ah["2002"] = 10000
+    H.same(Line(FM, "2002").color, RED, "the AH leaves 95s")
+    state.ah["2001"] = 10000
+    state.vendor["2001"] = 171
+    H.same(Line(FM, "2001").color, GREEN, "one that binds on pickup: its AH price counts nothing")
+    state.ah["2002"], state.vendor["2002"] = 150, 400
+    H.same(Line(FM, "2002").color, WHITE, "a vendor pays more than the AH leaves: 2s 29c less")
+    FM.GetSettings().disenchantMode = "profit"
+    H.same(Line(FM, "2002").color, RED, "over 1s for Maximize profit")
+    FM.GetSettings().disenchantMode = "broken"
+    H.same(Line(FM, "2002").color, WHITE, "a wrong saved value: Optimized")
+    -- the skill: the logged-in enchanter's, else the lowest of yours
+    local function Color(ada, bea)
+        local M, _, st = WithBea({ skill = ada, settings = { disenchantTooltip = true } }, bea)
+        st.vendor["2002"] = 400
+        return Line(M, "2002").color
+    end
+    H.same({ Color(59), Color(60) }, { WHITE, RED }, "59 and 60")
+    H.same({ Color(60, 5), Color(5, 60) }, { RED, WHITE }, "the character you play goes first")
+    H.same({ Color(nil, 5), Color(nil, 60) }, { WHITE, RED }, "else the other one")
+    FM = Session({ settings = { disenchantMode = "broken" } })
+    FM.InitializeSavedData()
+    H.eq(FM.GetSettings().disenchantMode, "optimized", "and it is mended at the next login")
+end)
+
+H.test("disenchant line: a material without a price, and one whose name is not loaded", function()
+    local FM, _, state = Session({ skill = 5 })
+    state.ah[ESSENCE] = nil
+    state.vendor["2002"] = 110
+    local line = Line(FM, "2002", true)
+    H.same({ line.text, line.color, Plain(line.drops[2]) }, { "at least ~1s 14c", GREEN, "20% Lesser Magic Essence 1-2 (no price)" }, "worth it already")
+    state.vendor["2002"] = 120
+    H.same(Line(FM, "2002").color, GREY, "the rest is not known")
+    H.eq(FM.DisenchantFor("2002"), nil, "the rules know no value")
+    state.ah[DUST] = nil
+    state.vendor["2002"] = 0
+    state.Moved()
+    line = Line(FM, "2002", true)
+    H.same({ line.text, line.color, line.drops }, { "no price", GREY, { "80% Strange Dust 1-2 (no price)", "20% Lesser Magic Essence 1-2 (no price)" } }, "none at all")
+    state.names[DUST] = nil
+    H.eq(Line(FM, "2002", true).unnamed, true, "asked again")
+    state.names[DUST] = "Strange Dust"
+    line = Line(FM, "2002", true)
+    H.same({ line.unnamed, line.drops[1] }, { nil, "80% Strange Dust 1-2 (no price)" }, "there at the next look")
 end)
 
 H.test("disenchant line: a bound piece in the bags of a character who is no enchanter", function()
-    local FM = Session({ settings = { disenchantTooltip = true } })
-    local line = Line(FM, "2002", false, true)
-    H.same({ line.text, line.color[1] }, { "about 1s 71c (estimate, this character cannot)", 1 }, "never green")
-    H.eq(Line(FM, "2001").text, "about 1s 71c (estimate, this character cannot)", "one that binds on pickup")
+    local FM = WithBea({ settings = { disenchantTooltip = true } }, 5)
+    local line = Line(FM, "2002", true, true)
+    H.same({ line.text, line.color, #line.drops }, { "~1s 71c (this character cannot)", RED, 2 }, "red, with its materials")
+    H.eq(Line(FM, "2001").text, "~1s 71c (this character cannot)", "one that binds on pickup")
+    H.same({ Line(FM, "2002").text, Line(FM, "2002").color }, { "~1s 71c", GREEN }, "one that can be mailed")
 end)
 
 H.test("disenchant: an item the client has not loaded is asked for once and is news when it comes", function()
@@ -172,28 +335,45 @@ H.test("disenchant: an item the client has not loaded is asked for once and is n
     env.FireEvent("GET_ITEM_INFO_RECEIVED", 2002, true)
     H.eq(FM.itemsVersion, before + 1, "the rows are computed again")
     state.unloaded = { [2002] = true }
-    H.eq(Line(FM, "2002").text, "about 1s 71c (estimate)", "kept when the client forgets the item")
+    H.eq(Line(FM, "2002").text, "~1s 71c", "kept when the client forgets the item")
 end)
 
-H.test("disenchant on item tooltips: the line, also on a soulbound piece", function()
-    local function Shown(data, id)
-        local FM, env = Session({ skill = 5 })
+H.test("disenchant on item tooltips: the line and its materials, also on a soulbound piece", function()
+    -- post(data, id) shows a tooltip and returns its lines; o.shift: Shift is held
+    local function Tooltips(o)
+        local FM, env, state = Session(o)
         local out, post = {}, nil
         env.Enum = { TooltipDataType = { Item = 0 } }
         env.TooltipDataProcessor = { AddTooltipPostCall = function(_, fn) post = fn end }
-        local tip = { AddLine = function(_, text) out[#out + 1] = Plain(text) end, AddDoubleLine = function(_, a, b) out[#out + 1] = a .. "|" .. b end }
-        env.GameTooltip = tip
+        env.IsShiftKeyDown = function() return o.shift end
         FM.CostInfo, FM.OtherCharsStock = nil, nil
         FM.R()
         env.geterrorhandler = function() return error end
+        env.GameTooltip = {}
         FM.HookTooltips()
-        data.id = id
-        post(tip, data)
-        return out
+        return function(data, id)
+            out = {}
+            data.id = id
+            env.GameTooltip = { AddLine = function(_, text) out[#out + 1] = Plain(text) end, AddDoubleLine = function(_, a, b) out[#out + 1] = a .. "|" .. b end }
+            post(env.GameTooltip, data)
+            return out
+        end, FM, state
     end
-    H.same(Shown({ lines = { { leftText = "Harvester's Pants" }, { leftText = "Soulbound" } } }, 2001),
-        { " ", "Disenchant: about 1s 71c (estimate)" }, "a soulbound green")
-    H.same(Shown({}, 2006), {}, "nothing on a white one")
+    local DUST_LINE, ESSENCE_LINE = "  80% Strange Dust 1-2 (95c each)", "  20% Lesser Magic Essence 1-2 (1s 90c each)"
+    local Show, FM, state = Tooltips({ skill = 5 })
+    local bound = { lines = { { leftText = "Harvester's Pants" }, { leftText = "Soulbound" } } }
+    H.same(Show(bound, 2001), { " ", "Disenchant: ~1s 71c", DUST_LINE, ESSENCE_LINE }, "a soulbound green, without Shift")
+    H.same(Show({}, 2006), {}, "nothing on a white one")
+    state.names[DUST] = nil
+    FM.ViewChanged()
+    H.eq(Show({}, 2002)[3], "  80% item:10940 1-2 (95c each)", "a name not loaded yet")
+    state.names[DUST] = "Strange Dust"
+    H.eq(Show({}, 2002)[3], DUST_LINE, "there at the next look, not kept for 10 seconds")
+    local o = { skill = 5, settings = { disenchantDrops = false } }
+    Show = Tooltips(o)
+    H.same(Show({}, 2002), { " ", "Disenchant: ~1s 71c" }, "Show what it can give off")
+    o.shift = true
+    H.same(Show({}, 2002), { " ", "Disenchant: ~1s 71c", DUST_LINE, ESSENCE_LINE }, "and Shift held")
 end)
 
 H.test("sell at least: the higher of vendor and disenchanting, only with an enchanter", function()
@@ -214,11 +394,15 @@ H.test("sell at least: the higher of vendor and disenchanting, only with an ench
         end
         return info.floorKind, math.floor(info.floor + 0.5), label
     end
-    H.same({ Floor({ skill = 5 }) }, { "disenchant", 180, "Sell at least (disenchanting gives about 1s 71c)" }, "with an enchanter")
+    H.same({ Floor({ skill = 5 }) }, { "disenchant", 180, "Sell at least (disenchanting gives ~1s 71c)" }, "with an enchanter")
     H.same({ Floor({ skill = 5 }, 300) }, { "vendor", 316, "Sell at least (a vendor pays 3s 0c)" }, "a vendor pays more")
     H.same({ Floor() }, { "vendor", 105, "Sell at least (a vendor pays 1s 0c)" }, "no enchanter: as before")
     H.same({ Floor({ settings = { disenchantTooltip = true } }) }, { "vendor", 105, "Sell at least (a vendor pays 1s 0c)" },
         "nor with the setting on")
+    for _, mode in ipairs({ "profit", "leveling" }) do
+        H.same({ Floor({ skill = 5, settings = { disenchantMode = mode } }) }, { "disenchant", 180, "Sell at least (disenchanting gives ~1s 71c)" },
+            "the color's choice changes no number: " .. mode)
+    end
 end)
 
 H.test("level up: an unsold piece at the higher of vendor and disenchanting; the same plan without an enchanter", function()
@@ -237,6 +421,7 @@ H.test("level up: an unsold piece at the higher of vendor and disenchanting; the
     local back, units, gives = Route({ skill = 5 })
     Near(back, 10 * 171, "10 pieces disenchanted")
     H.same({ units, gives }, { 10, true }, "the stretch says so")
+    H.same({ Route({ skill = 5, settings = { disenchantMode = "leveling" } }) }, { back, units, gives }, "whatever the color's choice")
     H.same({ Route({ skill = 5 }, true) }, { 1000, 10, false }, "Vendor only: the vendor")
     H.same({ Route() }, { 1000, 10, false }, "no enchanter")
     H.same({ Route({ settings = { disenchantTooltip = true } }) }, { 1000, 10, false }, "nor with the setting on")

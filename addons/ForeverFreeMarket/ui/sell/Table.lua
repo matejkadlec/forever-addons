@@ -87,7 +87,7 @@ local function WhyLine(L, why, price, duration)
     elseif why == "vendor" then
         return "A vendor pays more: " .. FM.FormatMoney(L.vendor) .. " per unit after the 5% cut."
     elseif why == "disenchant" then
-        return string_format("Disenchanting gives ~%s (an estimate), this price %s after the cut.", Short(math_floor(L.disenchant + 0.5)),
+        return string_format("Disenchanting gives ~%s, this price %s after the cut.", Short(math_floor(L.disenchant + 0.5)),
             Short(math_floor(price * (1 - SP.CUT) + 0.5)))
     elseif why == "mark" then
         return FM.AnsweredSeen(L.mark):gsub("^o", "O") .. "."
