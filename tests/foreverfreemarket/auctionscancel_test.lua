@@ -49,7 +49,7 @@ local F = require("fixtures")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "core/FitText.lua", "scan/Diff.lua", "scan/AHTraffic.lua", "scan/AHClicks.lua",
     "scan/Ledger.lua", "scan/SearchQueue.lua", "trade/Pool.lua",
-    "trade/Variants.lua", "ui/Auctions.lua", "ui/AuctionsCancel.lua" }
+    "trade/Variants.lua", "ui/Auctions.lua", "ui/AuctionsKept.lua", "ui/AuctionsCancel.lua" }
 local B = F.Base36
 local NOW = 400000 -- minutes since FM.EPOCH
 local LEATHER, SWORD, CLOTH, LINEN = "2318", "2488", "4306", "2589"

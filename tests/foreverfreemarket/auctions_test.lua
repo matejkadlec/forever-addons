@@ -48,7 +48,7 @@ local AH = require("test_ah")
 local F = require("fixtures")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Ledger.lua", "trade/Pool.lua",
-    "trade/Variants.lua", "ui/Auctions.lua" }
+    "trade/Variants.lua", "ui/Auctions.lua", "ui/AuctionsKept.lua" }
 local B = F.Base36
 local NOW = 400000 -- minutes since FM.EPOCH
 local LEATHER, SWORD, CLOTH = "2318", "2488", "4306"
@@ -1158,7 +1158,7 @@ end)
 H.test("auctions: a sort saved before the default sort changed goes once; one saved after it stays", function()
     local FM = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua",
         "scan/Ledger.lua", "trade/Pool.lua", "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/",
-        "trade/Variants.lua", "ui/Auctions.lua", "ui/AuctionsCancel.lua", H.MARKET_TABLE })
+        "trade/Variants.lua", "ui/Auctions.lua", "ui/AuctionsKept.lua", "ui/AuctionsCancel.lua", H.MARKET_TABLE })
     FM.InitializeSavedData()
     local titles = {}
     for i, col in ipairs(FM.AUCTIONS_COLUMNS) do titles[i] = col.tipTitle or col.title end

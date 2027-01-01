@@ -23,7 +23,7 @@ local ADDON = "addons/ForeverFreeMarket"
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/ItemList.lua", "trade/sources/",
     "trade/Places.lua", "trade/calc/", "trade/Crafters.lua", "trade/Listings.lua", "trade/picks/", "trade/SkillUpData.lua",
     "trade/SkillUp.lua", "trade/Watch.lua", "trade/Buy.lua", "ui/Layers.lua", "ui/Watch.lua", "ui/Database.lua", "ui/UpgradeChecks.lua", "ui/Upgrades.lua",
-    "trade/Variants.lua", "ui/buy/", "ui/sell/", "ui/Auctions.lua", H.MARKET_TABLE, "ui/Help.lua" }
+    "trade/Variants.lua", "ui/buy/", "ui/sell/", "ui/Auctions.lua", "ui/AuctionsKept.lua", H.MARKET_TABLE, "ui/Help.lua" }
 
 -- The page loaded, with no key bound and the saved data of a fresh install
 local function Page()
