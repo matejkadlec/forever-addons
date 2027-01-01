@@ -7043,6 +7043,16 @@ The last tab of the group "what next" (Learn, Farm, Upgrades; Profit is the last
   of 3 listed"), "Scored with" the scale and the Cost-Benefit number with the typical price of the list: the Price and
   Cost-Benefit columns, the Spec dropdown and the footer show them (1.152, FRV-551; an item not listed keeps its
   "not listed" Price line)
+  * **Who can make it** (1.285, FRV-1334, `ui/CraftedLine.lua`; the Gear views too): "Crafted · Elfiehu (+1) can craft it, Shapri
+    (+2) can learn it", with Shift every name ("Elfiehu and Retribae can craft it, ..."), which a sticky window always shows.
+    Nothing when none of your characters can. Can craft: knows the recipe; can learn: one known way to learn it asks for
+    no more than its skill, level and reputation now (another character's standings are not known, so a way that asks for one
+    does not count; a skill that is estimated and a pattern that only drops do, as on Learn). The names in their class colors: the
+    logged-in character, then the higher skill, then the name; the surname only where two of your characters share the first
+    name. "Count my other characters" off: only the logged-in one
+  * It stands behind the game's own line "Crafted" under the name, known by its place and color in every language, where it
+    fits there without making the tooltip wider; else, and on an item without that line, it is the first line under the
+    item's own tooltip and wraps. Not yet verified in game
 * **Clicks:** a click opens the row's variant on the Buy tab; Ctrl+Alt+click makes the tooltip a sticky window; Ctrl+click tries the
   item on in the Dressing Room (Blizzard's `DressUpLink`; nothing for a ring or a neck); Shift+click at the AH opens the
   buy window below, away from it links the item with its suffix in the chat; right-click: Buy this listing (at the AH),

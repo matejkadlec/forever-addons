@@ -14,6 +14,7 @@ local _, FM = ...
 
 local type = type
 local ipairs = ipairs
+local pairs = pairs
 local tostring = tostring
 local tonumber = tonumber
 local table_sort = table.sort
@@ -224,8 +225,9 @@ end
 
 -- The rows in the order their characters are named, the first the one that does it: the logged-in character; the better
 -- placed one (FM.CrafterPlace); the higher profession skill; the name. routeOf(row): the way a recipe still to learn is
--- learned (default: the cheapest, row.learnRoute). Returns the rows and their characters' entries
-function FM.SortCrafters(rows, routeOf)
+-- learned (default: the cheapest, row.learnRoute). anywhere: where they are does not count. Returns the rows and their
+-- characters' entries
+function FM.SortCrafters(rows, routeOf, anywhere)
     local info = FM.R().charInfo
     local list = {}
     for _, row in ipairs(rows) do
@@ -235,7 +237,7 @@ function FM.SortCrafters(rows, routeOf)
         if not e.learned then
             if routeOf then route = routeOf(row) else route = row.learnRoute or row.route end
         end
-        list[#list + 1] = { row = row, entry = e, place = FM.CrafterPlace(map, route) }
+        list[#list + 1] = { row = row, entry = e, place = anywhere and 0 or FM.CrafterPlace(map, route) }
     end
     table_sort(list, function(a, b)
         local x, y = a.entry, b.entry
@@ -399,4 +401,92 @@ function FM.CraftersLines(list)
         lines[#lines + 1] = table_concat(parts, " · ")
     end
     return lines
+end
+
+---------------------------------------------------------------- who of them can make an item (FRV-1334)
+
+-- Whether a recipe's character can learn it now: one known way asks for no more than its skill, its level (not known: no
+-- limit, as Learn) and a standing it has (another character's is not known, so it counts as not had: FM.RouteRepLocked). Not
+-- one of a specialization it has yet to choose. Estimated skills and patterns that only drop count, as on Learn
+local function LearnsNow(craft)
+    if craft.learned or craft.later or craft.specNeed then return false end
+    local skill, level = tonumber(craft.skillNow) or 0, FM.CraftLevel(craft) or math.huge
+    for _, route in ipairs(craft.learn or {}) do
+        if (route.req or 0) <= skill and (route.level or 0) <= level
+            and not (FM.RouteRepLocked and FM.RouteRepLocked(craft, route)) then return true end
+    end
+    return false
+end
+
+-- A character's full name, "First Surname"; its key while the surname is not known
+local function FullName(char)
+    local info = FM.R().charInfo
+    local full = type(info) == "table" and type(info[char]) == "table" and info[char].full
+    return type(full) == "string" and full or char
+end
+
+local function FirstName(char)
+    return FullName(char):match("^(%S+)") or char
+end
+
+-- The characters that can make an item (key: its plain item ID, a variant's too) and those that can learn to now: { can, learn },
+-- two lists of entries (FM.CrafterEntry) in the order of FM.SortCrafters without the place; a name is the first name, with the
+-- surname where two of your characters share it. nil when nobody can, and while the recipes are not read. Worked out once per
+-- item and kept with the sources (sources.who), until they are others (a recipe learned, a skill-up, the setting "Count my
+-- other characters"), your level or a standing of yours is
+function FM.WhoCrafts(key)
+    local sources = FM.sources
+    if not (sources and type(sources.byChar) == "table" and key) then return nil end
+    local level, reputation = FM.PlayerLevel(), FM.reputationVersion
+    local who = sources.who
+    if not who or who.level ~= level or who.reputation ~= reputation then
+        who = { level = level, reputation = reputation, items = {} }
+        sources.who = who
+    end
+    local found = who.items[key]
+    if found ~= nil then return found or nil end
+    local can, learn, shared = {}, {}, {}
+    for char, crafts in pairs(sources.byChar) do
+        local first = FirstName(char)
+        shared[first] = (shared[first] or 0) + 1
+        local craft = crafts[key]
+        if craft and craft.learned then
+            can[#can + 1] = { craft = craft }
+        elseif craft and LearnsNow(craft) then
+            learn[#learn + 1] = { craft = craft }
+        end
+    end
+    local function Sorted(rows)
+        local _, entries = FM.SortCrafters(rows, nil, true)
+        for _, e in ipairs(entries) do
+            local first = FirstName(e.char)
+            e.name = shared[first] > 1 and FullName(e.char) or first
+        end
+        return entries
+    end
+    found = (can[1] or learn[1]) and { can = Sorted(can), learn = Sorted(learn) } or false
+    who.items[key] = found
+    return found or nil
+end
+
+-- "Elfiehu (+1) can craft it, Shapri can learn it"; full: every name, "Elfiehu and Retribae can craft it, ..." (made:
+-- FM.WhoCrafts'); nil without anybody
+function FM.WhoCraftsText(made, full)
+    local parts = {}
+    local function Part(list, does)
+        local n = #list
+        if n == 0 then return end
+        local names = Label(list[1])
+        if full then
+            for i = 2, n do names = names .. (i == n and " and " or ", ") .. Label(list[i]) end
+        elseif n > 1 then
+            names = string_format("%s (+%d)", names, n - 1)
+        end
+        parts[#parts + 1] = names .. does
+    end
+    if made then
+        Part(made.can, " can craft it")
+        Part(made.learn, " can learn it")
+    end
+    return parts[1] and table_concat(parts, ", ") or nil
 end
