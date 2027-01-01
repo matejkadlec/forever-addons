@@ -32,7 +32,9 @@ local ShareRefused, Evaluate = PP.ShareRefused, PP.Evaluate
 -- where your characters are, made each time), c = the candidate as made, why, looks = the picks judged of it, newest first }.
 -- What a plan writes into a candidate or a pick it writes into its own copy. Not kept: flips and waits (they go by the
 -- clock), a pick with an amount of yours or carried by its plan. New code that judges a pick and reads something of yours
--- notes the item (P.asked), and what else it reads belongs into Rest or State: else an old reading comes back
+-- notes the item (P.asked), and what else it reads belongs into Rest or State: else an old reading comes back.
+-- A plan that can be made anew with another camp station (OtherStation in FM.PlanPass) keeps every look of its passes until it
+-- is done (FRV-1296, FM.PicksTried): most candidates need no station and none of the same materials, and are asked the same
 do
     -- of one candidate: on its own and after the plan's picks, both again from what you hold alone, and on its own with the
     -- smallest score out of scope (FRV-1141)
@@ -121,9 +123,34 @@ do
         return table_concat(list, " ")
     end
 
-    -- Runs fn(arg) noting what it asks; rows: the crafts it is about, whose stations FM.CraftStations counts itself. Returns
-    -- its results (an error is the caller's) and the answers; nil: not to be kept
-    local function Noted(fn, arg, rows)
+    -- Runs fn(a, b) with your units read only to compare kept apart: they are no part of what the plan read (out.pickOwned)
+    local function Apart(fn, a, b)
+        local p = PP.P
+        local owned, counted, answers, apart = p.owned, p.counted, p.answers, p.apart
+        if not apart then
+            local function Beside(read)
+                local more = {}
+                return setmetatable({}, { __index = function(_, k) return read[k] or more[k] end, __newindex = more })
+            end
+            apart = { owned = Beside(owned), counted = Beside(counted), answers = {} }
+            p.apart = apart
+        end
+        p.owned, p.counted, p.answers = apart.owned, apart.counted, apart.answers
+        local ok, result = pcall(fn, a, b)
+        p.owned, p.counted, p.answers = owned, counted, answers
+        if not ok then error(result, 0) end
+        return result
+    end
+
+    local function Answers(asked)
+        local answers = {}
+        for sk in pairs(asked) do answers[#answers + 1], answers[#answers + 2] = sk, Answer(sk) end
+        return answers
+    end
+
+    -- Runs fn(arg) noting what it asks; rows: the crafts it is about, whose stations FM.CraftStations counts itself; apart:
+    -- the answers are read so. Returns its results (an error is the caller's) and the answers; nil: not to be kept
+    local function Noted(fn, arg, rows, apart)
         local asked = {}
         local function Stations(craft)
             for _, s in ipairs(craft and type(craft.stations) == "table" and craft.stations or EMPTY) do
@@ -140,9 +167,7 @@ do
         PP.P.asked = nil
         if not ok then error(a, 0) end
         if asked.clock then return a, b end
-        local answers = {}
-        for sk in pairs(asked) do answers[#answers + 1], answers[#answers + 2] = sk, Answer(sk) end
-        return a, b, answers
+        return a, b, apart and Apart(Answers, asked) or Answers(asked)
     end
 
     -- Whether all of them answer as they did. If not, the units read only to compare are forgotten: what a plan made anew
@@ -216,6 +241,7 @@ do
         local list = { Rest(), PP.P.perPick, PP.P.budget, PP.P.budgetLeft, PP.P.goldLeft, PP.P.goldAhead, PP.P.places, PP.P.slots, PP.P.minScore,
             tostring(PP.P.heldOnly), tostring(c.heldWhy), SoldBack(c.row.key), FM.CampState(c.row) }
         local tools = {}
+        for name in pairs(PP.P.campNo or EMPTY) do tools[#tools + 1] = "no " .. name end -- (ChooseStations)
         for name in pairs(PP.P.toolsBought) do tools[#tools + 1] = name .. "=" .. tostring(PP.P.stationBuyer[name]) end
         table_sort(tools)
         return table_concat(list, " ") .. table_concat(tools, " ")
@@ -239,33 +265,90 @@ do
         return pick
     end
 
+    -- Whether a candidate is judged anew each time: no entry to keep it in, or your number, progress or a shared station counts
+    local function Anew(c)
+        local key = c.row.key
+        return not c.kept or c.set or PP.P.stationGroup or PP.P.want[key] or PP.P.carry and PP.P.carry[key]
+    end
+
+    -- The look of a list made in this state whose items answer the same, nil for none
+    local function Find(list, state)
+        for _, look in ipairs(list) do
+            if look.state == state and SameAnswers(look.asked) then return look end
+        end
+    end
+
+    -- A candidate judged now (Evaluate): its pick, why, and the look to keep, nil for none (apart: as Noted)
+    local function Judge(c, state, apart)
+        local pick, why, asked = Noted(Evaluate, c, { c.row, c.orStock and c.orStock.row }, apart)
+        if not asked or pick and pick.wait then return pick, why end
+        local look = { state = state, asked = asked, why = why, tried = PP.P.tried, heldWhy = c.heldWhy, now = PP.P.asOf or PP.P.now,
+            underMin = not pick and PP.P.underMin or nil, pick = pick, stock = pick and pick.cand ~= c, holder = PP.P.holder }
+        return pick and Again(look, c), why, look
+    end
+
+    -- What a look gave, for the candidate c
+    local function Given(look, c)
+        PP.P.tried, c.heldWhy, PP.P.underMin, PP.P.holder = look.tried, look.heldWhy, look.underMin, look.holder
+        if not look.pick then return nil, look.why end
+        return Again(look, c), look.why
+    end
+
+    -- The looks of a candidate (as made, FM.PicksCandidate) in this state in all passes of a plan that can try another station
+    -- (P.looks = ctx.looks, FM.PlanPass), nil for any other plan
+    local function Tried(c, state)
+        local all, of = PP.P.looks, c.kept.c or c.kept
+        if not all then return nil end
+        local by = all[of]
+        if not by then
+            by = {}
+            all[of] = by
+        end
+        by[state] = by[state] or {}
+        return by[state]
+    end
+
     -- A candidate judged in the plan's state now (Evaluate), or what that gave before in the same state. c.underMin: it is no
     -- pick, and the smallest score refused it (P.underMin)
     function FM.PicksJudge(c)
-        local e, key = c.kept, c.row.key
         c.underMin = nil
-        if not e or c.set or PP.P.stationGroup or PP.P.want[key] or PP.P.carry and PP.P.carry[key] then
+        if Anew(c) then
             local pick, why = Evaluate(c)
             c.underMin = not pick and PP.P.underMin or nil
             return pick, why
         end
-        local state = State(c)
-        for _, look in ipairs(e.looks) do
-            if look.state == state and SameAnswers(look.asked) then
-                PP.P.tried, c.heldWhy, c.underMin = look.tried, look.heldWhy, look.underMin
-                if not look.pick then return nil, look.why end
-                return Again(look, c), look.why
+        local looks, state = c.kept.looks, State(c)
+        local look, pick, why = Find(looks, state), nil, nil
+        if look then
+            pick, why = Given(look, c)
+        else
+            local tried = Tried(c, state)
+            look = tried and Find(tried, state)
+            if look then
+                pick, why = Given(look, c)
+            else
+                pick, why, look = Judge(c, state)
+                if look and tried then tried[#tried + 1] = look end
+            end
+            if look then
+                table.insert(looks, 1, look)
+                looks[LOOKS + 1] = nil
             end
         end
-        local pick, why, asked = Noted(Evaluate, c, { c.row, c.orStock and c.orStock.row })
         c.underMin = not pick and PP.P.underMin or nil
-        if asked and not (pick and pick.wait) then
-            local look = { state = state, asked = asked, why = why, tried = PP.P.tried, heldWhy = c.heldWhy, now = PP.P.asOf or PP.P.now,
-                underMin = c.underMin, pick = pick, stock = pick and pick.cand ~= c }
-            table.insert(e.looks, 1, look)
-            e.looks[LOOKS + 1] = nil
-            if pick then pick = Again(look, c) end
-        end
+        return pick, why
+    end
+
+    -- The same for every other look of a plan, kept only while it can try another station: else Evaluate
+    function FM.PicksTried(c)
+        if not PP.P.looks or Anew(c) then return Evaluate(c) end
+        local state = State(c)
+        local tried = Tried(c, state)
+        local look = Apart(Find, tried, state)
+        if look then return Given(look, c) end
+        local pick, why
+        pick, why, look = Judge(c, state, true)
+        tried[#tried + 1] = look
         return pick, why
     end
 

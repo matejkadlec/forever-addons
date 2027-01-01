@@ -1,5 +1,11 @@
 # Changelog: Forever Free Market
 
+## 1.284.1
+
+- **Picks, Dip flips:** a Dip no longer drops out of Picks because of its second batch. Where buying two batches would fall under your minimum profit and one batch passes it, the pick buys one
+- **Flip:** a Dip that would earn less with a second batch than with the first alone now buys one. The tooltip's "The buy is ..." line says why it is one batch
+- **Picks, faster plans:** when your picks can choose between two crafting stations, a new plan is made in about half the time. The picks stay the same
+
 ## 1.283.0
 
 - **Gear to disenchant, on Buying:** while one of your characters is an enchanter, the List dropdown has a new list, Disenchant: the green and blue gear of the latest scan that is listed for less than its materials sell for. Each row buys up to what the materials bring after the Auction House cut, the best deals stand first, and the line above them says how many pieces there are and what they bring in all. Buy them there as anything else. Epics are left out, and what disenchanting gives is an estimate

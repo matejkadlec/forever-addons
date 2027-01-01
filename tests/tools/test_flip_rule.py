@@ -422,14 +422,15 @@ class FlipGuardsTest(unittest.TestCase):
 
     def test_shallow_dip_variants(self):
         # the guards table's variants of a commodity's shallow Dip (FRV-319; the rule's cases are in the shared file):
-        # a commodity at 82% of its 2g, 300 buyers a day, one batch of 6 at 1g 64s is 9g 84s; clean, it buys 12, two
-        # batches (FRV-853), 2 of them at 1g 66s (FRV-1284), the lot's gold is one batch's
+        # a commodity at 82% of its 2g, 300 buyers a day, one batch of 6 at 1g 64s is 9g 84s; clean, but its second batch
+        # would take its Expected under that of the one (FRV-1235)
         st = {"commodity": True, "u72": 20000, "buyers": 300, "listed72": 150, "swing": 0.3, "fresh": True,
               "med24": 20000}
         ladder = [(16400, 10), (16600, 40), (20000, 100)]
         # the rule takes a lot up to 10g (FRV-376); the lot up to 5g (the rule until 1.135) refuses it, naming its gold
         row = fa.flip_rule(ladder, dict(st))[0]
-        self.assertEqual((row["kind"], row["units"], row["cost"], row["shallow"]), ("dip", 12, 197200, True))
+        self.assertEqual((row["kind"], row["units"], row["cost"], row["shallow"], row["single"]),
+                         ("dip", 6, 98400, True, "expected"))
         # one batch of every Dip (the rule until FRV-853)
         row = fa.flip_rule(ladder, dict(st), c=dict(fa.FLIP, DIP_BATCHES=1))[0]
         self.assertEqual((row["kind"], row["units"], row["cost"], row["shallow"]), ("dip", 6, 98400, True))
@@ -437,10 +438,12 @@ class FlipGuardsTest(unittest.TestCase):
                          (None, "a shallow dip: a buy over 5g"))
         # a lot of any gold
         row = fa.flip_rule(ladder, dict(st), c=dict(fa.FLIP, SHALLOW_COST=None))[0]
-        self.assertEqual((row["kind"], row["units"], row["cost"], row["shallow"]), ("dip", 12, 197200, True))
+        self.assertEqual((row["kind"], row["units"], row["cost"], row["shallow"]), ("dip", 6, 98400, True))
         # its units up to 82% of usual (the rule until 1.264, FRV-1284)
-        row = fa.flip_rule(ladder, dict(st), c=dict(fa.FLIP, SHALLOW_BUY=0.82))[0]
-        self.assertEqual((row["kind"], row["units"], row["cost"]), ("dip", 10, 164000))
+        few = [(16400, 3), (16600, 47), (20000, 100)]
+        self.assertEqual(fa.flip_rule(few, dict(st))[0]["units"], 6)
+        row = fa.flip_rule(few, dict(st), c=dict(fa.FLIP, SHALLOW_BUY=0.82))[0]
+        self.assertEqual((row["kind"], row["units"], row["cost"]), ("dip", 3, 49200))
         # the swing gate per kind (FRV-1285): none for a commodity, 0.6 of an item in a variant (the rule until 1.264)
         swung = dict(st, swing=0.9)
         self.assertEqual(fa.flip_rule(ladder, dict(swung))[0]["kind"], "dip")
