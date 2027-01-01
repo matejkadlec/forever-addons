@@ -105,6 +105,7 @@ H.test("item tooltip: a row frame of a page gets another row under the pointer: 
         local button = w.Hover(id, Leather())
         local other = w.env.CreateFrame("Button", nil, w.FM.AHPageView(id).frame) -- another row of the list
         other.tableView, other.row = button.tableView, Leather()
+        other.GetTop = function() return 200 end
         local box = { ForEachFrame = function(_, fn) fn(other) fn(button) end }
         w.FM.TableTip(button, T.ShowRowTooltip, "hover")
         button.scripts.OnEnter(button)
@@ -120,6 +121,7 @@ H.test("item tooltip: a row frame of a page gets another row under the pointer: 
         -- a listing's tooltip stands at the edge: it is not the row's
         w.env.GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
         w.FM.AHItemTooltip(other, "item:1", function() end)
+        H.eq(w.tip.owner ~= other, true, id .. ": the other frame's stands at the edge too")
         T.ListTipFollow(box)
         H.eq(w.tip.item, "item:1", id .. ": another frame's tooltip stays")
     end
@@ -130,6 +132,41 @@ H.test("item tooltip: a row frame of a page gets another row under the pointer: 
     button.row = { id = "b", key = "4999", state = "exp", expiredAt = w.env.clock, total = 1 }
     T.ListTipFollow({ ForEachFrame = function(_, fn) fn(button) end })
     H.eq(w.tip.item, "item:4999", "Cancelling: the new row's")
+end)
+
+H.test("item tooltip: a heading under the pointer becomes a row: the row's tooltip comes, and Shift finds it (FRV-1289)", function()
+    local w = World()
+    local T = w.FM.TableUI
+    local button = w.Hover("buy", nil) -- (a group's title: no row, no tooltip)
+    button.element = { text = "Watchlist" }
+    w.FM.TableTip(button, T.ShowRowTooltip, "hover")
+    local box = { ForEachFrame = function(_, fn) fn(button) end }
+    button.scripts.OnEnter(button)
+    T.ListTipFollow(box)
+    H.eq(w.tip.shown, nil, "still a heading: none")
+    button.row = Leather()
+    T.ListTipFollow(box)
+    H.same({ w.tip.item, w.tip.shown }, { "item:2318", true }, "the row's")
+    w.env.GameTooltip:Hide()
+    T.ListTipFollow(box)
+    H.eq(w.tip.shown, nil, "a row whose tooltip is hidden: none comes")
+    w.Shift(true)
+    H.eq(w.tip.shown, true, "Shift finds the row")
+    w.Shift(false)
+    -- a row, a heading, and a row again
+    button.row = nil
+    T.ListTipFollow(box)
+    H.eq(w.tip.shown, nil, "a heading again: the row's tooltip goes")
+    button.row = Leather()
+    T.ListTipFollow(box)
+    H.eq(w.tip.shown, true, "and comes with the next row")
+    -- the pointer left
+    button.row = nil
+    T.ListTipFollow(box)
+    button.scripts.OnLeave(button)
+    button.row = Leather()
+    T.ListTipFollow(box)
+    H.eq(w.tip.shown, nil, "the pointer is elsewhere: none")
 end)
 
 H.test("item tooltip: the item of a row: its link, its variant, the AH's key of a variant, else its ID", function()

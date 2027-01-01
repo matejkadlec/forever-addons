@@ -74,6 +74,24 @@ H.test("random runs at the AH, afterscan: the scan's list is told of for minutes
     for call, n in pairs(ignored) do H.eq(n > 0, true, call .. " ignored (none: a change moved the runs, take seeds that have it)") end
 end)
 
+H.test("random runs at the AH, afterscan: an ignored click does not hide that the next one bought two (FRV-1311)", function()
+    local SACK, from = 4496, { clicks = 1, calls = 1, ignored = 1, bought = 1 }
+    -- a world with one click, call, ignored call and purchase from before, then those of the auctions wanted
+    local function Count(ignored, calls, bought)
+        local w = { clicks = { { what = "Buy (wanted)", how = "clicked" } }, calls = { { name = "PlaceBid", args = { 1 } } },
+            ignored = { { call = "PlaceBid", item = SACK } }, server = { bought = { { id = 1, item = SACK } } } }
+        for _ = 1, 2 do w.clicks[#w.clicks + 1] = { what = "Buy (wanted)", how = "clicked" } end
+        for _, call in ipairs(ignored) do w.ignored[#w.ignored + 1] = { call = call, item = SACK } end
+        for _, id in ipairs(calls) do w.calls[#w.calls + 1] = { name = "PlaceBid", args = { id } } end
+        for _, id in ipairs(bought) do w.server.bought[#w.server.bought + 1] = { id = id, item = SACK } end
+        return { Random.WantedCount(w, SACK, from) }
+    end
+    H.same(Count({ "PlaceBid" }, { 2, 2, 3 }, { 2, 3 }), { 2, 1 }, "the first ignored, the second bought two: more bought than clicked")
+    H.same(Count({ "PlaceBid" }, { 2, 2 }, { 2 }), { 1, 1 }, "the first ignored, the second bought one")
+    H.same(Count({ "SendSearchQuery" }, { 2, 3 }, { 2, 3 }), { 2, 2 }, "an ignored search is no click on Buy")
+    H.same(Count({}, { 2, 3 }, { 1, 2, 3 }), { 2, 2 }, "one asked for before arrives now: not theirs")
+end)
+
 H.test("random runs at the AH: every known finding still appears", function()
     local gone = {}
     for _, known in ipairs(KNOWN) do

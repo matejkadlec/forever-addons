@@ -1452,6 +1452,7 @@ end
 
 local ShowRowTooltip = OneHover(function(button)
     local row = button.row
+    hover.button, hover.row, hover.upgrade = button, row, nil -- Shift pressed or released draws it again (FRV-553); a heading: no row
     if not row then
         -- the heading of the picks out of scope (FRV-547): what out of scope means, once here instead of under each one
         local e = button.element
@@ -1465,7 +1466,6 @@ local ShowRowTooltip = OneHover(function(button)
         return
     end
     local tab = CurrentTab(ViewOf(button)) -- the tab of the list the row belongs to
-    hover.button, hover.row, hover.upgrade = button, row, nil -- Shift pressed or released draws it again (FRV-553)
     -- Settings > Tooltips (FRV-546): no row tooltip while "Enable row tooltips" is off or every section the row would
     -- show is off; Click hints off: neither the line about Shift nor the hints. Shift held with its checkbox on
     -- (FRV-553): the full tooltip, whatever they say
