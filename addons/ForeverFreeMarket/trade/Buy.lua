@@ -282,6 +282,10 @@ end
 -- window; FRV-897), while the plan shown has it: a new plan's pick of the item too (a flip is no craft of it). Second
 -- value whether it has; else the numbers are the last ones known
 local function SelectionItems(sel)
+    -- a recipe's pattern bought by now: nothing left of it (FRV-1333)
+    for _, item in ipairs(sel.items) do
+        if item.craft and FM.PatternHeld(item.craft) then item.need = 0 end
+    end
     local trade, of = FM.trade, sel.pick
     for _, pick in ipairs(of and type(trade) == "table" and type(trade.picks) == "table" and trade.picks or {}) do
         if type(pick) == "table" and pick.key == of.key and (pick.kind == "flip") == of.flip then
@@ -334,7 +338,7 @@ function FM.BuySetSelection(title, keys, pick)
             else
                 local e = need[key] or sent
                 local pattern = type(keys.pattern) == "table" and keys.pattern.key == key and keys.pattern or nil
-                item = { key = key, pattern = pattern and true, cheaper = pattern and pattern.cheaper,
+                item = { key = key, pattern = pattern and true, cheaper = pattern and pattern.cheaper, craft = pattern and pattern.craft,
                     need = IsNumber(e.need) and e.need or nil, upTo = (IsNumber(e.upTo) and e.upTo) or DropsTo(key),
                     bonus = sent.bonus, name = sent.bonus and sent.name or nil, price = sent.bonus and sent.price or nil,
                     ofPick = need[key] ~= nil or nil }

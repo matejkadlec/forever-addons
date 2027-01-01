@@ -121,7 +121,9 @@ function FM.PatternHeld(craft)
     local who = RouteChar(craft)
     for _, route in ipairs(craft.learnAll or craft.learn or {}) do
         local key = route.kind == "ah" and route.key or route.pattern
-        if key and FM.UnitsHeldBy and FM.UnitsHeldBy(key, who) > 0 then
+        -- (a pattern bought out is known from the purchase until you look into the mailbox: FM.InMail counts commodities)
+        local bought = key and not who and FM.ItemBoughtSince and FM.ItemBoughtSince(key, FM.mailboxReadAt or 0) or 0
+        if key and (bought > 0 or FM.UnitsHeldBy and FM.UnitsHeldBy(key, who) > 0) then
             local place
             if who then
                 place = "on " .. tostring(FM.CraftOtherChar(craft) or who)

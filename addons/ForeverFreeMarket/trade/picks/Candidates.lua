@@ -177,7 +177,7 @@ end
 -- Craft and Learn tabs (the pattern of a recipe to learn while the AH sells it, FRV-1333, or the items its vendor is paid
 -- in, then its AH materials, never the item);
 -- anything else (Flip, vendor resells, an item without a craft): the item itself. Item keys, each once; list.pattern = the
--- recipe's pattern among them: { key, cheaper = who sells or teaches it for less (FM.PatternCheaper) }
+-- recipe's pattern among them: { key, craft, cheaper = who sells or teaches it for less (FM.PatternCheaper) }
 function FM.ShoppingList(kind, row)
     local list, seen = {}, {}
     local function add(key)
@@ -189,7 +189,7 @@ function FM.ShoppingList(kind, row)
     local function addPattern(key, of)
         if not key then return end
         add(key)
-        list.pattern = { key = key, cheaper = FM.PatternCheaper(of) }
+        list.pattern = { key = key, craft = of.craft, cheaper = FM.PatternCheaper(of) }
     end
     if kind == "pick" and row.shopping then
         local key, of = FM.PickPattern(row)

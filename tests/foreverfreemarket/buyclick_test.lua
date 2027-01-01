@@ -394,13 +394,14 @@ H.test("a click on any other row at the AH: the Buy tab's Selection with what th
 end)
 
 -- A recipe to learn whose pattern (Silk Cloth here) a vendor sells for 4s and the AH from 12s
-local function ToLearn(key)
+local function ToLearn(key, pattern)
+    pattern = pattern or "901"
     local row = Craft(key)
-    local vendor = { kind = "vendor", npc = "Gina MacGregor", price = 400, where = "Gina MacGregor, Westfall", req = 0, pattern = "901" }
+    local vendor = { kind = "vendor", npc = "Gina MacGregor", price = 400, where = "Gina MacGregor, Westfall", req = 0, pattern = pattern }
     row.learned = false
-    row.craft.learnAll = { vendor, { kind = "ah", key = "901", req = 0 } }
+    row.craft.learnAll = { vendor, { kind = "ah", key = pattern, req = 0 } }
     row.craft.learn = row.craft.learnAll
-    row.patternKey, row.patternPrice, row.learnRoute, row.learnCost = "901", 1200, vendor, 400
+    row.patternKey, row.patternPrice, row.learnRoute, row.learnCost = pattern, 1200, vendor, 400
     return row
 end
 
@@ -452,6 +453,34 @@ H.test("a pick to learn at a vendor: the pattern is an extra row, outside its su
     H.eq(FM.BuyGroups("plan")[1].items[1].key, "900", "held: no row")
     H.eq(FM.PickLearnText(pick, 1, "learn at Gina MacGregor (4s)"), "learn Silk Cloth in your mailbox", "the step")
     H.same(Errors(w), {}, "no error in the chat")
+end)
+
+H.test("a pattern just bought: no second one is offered before the mailbox is opened, in the plan and a clicked recipe's list (FRV-1333)", function()
+    for _, from in ipairs({ "plan", "latest" }) do
+        local w = World()
+        local FM = w.FM
+        local pick = FM.trade.picks[1]
+        local row = ToLearn(pick.key, "2488")
+        FM.trade.learn, FM.trade.crafts, pick.kind = { row }, {}, "learn"
+        if from == "plan" then w.Click(pick) else w.ClickOn("latest", row) end
+        local pattern
+        for _, r in ipairs(FM.AHPageView("buy").rowsCache or FM.TableRowsOf("buy")) do
+            if r.pattern and (from == "latest" or r.group == "pick:" .. pick.key) then pattern = r end
+        end
+        H.eq(pattern and pattern.key, "2488", from .. ": the pattern is listed")
+        FM.BuySelect(pattern)
+        w.Run()
+        w.LiveAuctions("2488", { 1, 1200, 1 }, { 2, 1300, 1 })
+        w.Press()
+        w.Run(2)
+        w.Draw()
+        H.same({ #w.ah.bids, FM.ItemBoughtSince("2488", 0) }, { 1, 1 }, from .. ": bought once")
+        H.eq((w.Rows()):find("2488:nil", 1, true), nil, from .. ": its row is gone or needs none")
+        local _, selected = w.Rows()
+        H.eq(selected and selected.key, "900", from .. ": the material is next")
+        H.eq(FM.PickLearnText(pick, 1, "learn at Gina MacGregor (4s)"), "learn Gladius in your mailbox", from .. ": the step")
+        H.same(Errors(w), {}, from .. ": no error in the chat")
+    end
 end)
 
 H.test("Favorites' Search all at the AH: the Buy tab's Favorites; away from the AH and with the tab hidden the chat says why", function()

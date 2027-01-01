@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.277.1
+## 1.277.2
 
 - **A recipe to learn lists its pattern on Buying whenever the Auction House sells one**, also when a vendor or a trainer is cheaper: a click on its row in Craft, Learn, Level up or Picks puts the pattern first, before the materials. The line under the list and the row's tooltip say who is cheaper ("Gina MacGregor (Westfall) sells it for 4s 0c"), so you can choose between the gold and the walk
 - **A pick's plan stays the same:** its pattern is an extra row without a number. Invest, the sums, the sniper and what is left to buy still count the cheapest way to learn
