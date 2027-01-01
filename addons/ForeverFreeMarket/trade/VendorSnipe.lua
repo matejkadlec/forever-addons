@@ -105,26 +105,31 @@ end
 
 -- What a click on a pick sends of it, added to its AH purchases (list, ui/table/Tooltips.lua SnipeTargets): { key, price, units
 -- = what the sniper shall still buy for the share, add = those of them the click adds, traced = it has the share for this plan,
--- shop = its entry }. Not the materials of a station the sniper gets already
-function FM.VendorTargets(pick, mode, list)
-    local needs, at = FM.VendorNeeds(pick), FM.trade and FM.trade.pickAt
+-- shop = its entry }. Not the materials of a station the sniper gets already: shared gets it, once (named), as SnipeTargets
+-- lists them there; returns whether it did
+function FM.VendorTargets(pick, mode, list, shared, named)
+    local needs, at, left = FM.VendorNeeds(pick), FM.trade and FM.trade.pickAt, false
     for station, mats in pairs(needs.camps) do
-        if FM.StationElsewhere(pick, station, true) then
-            for key, n in pairs(mats) do needs.units[key] = (needs.units[key] or 0) - n end
+        local elsewhere, paused, sent = FM.StationElsewhere(pick, station, true)
+        for key, n in pairs(elsewhere and mats or EMPTY) do
+            needs.units[key] = (needs.units[key] or 0) - n
+            if not named[station] and FM.VendorSnipePrice(key) then
+                shared[#shared + 1], named[station], left = { key = station, paused = paused, mats = sent }, true, true
+            end
         end
     end
     for _, key in ipairs(needs.keys) do
         local need, price = needs.units[key], FM.VendorSnipePrice(key)
         if price and need >= 1 then
-            local left, traced = 0, false
+            local has, traced = 0, false
             for _, e in ipairs(mode ~= "restart" and FM.SnipeTrace and FM.IsSniped(key) and FM.SnipeTrace(key) or EMPTY) do
-                if e.mine and e.pick == PREFIX .. pick.key and e.at == at then left, traced = e.left, true end
+                if e.mine and e.pick == PREFIX .. pick.key and e.at == at then has, traced = e.left, true end
             end
-            list[#list + 1] = { key = key, price = price, units = math_max(need, left), add = math_max(0, need - left), traced = traced,
+            list[#list + 1] = { key = key, price = price, units = math_max(need, has), add = math_max(0, need - has), traced = traced,
                 shop = PREFIX .. pick.key }
         end
     end
-    return list
+    return left
 end
 
 -- What a pick still needs from a vendor that the sniper does not get, for the end of a line: "; from a vendor: 3 Fine Thread",

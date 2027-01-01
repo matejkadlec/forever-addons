@@ -1021,7 +1021,7 @@ local function SnipeTargets(row, mode, shown)
                     end
                 end
             end
-            FM.VendorTargets(row, mode, list) -- (FRV-1319, trade/VendorSnipe.lua)
+            if FM.VendorTargets(row, mode, list, shared, named) then status = "left" end -- (FRV-1319, trade/VendorSnipe.lua)
             if perAuction and not list[1] then return nil, row, nil, "auction" end
             if shared[1] and not list[1] then return nil, row, nil, "shared", shared[1].paused end
             if keys[1] and not list[1] then

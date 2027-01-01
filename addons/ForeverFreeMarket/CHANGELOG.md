@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.279.0
+## 1.279.1
 
 - **The sniper gets vendor items too:** what a pick or a craft needs from a vendor goes to the sniper with the rest, at most 1s above the vendor's price, so a thread somebody lists on the Auction House saves you the walk. What it buys counts for the vendor step, and what you buy at the vendor it buys that many fewer. Settings > Sniper > Vendor items sets how much above the vendor's price it may go (a %, an amount or both), or switches it off
 - **Only the vendor items you choose:** "Only snipe selected vendor items" there keeps it to a list of your own, with search, export and import

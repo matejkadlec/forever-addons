@@ -122,8 +122,14 @@ local function FillRow(b, row)
         b.name:SetWordWrap(false)
         b.vendor = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         b.vendor:SetPoint("LEFT", b, "LEFT", COL_VENDOR, 0)
+        b.vendor:SetPoint("RIGHT", b, "LEFT", COL_AVG - 6, 0)
         b.avg = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         b.avg:SetPoint("LEFT", b, "LEFT", COL_AVG, 0)
+        b.avg:SetPoint("RIGHT", b, "RIGHT", -24, 0)
+        for _, text in ipairs({ b.vendor, b.avg }) do
+            text:SetJustifyH("LEFT")
+            text:SetWordWrap(false)
+        end
         b.remove = CreateFrame("Button", nil, b)
         b.remove:SetSize(16, 16)
         b.remove:SetPoint("RIGHT", b, "RIGHT", -4, 0)
@@ -135,6 +141,7 @@ local function FillRow(b, row)
             if not id then return end
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
             GameTooltip:SetItemByID(id)
+            FM.AddCutText(GameTooltip, self.name, self.vendor, self.avg) -- what its column cuts off, whole
             GameTooltip:Show()
         end)
         b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -172,9 +179,7 @@ local function Choose(key)
     w.chosen = key
     HideHints()
     if key then
-        w.setting = true
         w.search:SetText(FM.GetName(key) or key)
-        w.setting = nil
         w.search:SetCursorPosition(0)
     end
     w.add:SetEnabled(key ~= nil)
@@ -250,10 +255,15 @@ local function CreateSearch(w)
     search:SetSize(280, 22)
     search:SetPoint("TOPLEFT", w, "TOPLEFT", PAD + 6, -36)
     search:SetAutoFocus(false)
-    search:HookScript("OnTextChanged", function()
-        if w.setting then return end
-        Choose(nil)
-        ShowHints()
+    search:SetAltArrowKeyMode(false) -- the arrow keys reach OnArrowPressed
+    -- (the client tells of a text the AddOn set only in the next frame: what the player typed alone ends a choice)
+    search:HookScript("OnTextChanged", function(self, userInput)
+        if userInput then
+            Choose(nil)
+            ShowHints()
+        elseif (self:GetText() or "") == "" then
+            Choose(nil) -- the box's clear button
+        end
     end)
     search:HookScript("OnEditFocusLost", function()
         w.lostAt = GetTime()
@@ -405,6 +415,9 @@ local function Create()
         head:SetPoint("TOPLEFT", w, "TOPLEFT", PAD + h[3], -66)
         head.text = head:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
         head.text:SetPoint("LEFT")
+        head.text:SetWidth(h[4])
+        head.text:SetJustifyH("LEFT")
+        head.text:SetWordWrap(false)
         head.label = h[2]
         head:SetScript("OnClick", function()
             w.sortDown = w.sortBy == by and not w.sortDown
@@ -429,6 +442,8 @@ local function Create()
     end
     w.empty = w:CreateFontString(nil, "OVERLAY", "GameFontDisable")
     w.empty:SetPoint("TOPLEFT", w, "TOPLEFT", PAD + 4, -92)
+    w.empty:SetPoint("RIGHT", w, "RIGHT", -PAD, 0)
+    w.empty:SetJustifyH("LEFT")
     w.empty:SetText("The list is empty. Search an item above, or drag one into the box.")
     w.note = w:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     w.note:SetPoint("BOTTOMLEFT", w, "BOTTOMLEFT", PAD, 44)

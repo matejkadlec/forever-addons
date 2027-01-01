@@ -127,6 +127,7 @@ H.test("item list dialog: a suggestion, Add to list, one listed twice, Clear lis
     H.same({ w.hints:IsShown(), w.add:IsEnabled() }, { true, false }, "suggestions, none chosen")
     UI.Fire(w.search, "OnArrowPressed", "DOWN")
     UI.Fire(w.search, "OnEnterPressed")
+    UI.Fire(w.search, "OnTextChanged", false) -- (the client tells of the name written into the box a frame later)
     H.same({ w.search:GetText(), w.hints:IsShown(), w.add:IsEnabled() }, { "Rune Thread", false, true }, "chosen")
     UI.Fire(w.add, "OnClick")
     H.same({ Keys(FM, "vendor"), w.search:GetText(), w.add:IsEnabled(), w.clear:IsEnabled() }, { "14341", "", false, true }, "on the list")
@@ -134,6 +135,16 @@ H.test("item list dialog: a suggestion, Add to list, one listed twice, Clear lis
     UI.Fire(w.search, "OnEnterPressed")
     UI.Fire(w.search, "OnEnterPressed")
     H.same({ Keys(FM, "vendor"), (w.note:GetText()) }, { "14341", "Rune Thread is on the list already." }, "a second time says so")
+    -- chosen, then the box's clear button, or another letter: nothing to add
+    UI.Type(w.search, "rune")
+    UI.Fire(w.search, "OnEnterPressed")
+    w.search:SetText("")
+    UI.Fire(w.search, "OnTextChanged", false)
+    H.eq(w.add:IsEnabled(), false, "cleared")
+    UI.Type(w.search, "rune")
+    UI.Fire(w.search, "OnEnterPressed")
+    UI.Type(w.search, "Rune Threa")
+    H.same({ w.add:IsEnabled(), w.hints:IsShown() }, { false, true }, "typed on")
     -- dragged in
     env.GetCursorInfo, env.ClearCursor = function() return "item", 3030 end, function() end
     UI.Fire(w.search, "OnReceiveDrag")
