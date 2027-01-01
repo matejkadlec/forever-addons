@@ -868,6 +868,9 @@ local function EvaluateCraft(c, half, fewer)
     -- the shopping list of a row click: the plan's AH purchases (FRV-79); a recipe to level for has no plan to buy
     if c.kind == "level" then
         pick.shopping = FM.ShoppingList("craft", row)
+        -- (a pattern that is not its cheapest way is asked for at the click: FM.PickPattern, FRV-1333)
+        if pick.shopping.pattern and not row.learnAH then table.remove(pick.shopping, 1) end
+        pick.shopping.pattern = nil
     else
         local shopping = {}
         if c.ah and c.pattern then shopping[#shopping + 1] = c.pattern end

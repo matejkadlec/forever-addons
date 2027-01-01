@@ -255,6 +255,52 @@ H.test("learn routes: the standing Gorhak asks for is the way's reputation, met 
     H.eq(FM.CraftRep(row.craft), nil, "the recipe asks for none")
 end)
 
+H.test("the pattern on the AH: listed whatever way is the cheapest, the cheaper one named, the costs as before (FRV-1333)", function()
+    local KEY = tostring(CHEST_PLANS)
+    local PRICES = { ["2840"] = 10, [CHEST] = 10000, [KEY] = 900 }
+    local function Row(opts, prices)
+        opts.names = { [KEY] = "Plans: Runed Copper Breastplate" }
+        local FM, env = Load(opts)
+        return Pass(FM, env, prices or PRICES)[CHEST], FM
+    end
+    local function At(copper) return { goods = { Plans(CHEST_PLANS, "Runed Copper Breastplate", 80, nil, copper) } } end
+    -- the vendor cheaper
+    local row, FM = Row(At(500))
+    local list = FM.ShoppingList("craft", row)
+    H.same({ list[1], list[2], #list }, { KEY, "2840", 2 }, "the plans first, then the material")
+    H.eq(list.pattern.key, KEY, "told apart from the materials")
+    H.same({ list.pattern.cheaper.who, list.pattern.cheaper.price }, { "Stondry Darkhammer (Redridge Mountains) sells it for", 500 }, "who is cheaper")
+    H.same({ row.learnCost, row.learnAH }, { 500, nil }, "the cost counts the vendor")
+    -- held: in the bags, the mailbox; the cost stays
+    local units, mail = 1, 0
+    FM.Owned = function(key) local n = key == KEY and units or 0 return n, n, 0, n end
+    FM.InMail = function(key) return key == KEY and mail or 0 end
+    H.same(FM.ShoppingList("craft", row), { "2840" }, "in the bags: only the material")
+    H.eq(select(2, FM.PatternHeld(row.craft)), "Plans: Runed Copper Breastplate in your bags", "where it is")
+    units, mail = 0, 1
+    H.same(FM.ShoppingList("craft", row), { "2840" }, "in the mailbox too")
+    H.eq(select(2, FM.PatternHeld(row.craft)), "Plans: Runed Copper Breastplate in your mailbox", "where it is")
+    H.eq(row.learnCost, 500, "its cost as before")
+    -- a trainer cheaper
+    local taught = At(500)
+    taught.trainer = "Runed Copper Breastplate"
+    row, FM = Row(taught)
+    list = FM.ShoppingList("craft", row)
+    H.same({ list[1], list.pattern.cheaper.who, list.pattern.cheaper.price }, { KEY, "Smith Argus (Elwynn Forest) teaches it for", 400 }, "a trainer cheaper")
+    -- the AH the cheapest: nobody named
+    row, FM = Row(At(5000))
+    list = FM.ShoppingList("craft", row)
+    H.same({ list[1], list[2], list.pattern.cheaper }, { KEY, "2840", nil }, "the AH cheaper")
+    H.same({ row.learnCost, row.learnAH }, { 900, KEY }, "its cost")
+    -- none on the AH now; a learned recipe
+    row, FM = Row(At(500), { ["2840"] = 10, [CHEST] = 10000 })
+    list = FM.ShoppingList("craft", row)
+    H.same({ list[1], #list, list.pattern }, { "2840", 1, nil }, "no plans listed")
+    row, FM = Row(At(500))
+    row.learned = true
+    H.same(FM.ShoppingList("craft", row), { "2840" }, "a learned recipe")
+end)
+
 H.test("learn routes: a way with a price is Learn's before one paid in Merchant's Favor, also the AH", function()
     local goods = { Plans(CHEST_PLANS, "Runed Copper Breastplate", 80, FAVOR) }
     local prices = { ["2840"] = 10, [CHEST] = 10000, [tostring(CHEST_PLANS)] = 900 }

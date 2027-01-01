@@ -269,7 +269,7 @@ local function Row(group, item)
     local p, at = PriceOf(key, bonus)
     local row = { key = key, buy = true, id = RowId(group, item), group = group.id,
         groupTitle = group.title, need = item.need, upTo = item.upTo, at = at, live = at ~= nil, p = p, bonus = bonus,
-        name = item.name, saved = item.saved }
+        name = item.name, saved = item.saved, pattern = item.pattern, cheaper = item.cheaper }
     if bonus then
         -- one variant of an item ("of the ...", an Upgrades row): its own listings, before a search its scanned price or
         -- what the browse search said of it
@@ -304,8 +304,10 @@ local function ReadSort(row, levels, columns)
     row.sortValues, row.sortName = v, Name(row.key)
 end
 
--- Whether row a stands before b (both read by ReadSort): empty values last, the name breaks ties, as the table sorts its tabs
+-- Whether row a stands before b (both read by ReadSort): a recipe's pattern first (FRV-1333), empty values last, the name
+-- breaks ties, as the table sorts its tabs
 local function Before(a, b, levels)
+    if a.pattern ~= b.pattern then return a.pattern == true end
     local va, vb = a.sortValues, b.sortValues
     for k, level in ipairs(levels or {}) do
         local x, y = va[k], vb[k]
@@ -451,9 +453,9 @@ local function Select(row)
 end
 
 -- Whether a click could buy something of a row: units to buy, and listings of others at or under its Up to; unseen: units
--- to buy of an item without any price yet, which its check tells
+-- to buy of an item without any price yet, which its check tells. Never a recipe's pattern: only your own click goes there
 local function HasBuy(row, unseen)
-    if row.need and row.need <= 0 then return false end
+    if row.pattern or row.need and row.need <= 0 then return false end
     if unseen then return row.cheapest == nil and not row.live end
     return IsNumber(row.cheapest) and (row.upTo == nil or row.cheapest <= row.upTo)
 end

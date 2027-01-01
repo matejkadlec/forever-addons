@@ -5264,8 +5264,10 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     (FRV-807; Blizzard's list when Auctionator refuses the names): `FM.SearchAtAH`, ui/AHButton.lua
   * The list is `FM.ShoppingList` in trade/picks/Candidates.lua (1.27, FRV-79): a craft (Craft, Learn, a favorite whose best use
     is a craft) its AH materials, an intermediate the table crafts replaced by its materials (two levels deep), never
-    vendor materials and never the item itself, the pattern first when the cheapest way to learn the recipe is the
-    AH; a pick exactly the AH purchases of its plan (`pick.shopping`: the pattern it buys on the AH, `pick.buys`, a
+    vendor materials and never the item itself, first the pattern of a recipe to learn while the AH sells one, whatever
+    way is the cheapest (1.277.3, FRV-1333; before only when the AH was), unless the character holds it in its bags, bank
+    or mailbox: the bar's line and the row's tooltip name who sells or teaches it for less. In a pick's group of the Plan
+    list it is an extra row without a Need, which Invest, the sums and the sniper do not count; a pick exactly the AH purchases of its plan (`pick.shopping`: the pattern it buys on the AH, `pick.buys`, a
     tool it buys there); Flip, vendor resells and items without a craft the item itself. With nothing to buy on the
     AH a chat line says so. A pick opened this way is accepted (1.167, FRV-626). Before 1.27 it searched the item and
     its recipe's top-level materials

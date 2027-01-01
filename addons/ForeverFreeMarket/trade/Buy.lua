@@ -7,7 +7,8 @@ local _, FM = ...
 --     ..."), name and price }:
 --       Plan: one group per pick of the plan shown (not the picks out of its scope): its AH purchases with what is
 --         still to buy (FM.PickBuysLeft) and the plan's max price; vendor and bag materials are none of them. A
---         material two picks share is in both groups, each with its own units
+--         material two picks share is in both groups, each with its own units. First in it the pattern of a recipe to learn
+--         while the AH sells it, without a number: the plan's purchases and sums do not count it (FRV-1333)
 --       Flips: the Flip tab's AH flip rows (its filters too), their units and the price they buy up to
 --       Favorites, Watchlist: no number; an item's price watch gives its "Drops to" price as Up to
 --       Selection: what a click on a row or its menu's "Show on Buy tab" sent (that row's shopping list; a pick's and a
@@ -94,7 +95,12 @@ local function PickItems(pick)
     return items, at
 end
 
--- The plan's picks in its scope, each a group of its AH purchases
+-- The item of a recipe's pattern (FRV-1333), first in its group: cheaper = who sells or teaches it for less
+local function PatternItem(key, cheaper)
+    return { key = key, pattern = true, cheaper = cheaper }
+end
+
+-- The plan's picks in its scope, each a group of its AH purchases, and the pattern of its recipe
 local function PlanGroups()
     local groups = {}
     local trade = FM.trade
@@ -103,7 +109,10 @@ local function PlanGroups()
     for _, pick in ipairs(picks) do
         if type(pick) == "table" and not pick.extra and not pick.hiddenNow and type(pick.key) == "string" then
             n = n + 1
-            local items = PickItems(pick)
+            local items, at = PickItems(pick)
+            local pattern, of
+            if FM.PickPattern then pattern, of = FM.PickPattern(pick) end
+            if pattern and not at[pattern] then table.insert(items, 1, PatternItem(pattern, FM.PatternCheaper(of))) end
             if items[1] then
                 groups[#groups + 1] = { id = "pick:" .. pick.key, title = string.format("Pick %d: %s", n, Name(pick.key)),
                     items = items }
@@ -273,6 +282,10 @@ end
 -- window; FRV-897), while the plan shown has it: a new plan's pick of the item too (a flip is no craft of it). Second
 -- value whether it has; else the numbers are the last ones known
 local function SelectionItems(sel)
+    -- a recipe's pattern bought by now: nothing left of it (FRV-1333)
+    for _, item in ipairs(sel.items) do
+        if item.craft and FM.PatternHeld(item.craft) then item.need = 0 end
+    end
     local trade, of = FM.trade, sel.pick
     for _, pick in ipairs(of and type(trade) == "table" and type(trade.picks) == "table" and trade.picks or {}) do
         if type(pick) == "table" and pick.key == of.key and (pick.kind == "flip") == of.flip then
@@ -308,7 +321,8 @@ end
 
 -- A row sent here (a click at the AH or "Show on Buy tab", ui/table/Actions.lua): keys (item keys or { key, name, need,
 -- upTo, bonus, price }) become the Selection list, titled after the row; a pick's (pick: its row) with what is still to
--- buy and its max prices. Two variants of one item are two rows, the same one twice (a set's two rings) is one
+-- buy and its max prices; the recipe's pattern among them (keys.pattern, FM.ShoppingList) first. Two variants of one item
+-- are two rows, the same one twice (a set's two rings) is one
 function FM.BuySetSelection(title, keys, pick)
     local need = {}
     if type(pick) == "table" then need = select(2, PickItems(pick)) end
@@ -323,7 +337,9 @@ function FM.BuySetSelection(title, keys, pick)
                 if item.need and IsNumber(sent.need) then item.need = item.need + sent.need end
             else
                 local e = need[key] or sent
-                item = { key = key, need = IsNumber(e.need) and e.need or nil, upTo = (IsNumber(e.upTo) and e.upTo) or DropsTo(key),
+                local pattern = type(keys.pattern) == "table" and keys.pattern.key == key and keys.pattern or nil
+                item = { key = key, pattern = pattern and true, cheaper = pattern and pattern.cheaper, craft = pattern and pattern.craft,
+                    need = IsNumber(e.need) and e.need or nil, upTo = (IsNumber(e.upTo) and e.upTo) or DropsTo(key),
                     bonus = sent.bonus, name = sent.bonus and sent.name or nil, price = sent.bonus and sent.price or nil,
                     ofPick = need[key] ~= nil or nil }
                 seen[id] = item

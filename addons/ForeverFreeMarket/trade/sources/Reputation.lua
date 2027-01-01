@@ -385,6 +385,8 @@ local function UnitsHeld(key, char)
     return 0
 end
 
+FM.UnitsHeldBy = UnitsHeld -- trade/calc/Learn.lua
+
 -- What a pass's rows asked of your stock (FRV-767): the turn-ins of their reputation routes are all they read of it, so
 -- only a change of one of those makes the rows anew. FM.AskHeld(into): from now on each question is written there,
 -- into["<character>|<item key>"] = the units, false when two answers differed; nil: no pass asks any more

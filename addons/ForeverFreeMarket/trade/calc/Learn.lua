@@ -107,6 +107,62 @@ function FM.LearnFollow(row)
     return row
 end
 
+-- The character a recipe's route counts for: another character's key (FRV-12), nil for the logged-in one
+local function RouteChar(craft)
+    return type(craft) == "table" and craft.other and craft.char or nil
+end
+
+---------------------------------------------------------------- the pattern of a recipe still to learn (FRV-1333)
+-- Who learns a recipe may buy its pattern on the AH also where a vendor or a trainer is cheaper: a click lists it on the
+-- Buying tab (FM.ShoppingList, trade/Buy.lua). The costs count the cheapest way all the same
+
+-- The pattern of a craft its character holds and where, "Pattern: Blue Overalls in your mailbox"; nil for none
+function FM.PatternHeld(craft)
+    local who = RouteChar(craft)
+    for _, route in ipairs(craft.learnAll or craft.learn or {}) do
+        local key = route.kind == "ah" and route.key or route.pattern
+        -- (a pattern bought out is known from the purchase until you look into the mailbox: FM.InMail counts commodities)
+        local bought = key and not who and FM.ItemBoughtSince and FM.ItemBoughtSince(key, FM.mailboxReadAt or 0) or 0
+        if key and (bought > 0 or FM.UnitsHeldBy and FM.UnitsHeldBy(key, who) > 0) then
+            local place
+            if who then
+                place = "on " .. tostring(FM.CraftOtherChar(craft) or who)
+            else
+                local all, _, _, bags = FM.Owned(key)
+                place = (bags or 0) > 0 and "in your bags" or (all or 0) > 0 and "in your bank" or "in your mailbox"
+            end
+            return key, FM.GetName(key) .. " " .. place
+        end
+    end
+    return nil
+end
+
+-- The pattern a click on a row lists: the AH sells it, the recipe is not learned and its character holds none
+function FM.RowPattern(row)
+    if row.learned ~= false or not row.patternPrice or FM.PatternHeld(row.craft) then return nil end
+    return row.patternKey
+end
+
+-- The same of a pick that learns its recipe (its row, the character's own); second value the row. nil once it is learned,
+-- completed, or no longer a row
+function FM.PickPattern(pick)
+    if pick.kind ~= "learn" and pick.kind ~= "level" or FM.PickDone(pick) then return nil end
+    local row = FM.LearnRowOf and FM.LearnRowOf(pick.key, pick.char)
+    return row and FM.RowPattern(row), row
+end
+
+-- Who teaches a row's recipe for less than its pattern costs on the AH: { who = "Gina MacGregor (Westfall) sells it for",
+-- price, approx, costs = the text of what else he is paid in }; nil where the AH is the cheapest way or nobody's price is
+-- known. Its text: FM.BuyCheaperText, ui/buy/Bar.lua
+function FM.PatternCheaper(row)
+    local craft, route, price = row.craft, FM.LearnFollow(row).learnRoute, row.learnCost
+    if not (route and price and route.npc) then return nil end
+    local near = FM.LearnNear(craft, route)
+    return { price = price, approx = route.approx, costs = route.costs and FM.RouteCostsText(route) or nil,
+        who = string.format("%s %s it for", near and FM.VendorLabel(near.list[1]) or route.npc,
+            route.kind == "trainer" and "teaches" or "sells") }
+end
+
 -- Learn tab: the lowest skill and character level any known way teaches it at (minSkillEst: that skill is only an
 -- estimate, FRV-359), where to learn it (LearnPlace), and what a piece sold for, cost and earned over the last
 -- 7 days (row.week, the weighted week of FRV-746: FM.RecipeWeek, trade/Week.lua; nil with too few days)
@@ -255,11 +311,6 @@ function FM.OwnPaceNow(crafted, nowMinutes, pause)
         paceKept = k
     end
     return k.pace, k.seen
-end
-
--- The character a recipe's route counts for: another character's key (FRV-12), nil for the logged-in one
-local function RouteChar(craft)
-    return type(craft) == "table" and craft.other and craft.char or nil
 end
 
 -- The days n crafts of a row take to sell at FM.PAYBACK_PACE of its made item's buyers a day (row.buyersDay), times

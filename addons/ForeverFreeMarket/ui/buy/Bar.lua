@@ -245,6 +245,15 @@ local function SelectedRow()
     return nil
 end
 
+-- Who sells or teaches the recipe of a pattern's row for less than it costs here (FRV-1333), "Gina MacGregor (Westfall)
+-- sells it for 4s 0c"; nil when nobody does
+function FM.BuyCheaperText(row)
+    local other = row and row.cheaper
+    if not other or IsNumber(row.cheapest) and row.cheapest <= other.price then return nil end
+    local cost = (other.approx and "~" or "") .. Money(other.price)
+    return ORANGE .. other.who .. "|r " .. (other.costs and other.costs .. " (" .. cost .. ")" or cost)
+end
+
 ---------------------------------------------------------------- tooltip
 
 local function Line(tip, label, value)
@@ -259,6 +268,8 @@ function FM.BuyTooltipLines(tip, row, above)
         if above then tip:AddLine(" ") end
         tip:AddLine(GREY .. row.groupTitle .. "|r", 1, 1, 1, true)
     end
+    local cheaper = FM.BuyCheaperText(row)
+    if cheaper then tip:AddLine(cheaper, 1, 1, 1, true) end
     -- Need, Up to and Listed are the columns' (FRV-551): the tooltip holds what no column shows
     tip:AddLine(" ")
     tip:AddLine(HEAD .. "Market|r")
