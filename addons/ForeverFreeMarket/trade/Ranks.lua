@@ -11,9 +11,9 @@ local type = type
 local ipairs = ipairs
 local pairs = pairs
 local tonumber = tonumber
-local math_huge = math.huge
 local string_find = string.find
 local string_match = string.match
+local table_insert = table.insert
 
 local EMPTY = {}
 
@@ -66,7 +66,7 @@ function FM.ProfessionCharLevel(p)
 end
 
 -- The trainers you opened that teach a profession's ranks (ForeverArtisan's Trade Contacts; none of the other faction):
--- { [rank's name] = { npc, place, cost, skill, level } }, the cheapest of each, the first by name on a tie. A rank's line
+-- { [rank's name] = { { npc, where, cost, skill, level, and its place as FM.NearestOf reads it }, ... } }. A rank's line
 -- is "Journeyman Tailoring" or "Expert Alchemist" with the profession's skill as its requirement; also one the visitor
 -- knew already. In another language than English its name is not known: no trainer is named
 local function Trainers(prof)
@@ -83,14 +83,18 @@ local function Trainers(prof)
                     for _, rank in ipairs(FM.PROFESSION_RANKS) do
                         if string_find(name, "^" .. rank.name .. " ") then
                             if theirs == nil then theirs = FM.OtherSides and FM.OtherSides(entry) or false end
-                            local cost, best = tonumber(line.priceCopper), out[rank.name]
+                            local cost = tonumber(line.priceCopper)
                             if cost == 0 then cost = nil end -- none saved
-                            local npc = tostring(entry.name or entry.n or "?")
-                            if not theirs and (not best or (cost or math_huge) < (best.cost or math_huge)
-                                or cost == best.cost and npc < best.npc) then
+                            if not theirs then
+                                local npc = tostring(entry.name or entry.n or "?")
                                 local place = FM.TradeSources and FM.TradeSources.Place
-                                out[rank.name] = { npc = npc, place = place and place(entry) or npc, cost = cost,
-                                    skill = tonumber(skill), level = tonumber(line.levelReq) }
+                                out[rank.name] = out[rank.name] or {}
+                                table_insert(out[rank.name], { npc = npc, where = place and place(entry) or npc, cost = cost,
+                                    skill = tonumber(skill), level = tonumber(line.levelReq), id = tonumber(entry.npcId),
+                                    mapID = tonumber(entry.mapID), x = tonumber(entry.x), y = tonumber(entry.y),
+                                    zone = entry.zone or entry.mapName, sub = entry.subzone ~= "" and entry.subzone or nil,
+                                    reaction = tonumber(entry.reaction),
+                                    by = type(entry.seenBy) == "string" and string_match(entry.seenBy, "^([^%-]+)") or nil })
                             end
                         end
                     end
@@ -116,10 +120,34 @@ local function Elsewhere(prof, rank, char)
     return place, cost
 end
 
+-- The nearest of some trainers as Trainers has them, nil without one; second: FM.NearestOf's list
+local function Nearest(trainers, char)
+    local near = FM.NearestOf and FM.NearestOf(trainers, char)
+    local first = near and near.list[1]
+    return first and first.offer, near
+end
+
+-- Where a rank of FM.ProfessionRanksAhead is trained from where its character is now, and its price there: the names follow
+-- the zone, the route keeps what it counted (FRV-1321). Third, for a trainer's: why that one (FM.NearText), fourth: a nearer
+-- one you have not opened yet that could teach it
+function FM.RankNow(e)
+    if e.kind ~= "trainer" then
+        for _, rank in ipairs(FM.PROFESSION_RANKS) do
+            if rank.name == e.name then return Elsewhere(e.prof, rank, e.char) end
+        end
+        return e.place, e.cost
+    end
+    local seen, near = Nearest(e.trainers, e.char)
+    local maybe = FM.TrainerMaybe and FM.TrainerMaybe(e.prof, e.skill, e.char, seen and near.list[1])
+    if not seen then return nil, e.cost, nil, maybe end
+    return seen.where, seen.cost or e.cost, FM.NearText(near, e.char ~= FM.PlayerName() and tostring(e.char) or nil, near.list[1]), maybe
+end
+
 -- The ranks a character still trains on the way to a target skill (p: an entry of FM.sources.profs), in their order, and
 -- the skill the route can reach: { name, title = "Expert Tailoring", at = the skill it is needed at, skill, level (nil:
--- none or not known), kind = "trainer", "book" or "quest", book = the book's name, place (nil: no trainer opened), cost
--- (nil: not known), usual = that cost is the usual one, low = its level is over the character's, stop = the route ends
+-- none or not known), kind = "trainer", "book" or "quest", book = the book's name, place (nil: no trainer opened; of
+-- several the nearest, FM.NearestOf, FRV-1321), cost (nil: not known), trainers, prof, char = what FM.RankNow names the one
+-- of now by, usual = that cost is the usual one, low = its level is over the character's, stop = the route ends
 -- there for that }. level: the character's, nil: not known, nothing is too high; limit: a rank over it ends the route. A
 -- profession whose cap is not known has none
 function FM.ProfessionRanksAhead(p, target, level, limit)
@@ -137,11 +165,13 @@ function FM.ProfessionRanksAhead(p, target, level, limit)
                 e.place, e.cost = Elsewhere(p.name, rank, p.char)
             else
                 trainers = trainers or Trainers(p.name)
-                local seen = trainers[rank.name] or EMPTY
-                e.kind, e.place = "trainer", seen.place
+                e.trainers = trainers[rank.name] or EMPTY
+                local seen = Nearest(e.trainers, p.char) or EMPTY
+                e.kind, e.place = "trainer", seen.where
                 e.skill, e.level, e.cost = seen.skill or e.skill, seen.level or e.level, seen.cost or Value(p.name, rank, "cost")
                 e.usual = seen.cost == nil or nil -- the usual price, no trainer's own
             end
+            e.prof, e.char = p.name, p.char
             if e.level == 0 then e.level = nil end
             e.low = e.level and level and e.level > level or nil
             out[#out + 1] = e

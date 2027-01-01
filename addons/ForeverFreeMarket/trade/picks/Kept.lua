@@ -69,9 +69,15 @@ do
 
     -- What an item (sk, as noted in P.asked) answers now, in one text: your units and where they are, what the plan so far
     -- took of them and of its listings; the item itself also what you list of it, sold, paid and pay as deposit. The first
-    -- part is the same for the whole plan (P.answers). A table: the vendor a step names (FM.PicksAtVendor); "market <item>":
+    -- part is the same for the whole plan (P.answers). A table: the vendor a step names (FM.PicksAtVendor), or who a recipe
+    -- is learned from (FM.PicksLearnWays); "market <item>":
     -- what its Confidence goes by (FRV-1022, FM.PickLength)
     local function Answer(sk)
+        if type(sk) == "table" and sk.learn then
+            local list = {}
+            for i, way in ipairs(FM.LearnWays(sk.learn)) do list[i] = way.kind .. tostring(way.id or way.npc) end
+            return table_concat(list, " ")
+        end
         if type(sk) == "table" then return FM.AtVendor(unpack(sk, 1, 5)) end
         local market = sk:match("^market (.*)$")
         if market then

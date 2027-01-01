@@ -38,7 +38,10 @@ GUIDE.tabs = {
     auctions = { text = "A tab of the Auction House window: your auctions on this character: running, sold and ended ones, with Undercut and Ahead.",
         needs = "the Auction House open, and your mailbox for sold and expired ones" },
     learn = { text = "Every recipe the character chosen left of Refresh can still learn, with what it costs and how it pays back; a recipe behind a reputation with the turn-ins that buy the standing. Its dropdown shows Level up instead.",
-        needs = "your recipes read, and the trainers and vendors you opened once" },
+        needs = "your recipes read, and the trainers and vendors you opened once",
+        more = {
+            { name = "Vendors and trainers", text = "Every tab, step, tooltip and Track names the same one: the nearest to you that is known to sell the item or teach the recipe, first in your zone, then on your continent, then the others. It follows you into another zone without a Refresh. Whether a recipe is learned from a trainer, a vendor or the Auction House is chosen by price. A trainer you have not opened yet shows only as \"maybe\" in the tooltip (with Questie)." },
+        } },
     farm = { text = "Places to farm, the best first: areas where many mobs worth killing stand together, with the gold an ordinary hour brings, your herb nodes and ore veins, and the dungeons you run alone.",
         more = {
             { name = "Columns", text = "Gold/h is an ordinary hour. Luck is what rare drops add on average. Conf. says whose numbers they are." },

@@ -551,6 +551,8 @@ function FM.QualityArrived()
     end)
 end
 
+FM.RowsDrawAgain = FM.QualityArrived -- the same for the names of the NPCs in another zone (FRV-1321, trade/Places.lua)
+
 -- Favorites or Ignored switched between Marketplace and Gear (FRV-207): the other view, at its own place (FRV-27)
 function FM.TableViewChanged()
     FM.RefreshTable()

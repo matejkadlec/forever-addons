@@ -1,5 +1,13 @@
 # Changelog: Forever Free Market
 
+## 1.277.2
+
+- **The same vendor or trainer on every tab:** Picks, Craft, Flip, Learn, Level up, the craft queue and Track now all name the one nearest to you that is known to sell the item or teach the recipe: first in your zone, then on your continent by distance, then the others. Level up no longer sends you to another continent for a recipe a trainer in your city teaches, also for a rank to train. Its own price is the one shown and counted
+- **The name follows you:** walk into another city and the rows, steps and tooltips name the vendor or trainer there, without a Refresh and without a new plan
+- **Tooltips say why:** "nearest to you: ..., also ... (Ironforge), 9 more" or "the only one known", now also behind a material on Craft and Learn that a vendor sells
+- **Trainers you have not opened yet** (with Questie): a nearer one of the right rank shows as "maybe also ... (Stormwind City), not opened yet". The row itself names only who is known to teach the recipe
+- **Learn's Where to get** is the way its Cost counts: a pattern that is cheaper on the Auction House than at a vendor or trainer shows as "Pattern on the AH"
+
 ## 1.276.2
 
 - **Learn, Level up shows the ranks to train:** a row of its own where your profession stops until you train Journeyman, Expert or Artisan, with the trainer (or the book, or the quest), the place and the price, which counts in the route's result. It turns orange once your skill stands there and red while your level is too low; its tooltip says from which skill and level you can already do it on the way

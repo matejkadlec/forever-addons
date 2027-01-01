@@ -20,7 +20,7 @@
 
 local H = require("harness")
 
-local FILES = { "core/Core.lua", "trade/SkillUp.lua", "trade/Ranks.lua", "trade/Leveling.lua" }
+local FILES = { "core/Core.lua", "trade/SkillUp.lua", "trade/Places.lua", "trade/Ranks.lua", "trade/Leveling.lua" }
 
 local function Load()
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
@@ -1007,7 +1007,7 @@ H.test("ranks: what each asks for and costs; books and quests; a trainer you ope
     FM.VendorFor = function(key) return key == "16072" and { npc = "Cooky", label = "Elsewhere", offer = { unit = 9000 } } or nil end
     r = Of("Cooking")
     H.same({ r[2].place, r[2].cost }, { "Cooky, Elsewhere", 9000 }, "the book's vendor")
-    -- trainers opened: the cheapest, its own skill, level and price; not the other faction's, not a class trainer
+    -- trainers opened: the nearest (here none has a place: by name, FRV-1321), its own skill, level and price; not the other faction's, not a class trainer
     local function Line(name, skill, price, level, status)
         return { name = name, skillReq = skill, priceCopper = price, levelReq = level, status = status or "available" }
     end
@@ -1020,7 +1020,7 @@ H.test("ranks: what each asks for and costs; books and quests; a trainer you ope
         d = { kind = "trainer", name = "Class", skills = { Line("Expert Something", nil, 1, 20) } },
         e = { kind = "vendor", name = "Shop" } } }
     r = Of("Alchemy")
-    H.same(Short(r[2]), { "Expert Alchemy", "trainer", 100, 20, 4500, "Cheap" }, "the cheapest of yours, also one that knows it was learned")
+    H.same(Short(r[2]), { "Expert Alchemy", "trainer", 100, 20, 4500, "Cheap" }, "one of yours, also one that knows it was learned")
     H.same({ r[1].place or "-", r[1].usual, r[2].usual or "-" }, { "-", true, "-" }, "nobody opened teaches Journeyman: the usual price")
 end)
 

@@ -281,7 +281,7 @@ H.test("vendor steps: a purchase at another vendor than the one named counts, in
     w.Later(60)
     FM.FreezePick("201")
     H.eq(w.Text("201"):find("buy " .. n .. " item:4291 at Tamar (Trade District)", 1, true) ~= nil, true, w.Text("201"))
-    H.same({ ThreadLine(FM, w.Pick("201")) }, { "0/" .. n .. ", buy " .. n .. " at Tamar", "nearest vendors: Tamar (Trade District), Saenorion (Darnassus)" },
+    H.same({ ThreadLine(FM, w.Pick("201")) }, { "0/" .. n .. ", buy " .. n .. " at Tamar", "nearest to you: Tamar (Trade District), also Saenorion (Darnassus)" },
         "the tooltip")
     H.same({ ThreadLine(FM, w.Pick("201"), true) }, { "0/" .. n .. ", buy " .. n .. " at Tamar", "buy " .. 2 * n .. " in all with pick #2 (item:202)" }, "without its extended notes")
     -- bought in Darnassus, no pass between
@@ -289,8 +289,8 @@ H.test("vendor steps: a purchase at another vendor than the one named counts, in
     FM.PlaceMoved()
     w.Later(60)
     w.Vendor(THREAD, n - 3)
-    H.eq(w.Text("201"):find("buy 3 item:4291 at Tamar", 1, true) ~= nil, true, "3 left, the vendor of the last pass: " .. w.Text("201"))
-    H.same({ ThreadLine(FM, w.Pick("201"), true) }, { n - 3 .. "/" .. n .. ", buy 3 at Tamar, enough for " .. math.floor((n - 3) / 2), "buy " .. n + 3 .. " in all with pick #2 (item:202)" },
+    H.eq(w.Text("201"):find("buy 3 item:4291 at Saenorion", 1, true) ~= nil, true, "3 left, the vendor here (FRV-1321): " .. w.Text("201"))
+    H.same({ ThreadLine(FM, w.Pick("201"), true) }, { n - 3 .. "/" .. n .. ", buy 3 at Saenorion, enough for " .. math.floor((n - 3) / 2), "buy " .. n + 3 .. " in all with pick #2 (item:202)" },
         "the tooltip")
     w.Vendor(THREAD, 3)
     H.eq(w.Text("201"):find("buy", 1, true), nil, "all of them: " .. w.Text("201"))
@@ -479,7 +479,7 @@ H.test("vendor steps: a hidden accepted pick keeps its threads, and 'Exclude sto
     H.eq(w.Step("201"), "Buy " .. a .. " item:4291 at a vendor", "yours are left out")
 end)
 
-H.test("vendor steps: a frozen pick names the vendor nearest to where the last pass found you (FRV-650)", function()
+H.test("vendor steps: a frozen pick names the vendor nearest to where you are, without a Refresh (FRV-650, FRV-1321)", function()
     local w, FM, env = TwoVendors()
     w.Plan()
     w.Leather()
@@ -488,7 +488,7 @@ H.test("vendor steps: a frozen pick names the vendor nearest to where the last p
     H.eq(w.Text("201"):find("at Tamar (Trade District", 1, true) ~= nil, true, "in Stormwind: " .. w.Text("201"))
     env.playerMap = 1457
     FM.PlaceMoved()
-    H.eq(w.Text("201"):find("at Tamar (Trade District", 1, true) ~= nil, true, "in Darnassus, no Refresh yet")
+    H.eq(w.Text("201"):find("at Saenorion (Darnassus", 1, true) ~= nil, true, "in Darnassus, no Refresh yet: " .. w.Text("201"))
     w.Later(600)
     w.Plan()
     H.eq(w.Text("201"):find("at Saenorion (Darnassus", 1, true) ~= nil, true, "after a Refresh: " .. w.Text("201"))

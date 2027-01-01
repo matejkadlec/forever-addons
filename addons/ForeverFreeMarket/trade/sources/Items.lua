@@ -89,21 +89,6 @@ function FM.SetFavorite(key, on)
     s.favorites[key] = on and true or nil
 end
 
--- The vendor offer of an item that has a place on the map (the cheapest one; one sold out at your visit only when every
--- other is too, FRV-714), or nil
-function FM.VendorWithPlace(key)
-    local v = FM.Sources().vendors[key]
-    if not v then return nil end
-    local best
-    for _, offer in ipairs(v.offers or {}) do
-        if offer.mapID and offer.x and offer.y then
-            local out, bestOut = FM.SoldOut(offer), FM.SoldOut(best)
-            if not best or (bestOut and not out) or (bestOut == out and offer.unit < best.unit) then best = offer end
-        end
-    end
-    return best
-end
-
 -- fn(row) for the rows of an item's recipe that a character can still learn (the Learn rows; a recipe one character
 -- knows and another can learn is in none of them, FRV-622: the Craft rows' other characters too)
 function FM.EachLearnRow(key, fn)
@@ -114,11 +99,21 @@ function FM.EachLearnRow(key, fn)
     end
 end
 
+-- A character's row of a recipe it can still learn (char nil: yours), its way to learn as of now (FM.LearnFollow); nil for none
+function FM.LearnRowOf(key, char)
+    local me, found = FM.PlayerName(), nil
+    FM.EachLearnRow(key, function(row)
+        if not found and (row.craft.other and row.craft.char or me) == (char or me) then found = row end
+    end)
+    return found and FM.LearnFollow(found)
+end
+
 -- Where Track leads for an item: the vendor a step or tooltip names, the nearest one to you (FRV-650, FM.VendorFor), when
 -- vendors you opened sell it (own: the row's own offer, a Vendor flip's or a vendor pick's: none dearer than it, and
--- itself with a limited stock); else the row's own or the cheapest one with a known place; else, for a recipe you can
--- still learn, the cheapest trainer or recipe vendor with a known place that teaches it, or the first mob or object that
--- drops its pattern (FRV-535; with other players' counts the likeliest, FRV-799).
+-- itself with a limited stock); else the row's own or the nearest one with a limited stock; else, for a recipe you can
+-- still learn, the trainer or vendor the tabs name for it (FM.LearnFollow, FRV-1321; where they name the pattern on the AH,
+-- the cheaper of its nearest trainer and vendor), or the first mob or object that drops its pattern (FRV-535; with other
+-- players' counts the likeliest, FRV-799).
 -- Returns the place ({ npc, mapID, x, y, where }) and "buy", "learn" or "drop", or nil.
 function FM.TrackTarget(key, own)
     if type(own) ~= "table" then own = nil end
@@ -129,15 +124,17 @@ function FM.TrackTarget(key, own)
         if place and place.mapID and place.x and place.y then return place, "buy" end
     end
     if own and own.mapID and own.x and own.y then return own, "buy" end
-    local offer = FM.VendorWithPlace(key)
+    local offer = FM.VendorLimited(key)
     if offer then return offer, "buy" end
     local best, bestPrice
     FM.EachLearnRow(key, function(row)
-        for _, way in ipairs(row.craft.learnAll or row.craft.learn or {}) do
+        local named = FM.LearnFollow(row).learnRoute or row.route
+        for _, way in ipairs(FM.LearnWays(row.craft)) do
             local route = way.kind == "drop" and FM.DropSpot and FM.DropSpot(way) or way
             if route.mapID and route.x and route.y then
-                -- a way without a price (one paid in Merchant's Favor, FRV-533) comes after the priced ones
-                local price = FM.LearnRoutePrice and FM.LearnRoutePrice(row, route) or route.price or math.huge
+                -- your own recipe before another character's, the way its row names, then the cheaper one; one without a
+                -- price (paid in Merchant's Favor, FRV-533) comes after the priced ones
+                local price = (row.craft.other and 2e12 or 0) + (way == named and -1 or FM.LearnRoutePrice(row, way) or 1e12)
                 if not best or price < bestPrice then best, bestPrice = route, price end
             end
         end

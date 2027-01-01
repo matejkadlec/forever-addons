@@ -469,11 +469,18 @@ local function Wanted(ctx, key, craft)
     return own + picksOwn + math_ceil((units + picksUnits) / math_max(1, tonumber(craft.makes) or 1) - 1e-9)
 end
 
--- The skill a recipe not learned yet needs and where to get it: by the way of its Level up stretch, else by every way known
--- ("Pattern on the AH or Trainer Tom, Town")
+-- The skill a recipe not learned yet needs and where to get it: by the way of its Level up stretch, else by the one its row
+-- names and then the others, each from its nearest trainer or vendor (FM.LearnWays, FRV-1321: "Pattern on the AH or Trainer
+-- Tom, Town")
 local function LearnInfo(craft, way)
     local skill, places, seen = nil, {}, {}
-    for _, route in ipairs(way and { way.route or {} } or craft.learnAll or craft.learn or {}) do
+    local row = not way and FM.LearnRowOf(craft.key, craft.other and craft.char or nil)
+    local named = way and FM.LearnFrom(craft, way.route or {}) or row and (row.learnRoute or row.route)
+    local routes = { named or nil }
+    for _, route in ipairs(not way and FM.LearnWays(craft) or {}) do
+        if route ~= named then routes[#routes + 1] = route end
+    end
+    for _, route in ipairs(routes) do
         local req = tonumber(way and way.req or route.req) or 0
         if req > 0 then skill = math_min(skill or req, req) end
         local text = (way and way.ah or route.kind == "ah") and "Pattern on the AH"
@@ -486,6 +493,7 @@ local function LearnInfo(craft, way)
     end
     return skill, places[1] and table_concat(places, " or ") or nil
 end
+FM.CraftQueueLearn = LearnInfo -- for the tests
 
 -- What the queue shows of a recipe; way: how its Level up stretch learns it
 local function Info(key, craft, way)

@@ -31,47 +31,97 @@ function FM.RecipeFits(craft, maxSkill, maxLevel)
 end
 
 -- What a way to learn a row's recipe costs at the pass's prices (row.learnPrices, CraftRow); a row without them (a
--- material without a price stops CraftRow before) has the way's own price
+-- material without a price stops CraftRow before) has the way's own price. A vendor not opened yet whose pattern you saw at
+-- another one asks what that one does (route.as, trade/Places.lua)
 local function LearnRoutePrice(row, route)
     local prices = row.learnPrices
-    if prices then return prices[route] end
+    if prices then return prices[route.as or route] end
     return route.price
 end
 FM.LearnRoutePrice = LearnRoutePrice -- trade/picks/, ui/RowTips.lua, ui/table/Columns.lua
 
+-- What learning a row's recipe costs: the cheapest of its ways, one of each kind and each from its nearest NPC
+-- (FM.LearnWays, FRV-1321); those open at your skill now, for a recipe above it every one. A way that needs a reputation
+-- you do not have counts only when every way does (FRV-325)
+function FM.LearnCosts(row)
+    local craft = row.craft
+    row.learnCost, row.learnAH, row.learnItems, row.learnRoute = nil, nil, nil, nil
+    row.learnMark = FM.LearnMark(craft)
+    local routes, lockedOnly = FM.LearnWays(craft, true), true
+    if not routes[1] then routes = FM.LearnWays(craft) end
+    for _, route in ipairs(routes) do
+        local price = LearnRoutePrice(row, route)
+        local locked = price and FM.RouteRepLocked and FM.RouteRepLocked(craft, route) and true or false
+        -- the first way you can use replaces a locked one
+        if price and ((lockedOnly and not locked) or (lockedOnly or not locked) and (not row.learnCost or price < row.learnCost)) then
+            row.learnCost, lockedOnly = price, locked
+            -- the cheapest way is the pattern on the AH: the shopping list holds it (FRV-79)
+            row.learnAH = route.kind == "ah" and route.key or nil
+            row.learnItems = route.costs -- or the items the vendor is paid in (FRV-533)
+            row.learnRoute = route -- where it is (FRV-622: which character is nearest, trade/Crafters.lua)
+        end
+    end
+end
+
+-- Where to learn a row's recipe, as Learn shows it: the way it counts, so the NPC and the price are of one way (until
+-- FRV-1321 a place beat a cheaper pattern on the AH here, unlike on every other tab). A row that counts none (no price of a
+-- material): one your reputation allows, then the cheapest with a price, then an NPC paid in something without one (FRV-533:
+-- Merchant's Favor), then a pattern not on the AH now
+local function LearnPlace(row)
+    local craft = row.craft
+    if row.learnRoute then return row.learnRoute end
+    local route, routeLocked, routePrice
+    for _, r in ipairs(FM.LearnWays(craft)) do
+        local locked = FM.RouteRepLocked and FM.RouteRepLocked(craft, r) and true or false
+        local price = LearnRoutePrice(row, r)
+        local better = not route
+        if route and locked ~= routeLocked then
+            better = routeLocked
+        elseif route and (price == nil) ~= (routePrice == nil) then
+            better = price ~= nil
+        elseif route and price then
+            better = price < routePrice
+        elseif route then
+            better = route.kind == "ah" and r.kind ~= "ah"
+        end
+        if better then route, routeLocked, routePrice = r, locked, price end
+    end
+    return route
+end
+
+-- A row as it is read: while you stand in another zone than at its pass, or a standing changed, its nearest NPCs, and with
+-- them its price and payback, are others (FRV-1321). Everything that shows a row's way to learn asks here first; the plan
+-- keeps what it counted
+function FM.LearnFollow(row)
+    local craft = row.craft
+    if row.learned ~= false or not craft or not row.learnMark or row.learnMark == FM.LearnMark(craft) then return row end
+    if row.learnPrices then FM.LearnCosts(row) else row.learnMark = FM.LearnMark(craft) end
+    if row.route then row.route = LearnPlace(row) end
+    if row.repRoute then
+        row.routeRecipe = TC.RecipeAt(row, row.repRoute.standing) or row.routeRecipe
+        if type(row.profit) == "number" and row.profit > 0 then row.payback = (row.routeCost + row.routeRecipe) / row.profit end
+    else
+        row.payback = row.learnCost and type(row.profit) == "number" and row.profit > 0 and row.learnCost / row.profit or nil
+    end
+    TC.LearnDays(row)
+    return row
+end
+
 -- Learn tab: the lowest skill and character level any known way teaches it at (minSkillEst: that skill is only an
--- estimate, FRV-359), where to learn it (cheapest place first), and what a piece sold for, cost and earned over the last
+-- estimate, FRV-359), where to learn it (LearnPlace), and what a piece sold for, cost and earned over the last
 -- 7 days (row.week, the weighted week of FRV-746: FM.RecipeWeek, trade/Week.lua; nil with too few days)
 local function LearnInfo(row)
     local craft = row.craft
-    local minSkill, minEst, minLevel, route
-    local routeLocked, routePriceless, routePrice
+    local minSkill, minEst, minLevel
     for _, r in ipairs(craft.learnAll or craft.learn or {}) do
         -- a known skill beats an estimate of the same skill
         if r.req and (not minSkill or r.req < minSkill or (r.req == minSkill and not r.est)) then
             minSkill, minEst = r.req, r.est and true or false
         end
         if not minLevel or (r.level or 0) < minLevel then minLevel = r.level or 0 end
-        -- a way your reputation allows beats one it does not (FRV-325); then one with a price now beats one without
-        -- (FRV-533: a vendor paid in Merchant's Favor, a pattern not on the AH now); then a place you can walk to beats
-        -- an AH pattern; among them the cheapest
-        local locked = FM.RouteRepLocked and FM.RouteRepLocked(craft, r) and true or false
-        local placed = r.kind ~= "ah"
-        local price = LearnRoutePrice(row, r)
-        local priceless = not price and (r.costs ~= nil or not placed)
-        local better = not route
-        if route and locked ~= routeLocked then
-            better = routeLocked
-        elseif route and priceless ~= routePriceless then
-            better = routePriceless
-        elseif route and placed ~= (route.kind ~= "ah") then
-            better = placed
-        elseif route then
-            better = (price or 0) < (routePrice or 0)
-        end
-        if better then route, routeLocked, routePriceless, routePrice = r, locked, priceless, price end
     end
-    row.minSkill, row.minSkillEst, row.minLevel, row.route = minSkill, minEst or nil, minLevel, route
+    row.minSkill, row.minSkillEst, row.minLevel, row.route = minSkill, minEst or nil, minLevel, LearnPlace(row)
+    row.learnMark = row.learnMark or FM.LearnMark(craft) -- (a row without a price of its materials)
     row.skillNow = craft.skillNow
     local week = FM.RecipeWeek and FM.RecipeWeek(row)
     row.week = week
@@ -123,6 +173,7 @@ end
 
 -- Crafts (not rounded) until the recipe, and the reputation route it needs, is back; nil without a profit or a cost
 function FM.LearnPayback(row, hour)
+    FM.LearnFollow(row)
     local profit, _, w = FM.LearnProfit(row, hour)
     if not w then return row.payback end
     local cost = row.repRoute and row.routeCost and row.routeRecipe and (row.routeCost + row.routeRecipe) or row.learnCost
@@ -228,6 +279,7 @@ local function RecipeAt(row, standing)
     end
     return row.learnCost
 end
+TC.RecipeAt = RecipeAt
 
 -- What a Learn row's recipe adds a day (FRV-752): at your own pace (row.ownPace; without one as the second), and if
 -- always listed, FM.PAYBACK_PACE of its buyers a day; 0, 0 when it earns nothing or the buyers are not known
@@ -260,6 +312,13 @@ function FM.ProfitPerDay(row, learn)
     return gold, pieces, seconds
 end
 
+-- The days of the payback a Learn row shows
+function TC.LearnDays(row)
+    local payback = FM.LearnPayback(row)
+    row.paybackDays = type(payback) == "number" and payback > 0
+        and FM.PaybackDays(math_max(1, math.ceil(payback - 1e-9)), row) or nil
+end
+
 -- A Learn row's route and days (in the pass, after LearnInfo): row.repRoute, row.routeCost and row.routeRecipe (the
 -- recipe at the standing reached) for a row with a route, row.payback counting them; row.buyersDay (FM.Buyers of the
 -- made item) and row.paybackDays (of the payback Learn shows, FM.LearnPayback) for every row with one. view: the pass's
@@ -279,10 +338,7 @@ function FM.LearnRoute(row, view, nowMinutes)
         row.payback = nil
         if type(row.profit) == "number" and row.profit > 0 then row.payback = (route.cost + recipe) / row.profit end
     end
-    local payback = FM.LearnPayback(row)
-    if type(payback) == "number" and payback > 0 then
-        row.paybackDays = FM.PaybackDays(math_max(1, math.ceil(payback - 1e-9)), row)
-    end
+    TC.LearnDays(row)
 end
 
 -- The other recipes a row's route also unlocks (the tooltip's "Also unlocks"): the Learn rows (rows: FM.trade.learn) of

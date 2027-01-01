@@ -108,13 +108,13 @@ local function WayAllowed(route, filters, level)
     return filters.learnOver ~= false or not level or type(route.level) ~= "number" or route.level <= level
 end
 
--- The cheapest way to learn a recipe the character can use: { cost, req, where, unknown (no price yet: a trainer not
--- opened yet), ah (the pattern's key) }, nil when none is usable. A known recipe costs nothing. filters and level:
--- FM.LevelCandidate's; second result: the filters alone left every usable way out, the lowest skill one of those asks
+-- The cheapest way to learn a recipe the character can use, each from its nearest trainer or vendor (FM.LearnWays):
+-- { cost, req, where, unknown (no price yet: a trainer not opened yet), ah (the pattern's key) }, nil when none is usable.
+-- A known recipe costs nothing. filters and level: FM.LevelCandidate's; second result: the filters alone left every usable way out, the lowest skill one of those asks
 local function LearnWay(craft, filters, level)
     if craft.learned then return { cost = 0, req = 0 } end
     local best, left
-    for _, route in ipairs(craft.learnAll or craft.learn or {}) do
+    for _, route in ipairs(FM.LearnWays(craft)) do
         local price, unknown
         if route.kind == "ah" then
             local f = FM.LatestRecord and FM.LatestRecord(route.key)

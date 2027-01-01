@@ -49,7 +49,7 @@ local function Load(opts)
             { id = 8167, name = "Turtle Scale", n = 12 }, { id = 8343, name = "Heavy Silken Thread", n = 1 } } },
         ["Wolfshead Helm"] = { itemId = 8345, learned = false, grayAt = 240, reagents = { { id = 4304, name = "Thick Leather", n = 18 } } },
     } } } }
-    env.ForeverArtisanContactsDB = { entries = { v1 = { kind = "vendor", name = "Pratt McGrubben", zone = "Feralas",
+    env.ForeverArtisanContactsDB = { entries = { v1 = { kind = "vendor", npcId = opts.npcId, name = "Pratt McGrubben", zone = "Feralas",
         mapID = 1444, x = 30.6, y = 42.7, items = opts.contacts or {} } } }
     FM.R().names["8187"] = "Turtle Scale Gloves"
     env.UnitFactionGroup = function() return opts.faction or "Alliance", opts.faction or "Alliance" end
@@ -75,7 +75,7 @@ local function Load(opts)
         }
         local npcs = {
             [7852] = { name = "Pratt McGrubben", friendlyToFaction = "A", spawns = { [357] = { { 30.63, 42.71 } } } },
-            [7854] = { name = "Jangdor Swiftstrider", friendlyToFaction = "H", spawns = { [357] = { { 74.43, 42.91 } } } },
+            [7854] = { name = "Jangdor Swiftstrider", friendlyToFaction = opts.jangdor or "H", spawns = { [357] = { { 74.43, 42.91 } } } },
         }
         local function Entity(rows)
             return setmetatable({ GetAllIds = function() return { 8385, 8389, 9999, 217271 } end }, { __index = function(_, field)
@@ -160,6 +160,17 @@ H.test("vendor recipes: once you opened the vendor, its saved route with the pri
     local craft = Craft(Sources(FM, env), "8187")
     H.eq(#craft.learnAll, 1, "one route")
     H.same({ craft.learnAll[1].unvisited, craft.learnAll[1].price }, { nil, 3150 }, "ForeverArtisan_Contacts' route, its price")
+end)
+
+H.test("vendor recipes: a vendor you opened that does not sell the pattern is no way to learn it, whatever QuestieDB says (FRV-1321)", function()
+    local opts = { qdb = true, jangdor = "AH", npcId = 7852, contacts = { { itemId = 4304, name = "Thick Leather", priceCopper = 100, stack = 1, limited = -1 } },
+        tooltips = { [8389] = { "Use: Teaches you how to craft Wolfshead Helm.", "Thick Leather (18)", "Requires Leatherworking (225)" } } }
+    local FM, env = Load(opts)
+    local craft = Craft(Sources(FM, env), "8345")
+    H.same({ #craft.learnAll, craft.learnAll[1].npc }, { 1, "Jangdor Swiftstrider" }, "only the one not opened yet")
+    opts.jangdor = nil
+    FM, env = Load(opts)
+    H.eq(Craft(Sources(FM, env), "8345"), nil, "the only one QuestieDB names was opened: nothing known teaches it")
 end)
 
 H.test("vendor recipes: without QuestieDB nothing changes; a pattern the game does not know is asked for three times", function()

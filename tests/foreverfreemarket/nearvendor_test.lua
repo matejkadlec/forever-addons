@@ -3,7 +3,8 @@
 -- Rules:
 --   * the nearest to the character that buys: one in its zone or city first, then its continent by the distance in the
 --     world, then the others; its label is its subzone in the character's own zone (when you opened it), else its zone
---   * where you are is read once per plan pass (FM.VendorsNewPass): walking on changes no step, a move and a Refresh does
+--   * where you are is read once per plan pass (FM.VendorsNewPass) and when you come into another zone (FRV-1321): walking on
+--     in a zone changes no step
 --   * who sells: the vendors you opened (ForeverArtisan_Contacts) and QuestieDB's; one you opened that did not show the
 --     item does not sell it, unless only a part of its list is saved (craftOnly, partial)
 --   * never one of the other faction or in its cities, one whose faction you stand under Neutral with (one that sold to
@@ -116,7 +117,8 @@ H.test("nearest vendor: your city first, then the continent by the distance, the
             [3] = GOLDSHIRE, [4] = IRONFORGE, [5] = { name = "Near the keep", area = 1453, x = 90, y = 10 } } })
     H.same(Near(FM), { "Tamar", "Near the keep", "Tharynn", "Poranna", "Saenorion" }, "in Stormwind")
     H.eq(Step(FM), "at Tamar (Trade District, 18s 0c each)", "its subzone, its price")
-    H.eq(FM.VendorsText(THREAD, nil, 3), "Tamar (Trade District), Near the keep (Stormwind City), Tharynn (Elwynn Forest)", "three of them")
+    H.eq(FM.NearText(FM.VendorsNear(THREAD)), "nearest to you: Tamar (Trade District), also Near the keep (Stormwind City), "
+        .. "Tharynn (Elwynn Forest), 2 more", "why this one, and the next two")
     -- walking on changes nothing until a plan pass; a step further neither
     env.spot = { 0.9, 0.1 }
     H.eq(Near(FM)[1], "Tamar", "walked across the city, no pass yet")
@@ -125,9 +127,7 @@ H.test("nearest vendor: your city first, then the continent by the distance, the
     H.eq(Step(FM), "at Near the keep (Stormwind City, 18s 0c each)", "not opened yet: its zone and the plan's price")
     env.playerMap = 1455
     FM.PlaceMoved()
-    H.eq(Near(FM)[1], "Near the keep", "in Ironforge before a Refresh")
-    FM.VendorsNewPass()
-    H.same(Near(FM), { "Poranna", "Tamar", "Near the keep", "Tharynn", "Saenorion" }, "in Ironforge")
+    H.same(Near(FM), { "Poranna", "Tamar", "Near the keep", "Tharynn", "Saenorion" }, "in Ironforge, without a Refresh")
     -- in a zone none is in: the nearest of the continent, whatever map it is on
     env.playerMap, env.spot = 1436, { 0.9, 0.6 }
     FM.PlaceMoved()
@@ -210,7 +210,7 @@ H.test("nearest vendor: a single one keeps its name, none with a known place is 
     FM = Load({ opened = { [1] = { name = "Hidden One", zone = "Lost Isle", items = { [8343] = 1800 } },
         [2] = { name = "Hidden Two", zone = "Lost Isle", items = { [8343] = 1800 } } } })
     H.eq(Step(FM), "at vendor (18s 0c each)", "two, no place")
-    H.eq(FM.VendorsText(THREAD, nil, 3), nil, "nothing for the tooltip")
+    H.eq(FM.NearText(FM.VendorsNear(THREAD)), nil, "nothing for the tooltip")
     H.eq(FM.VendorPlace(THREAD, select(2, FM.VendorUnit(THREAD))), "vendor", "nor for Where")
     -- a price seen at a merchant alone: neither ForeverArtisan nor QuestieDB
     FM = Load({})
@@ -245,7 +245,7 @@ H.test("nearest vendor: a vendor flip never goes to one known to be dearer, limi
     H.eq(Plain(FM.AtVendor(THREAD, 1800, offer, nil, 1800)), "at Poranna (Ironforge, 18s 0c each)", "a flip: the next one")
     local place, also = FM.VendorPlace(flip.key, offer)
     H.eq(place, "Poranna, Ironforge (43.0, 29.0)", "the tooltip's Where")
-    H.eq(also, "3 vendors sell it, also Tamar (Trade District), Saenorion (Darnassus)", "and the others")
+    H.eq(also, "nearest at this price to you, also Tamar (Trade District), Saenorion (Darnassus)", "and the others")
     -- its own in a dungeon, the others dearer: there is where that price is
     FM = Load({ opened = { [1] = { name = "Peddler", map = 9002, x = 10, y = 10, items = { [8343] = 1800 } }, [2] = dear } })
     _, offer = FM.VendorUnit(THREAD)

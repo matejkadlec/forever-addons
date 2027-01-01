@@ -301,23 +301,28 @@ local function LearnText(st)
     if not c then return "" end
     local way = c.way or {}
     if c.craft and c.craft.learned then return "known" end
-    local route = way.route or {}
+    -- who is the nearest now, at its own price (FRV-1321); the route itself counts with the one of when it was made
+    local route = way.route and FM.LearnFrom(c.craft, way.route) or {}
     if way.unknown then return NoCoords(route.where) .. ", not opened yet, price not known" end
     local where = way.ah and "Pattern on the AH" or NoCoords(route.where or route.kind)
-    if st.recipe and st.recipe > 0 then return where .. " " .. Money(st.recipe) end
+    if st.recipe and st.recipe > 0 then
+        return where .. " " .. (route.approx and "~" or "") .. Money(route ~= way.route and route.price or st.recipe)
+    end
     if c.learnCost > 0 then return where .. ", bought above" end
     return where
 end
 FM.LevelLearnText = LearnText -- for the tests
 
 -- Where a rank is trained and its price (FRV-1307): "Lilyssia, Stormwind City 50s", "a Tailoring trainer 50s", "book:
--- Expert Cookbook, Wulan, Desolace 1g", "quest: Dirge Quikcleave, Gadgetzan, Tanaris"
+-- Expert Cookbook, Wulan, Desolace 1g", "quest: Dirge Quikcleave, Gadgetzan, Tanaris"; second: the price there, third and
+-- fourth: why that trainer and a nearer one not opened yet (the nearest as of now, FM.RankNow, FRV-1321)
 local function RankWhere(row)
     local rank = row.stretch.rank
-    local place = rank.place and NoCoords(rank.place)
-    if rank.kind == "book" then return "book: " .. rank.book .. (place and ", " .. place or "") end
-    if rank.kind == "quest" then return place and "quest: " .. place or "quest" end
-    return place or (string_find(row.prof, "^[AEIOU]") and "an " or "a ") .. row.prof .. " trainer"
+    local place, cost, why, maybe = FM.RankNow(rank)
+    place = place and NoCoords(place)
+    if rank.kind == "book" then return "book: " .. rank.book .. (place and ", " .. place or ""), cost end
+    if rank.kind == "quest" then return place and "quest: " .. place or "quest", cost end
+    return place or (string_find(row.prof, "^[AEIOU]") and "an " or "a ") .. row.prof .. " trainer", cost, why, maybe
 end
 
 -- "Expert Tailoring needs level 20 (you are 18)"
@@ -331,8 +336,8 @@ local function RankCell(row)
     if rank.stop then return RED .. RankLow(rank, row.who, row.level) .. "|r" .. GREY .. "  the route ends here|r" end
     local color = rank.low and RED or row.skill >= rank.at and ORANGE or WHITE
     local low = rank.low and string_format("  needs level %d, %s %d", rank.level, row.who, row.level) or ""
-    return color .. "Train " .. rank.title .. low .. "|r" .. GREY .. "  " .. RankWhere(row)
-        .. (rank.cost and " " .. Money(rank.cost) or "") .. "|r"
+    local where, cost = RankWhere(row)
+    return color .. "Train " .. rank.title .. low .. "|r" .. GREY .. "  " .. where .. (cost and " " .. Money(cost) or "") .. "|r"
 end
 
 local function RecipeCell(row)
@@ -597,9 +602,12 @@ function FM.LevelUpRankLines(tip, row, Line, Note)
     local rank = row.stretch.rank
     tip:AddLine(WHITE .. "Train " .. rank.title .. "|r")
     Line("From", string_format("%s %d", row.prof, rank.skill) .. (rank.level and string_format(" and level %d", rank.level) or ""))
-    Line("Where", RankWhere(row))
-    if rank.cost then
-        Line("Cost", Money(rank.cost) .. (rank.usual and GREY .. "  the usual price|r" or ""))
+    local where, cost, why, maybe = RankWhere(row)
+    Line("Where", where)
+    if why then Note(why) end
+    if maybe then Note(maybe) end
+    if cost then
+        Line("Cost", Money(cost) .. (rank.usual and GREY .. "  the usual price|r" or ""))
     elseif rank.kind == "quest" then
         Note("What the quest asks for is not counted.")
     end
@@ -646,6 +654,11 @@ function FM.LevelUpTooltipLines(tip, row)
         .. Name(row.key) .. "|r")
     Line("Skill", string_format("%d - %d", st.from, st.to))
     Line("Learn", LearnText(st))
+    -- why that trainer or vendor (FRV-1321)
+    local way = not c.craft.learned and c.way and c.way.route
+    local why, maybe = way and FM.LearnNearText(c.craft, way), way and FM.LearnMaybe(c.craft, way)
+    if why then Note(why) end
+    if maybe then Note(maybe) end
     local route = Route()
     local perk = PerkText(route)
     Line("Chance", string_format("%d%% at %d, %d%% at %d", math_floor(st.chanceFrom * 100 + 0.5), st.from,

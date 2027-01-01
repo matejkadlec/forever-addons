@@ -213,6 +213,12 @@ function FM.PicksAtVendor(...)
     return FM.AtVendor(...)
 end
 
+-- FM.LearnWays (trade/Places.lua) for a plan: whose trainer or vendor is the nearest is noted the same way (FRV-1321)
+function FM.PicksLearnWays(craft, open)
+    if PP.P and PP.P.asked then PP.P.asked[{ learn = craft }] = true end
+    return FM.LearnWays(craft, open)
+end
+
 -- One purchase as a step: "buy 144 Heavy Leather up to 2s 75c", "buy 20 Salt at Tamar (Trade District, 5c each)": the
 -- vendor nearest to the character that buys (char; nil: the logged-in one), "at vendor (5c each)" when none is known
 -- (FRV-649, FRV-650: FM.AtVendor, trade/Places.lua). shared: what it says of the other picks that buy it there, behind the
@@ -240,13 +246,15 @@ end
 
 -- Learning a recipe as a step: at a trainer or vendor, or its pattern bought on the AH; a vendor's price with your
 -- Bartering names the discount (FRV-477: "learn at Drac Roughcut (90s, -10%)"), one paid in items names them (FRV-533:
--- "learn at Muuran (15 Carved Centaur Totem, 44s)")
+-- "learn at Muuran (15 Carved Centaur Totem, 44s)"), a price seen at another vendor has a "~" (FRV-1321)
 local function LearnStep(c)
     if c.ah then return string_format("buy the recipe on the AH (%s), learn it", M(c.learnCost)) end
-    if c.paidIn then return string_format("learn at %s (%s, %s)", ShortWhere(c.where), c.paidIn, M(c.learnCost)) end
-    return string_format("learn at %s (%s%s)", ShortWhere(c.where), M(c.learnCost),
+    local cost = (c.route and c.route.approx and "~" or "") .. M(c.learnCost)
+    if c.paidIn then return string_format("learn at %s (%s, %s)", ShortWhere(c.where), c.paidIn, cost) end
+    return string_format("learn at %s (%s%s)", ShortWhere(c.where), cost,
         FM.BarterSuffix and FM.BarterSuffix(c) or "")
 end
+FM.PicksLearnStep = LearnStep -- trade/picks/Ahead.lua
 
 -- Why a candidate got no gold in its first reading: one pick's share of the plan does not pay for one unit of it
 -- (the reasons are kept from the first pass, where nothing is spent yet; a plan planned again with the places it filled,

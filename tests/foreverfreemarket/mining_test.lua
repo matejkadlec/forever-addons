@@ -19,7 +19,7 @@
 local H = require("harness")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Characters.lua", "trade/sources/",
-    "trade/RequirementData.lua", "trade/SkillUpData.lua", "trade/MiningData.lua", "trade/Mining.lua" }
+    "trade/RequirementData.lua", "trade/SkillUpData.lua", "trade/MiningData.lua", "trade/Mining.lua", "trade/Places.lua" }
 local NOW = 1795100000 -- epoch seconds
 local ME, ALT = "Player-1-0000000A", "Player-1-0000000B"
 local COPPER, TIN, BRONZE, SILVER, IRON, GOLD = "2840", "3576", "2841", "2842", "3575", "3577"
@@ -215,7 +215,7 @@ end)
 ---------------------------------------------------------------- a bar as a crafted material
 
 local CALC = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Characters.lua",
-    "trade/sources/", "trade/RequirementData.lua", "trade/SkillUpData.lua", "trade/MiningData.lua", "trade/Mining.lua",
+    "trade/sources/", "trade/RequirementData.lua", "trade/SkillUpData.lua", "trade/MiningData.lua", "trade/Mining.lua", "trade/Places.lua",
     "trade/calc/", "trade/Crafters.lua" }
 
 H.test("Mining: a smelt's row has its cost and profit, and a bar it smelts is a crafted material of another craft", function()

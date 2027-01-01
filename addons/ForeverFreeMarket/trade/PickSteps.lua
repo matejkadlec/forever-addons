@@ -355,7 +355,7 @@ local function MakerSteps(pick, steps)
                 done = done or craft and craft.learned == true
             end
         end
-        if i ~= pick.learnStep then steps.Add("learn", plan[i], done) end
+        if i ~= pick.learnStep then steps.Add("learn", FM.PickLearnText(pick, i, plan[i]), done) end
     end
     local now = not made and FM.PickMaterials(pick) or nil
     local me = FM.PlayerName()
@@ -396,7 +396,7 @@ local function MakerSteps(pick, steps)
         end
     end
     -- a recipe out of reach is learned once its materials are there (FRV-1305)
-    if pick.learnStep then steps.Add("learn", plan[pick.learnStep], made or (FM.PickGoal(pick)) == 1) end
+    if pick.learnStep then steps.Add("learn", FM.PickLearnText(pick, pick.learnStep, plan[pick.learnStep]), made or (FM.PickGoal(pick)) == 1) end
     Crafts(pick, steps, now, made)
     Make(pick, steps)
     for i = (pick.makeStep or #plan) + 1, #plan do
