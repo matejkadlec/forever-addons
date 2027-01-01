@@ -1,5 +1,11 @@
 # Changelog: Forever Free Market
 
+## 1.277.1
+
+- **A recipe to learn lists its pattern on Buying whenever the Auction House sells one**, also when a vendor or a trainer is cheaper: a click on its row in Craft, Learn, Level up or Picks puts the pattern first, before the materials. The line under the list and the row's tooltip say who is cheaper ("Gina MacGregor (Westfall) sells it for 4s 0c"), so you can choose between the gold and the walk
+- **A pick's plan stays the same:** its pattern is an extra row without a number. Invest, the sums, the sniper and what is left to buy still count the cheapest way to learn
+- **Bought the pattern after all?** With it in your bags, bank or mailbox the pick's step says to learn it from there, no longer to go to the vendor
+
 ## 1.277.0
 
 - **The same vendor or trainer on every tab:** Picks, Craft, Flip, Learn, Level up, the craft queue and Track now all name the one nearest to you that is known to sell the item or teach the recipe: first in your zone, then on your continent by distance, then the others. Level up no longer sends you to another continent for a recipe a trainer in your city teaches, also for a rank to train. Its own price is the one shown and counted

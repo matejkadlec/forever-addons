@@ -815,7 +815,13 @@ BP.DrawBar = function()
             or offer and ("Buy " .. Count(offer.kind == "i" and 1 or offer.units)) or "Buy")
         bar.buy:SetEnabled(confirm and FM.PurchaseReady() or offer ~= nil and not ClicksPaused())
     end
-    FM.LargerText(bar.line, StatusText(offer, why, at, bidWhy, waits, whyColor, bidColor), bar.lineRoom - lineEnd)
+    local status = StatusText(offer, why, at, bidWhy, waits, whyColor, bidColor)
+    -- a recipe's pattern somebody sells for less (FRV-1333): said before anything but why Buy is off
+    local cheaper = not pending and FM.BuyCheaperText(row)
+    if cheaper then
+        status = status == "" and cheaper or table.concat(offer and { cheaper, status } or { status, cheaper }, GREY .. "  ·  |r")
+    end
+    FM.LargerText(bar.line, status, bar.lineRoom - lineEnd)
     local checkAll = f.buyControls and f.buyControls.checkAll
     if checkAll then
         checkAll:SetText(U.all and "Stop" or "Check all")

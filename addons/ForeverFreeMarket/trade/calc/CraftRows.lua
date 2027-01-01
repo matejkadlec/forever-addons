@@ -109,6 +109,10 @@ local function CraftRow(craft, view, budget, byProduct)
     row.qty = p and p.qty or 0
     row.own = p and p.own or 0
     row.sell, row.sellSrc = sell, sellSrc
+    -- its pattern on the AH, whatever way to learn it is the cheapest (FRV-1333, FM.RowPattern)
+    for _, route in ipairs(not craft.learned and craft.learnAll or {}) do
+        if route.kind == "ah" then row.patternKey, row.patternPrice = route.key, RoutePrice(route, view) end
+    end
     if not PriceBatch(row, view, budget, byProduct) then return row end
     -- recipe still to learn: every way's price now, for the one it counts (FM.LearnCosts) and Picks' choice (FRV-533)
     if not craft.learned then

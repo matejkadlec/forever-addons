@@ -130,9 +130,10 @@ end
 function FM.PickAheadText(pick)
     local need = pick.ahead
     if type(need) ~= "table" then return nil end
+    need = FM.PickNeedNow(pick, need)
     local parts, rep = Missing(need)
     if not (parts[1] or rep or need.spec or need.noPrice) then return nil end
-    return FM.LearnNeedText(FM.PickNeedNow(pick, need))
+    return FM.LearnNeedText(need)
 end
 
 ---------------------------------------------------------------- who teaches it now (FRV-1321)
@@ -158,18 +159,33 @@ local function NowWay(pick, key, was)
         route = route }, row.craft
 end
 
--- What a pick's recipe out of reach takes (pick.ahead), its trainer or vendor the one of now
+-- The pattern of a pick's recipe its character holds by now, wherever it was bought (FRV-1333): "Pattern: Blue Overalls in
+-- your bags"; nil for none
+local function HeldText(pick)
+    local row = FM.LearnRowOf and FM.LearnRowOf(pick.key, pick.char)
+    return row and select(2, FM.PatternHeld(row.craft)) or nil
+end
+
+-- What a pick's recipe out of reach takes (pick.ahead), its trainer or vendor the one of now, or the pattern it holds
 local function NeedNow(pick, need)
+    local held = HeldText(pick)
     local way, craft = NowWay(pick, pick.key, pick.learnWay)
-    if not way then return need end
+    if not (way or held) then return need end
     local out = {}
     for k, v in pairs(need) do out[k] = v end
-    out.recipe = RecipeText(craft, way)
+    out.recipe = held and "Recipe: " .. held or RecipeText(craft, way)
+    if held then out.noPrice = nil end
     return out
 end
 
 -- The lines of a pick's tooltip with "Learn it" as of now: where, at which price, and why there
 function FM.PickLearnReasons(pick, reasons)
+    local held = (pick.kind == "learn" or pick.kind == "level") and HeldText(pick)
+    if held then
+        local list = {}
+        for i, line in ipairs(reasons) do list[i] = line[1] == "l" and line[2] == "Where" and { "l", "Where", held } or line end
+        return list
+    end
     local was = pick.learnWay
     if type(was) ~= "table" then return reasons end
     local way, craft = NowWay(pick, pick.key, was)
@@ -214,6 +230,8 @@ function FM.PickLearnText(pick, i, text)
     if i == pick.learnStep then
         return pick.ahead and LearnText(NeedNow(pick, pick.ahead)) or text
     elseif i == 1 and pick.kind == "learn" then
+        local held = HeldText(pick)
+        if held then return "learn " .. held end
         local way = NowWay(pick, pick.key, pick.learnWay)
         return way and FM.PicksLearnStep(way) or text
     end

@@ -174,9 +174,10 @@ local function CraftMaterials(parts, add)
 end
 
 -- kind "pick": a pick's row (pick.shopping, the AH purchases of its plan); "craft": a craft or recipe row of the
--- Craft and Learn tabs (the pattern when its cheapest way is the AH, or the items its vendor is paid in, then its AH
--- materials, never the item);
--- anything else (Flip, vendor resells, an item without a craft): the item itself. Item keys, each once
+-- Craft and Learn tabs (the pattern of a recipe to learn while the AH sells it, FRV-1333, or the items its vendor is paid
+-- in, then its AH materials, never the item);
+-- anything else (Flip, vendor resells, an item without a craft): the item itself. Item keys, each once; list.pattern = the
+-- recipe's pattern among them: { key, cheaper = who sells or teaches it for less (FM.PatternCheaper) }
 function FM.ShoppingList(kind, row)
     local list, seen = {}, {}
     local function add(key)
@@ -185,10 +186,21 @@ function FM.ShoppingList(kind, row)
             list[#list + 1] = key
         end
     end
+    local function addPattern(key, of)
+        if not key then return end
+        add(key)
+        list.pattern = { key = key, cheaper = FM.PatternCheaper(of) }
+    end
     if kind == "pick" and row.shopping then
-        for _, key in ipairs(row.shopping) do add(key) end
+        local key, of = FM.PickPattern(row)
+        addPattern(key, of)
+        -- (one its character has by now is not bought again)
+        local held = of and FM.PatternHeld(of.craft)
+        for _, k in ipairs(row.shopping) do
+            if k ~= held then add(k) end
+        end
     elseif kind == "craft" and row.parts then
-        add(row.learned == false and row.learnAH or nil)
+        addPattern(FM.RowPattern(row), row)
         -- or the items its vendor is paid in (FRV-533: 15 Carved Centaur Totem)
         for _, c in ipairs(row.learned == false and row.learnItems or EMPTY) do add(c.key) end
         CraftMaterials(row.parts, add)

@@ -2538,8 +2538,9 @@ H.test("shopping list: a craft lists its AH materials, intermediates replaced by
         { key = "801", n = 1, src = "ah" },   -- once in the list
     } }
     H.same(FM.ShoppingList("craft", row), { "801", "803", "806", "808" }, "the AH materials, two levels deep")
-    row.learned, row.learnAH = false, "809"
-    H.same(FM.ShoppingList("craft", row), { "809", "801", "803", "806", "808" }, "a recipe to learn: its pattern on the AH first")
+    row.learned, row.patternKey, row.patternPrice = false, "809", 1200
+    row.craft = { learnAll = { { kind = "ah", key = "809", req = 0 } } }
+    H.same({ unpack(FM.ShoppingList("craft", row)) }, { "809", "801", "803", "806", "808" }, "a recipe to learn: its pattern on the AH first")
 end)
 
 H.test("shopping list: a flip, a vendor resell or an item without a craft is the item itself", function()
@@ -2557,6 +2558,28 @@ H.test("shopping list: a pick learning its recipe from the AH pattern has the pa
     local pick = Compute(FM, env, { crafts = { row } })["720"]
     H.eq(pick and pick.kind, "learn", "a pick that learns the recipe")
     H.same(FM.ShoppingList("pick", pick), { "721", "900" }, "the pattern, then the material")
+end)
+
+H.test("shopping list: a pick that learns at a cheaper vendor lists the pattern too, its Invest as without it (FRV-1333)", function()
+    local function Learns(ah)
+        local FM, env = Setup({ ["720"] = 27 })
+        local row = Craft("720", 60)
+        local vendor = { kind = "vendor", npc = "Gina MacGregor", price = 400, where = "Gina MacGregor, Westfall", req = 0 }
+        row.learned = false
+        row.craft.learn = { vendor, ah and { kind = "ah", key = "721", req = 0 } or nil }
+        row.craft.learnAll = row.craft.learn
+        row.patternKey, row.patternPrice = ah and "721" or nil, ah and 10000 or nil
+        local out = { crafts = { row } }
+        local pick = Compute(FM, env, out)["720"]
+        FM.LearnRowOf = function() return row end
+        return FM, pick
+    end
+    local FM, pick = Learns(true)
+    local _, plain = Learns(false)
+    H.eq(pick and pick.kind, "learn", "a pick that learns the recipe")
+    H.same({ pick.invest, pick.profit, pick.shopping }, { plain.invest, plain.profit, plain.shopping }, "the plan is the same")
+    local list = FM.ShoppingList("pick", pick)
+    H.same({ list[1], list[2], #list }, { "721", "900", 2 }, "the pattern, then the material")
 end)
 
 -- FRV-69: the rule itself. Buy when (buying - crafting) / crafting <= seconds of crafting per unit x tableTimePct / 100

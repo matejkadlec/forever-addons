@@ -5,6 +5,8 @@
 --   * a pick opens the Plan list on its group, its first row with something to buy selected, and is accepted; a craft, a
 --     flip, an item, an Upgrades row, a set bundle the Selection list with what they buy (a flip's units and price, one
 --     piece of an Upgrades row's variant); Favorites' "Search all at the AH" the Favorites list
+--   * a recipe to learn lists its pattern first while the AH sells it, also where a vendor is cheaper, who is named; on a
+--     pick it is no part of its sums (FRV-1333)
 --   * Shift+click on a row (and Shift+right-click) at the AH snipes it, whatever page of the AH window shows and whether the
 --     sniper window was never opened, closed by hand or is open: the window shows (a craft's once its number is typed), the AH window keeps its page (FRV-949)
 --   * away from the AH the click says to open it and the tab stays; with the Buy tab hidden in Settings > Tabs the click
@@ -389,6 +391,67 @@ H.test("a click on any other row at the AH: the Buy tab's Selection with what th
     H.eq(w.ClickOn("latest", { key = "801", craft = { makes = 1, prof = "lw", reagents = {} }, parts = { { key = "900", src = "vendor" } } })
         :find("Nothing to buy on the AH for Hillman's Cloak", 1, true) ~= nil, true, "vendor materials only: the chat says so")
     H.same({ w.Tab(), Errors(w) }, { "latest", {} }, "and the tab stays")
+end)
+
+-- A recipe to learn whose pattern (Silk Cloth here) a vendor sells for 4s and the AH from 12s
+local function ToLearn(key)
+    local row = Craft(key)
+    local vendor = { kind = "vendor", npc = "Gina MacGregor", price = 400, where = "Gina MacGregor, Westfall", req = 0, pattern = "901" }
+    row.learned = false
+    row.craft.learnAll = { vendor, { kind = "ah", key = "901", req = 0 } }
+    row.craft.learn = row.craft.learnAll
+    row.patternKey, row.patternPrice, row.learnRoute, row.learnCost = "901", 1200, vendor, 400
+    return row
+end
+
+H.test("a recipe to learn: its pattern first on Buying though a vendor is cheaper, who is named; alone with the rest in the bags (FRV-1333)", function()
+    local w = World()
+    local FM = w.FM
+    local row = ToLearn("801")
+    H.eq(w.ClickOn("latest", row), "", "no chat line")
+    H.same({ FM.GetSettings().buyList, (w.Rows()) }, { "selection", "901:nil:nil 900:nil:nil" }, "the pattern, then the material")
+    H.eq(w.Selected(), "selection|901", "the pattern is selected")
+    w.Live("901", { { 1200, 3 } })
+    H.eq(w.Line():find("Gina MacGregor sells it for 4s 0c", 1, true), 1, "the line names the vendor: " .. w.Line())
+    local _, shown = w.Rows()
+    local lines = {}
+    FM.BuyTooltipLines({ AddLine = function(_, l) lines[#lines + 1] = l end, AddDoubleLine = function() end }, shown)
+    H.eq(table.concat(lines, "\n"):find("Gina MacGregor sells it for", 1, true) ~= nil, true, "its tooltip too")
+    w.Live("901", { { 300, 3 } })
+    H.eq(w.Line():find("Gina MacGregor", 1, true), nil, "the AH at 3s now: nobody is cheaper")
+    -- every material of a vendor: the pattern alone, no "Nothing to buy"
+    row.parts[1].src = "vendor"
+    H.same({ w.ClickOn("latest", row), (w.Rows()) }, { "", "901:nil:nil" }, "the pattern alone")
+    row.patternPrice = nil
+    H.eq(w.ClickOn("latest", row):find("Nothing to buy on the AH for Hillman's Cloak", 1, true) ~= nil, true, "no pattern listed: the chat says so")
+    H.same(Errors(w), {}, "no error in the chat")
+end)
+
+H.test("a pick to learn at a vendor: the pattern is an extra row, outside its sums and the sniper; held, the step says so (FRV-1333)", function()
+    local w = World()
+    local FM = w.FM
+    local pick = FM.trade.picks[1]
+    local group = FM.BuyGroups("plan")[1]
+    local need, steps = group.items[1].need, FM.PickBuysLeft(pick)
+    local row = ToLearn(pick.key)
+    FM.trade.learn, FM.trade.crafts = { row }, {}
+    pick.kind = "learn"
+    group = FM.BuyGroups("plan")[1]
+    H.same({ group.items[1].key, group.items[1].need, group.items[1].pattern }, { "901", nil, true }, "the pattern, without a number")
+    H.same({ group.items[2].key, group.items[2].need, #group.items }, { "900", need, 2 }, "the plan's purchase as before")
+    H.same(FM.PickBuysLeft(pick), steps, "what the sums and the sniper read is the same")
+    H.eq(FM.ShoppingList("pick", pick)[1], "901", "the click's list has it first")
+    w.Click(pick)
+    H.eq(w.Selected(), "pick:" .. pick.key .. "|900", "the first row with something to buy is selected")
+    FM.GetSettings().buyLeftOnly = true
+    w.Draw()
+    H.eq((w.Rows()):find("901:nil:nil", 1, true) ~= nil, true, "not hidden by Only what is left to buy")
+    -- in the mailbox: no row, and the step says to learn it
+    local InMail = FM.InMail
+    FM.InMail = function(key) return key == "901" and 1 or InMail(key) end
+    H.eq(FM.BuyGroups("plan")[1].items[1].key, "900", "held: no row")
+    H.eq(FM.PickLearnText(pick, 1, "learn at Gina MacGregor (4s)"), "learn Silk Cloth in your mailbox", "the step")
+    H.same(Errors(w), {}, "no error in the chat")
 end)
 
 H.test("Favorites' Search all at the AH: the Buy tab's Favorites; away from the AH and with the tab hidden the chat says why", function()
