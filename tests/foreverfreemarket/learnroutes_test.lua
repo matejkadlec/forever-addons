@@ -16,6 +16,9 @@
 --     other faction; of two recipes for one product the one with another way is the row
 --   * its text: "drops from A (Zone)", "drops from A and B", "drops from A, B and N more", "quest: Name (Zone)"
 --   * Track leads to the first mob's spot; without QuestieDB nothing changes
+--   * Exclude BoP (FRV-1282, Learn's filter, on by default) leaves out a recipe whose pattern only drops and binds when
+--     picked up; not one a trainer, a vendor or the AH teaches, one a quest gives too, or one that binds later or whose
+--     binding is not known. The footer counts the rows it alone leaves out
 --   * with other players' counts (FRV-799, trade/FarmPlayers.lua) Learn shows the mobs they saw drop it first, the best
 --     chance on top, with "1 in N kills", the corpses it rests on and the time for one; Picks' words stay QuestieDB's
 --   * a trainer or vendor that serves only the other faction (FRV-898) is no way to learn, for Learn, Track and Level up
@@ -446,6 +449,80 @@ H.test("drop routes: of two recipes for one product the one with another way is 
     local routes, craft = Routes(FM, env, CHEST)
     H.same({ routes[1].kind, craft.recipe, craft.drop }, { "trainer", "Other Breastplate", nil }, "the trainer's recipe")
     H.eq(#FM.BuildSources().crafts, 1, "one row")
+end)
+
+---------------------------------------------------------------- Exclude BoP (FRV-1282)
+
+H.test("exclude BoP: the client's data says which patterns bind when picked up", function()
+    local FM = Load()
+    H.same({ FM.PATTERN_BOP[19327], FM.PATTERN_BOP[279307], FM.PATTERN_BOP[18515], FM.PATTERN_BOP[CHEST_PLANS] },
+        { true, true, true, nil }, "Timbermaw Brawlers, Wild Leather Armor Kit, Mongoose Boots; not a plan that is traded")
+    for id in pairs(FM.PATTERN_BOP) do H.eq(FM.PATTERN_SPELL[id] ~= nil, true, "a pattern: " .. id) end
+end)
+
+H.test("exclude BoP: only a pattern that just drops and binds when picked up", function()
+    local npcs = { [3] = GHOUL, [7] = { name = "Vendor Vic", friendlyToFaction = "A", spawns = { [40] = { { 5, 6 } } } } }
+    for id = 100, 106 do npcs[id] = { name = "Mob " .. id, spawns = { [10] = { { 10, 10 } } } } end
+    local quests = { [564] = { name = "Costly Menace", zoneOrSort = 267, requiredRaces = 77 },
+        [565] = { name = "Horde's Menace", zoneOrSort = 267, requiredRaces = 178 } }
+    local function Out(item, opts, binds)
+        opts = opts or {}
+        opts.qdb = Qdb(item, npcs, nil, quests)
+        local FM, env = Load(opts)
+        FM.PATTERN_BOP = { [CHEST_PLANS] = binds ~= false or nil }
+        local _, craft = Routes(FM, env, CHEST)
+        H.eq(craft ~= nil, true, "the recipe is there")
+        return FM.BopDrop(craft)
+    end
+    H.eq(Out({ npcDrops = { 3 } }), true, "drops, binds when picked up")
+    H.eq(Out({ npcDrops = { 3 } }, nil, false), false, "drops, binds later or not known")
+    H.eq(Out({ npcDrops = { 3 } }, { trainer = "Runed Copper Breastplate" }), false, "a trainer")
+    H.eq(Out({ npcDrops = { 3 } }, { goods = { Plans(CHEST_PLANS, "Runed Copper Breastplate", 80, nil, 500) } }), false, "a vendor, for gold")
+    H.eq(Out({ npcDrops = { 3 } }, { goods = { Plans(CHEST_PLANS, "Runed Copper Breastplate", 80, FAVOR) } }), false, "for Merchant's Favor")
+    H.eq(Out({ npcDrops = { 3 } }, { goods = { Plans(CHEST_PLANS, "Runed Copper Breastplate", 80, nil, 500,
+        "Requires Timbermaw Hold - Honored") } }), false, "for a reputation (Timbermaw Brawlers)")
+    H.eq(Out({ npcDrops = { 3 }, vendors = { 7 } }), false, "a vendor not visited yet")
+    H.eq(Out({ npcDrops = { 3 } }, { names = { [tostring(CHEST_PLANS)] = "Plans: Runed Copper Breastplate" } }), false, "on the AH")
+    H.eq(Out({ npcDrops = { 3 }, questRewards = { 564 } }), false, "a quest gives it too")
+    H.eq(Out({ npcDrops = { 100, 101, 102, 103, 104, 105, 106 }, questRewards = { 564 } }), false, "a quest after the five sources shown")
+    H.eq(Out({ npcDrops = { 3 }, questRewards = { 565 } }), true, "the other faction's quest gives you nothing")
+    -- a recipe with two patterns, one of which can be traded
+    local FM = Load()
+    local function Two(ids) return { learned = false, drop = true, learnAll = { { kind = "drop", patterns = ids, sources = { list = {}, more = 0 } } } } end
+    FM.PATTERN_BOP = { [1] = true, [2] = true }
+    H.same({ FM.BopDrop(Two({ 1, 2 })), FM.BopDrop(Two({ 1, 3 })), FM.BopDrop(Two({})) }, { true, false, false }, "every pattern binds")
+    local learned = Two({ 1 })
+    learned.learned = true
+    H.eq(FM.BopDrop(learned), false, "a recipe you know")
+end)
+
+H.test("exclude BoP: Learn leaves it out by default, the footer and the empty list say so; Craft never reads it", function()
+    local FM, env = Load({ qdb = Qdb({ npcDrops = { 3 } }, { [3] = GHOUL }) })
+    FM.PATTERN_BOP = { [CHEST_PLANS] = true }
+    FM.IsExcluded = function() return false end
+    FM.IsFavorite = function() return false end
+    FM.GetSettings().tableNoOutliers = false
+    local f = FM.FilterSet("learn")
+    f.overSkill, f.overSkillCap = true, 999
+    Pass(FM, env, { ["2840"] = 10, [CHEST] = 10000 })
+    H.eq(FM.trade.learn[1] ~= nil and FM.trade.learn[1].key, CHEST, "the pass keeps it")
+    FM.R().names[CHEST] = "Runed Copper Breastplate"
+    local function Shown(search) return #FM.TableRowsOf("learn", search or "") end
+    local function Footer(n) return Plain(FM.TableFooterText(n, "learn")) end
+    H.eq(Shown(), 0, "left out")
+    Has(Footer(0), "  ·  1 BoP drop hidden", "the footer")
+    Has(FM.TableEmptyText("learn", 0), "hidden by your filters: Exclude BoP.", "the empty list")
+    H.eq(Shown("runed"), 0, "searched by name: still left out")
+    Has(FM.TableEmptyText("learn", 0), "Exclude BoP", "and the filter is named")
+    -- another filter that leaves it out too: not counted
+    f.learnProfitable = true
+    FM.LearnPays = function() return false end
+    H.eq(Shown(), 0, "Profitable leaves it out")
+    H.eq(Footer(0):find("BoP", 1, true), nil, "only what it alone hides is counted")
+    f.learnProfitable = false
+    f.learnNoBop = false
+    H.eq(Shown(), 1, "unchecked: there")
+    H.eq(Footer(1):find("BoP", 1, true), nil, "nothing at 0")
 end)
 
 H.test("drop routes: Track leads to the first mob's spot and says what it drops", function()

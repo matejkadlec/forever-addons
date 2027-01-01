@@ -137,6 +137,9 @@ function FM.CrafterRows(row, char)
     return out
 end
 
+-- The reason of Learn's "Exclude BoP" (FRV-1282)
+FM.EXCLUDE_BOP = "Exclude BoP"
+
 -- Why a row's character does not pass the filters of Craft ("latest") or Learn ("learn") at its own skill, level,
 -- reputation and crafting stations: the filter's name, nil when it passes
 function FM.CrafterOut(row, tabId, filters)
@@ -161,6 +164,8 @@ function FM.CrafterOut(row, tabId, filters)
         local overRep
         if tabId == "learn" then overRep = filters.learnOverRep else overRep = filters.overRep end
         if not overRep and FM.RepLocked and FM.RepLocked(craft) then return "Over reputation level (off)" end
+        -- last: a row with this reason passes all of the above (FM.CrafterRow, ui/table/Rows.lua)
+        if tabId == "learn" and filters.learnNoBop and FM.BopDrop and FM.BopDrop(craft) then return FM.EXCLUDE_BOP end
     end
     return nil
 end
@@ -258,7 +263,8 @@ end
 -- The row of a product that Craft ("latest") or Learn ("learn") shows: of the characters that count (char) with a
 -- recipe of the profession chosen (prof, nil: any) those that pass the tab's filters, who knows it before who would
 -- learn it, in their order; the characters of two or more are kept on it for that tab (row.crafters[tabId],
--- FM.RowCrafters). Returns the row and, when no character passes, the filter that left its first one out; nil and why
+-- FM.RowCrafters). Returns the row and, when no character passes, the filter that left its first one out ("Exclude BoP" when
+-- that alone leaves one of them out, its row then); nil and why
 -- when the tab has no row of it ("Character", "Profession"; no reason for a recipe known already, on Learn)
 function FM.CrafterRow(row, tabId, filters, char, prof)
     local mine = FM.CrafterRows(row, char)
@@ -269,7 +275,7 @@ function FM.CrafterRow(row, tabId, filters, char, prof)
     end
     if not rows[1] then return nil, "Profession" end
     local known, new = {}, {}
-    local listed = {}
+    local listed, bop = {}, {}
     for _, v in ipairs(rows) do
         local later = type(v.craft) == "table" and v.craft.later
         -- a recipe one of the characters that count knows already is nothing to learn
@@ -277,9 +283,12 @@ function FM.CrafterRow(row, tabId, filters, char, prof)
         -- a recipe for a higher skill is Learn's only
         if tabId == "learn" or not later then
             listed[#listed + 1] = v
-            if not FM.CrafterOut(v, tabId, filters) then
+            local out = FM.CrafterOut(v, tabId, filters)
+            if not out then
                 local list = v.learned and known or new
                 list[#list + 1] = v
+            elseif out == FM.EXCLUDE_BOP then
+                bop[#bop + 1] = v
             end
         end
     end
@@ -287,7 +296,8 @@ function FM.CrafterRow(row, tabId, filters, char, prof)
     local pass = known[1] and known or new
     local why
     if not pass[1] then
-        pass = { listed[2] and FM.SortCrafters(listed)[1] or listed[1] }
+        pass = bop[1] and bop or listed
+        pass = { pass[2] and FM.SortCrafters(pass)[1] or pass[1] }
         why = FM.CrafterOut(pass[1], tabId, filters)
     end
     local first, entries = pass[1], nil

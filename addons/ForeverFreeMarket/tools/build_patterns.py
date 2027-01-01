@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Builds trade/PatternData.lua: the recipe each pattern teaches, what that recipe makes, the reputation the pattern asks
-for (FRV-458) and the specialization it asks for (FRV-536), by item ID, so a pattern is matched to its recipe in any
-client language.
+for (FRV-458), the specialization it asks for (FRV-536) and whether it binds when picked up (FRV-1282), by item ID, so a
+pattern is matched to its recipe in any client language.
 
 The WoW: Forever client's own tables: Item (ClassID 9: a recipe item) and ItemXItemEffect / ItemEffect (TriggerType 6:
 the spell the item teaches) give the recipe spell of each pattern, plan, recipe, formula, schematic, manual and
 blueprint; SkillLineAbility keeps the spells of the seven professions ForeverFreeMarket reads; SpellEffect (Effect 24:
 create item, EffectItemType and EffectBasePointsF) and SpellReagents give what that recipe makes and needs; ItemSparse
-(MinFactionID, MinReputation) the reputation the pattern asks for and (RequiredAbility) the spell its reader must know,
-a profession's specialization ("Armorsmith", "Tribal Leatherworking"). wago.tools serves the client's tables as CSV,
+(MinFactionID, MinReputation) the reputation the pattern asks for, (RequiredAbility) the spell its reader must know,
+a profession's specialization ("Armorsmith", "Tribal Leatherworking"), and (Bonding) whether it binds when picked up. wago.tools serves the client's tables as CSV,
 its builds as product "wowf". Standard library only, Python 3.8+.
 
 Usage (from anywhere; rerun it after a client patch and bump the AddOn's version):
@@ -44,6 +44,7 @@ RECIPE_CLASS = 9        # Item.ClassID of a recipe item (Enum.ItemClass.Recipe)
 TRIGGER_LEARN = 6       # ItemEffect.TriggerType of an item that teaches its spell
 EFFECT_CREATE_ITEM = 24 # SpellEffect.Effect that creates an item
 STANDINGS = 8           # Hated (MinReputation 0) to Exalted (7)
+BIND_ON_PICKUP = 1      # ItemSparse.Bonding of an item that binds when picked up
 
 TABLES = ("Item", "ItemEffect", "ItemXItemEffect", "ItemSparse", "SkillLineAbility", "SpellEffect", "SpellReagents")
 
@@ -146,6 +147,11 @@ def pattern_abilities(t, spells):
     return out
 
 
+def pattern_bop(t, spells):
+    """The pattern item IDs that bind when picked up (ItemSparse Bonding); one without a row there is not known."""
+    return {int(r["ID"]) for r in t["ItemSparse"] if int(r["ID"]) in spells and int(r["Bonding"]) == BIND_ON_PICKUP}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--build", help="wowf build, e.g. 1.60.1.71309 (default: the newest)")
@@ -157,6 +163,7 @@ def main():
     made = recipes(t, spells.values())
     reps = pattern_reps(t, spells)
     abilities = pattern_abilities(t, spells)
+    bop = pattern_bop(t, spells)
     professions = ", ".join(sorted(SKILL_LINES.values()))
     out = [
         "local _, FM = ...",
@@ -200,10 +207,19 @@ def main():
     for item in sorted(abilities):
         out.append("    [%d] = %d," % (item, abilities[item]))
     out.append("}")
+    out += [
+        "",
+        "-- The patterns that bind when picked up (ItemSparse Bonding %d; FRV-1282): [pattern item ID] = true. One that is not" % BIND_ON_PICKUP,
+        "-- here binds later or never, or the client's data does not say",
+        "FM.PATTERN_BOP = {",
+    ]
+    for item in sorted(bop):
+        out.append("    [%d] = true," % item)
+    out.append("}")
     with open(OUT, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(out) + "\n")
-    print("%d patterns, %d recipes, %d reputations, %d required abilities of build %s -> %s"
-          % (len(spells), len(made), len(reps), len(abilities), build, os.path.normpath(OUT)))
+    print("%d patterns, %d recipes, %d reputations, %d required abilities, %d bind when picked up, of build %s -> %s"
+          % (len(spells), len(made), len(reps), len(abilities), len(bop), build, os.path.normpath(OUT)))
 
 
 if __name__ == "__main__":
