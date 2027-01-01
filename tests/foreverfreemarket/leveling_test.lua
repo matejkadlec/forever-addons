@@ -629,6 +629,9 @@ H.test("level up options: several ticked share the crafts, and the sums follow",
     local few = Plan(FM, list, 100, 102, { pins = { { from = 100, to = 102, list = list } } })
     local last = few.stretches[1].shares[3]
     H.same({ last.key, last.crafts, last.recipe, last.seconds, few.total.recipes }, { "B", 0, 0, 0, 0 }, "no craft, no recipe to buy")
+    list = { Sure("A", 200, 10), Sure("C", 200, 30), Sure("B", 200, 9, { learnCost = 500 }) }
+    few = Plan(FM, list, 100, 130, { pins = { { from = 100, to = 102, list = list } } })
+    H.same({ Shape({ stretches = { few.stretches[2] } }), few.total.recipes }, { "102-130 A", 0 }, "and not free for the search after it")
     FM.LevelTick(p, route, span, c, true)
     H.same({ span.key, span.crafts, span.shares == nil, route.total.materials }, { "C", 25, true, 750 }, "C alone")
     H.eq(FM.LevelTick(p, route, span, c), false, "the last one stays")
@@ -1101,6 +1104,13 @@ H.test("level up list: a mode whose route Balanced worked out keeps its own span
     FM.LevelRoute(p, 80, false, "cheapest")
     local first = Own("cheapest")
     H.same({ first and first.f, first and first.t }, { 1, FM.LevelRoute(p, 80, false, "cheapest").stretches[1].to }, "looked at: Cheapest's too")
+    -- one route best at both: Balanced shows Cheapest's own, and each mode keeps the span, in either order
+    for _, order in ipairs({ { "balanced", "cheapest" }, { "cheapest", "balanced" } }) do
+        FM.R().levelPicks = nil
+        At(1)
+        local a, b = FM.LevelRoute(p, 30, false, order[1]), FM.LevelRoute(p, 30, false, order[2])
+        H.same({ a == b, Own("balanced") ~= nil, Own("cheapest") ~= nil }, { true, true, true }, order[1] .. " first")
+    end
     -- within it, Balanced first: Cheapest still comes with the span it is in
     FM.R().levelPicks.Smith.Blacksmithing = { { f = 1, t = 17, s = { first.s[1] }, m = "cheapest" } }
     At(9)
@@ -1591,6 +1601,9 @@ H.test("level up list: each span lists its options; a tick changes the sums at o
     FM.LevelUpTick(rows[2], true)
     rows = Rows()
     H.eq(FM.LevelUpTick(rows[2]), false, "the last one stays")
+    -- a ticked recipe that gets no craft was not bought before either
+    local function Learn(crafts) return FM.LevelLearnText({ cand = { craft = {}, way = { ah = "9" }, learnCost = 5 }, recipe = 0, crafts = crafts }) end
+    H.same({ Learn(0), Learn(3) }, { "Pattern on the AH", "Pattern on the AH, bought above" }, "bought only where it is crafted")
     -- one option: as before, the ticked one
     FM.GetSettings().levelUpOptions = 1
     rows = Rows()

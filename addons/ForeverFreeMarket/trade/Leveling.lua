@@ -570,16 +570,18 @@ local function Grow(search, run, b, k, c)
 end
 
 -- A span you chose (search.pins, FRV-1339) is one step of every way: its recipes with their crafts, whatever they cost, and
--- no length counts there. used: per candidate (c.k) the AH units sold before. Returns its loss, its seconds and used after
+-- no length counts there (one that gets no craft is not bought). used: per candidate (c.k) the AH units sold before. Returns its loss, its seconds and used after
 local function Pinned(search, pin, used)
     local after, loss, seconds = {}, 0, 0
     for k, v in pairs(used) do after[k] = v end
     for i, crafts in ipairs(FM.LevelCrafts(pin.list, pin.from, pin.to)) do
-        local c = pin.list[i]
-        local had = after[c.k]
-        local net, _, sold = Net(c, crafts, search.vendorOnly, c.cap and c.cap - (had or 0))
-        loss, seconds = loss + net + (had and 0 or c.learnCost), seconds + crafts * c.time + (had and 0 or c.away)
-        after[c.k] = (had or 0) + sold
+        if crafts > 0 then
+            local c = pin.list[i]
+            local had = after[c.k]
+            local net, _, sold = Net(c, crafts, search.vendorOnly, c.cap and c.cap - (had or 0))
+            loss, seconds = loss + net + (had and 0 or c.learnCost), seconds + crafts * c.time + (had and 0 or c.away)
+            after[c.k] = (had or 0) + sold
+        end
     end
     return loss, seconds, after
 end
@@ -980,12 +982,13 @@ local shown = { sig = nil, routes = {}, mode = nil, job = nil }
 -- two Balanced starts from are kept before it is ready, FRV-630): the rank of Working Overtime its footer names, the
 -- profession's ranks still to train (FM.ProfessionRanksAhead) and what those cost together, what the filters left out
 -- (one { lo, gray } per recipe) and the character's level. Its first span is the one p crafts through from now on
--- (FM.LevelKeepFirst), also when Balanced worked the route out
+-- (FM.LevelKeepFirst), for each mode that shows the route: Balanced can work out another mode's, and end on Cheapest's
 local function Kept(p, mode)
     local route = shown.routes[mode]
     if route then
-        if not route.first then
-            route.first = true
+        route.first = route.first or {}
+        if not route.first[mode] then
+            route.first[mode] = true
             FM.LevelKeepFirst(p, route, mode)
         end
         route.rank, route.ranks, route.training = shown.rank, shown.ranks, shown.training

@@ -321,7 +321,7 @@ local function LearnText(st)
     if st.recipe and st.recipe > 0 then
         return where .. " " .. (route.approx and "~" or "") .. Money(route ~= way.route and route.price or st.recipe)
     end
-    if c.learnCost > 0 then return where .. ", bought above" end
+    if c.learnCost > 0 and (st.crafts or 0) > 0 then return where .. ", bought above" end -- (no craft: not bought at all)
     return where
 end
 FM.LevelLearnText = LearnText -- for the tests
