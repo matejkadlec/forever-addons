@@ -45,7 +45,7 @@ local PackFill, PackPer12h = TC.PackFill, TC.PackPer12h
 --                batch of the cheapest units with the margin and list them once the price is back at 95% of the usual price; only behind at most 24 hours of buyers (the units of others
 --                still under the target), its chances and hours from that depth, a commodity's also from a slide before
 --                it (FLIP.WAIT, FRV-852). A commodity's clean Dip (FRV-853: no slide before it, at most 8 hours of
---                buyers left under the target) buys two batches. A dear item (usual price
+--                buyers left under the target) buys two batches where the second adds to its Expected (FRV-1235). A dear item (usual price
 --                over 5g, never a commodity; FRV-310, FRV-311, measured in FRV-308: its Dips lost 35% by the strict
 --                count): only at 70% of usual or under, and not after a slide (the median robust price of the 24
 --                hours before the newest record under 95% of usual: the usual price follows a lower price days late).
@@ -599,7 +599,9 @@ end
 -- FLIP.SHALLOW_BUY of usual, one batch of them FLIP.SHALLOW_COST at most; a slide does not stop it (FRV-376).
 -- A commodity's Dip buys up to FLIP.DIP_BATCHES batches when it is clean (FRV-853): no slide before it (FM.FlipSlid) and at
 -- most FLIP.DEPTH_NEAR hours of buyers under the target once the market's two batches are bought; lim cuts them as one, and
--- lim.held, the units you hold, fill them first: a Dip bought in part stays the one it was, never a third batch.
+-- lim.held, the units you hold, fill them first: a Dip bought in part stays the one it was, never a third batch. Where the
+-- Expected of the market's two batches is not above that of its one, it buys one (FRV-1235; an amount you set keeps both), and
+-- with lim.one too (why: a pick that two would make none of, EvaluateFlip).
 -- An item with FLIP.THIN_BUYERS to under FLIP.MIN_BUYERS buyers a day (a thin market, FRV-336; not with lim.any) gets
 -- the Buy-out of units at most FLIP.THIN_TOP of usual and FLIP.THIN_GOLD in all, and with FLIP.DIP_BUYERS or more, where
 -- that gives none, an ordinary Dip (FRV-1288). An item's Buy-out has a swing gate of its own (FRV-1286): FLIP.BUYOUT_SWING, a
@@ -613,7 +615,8 @@ end
 -- the wall), a Buy-out's thin (true in a thin market);
 -- a Buy-out and a Dip rp (the robust price now); a Dip depth (the units of others still under its target),
 -- depthHours (their hours of buyers), wait (its cell of FLIP.WAIT), shallow (true for a shallow dip), batches (how many its
--- market allows: 2 for a clean one, else 1), a commodity's slid (true after a slide) }, or nil and why.
+-- market allows: 2 for a clean one, else 1), a commodity's slid (true after a slide), a clean one's single (why it buys one batch
+-- all the same: "expected", or lim.one) }, or nil and why.
 -- Within lim the third value is the market's Underpriced flip or Buy-out the limits left no buy of (Picks words its
 -- reason). One listed now that has no fair chance (under 15% Confidence) or no expected profit is none, as no pick (FRV-1025; not
 -- with lim.any): the fourth value is true
@@ -795,14 +798,27 @@ function FM.FlipRule(ladder, st, lim)
     for _, l in ipairs(ladder) do
         if l[1] < z then below = below + l[2] end
     end
-    local slid, batches = nil, 1
+    local slid, batches, single = nil, 1, nil
     if kind == "commodity" then
         slid = FM.FlipSlid(st, U)
         -- the market's own two batches decide (what you hold of them and the rest), not the part a pick's limits leave
         local held = lim.held or 0
         local rest = slid and 0 or TakeCheapest(ladder, ymax, under, FLIP.DIP_BATCHES * batch - held)
         if not slid and held + rest > batch and buyers > 0 and (below - rest) / (buyers / 24) <= FLIP.DEPTH_NEAR then
-            batches = FLIP.DIP_BATCHES
+            -- What the first k of those batches are expected to earn. What you hold counts as bought at the cheapest price now:
+            -- the first batch costs the same on both sides, so only units over it are an estimate
+            local function Expected(k)
+                local n = math_min(k * batch, held + rest)
+                local _, paid = TakeCheapest(ladder, ymax, under, n - held)
+                paid = paid + math_min(n, held) * ladder[1][1]
+                return (FM.FlipOutcome({ kind = "dip", sell = z, rp = rp, batch = batch, batches = k, shallow = shallow,
+                    wait = FM.FlipWait(true, below + held - n, buyers, slid, U) }, true, Dep(n, z), n, paid))
+            end
+            if not lim.one and (any or Expected(FLIP.DIP_BATCHES) > Expected(1)) then
+                batches = FLIP.DIP_BATCHES
+            else
+                single = lim.one or "expected"
+            end
         end
     end
     most = batches * batch
@@ -833,7 +849,7 @@ function FM.FlipRule(ladder, st, lim)
     end
     return finish({ kind = "dip", units = units, cost = cost, top = top, clear = z, sell = z, promised = promised, rp = rp,
         depth = depth, depthHours = depthHours, wait = wait, hours = hours, shallow = shallow or nil, batches = batches,
-        slid = slid })
+        slid = slid, single = single })
 end
 
 -- "next: 4 at 9g 29s" when the cheapest listing that stays is the wall's level, else "next: 1 at 1g 05s 09c, 2 more up

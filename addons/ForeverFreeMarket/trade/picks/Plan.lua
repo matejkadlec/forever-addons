@@ -20,7 +20,7 @@ local MAX_LEVEL, EMPTY, M, GREY, ORANGE = PP.MAX_LEVEL, PP.EMPTY, PP.M, PP.GREY,
 local DepositShares = PP.DepositShares
 local Clock = PP.Clock
 local Candidates, DEPOSIT_SHORT, IsGoldShort = PP.Candidates, PP.DEPOSIT_SHORT, PP.IsGoldShort
-local ShareRefused, GoldFree, Evaluate = PP.ShareRefused, PP.GoldFree, PP.Evaluate
+local ShareRefused, GoldFree, Evaluate = PP.ShareRefused, PP.GoldFree, FM.PicksTried
 local Rate, LogPlan, Commit, Finish, Totals = PP.Rate, PP.LogPlan, PP.Commit, PP.Finish, PP.Totals
 local OutsideNote, ShortReason = PP.OutsideNote, PP.ShortReason
 local ShowSet = PP.ShowSet
@@ -552,6 +552,9 @@ function FM.PlanPass(out, ctx)
     FM.CampMark(candidates)
     FM.CampMark(fresh)
     FM.CampWanted(candidates, taken)
+    -- a plan that can try another station keeps its looks for its other passes and those tries (FRV-1296, FM.PicksTried)
+    if not (light or ctx.looks) and (ctx.campTried or ctx.campSkip or FM.CampContest(candidates, taken)[1]) then (ctx.root or ctx).looks = {} end
+    PP.P.looks = ctx.looks
     -- Crafting diversity (FRV-364): your set picks in the plan that craft an item new keep their places first (your
     -- edit wins: they stay also beyond the limit, and then no other new craft item gets in)
     if PP.P.diversity then

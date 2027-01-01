@@ -1511,7 +1511,7 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
     units)] of others cheapest first, st = the signals (commodity, u72, u7d, buyers, listed72, swing, fresh, floor,
     under, med24, dep8 or deposit(units, price); list(units, cost of one, the listings that stay, the rule's own price, any)
     -> the list price, its Confidence, why there is none: FlipSeries.lister, or conf: the Confidence at the rule's own
-    price), lim = {maxUnits, maxCost, any}. strategies: the hourly records have
+    price), lim = {maxUnits, maxCost, any, held, one}. strategies: the hourly records have
     no full ladders, so the backtest runs only the Dip on them (FRV-137 did the same). An item with THIN_BUYERS to
     under MIN_BUYERS buyers a day (a thin market, FRV-336; not with any) gets the Buy-out, whose row has thin, and from
     DIP_BUYERS on an ordinary Dip (FRV-1288). A row's
@@ -1731,7 +1731,7 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
     # the Dip: one batch, a commodity's clean one two (FRV-853), behind at most DEPTH_MAX hours of buyers
     ymax = _dip_dearest(U, shallow, c)
     below = sum(q for u, q in ladder if u < z)   # the units of others under the target
-    slid, batches = None, 1
+    slid, batches, single = None, 1, None
     if com:
         slid = flip_slid(st, U, c)
         # the market's own two batches decide (what is held of them, lim['held'], and the rest), not the part a pick's
@@ -1739,7 +1739,19 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
         held = lim.get('held') or 0
         rest = 0 if slid else _take_cheapest(ladder, ymax, under, c['DIP_BATCHES'] * batch - held)[0]
         if not slid and held + rest > batch and buyers > 0 and (below - rest) / (buyers / 24.0) <= c['DEPTH_NEAR']:
-            batches = c['DIP_BATCHES']
+            def expected(k):
+                """what the first k of those batches are expected to earn, the units held at the cheapest price now"""
+                n = min(k * batch, held + rest)
+                paid = _take_cheapest(ladder, ymax, under, n - held)[1] + min(n, held) * ladder[0][0]
+                return flip_outcome({'kind': 'dip', 'sell': z, 'rp': rp, 'batch': batch, 'batches': k, 'shallow': shallow,
+                                     'wait': flip_wait(True, below + held - n, buyers, slid, U, c)[0]},
+                                    True, dep_of(n, z), n, paid, c)[0]
+
+            # one batch where the second adds nothing to Expected (FRV-1235), or where a pick asks for one (lim['one'])
+            if not lim.get('one') and (anyl or expected(c['DIP_BATCHES']) > expected(1)):
+                batches = c['DIP_BATCHES']
+            else:
+                single = lim.get('one') or 'expected'
     most = batches * batch
     if lim.get('maxUnits') is not None:
         most = lim['maxUnits'] if anyl else min(most, lim['maxUnits'])
@@ -1766,7 +1778,7 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
                       % (depth, int(math.floor(hours))))
     return finish({'kind': 'dip', 'units': units, 'cost': cost, 'top': top, 'clear': z, 'sell': z, 'promised': promised,
                    'rp': rp, 'depth': depth, 'depthHours': hours, 'wait': cell, 'hours': wait, 'shallow': shallow or None,
-                   'batches': batches, 'slid': slid}), None
+                   'batches': batches, 'slid': slid, 'single': single}), None
 
 
 def flip_robust(rec):

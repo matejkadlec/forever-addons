@@ -9,7 +9,8 @@
 #                                (left out: not known: no slide for a dear item's Dip, one for a commodity's, FRV-852);
 #                                conf = the Confidence of a flip listed now, at the rule's own price (FRV-1025; left out:
 #                                0.80; what the price rule makes of it: list_price_cases.txt)
-#   lim <name>=<value> ...       what a pick may buy: maxUnits, maxCost, any (1); held = the units of it held (FRV-853)
+#   lim <name>=<value> ...       what a pick may buy: maxUnits, maxCost, any (1); held = the units of it held (FRV-853);
+#                                one (1) = a Dip's one batch only (FRV-1235)
 #   expect <name>=<value> ...    the row: kind, units, top, cost, sell (the list price), chance, hours, expected, worst,
 #                                wall, depth (a Dip's units of others under its target), batches (a Dip's, 1 or 2); or
 #   none <why>                   no flip, and the rule's reason
@@ -392,16 +393,50 @@ ladder 8200x10 8300x40 10000x100
 st commodity=1 u72=10000 u7d=none buyers=300 listed72=150 swing=0.3 fresh=1 dep8=none
 expect kind=dip units=6 top=8200 cost=49200 sell=9500 chance=0.91 hours=10 expected=2204 worst=-13461 depth=44 batches=1
 
-# a commodity at 2g: 6 at 1g 64s are 9g 84s, a lot of 5 to 10g (FRV-376: until 1.135 none, over 5g). The 10g are for one
-# batch, so its two (FRV-853; 10 at 1g 64s, 2 at 1g 66s) may cost more: 19g 72s. Listed at 1g 90s, the 38 left under it 3
-# hours of buyers; over 1g the dear cell without a slide (81%, 11 hours) promises less than that depth's. The price back 6 x
-# (1.00 x 1g 80s 50c - 0.3 x the deposit 13s 30c) + 6 x (0.96 x 1g 80s 50c - 3s 99c) - 19g 72s = 1g 02s 80c, no way back 12 x
-# (0.85 x 1g 55s 80c - 13s 30c) - 19g 72s = -5g 42s 44c: 0.81 x the first + 0.19 x the second = -19s 80c, a row no minimum
-# profit takes
+# a commodity at 2g: 6 at 1g 64s are 9g 84s, a lot of 5 to 10g (FRV-376: until 1.135 none, over 5g). Clean, but its second batch
+# takes its Expected under that of the first, so it buys one (FRV-1235). Two (10 at 1g 64s, 2 at 1g 66s: 19g 72s), listed at
+# 1g 90s, the 38 left under it 3 hours of buyers; over 1g the dear cell without a slide (81%, 11 hours) promises less than that
+# depth's: the price back 6 x (1.00 x 1g 80s 50c - 0.3 x the deposit 13s 30c) + 6 x (0.96 x 1g 80s 50c - 3s 99c) - 19g 72s =
+# 1g 02s 80c, no way back 12 x (0.85 x 1g 55s 80c - 13s 30c) - 19g 72s = -5g 42s 44c: 0.81 x the first + 0.19 x the second =
+# -19s 80c. One, 44 left (3.5 hours, the same cell): 6 x (1.00 x 1g 80s 50c - 3s 99c) - 9g 84s = 75s 06c, 6 x (0.85 x 1g 55s
+# 80c - 13s 30c) - 9g 84s = -2g 69s 22c: 0.81 x the first + 0.19 x the second = 9s 65c
 case commodity_shallow_dip_lot_5_to_10g
 ladder 16400x10 16600x40 20000x100
 st commodity=1 u72=20000 u7d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=20000 dep8=none
-expect kind=dip units=12 top=16600 cost=197200 sell=19000 chance=0.81 hours=11 expected=-1980 worst=-54244 depth=38 batches=2
+expect kind=dip units=6 top=16400 cost=98400 sell=19000 chance=0.81 hours=11 expected=965 worst=-26922 depth=44 batches=1
+
+# a pick's limits do not change that (the market's own two are compared): 5g pay for 3 of the one batch
+case commodity_dip_one_batch_pick_gold
+ladder 16400x10 16600x40 20000x100
+st commodity=1 u72=20000 u7d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=20000 dep8=none
+lim maxCost=50000
+expect kind=dip units=3 top=16400 cost=49200 depth=47 batches=1
+
+# nor do the units held: that one batch bought leaves 4 at 1g 64s, still one batch, as with 2 of it bought and 9 (3 more)
+case commodity_dip_one_batch_held
+ladder 16400x4 16600x40 20000x100
+st commodity=1 u72=20000 u7d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=20000 dep8=none
+lim held=6
+expect kind=dip units=6 batches=1
+
+case commodity_dip_one_batch_held_in_part
+ladder 16400x8 16600x40 20000x100
+st commodity=1 u72=20000 u7d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=20000 dep8=none
+lim held=2 maxUnits=4
+expect kind=dip units=4 top=16400 cost=65600 batches=1
+
+case commodity_dip_one_batch_held_over_it
+ladder 16400x1 16600x40 20000x100
+st commodity=1 u72=20000 u7d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=20000 dep8=none
+lim held=9
+expect kind=dip units=6 batches=1
+
+# an amount you set is bought as before, both batches counted as two: the -19s 80c above
+case commodity_dip_one_batch_set_amount
+ladder 16400x10 16600x40 20000x100
+st commodity=1 u72=20000 u7d=none buyers=300 listed72=150 swing=0.3 fresh=1 med24=20000 dep8=none
+lim maxUnits=12 any=1
+expect kind=dip units=12 cost=197200 chance=0.81 hours=11 expected=-1980 worst=-54244 depth=38 batches=2
 
 # a commodity at 3g: 6 at 2g 46s are 14g 76s, over 10g
 case commodity_shallow_dip_over_10g
@@ -664,6 +699,21 @@ case dear_commodity_clean_dip
 ladder 14000x60 20000x100
 st commodity=1 u72=20000 u7d=none buyers=300 listed72=160 swing=0.3 fresh=1 med24=20000 dep8=none
 expect kind=dip units=12 top=14000 sell=19000 chance=0.81 hours=11 depth=48 batches=2
+
+# its second batch adds to Expected though a unit then earns less: at 1g 44s (72% of usual) two are expected to bring 6 x (0.98
+# x 1g 80s 50c - 0.4 x 13s 30c) + 6 x (0.96 x 0.98 x 1g 80s 50c - 5s 32c) - 17g 28s = 2g 88s 39c, 12 x (0.85 x 1g 36s 80c - 13s
+# 30c) - 17g 28s = -4g 92s 24c if not: 1g 40s 07c, 8.1% of its gold; one 87s 23c, 10.1%
+case dear_commodity_second_batch_adds
+ladder 14400x60 20000x100
+st commodity=1 u72=20000 u7d=none buyers=300 listed72=160 swing=0.3 fresh=1 med24=20000 dep8=none
+expect kind=dip units=12 top=14400 cost=172800 sell=19000 chance=0.81 hours=11 expected=14007 worst=-49224 depth=48 batches=2
+
+# and the same with one batch only, as Picks asks where two are under the Profit minimum (FRV-1235)
+case dear_commodity_one_batch_only
+ladder 14400x60 20000x100
+st commodity=1 u72=20000 u7d=none buyers=300 listed72=160 swing=0.3 fresh=1 med24=20000 dep8=none
+lim one=1
+expect kind=dip units=6 top=14400 cost=86400 sell=19000 chance=0.81 hours=11 expected=8723 worst=-24612 depth=54 batches=1
 
 # and one deeper than its own cell: 300 units leave 294, 23.5 hours of buyers, whose cell promises less (69%, 24 hours)
 case dear_commodity_deep_dip

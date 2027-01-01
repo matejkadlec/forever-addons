@@ -2048,6 +2048,51 @@ H.test("wait: a commodity's clean Dip: the units you hold fill its two batches, 
         + 0.22 * (8 * (0.85 * 6650 - 665) - 56000) + 0.5), "by the chances after a slide")
 end)
 
+-- FRV-1235: a clean Dip whose second batch takes it under the Profit minimum, or adds nothing to its Expected, buys one batch: it never
+-- leaves Picks for its second. 60 at `price`, usual 2g, 300 buyers a day, no slide: a batch is 6; at 1g 44s two are expected to
+-- earn 1g 40s 07c, 8.1% of their gold, one 87s 23c, 10.1% (flip_cases.txt, dear_commodity_second_batch_adds)
+H.test("flip picks: a clean Dip buys one batch where two are under the Profit minimum or earn no more (FRV-1235)", function()
+    local function Of(pct, held, ladder, gold)
+        local FM, env = Setup({ ["107"] = 27 }, { tableProfitPct = pct }, gold or 2000000)
+        FM.ItemStacks = function(key) return key == "107" end
+        FM.FilterSet("picks").noDip = false
+        FM.Deposit = function(_, n) return 1330 * (n or 1) end
+        ladder = ladder or { { 14400, 60 - held }, { 20000, 100 } }
+        local st = { commodity = true, u72 = 20000, buyers = 300, listed72 = 160, swing = 0.3, fresh = true, conf = 0.8, med24 = 20000, dep8 = 1330 }
+        local row = FM.FlipRule(ladder, st)
+        row.key, row.st, row.usual, row.qty, row.own, row.sold12 = "107", st, row.U, 160 - held, 0, 50
+        if held > 0 then Hold(FM, "107", held) end
+        local out = { flips = { row } }
+        local pick = Compute(FM, env, out, View({ ["107"] = { ladder = ladder, qty = 160 - held, own = 0 } }))["107"]
+        return pick, FM, Uncolored(tostring(out.pickWhy and out.pickWhy["107"])), row
+    end
+    local pick, FM, why, row = Of(8, 0)
+    H.same({ row.batches, pick and pick.amount }, { 2, 12 }, "at least 8%: both batches, not " .. why)
+    pick, FM, why = Of(10, 0)
+    H.same({ pick and pick.flipKind, pick and pick.amount, pick and Raw(pick) }, { "dip", 6, 8723 }, "at least 10%: one, not " .. why)
+    H.eq(NoteWith(pick, "The buy is "):find("The buy is 6, one batch: with a second one it would be under your minimum profit. Under your "
+        .. "price stay 54 of others", 1, true), 1, "its amount line: " .. NoteWith(pick, "The buy is "))
+    -- an AH search that counts the others again writes the line anew
+    FM.SetPickDepth(pick, 50, FM.Now())
+    H.eq(NoteWith(pick, "The buy is "):find("one batch: with a second one it would be under your minimum profit. Under your price stay 50", 1, true) ~= nil,
+        true, "and after a search")
+    pick, FM, why = Of(12, 0)
+    H.eq(pick, nil, "at least 12%: none")
+    H.eq(why:find("(8.1%)", 1, true) ~= nil, true, "the reason of its two batches: " .. why)
+    -- what you hold of it: the batch is full, or over one: it waits, nothing is bought
+    for _, held in ipairs({ 6, 8 }) do
+        pick, FM, why = Of(10, held)
+        H.same({ pick and FM.PickKind(pick), pick and pick.held, pick and pick.invest }, { "swait", held, 0 }, held .. " held: they wait, not " .. why)
+    end
+    pick, FM, why = Of(10, 2)
+    H.same({ pick and pick.held, pick and pick.amount }, { 2, 4 }, "2 held: 4 more make the one batch, not " .. why)
+    -- at 1g 64s the second adds nothing to its Expected: the rule itself says one (commodity_shallow_dip_lot_5_to_10g)
+    pick, FM, why, row = Of(0, 0, { { 16400, 10 }, { 16600, 40 }, { 20000, 100 } }, 500000)
+    H.same({ row.batches, row.expected, pick and pick.amount }, { 1, 965, 6 }, "the rule's one batch, not " .. why)
+    H.eq(NoteWith(pick, "The buy is "):find("The buy is 6, one batch: a second one would not add to its expected profit.", 1, true), 1,
+        "its amount line")
+end)
+
 -- Review round 1 of FRV-852's pull request: units of a Dip you hold buy nothing, so every unit of others under the target is
 -- before them. 93 at 70s, usual 1g, 300 buyers a day, no slide: the Dip buys 12 and waits behind 81 (6.5 hours of buyers:
 -- 89%, 9 hours). Once they are bought the 81 are still there; less the 12 the rule would buy again they were 69 (5.5 hours:

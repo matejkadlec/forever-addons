@@ -1381,6 +1381,69 @@ H.test("material's station and time: plans with the looks kept from the plan bef
     H.eq(moved > 20, true, "(the changes moved the plan: " .. moved .. " times)")
 end)
 
+-- FRV-1296: a plan made anew with another station keeps what its passes before judged while nothing it read changed: the same
+-- plan, its candidates judged far less often
+H.test("camp station: a plan that tries a second station judges each candidate anew only where its answer can change", function()
+    local Nothing = setmetatable({}, { __newindex = function() end }) -- (keeps no look)
+    local function World(seed, forget)
+        local function Rnd(n)
+            seed = (seed * 16807) % 2147483647
+            return seed % n + 1
+        end
+        local FM, env, held = Setup(Rnd(2) == 1)
+        local count, pass, evals, tries = FM.TimingCount, FM.PlanPass, 0, 0
+        FM.TimingCount = function(run, what, n)
+            if what == "evals" then evals = evals + 1 end
+            return count(run, what, n)
+        end
+        local before
+        FM.PlanPass = function(out, ctx)
+            if ctx.campTried ~= before then tries, before = tries + 1, ctx.campTried end
+            if forget then ctx.looks = Nothing end
+            return pass(out, ctx)
+        end
+        env.GetMoney = function() return ({ 30000, 100000, 1000000 })[Rnd(3)] end
+        local rows, stations, price = {}, { SEWING, TANNING, OVEN }, 1200 + Rnd(6000)
+        for i = 1, 20 do -- (most need no station, as in a real plan)
+            local row = Craft(FM, tostring(810 + i), stations[Rnd(9)], 2000 + Rnd(9000))
+            rows[i] = Rnd(6) == 1 and Cured(FM, row, TANNING, Rnd(3), price) or row
+        end
+        FM.curedAt = price
+        if Rnd(3) == 1 then held["811"] = Rnd(5) end
+        local _, out = Plan(FM, env, rows, { [SEWING] = Rnd(20000), [TANNING] = Rnd(20000), [OVEN] = Rnd(20000) })
+        local list = {}
+        for i, p in ipairs(out.picks) do
+            list[#list + 1] = table.concat({ i, p.key, p.kind, tostring(p.extra), tostring(p.runs), tostring(p.invest), tostring(p.listAt),
+                string.format("%.3f", p.score or 0), Stations(p), tostring(p.stopWhy) }, "|")
+        end
+        local whys, read = {}, {}
+        for key, why in pairs(out.pickWhy or {}) do whys[#whys + 1] = key .. "=" .. Plain(why) end
+        local function Text(t)
+            if type(t) ~= "table" then return tostring(t) end
+            local of = {}
+            for k, v in pairs(t) do of[#of + 1] = tostring(k) .. ":" .. Text(v) end
+            table.sort(of)
+            return "{" .. table.concat(of, ",") .. "}"
+        end
+        -- (what the plan read of your units decides when a new one is due)
+        for key, units in pairs(out.pickOwned or {}) do read[#read + 1] = key .. "=" .. Text(units) end
+        table.sort(whys)
+        table.sort(read)
+        return table.concat(list, "\n") .. "\n" .. table.concat(whys, "\n") .. "\nread " .. table.concat(read, " "), evals, tries
+    end
+    local tried, kept, made = 0, 0, 0
+    for seed = 1, 25 do
+        local plan, evals, tries = World(seed * 1296, false)
+        local anew, all, same = World(seed * 1296, true)
+        H.eq(plan, anew, "seed " .. seed .. ": the plan")
+        H.eq(tries, same, "seed " .. seed .. ": its tries")
+        H.eq(evals <= all, true, "seed " .. seed .. ": never more often: " .. evals .. " of " .. all)
+        if tries > 0 then tried, kept, made = tried + 1, kept + evals, made + all end
+    end
+    H.eq(tried >= 10, true, "(" .. tried .. " plans tried another station)")
+    H.eq(kept <= 0.65 * made, true, string.format("%d times in place of %d", kept, made))
+end)
+
 ---------------------------------------------------------------- a plan that is held
 
 H.test("camp station: a held plan goes on while its station stands and ends in a new one without it once the station is gone", function()
