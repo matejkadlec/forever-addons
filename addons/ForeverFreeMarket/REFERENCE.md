@@ -2330,7 +2330,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   (`settings.tableFilters.picks` / `.latest` / `.flips` / `.learn` / `.farm` / `.levelup`); Picks, Craft, Learn, Level up and Farm
   have a **Filters** button (Flip none since 1.89). Changing one tab's set never changes another's (until 1.28 "Not learned" was shared by Craft and
   Picks, "Above current skill" by Craft and Learn).
-  * **The filter row** (1.89, FRV-326, `FM.FILTER_ROW` and `FM.FilterRowCreate` in `ui/Filters.lua`): the filters a tab
+  * **The filter row** (1.89, FRV-326, `FM.FILTER_ROW` in `ui/Filters.lua`, its controls `FM.FilterRowCreate` in `ui/RowFilters.lua`): the filters a tab
     is used with most sit in the table's filter row, right of Rarities, in this order, and no longer in its dialog:
     Craft **Profitable** and **Skill up**, Learn **Profitable**, Flip **Exclude dip flips**, **Exclude vendor
     flips** and **Exclude AH flips**, Farm **Zone**, **By zone** (1.192, FRV-701) and **Only what I measured** (1.195,

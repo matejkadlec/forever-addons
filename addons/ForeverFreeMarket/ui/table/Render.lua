@@ -110,7 +110,7 @@ local function ShowControls(v, tab)
     -- Cancel undercut above its header (FRV-51, ui/AuctionsCancel.lua); each on its own page alone (FRV-808)
     if tab.sell and FM.SellShowBar then FM.SellShowBar() end
     if tab.auctions and FM.AuctionsShowBar then FM.AuctionsShowBar() end
-    -- the row: the tab's own row filters (FRV-326, ui/Filters.lua) shown, every other tab's hidden
+    -- the row: the tab's own row filters (FRV-326, ui/RowFilters.lua) shown, every other tab's hidden
     LayoutFilters(v, tab)
 end
 

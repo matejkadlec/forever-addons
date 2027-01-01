@@ -75,7 +75,8 @@ end
 -- since a moment (trade/Intake.lua, FRV-1217) the Profit tab's numbers, out of whose files they came; the past of the
 -- Expected line (trade/ExpectedLine.lua, FRV-1128) follows the estimate it is worked out with; how gear ranks for its
 -- price (trade/CostBenefit.lua, FRV-1208) follows the scoring (trade/Upgrades.lua), out of whose file it came; the Confidence
--- of a listing and the price rule (trade/Confidence.lua, FRV-1022) follow the Picks plan's first file, and every pick asks them
+-- of a listing and the price rule (trade/Confidence.lua, FRV-1022) follow the Picks plan's first file, and every pick asks them;
+-- the tabs' main filters in the filter row (ui/RowFilters.lua, FRV-1122) follow the filters dialog, out of whose file they came
 local FOLLOWS = { ["addons/ForeverFreeMarket"] = { ["core/Core.lua"] = "core/Defaults.lua",
     ["core/Defaults.lua"] = "core/TabFilters.lua",
     ["trade/Upgrades.lua"] = "trade/CostBenefit.lua",
@@ -108,6 +109,7 @@ local FOLLOWS = { ["addons/ForeverFreeMarket"] = { ["core/Core.lua"] = "core/Def
     ["scan/OwnedList.lua"] = "scan/OpenCancels.lua",
     ["scan/OpenCancels.lua"] = "scan/AnsweredLog.lua",
     ["scan/worth/Held.lua"] = "scan/WorthTimes.lua",
+    ["ui/Filters.lua"] = "ui/RowFilters.lua",
     ["ui/RowTips.lua"] = "ui/MaterialTips.lua",
     ["ui/MaterialTips.lua"] = "ui/PickTips.lua",
     ["trade/Cost.lua"] = "trade/PurchaseMail.lua",
