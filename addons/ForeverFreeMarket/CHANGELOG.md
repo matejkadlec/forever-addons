@@ -9,6 +9,10 @@
 - **Right-click on a removed item in your bags** still opens it on Selling, until you select another row
 - **Snipe materials no longer says that you hold every unit** while a crafting station still needs something from a vendor
 
+## 1.279.3
+
+- Internal: the guides in the AddOn's folder say when Refresh glows and what was checked in the game
+
 ## 1.279.2
 
 - **Learn, Level up crafts one item for a good while before the next one**, as a leveling guide does: at least 15 crafts, then after about 30 (50 while your skill is under 75) it compares every recipe again. Fewer only where the route ends, or for the last points before the next recipe can be learned. So you buy the materials of a few items in place of a dozen

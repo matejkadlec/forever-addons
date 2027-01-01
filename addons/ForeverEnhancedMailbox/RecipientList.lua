@@ -39,7 +39,7 @@ function ns.WithoutRealm(name)
     return name:match("^([^%-]+)%-") or name
 end
 
--- The key two spellings of one character share ("elfiehu ntress", "Elfiehu Ntress-Realm"); nil without a name
+-- The key two spellings of one character share ("first surname", "First Surname-Realm"); nil without a name
 function ns.NameKey(name)
     name = ns.CleanName(name)
     return name and string_lower(ns.CleanName(ns.WithoutRealm(name)) or name) or nil
@@ -216,7 +216,7 @@ function ns.RecipientNames(list)
     return names
 end
 
--- An entry's text: "Elfiehu (level 60 Hunter)" with the name in its class color (colorCode: "|cffaad372") and the rest
+-- An entry's text: "First (level 60 Hunter)" with the name in its class color (colorCode: "|cffaad372") and the rest
 -- in white; "Somename (unknown)" all in white when neither is known, only the one that is known else
 function ns.RecipientText(name, level, className, colorCode)
     local what

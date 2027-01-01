@@ -213,7 +213,7 @@ function ns.EnchantSource(spell)
         enchant.yellow and L.ENCHANT_TRAINER or L.ENCHANT_TAUGHT[enchant.profession])
 end
 
--- "Elfiehu can make it (Enchanting 280, from a formula)", else "needs Enchanting 280, from a formula"
+-- "First can make it (Enchanting 280, from a formula)", else "needs Enchanting 280, from a formula"
 function ns.MakersText(spell, makers)
     local source = ns.EnchantSource(spell)
     if #makers > 0 then
