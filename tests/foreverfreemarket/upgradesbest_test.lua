@@ -68,6 +68,7 @@ end
 -- ForeverFreeMarket at level 44 with the two listings of a snapshot 5 minutes old; db: saved variables of before
 local function Load(db)
     local FM, env = H.LoadAddon("addons/ForeverFreeMarket", FILES)
+    FM.MenuFollow = FM.MenuFollow or function() end -- (ui/Filters.lua is not loaded here)
     if db then env.ForeverMarketDB = db end
     FM.InitializeSavedData()
     env.UnitGUID = function() return "Player-1-00000001" end
