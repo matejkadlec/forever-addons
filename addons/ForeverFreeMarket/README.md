@@ -242,7 +242,7 @@ Right-click a row > Watch item price..., or `/ffm watch <item>`: get told when a
 | `/ffm tour`, `/ffm tour stop` | The guided tour |
 | `/ffm wipe confirm` | Deletes all data of this realm and faction: the market data, your own logs, the Profit history, your picks and the sniper's list |
 | `/ffm help` | The commands, and the help page |
-| `/ffm status`, `/ffm scanlog`, `/ffm held` | What is stored, the last scans and what the Profit tab holds (for bug reports) |
+| `/ffm status`, `/ffm scanlog`, `/ffm held` | What is stored, its size, the AddOn's memory, the last scans and what the Profit tab holds (for bug reports) |
 | `/ffm share`, `/ffm share probe` | Shared market data: whether sharing is on and the channel joined, what was sent and received, how many players were heard (no names); `probe` tests how many messages the game lets through (about 40 seconds) |
 | `/ffm perf`, `/ffm perf <on\|off>` | How long the marketplace's last computing and the last gear scoring took, step by step, and what the last ones took by kind and by what started them (for reports of a slow window); `on`: a chat line after each one (also Settings > General > Chat > "Chat line after each computing") |
 | `/ffm record [note]` | Saves your last minutes at the Auction House for a report of a problem: your clicks on Buying, Selling and Cancelling, what was asked, what came back and what the tabs and the chat said. The red dot in the three tabs' bottom right corner does the same. Then `/reload` and name the number the chat gives. The last 5 are kept, and up to 3 that are saved by themselves when a click got no answer; nothing is sent anywhere |
@@ -263,7 +263,7 @@ Everything is saved in `WTF/Account/<account>/SavedVariables/ForeverFreeMarket.l
 
 The game loads a saved file only up to 262,143 different values, and nothing of it above that. One realm stays far below; with several big realms the AddOn takes care of it:
 
-- `/ffm status` and Settings > About show how full the file is. From 70% on a chat line at login says so, at most once a week
+- `/ffm status` and Settings > About show how full the file is and its size in MB, by part. From 70% on a chat line at login says so, at most once a week
 - Above 90% it drops the oldest market data by itself, first that of realms and factions you are not logged in on. Your own posts, sales, purchases, Profit history, lists and settings are never dropped
 - Should the game not load the data anyway, the AddOn says so at login and names the two files to copy before you log out
 

@@ -9461,7 +9461,7 @@ at the caps above stays below that (the maintainer's file of 2026-12-26: 98,503,
 * **The warning** from 183,000 values (70%): one chat line at login, at most once a week, with the two realms that take the
   most and what helps (`/ffm wipe` on a realm you no longer play, which says what it deletes; after it the values are counted
   again). A realm saved without a name ("Server <id>") is named by its character seen last, only the one you are on is "this
-  realm". `/ffm status` and the Saved data card of Settings > About show the size always
+  realm". `/ffm status` and the Saved data card of Settings > About show the number of values always
 * `ForeverMarketDB.savedSize` `{ n, t, said, dropped, droppedAt }`: the values and time of the last count, when the login line
   came last, how many values went to make room last and when. No migration: a file without it is counted at the next login
 * `ForeverMarketMark` `{ t, n }` (`## SavedVariablesPerCharacter`, so in the character's own file): when this character last saved,
@@ -9470,6 +9470,27 @@ at the caps above stays below that (the maintainer's file of 2026-12-26: 98,503,
   or `/reload`, what that writes over, and that the `.bak` put back is the save before the last one; `/ffm status` says it again.
   Without a mark it is a first install; a character that never logged out with 1.239 or later has none and cannot tell.
   `/ffm wipe confirm` keeps `ForeverMarketDB` and so never looks like one
+
+### The saved file's size (1.290, FRV-879, core/SavedSize.lua)
+
+How many megabytes the saved file has, and what takes them. The size limits nothing in the game (the number of values does,
+above), but it is what the client reads at each login and writes at each logout.
+
+* **The last lines of `/ffm status`**: "Memory: 74 MB", then, once it is measured, "Size of the saved data: about 36 MB (price
+  records 14 MB, price history 11 MB, latest snapshot 3.3 MB, logs 2.8 MB, gear days 2.0 MB, searches 0.8 MB, other 1.8 MB)" and a
+  line "Of it <realm>: about 3.1 MB" for each realm and faction you are not logged in on. The Saved data card of Settings >
+  About has the size line too. 1 MB is 1,048,576 bytes, as in the game's AddOn list and the Explorer
+* **The estimate** (`FM.MeasureSaved`) is the length of the file as the client writes it: each entry a line of its own that ends in
+  two characters, `["key"] = value,` without indentation, a list's entries without their position, numbers with up to 16 digits.
+  Escaped characters are not looked for. On the maintainer's file of 2027-01-02: 38,126,755 bytes for 38,136,019 (0.02% off)
+* **The parts** (`FM.SAVED_PARTS`), over all realms: price records (`items[*].d`), price history (the day and month lines, `r` and
+  `m`), searches (`s`, `a`), the latest snapshot (`last`), gear days (`gearDays`), the logs (`REALM_FIELDS` in the file names them), other (the
+  rest, the account's own data included). A part under 0.05 MB is shown in other
+* **When**: only when `/ffm status` or the About tab, once it is seen, asks (`FM.SavedBytes`), a few ms a frame, never while a scan
+  is saved or a pass runs; `FM.ReadSaved` (core/SavedLimit.lua) is the reading it shares with the count of the values. The
+  result is kept for the session, until `/ffm wipe confirm` or making room takes much of the data (`FM.ForgetSavedBytes`)
+* **The memory** (`FM.AddOnMemory`) is the client's own number for this AddOn, other AddOns' saved data it reads left out. Its
+  `UpdateAddOnMemoryUsage()` reads every AddOn's memory in one call that cannot be cut, so only `/ffm status` asks for it
 
 ## Performance budgets
 
