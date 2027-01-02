@@ -411,7 +411,8 @@ end
 
 -- The last price ForeverFreeMarket saw of an item (FRV-48, Auctionator's last price before): the cheapest price of its
 -- newest record that has one, the per-scan records of 72 hours first, then the daily rollups (30 days) or a later day of
--- the Market Data (FRV-817), then the monthly ones (the month's average, FRV-882); nil when nothing in 60 days had a price. Cached until the data changes (FM.RowsVersion)
+-- the Market Data (FRV-817), then the monthly ones (the month's average, FRV-882); nil when nothing in about 60 days had a
+-- price (a month with a day in them counts whole). Cached until the data changes (FM.RowsVersion)
 local LAST_DAYS = FM.LIMITS.lastSeenDays
 local lastCache, lastVersion = {}, nil
 -- The newest price of the records (FM.DetailRecords), nil when none has one

@@ -336,12 +336,15 @@ local function Render()
         FM.FitText(window.change, "", 1)
         FM.FitText(window.span, breakText, SPAN_W)
         FM.FitText(window.spanNote, "", 1)
-        window.empty:SetText("No scan has seen this item listed by others yet.")
+        -- last listed before the daily rollups: only Monthly still has it (FRV-882)
+        window.empty:SetText(series.lastPrecision == "month"
+            and string_format("Not listed by others in the last %d days. Monthly shows the time before.", FM.LIMITS.rollupDays)
+            or "No scan has seen this item listed by others yet.")
         window.empty:Show()
     end
     if series.notListed then
         FM.FitText(window.note, ORANGE .. "Not listed by others since " .. When(series.notListed, series.lastPrecision)
-            .. ": the line ends at the last scan that had it|r", math_max(60, room - 16))
+            .. (last and ": the line ends at the last scan that had it|r" or "|r"), math_max(60, room - 16))
     else
         FM.FitText(window.note, "", 1)
     end

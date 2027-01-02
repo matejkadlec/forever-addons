@@ -567,7 +567,7 @@ ForeverFreeMarket. A failure of a random test names its seed and step. For the t
   - the units and posts since a plan, to the second (FRV-893): a post in the plan's own minute counting the same after a `/reload`, one before the plan never, the second written at the logout behind an auction ID, a deposit or neither, equal posts, a capped log, lines from before it
 - `pricegraph_test.lua`: the price graph (`FM.OthersMin`, others' prices in the daily rollups, the monthly rollups and their pruning, `FM.PriceSeries`: daily averages, carried scans and days, weeks, months, searches, "not listed since"; `FM.PriceBreakEven`)
 - `prices_test.lua`: the price sources without Auctionator (FRV-48):
-  - `FM.LastPrice` from the records and the rollups of 60 days, the usual price the same with Auctionator's history present, the vendor prices seen at merchants `FM.ReadMerchant` and `FM.VendorUnit`: gold offers without limit only, a secret NPC name, Trade Contacts first
+  - `FM.LastPrice` from the records, the rollups and the months (about 60 days), the usual price the same with Auctionator's history present, the vendor prices seen at merchants `FM.ReadMerchant` and `FM.VendorUnit`: gold offers without limit only, a secret NPC name, Trade Contacts first
   - FRV-69's crafting time of a Craft row `FM.CraftRowSeconds`: crafted materials per unit, bought ones and unknown casts 0
 - `profit_test.lua`
   - the Profit tab for one character or all of them (a purchase of more than 16 stacks counting once with its several mails, FRV-113; `FM.WorthNow`, the reading lines of `FM.RecordWorth`, `FM.PerfSeries`, `FM.PerfScope`, the mail between your characters; the readings from before 1.38 no longer counting and the days before the first reading at cost coming from the logs)

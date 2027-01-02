@@ -192,4 +192,20 @@ H.test("item history window: the item now, your last posts, sales and purchases,
     H.eq(w.empty:GetText(), "No scan has seen this item listed by others yet.", "the empty chart says so")
     H.eq(w.rows[1].when:GetText(), "", "no rows")
     H.eq(w.listEmpty:IsShown(), true, "the empty list says so")
+    -- an item last listed before the daily rollups (FRV-882): Daily and Weekly point to Monthly, which has its line
+    r.items[SWORD] = { m = table.concat({ "M" .. B(8), B(3), B(300), B(90), B(6), B(6), B(60) }, ",") } -- September 2026
+    r.scans = { Stamp("r", T(2026, 11, 22, 12)) .. ",5" }
+    for _, mode in ipairs({ "day", "week" }) do
+        FM.Settings().priceMode = mode
+        FM.ShowPriceGraph(SWORD)
+        H.eq(w.empty:IsShown(), true, mode .. ": no dot")
+        H.eq(w.empty:GetText(), "Not listed by others in the last 30 days. Monthly shows the time before.", mode .. ": says where it is")
+        local note = w.note:GetText()
+        H.eq(note:find("Not listed by others since September 2026", 1, true) ~= nil, true, mode .. ": since when")
+        H.eq(note:find("the line ends", 1, true), nil, mode .. ": no line, so no end of one")
+    end
+    FM.Settings().priceMode = "month"
+    FM.ShowPriceGraph(SWORD)
+    H.eq(w.empty:IsShown(), false, "Monthly has its dot")
+    H.eq(w.note:GetText():find("the line ends", 1, true) ~= nil, true, "and its line's end")
 end)

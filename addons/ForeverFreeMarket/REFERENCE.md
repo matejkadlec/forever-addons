@@ -4301,7 +4301,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
 * Last price (1.33, FRV-48, `FM.LastPrice` in trade/calc/Prices.lua): for an item not listed in the latest snapshot, the
   cheapest price of its newest record that has one (others' when the record knows them apart, else its minimum),
   the per-scan records of 72 hours first, then the daily rollups (30 days), then the average of the newest
-  month with a price (`FM.MonthSeen`, 1.290, FRV-882); nothing in 60 days = no price. It is
+  month with a price (`FM.MonthSeen`, 1.290, FRV-882); nothing in 60 days = no price, but a month
+  with a day in them counts whole, so it can be up to a month more. It is
   marked "last" (an estimate, counted as today's) for a craft's list price and a material. Until 1.32 it was
   Auctionator's last price, mostly a copy of our own data since 1.16.
 * **The judged price** (1.207, FRV-780, the rule of FRV-776; `FM.JudgedPrice` in trade/Week.lua, its numbers in
@@ -6868,7 +6869,7 @@ Overview group; its tooltip says what it holds.
   green up, red down; "Trend 7d"), On AH 70 (yours in brackets), C/8h 54, C/24h 64 (grey from the 3 day window), Bags
   54 (this character's bags and bank; "You have"), Last seen 84 (since it was last listed: its newest record or search
   with a price, else its newest daily rollup, else "~45d", about: the middle of the days of its newest month, 1.290,
-  FRV-882; "-" beyond 60 days). They fill the window's 932 px (it has one width).
+  FRV-882; "-" beyond 60 days, or up to a month more: a month with a day in them counts whole). They fill the window's 932 px (it has one width).
   Each sorts; by name by default; a sort saved by a column that is gone (Lvl, Vendor) starts by Item (`SortState`:
   the saved sort follows its columns only while all of them are there). Every header fits its column with its sort
   arrow: its text in `GameFontNormal` (Friz Quadrata at 12 px) as the font file's advances give it, taken 20% wider
@@ -7794,7 +7795,8 @@ in place of FRV-52's median and 30 / 60 days.
 * **Daily / Weekly / Monthly** (like the Profit tab, Daily by default, `priceMode`): a daily dot is the average of
   that day's cheapest prices, a weekly (Monday on) or monthly dot the average of its days. Daily and Weekly come
   from the per-scan records (72 hours) and the daily rollups (30 days, 60 until 1.289), Monthly also from the monthly rollups (a
-  year: before 30 days a month is the average of its days that had the item).
+  year: before 30 days a month is the average of its days that had the item). Daily and Weekly of an item last listed
+  before those 30 days are empty and name Monthly (1.290.1, FRV-882).
 * **Carried:** the line runs from the first scan that had the item to the last one that had it. A scan without the
   item between them counts with the price before (scan1 5g, scan2 missing -> 5g, scan3 6g), where the scan log
   (`scans`) says which scans there were and the per-scan records still cover them: a deep scan or an Auctionator
