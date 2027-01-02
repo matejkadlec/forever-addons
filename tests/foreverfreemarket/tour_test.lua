@@ -25,8 +25,11 @@
 --     16:9 screen at UI scale 1
 --   * ui/Tour.lua under the stubs: the bubble shows and hides; a new install's welcome after the loading screen, Start
 --     the tour, Done; the close button's line; the news line once; nothing in combat or while buying; a resumed tour's
---     line; the done step floating, then at the ?, with "Open help"; /ffm tour at a step whose tab is not selected or
---     shows only at the Auction House says what to do instead of starting again (FRV-464)
+--     line; the done step floating, then at the ?, with "Open help"; /ffm tutorial at a step whose tab shows only at the
+--     Auction House says what to do instead of starting again (FRV-464)
+--   * FRV-1283: an unfinished tour goes on where it was closed (also after a /reload, also when its step is gone); the
+--     buttons Begin tutorial, Start over and Continue tutorial in each state; Continue opens the marketplace, never the
+--     Auction House or the sniper; no text a player sees says "tour"
 -- What the bubble looks like and where it sits on the live screen is the in-game test's job.
 
 local H = require("harness")
@@ -877,10 +880,10 @@ end)
 
 ---------------------------------------------------------------- the bubble and the driver
 
--- One look of the driver after the bubble's delay: two ticks 0.3 s apart
+-- One look of the driver after the bubble's delay: two ticks just over 0.3 s apart
 local function Settle(FM, env)
     FM.TourTick()
-    env.clock = env.clock + 0.3
+    env.clock = env.clock + 0.31
     FM.TourTick()
 end
 
@@ -891,8 +894,8 @@ H.test("tour: ui/Tour.lua loads under the stubs; the bubble shows a view and hid
     FM.TourBubble.Show(view, {})
     local f = env.ForeverMarketTour
     H.same({ FM.TourBubble.Shown(), f.title.text, f.primary.text, f:GetFrameStrata() },
-        { true, "Welcome to Forever Free Market", "Start the tour", "FULLSCREEN_DIALOG" }, "the welcome")
-    H.eq(f.top.text, "Tour \194\183 Welcome", "the top line names the chapter")
+        { true, "Welcome to Forever Free Market", "Begin tutorial", "FULLSCREEN_DIALOG" }, "the welcome")
+    H.eq(f.top.text, "Tutorial \194\183 Welcome", "the top line names the chapter")
     H.same({ f.skip:IsShown(), f.extra:IsShown() }, { false, false }, "no Skip, no second button")
     FM.TourBubble.Hide()
     H.same({ FM.TourBubble.Shown(), FM.TourBubble.Current() }, { false, nil }, "hidden")
@@ -943,7 +946,7 @@ H.test("tour: a new install's welcome after the loading screen, Start the tour, 
     H.same({ FM.TourBubble.Shown(), f.title.text }, { true, "Welcome to Forever Free Market" }, "the welcome")
     local printed = #env.printed
     f.primary.scripts.OnClick(f.primary)
-    H.same({ FM.Tour().state, FM.Tour().step, FM.TourBubble.Shown() }, { "active", "go-to-ah", false }, "Start the tour")
+    H.same({ FM.Tour().state, FM.Tour().step, FM.TourBubble.Shown() }, { "active", "go-to-ah", false }, "Begin tutorial")
     Settle(FM, env)
     H.same({ f.title.text, f.primary.text, f.skip:IsShown(), FM.TourBubble.Current().anchor },
         { "First stop: an Auction House", "OK", false, nil }, "nothing saved: the Auction House first, with OK")
@@ -953,7 +956,7 @@ H.test("tour: a new install's welcome after the loading screen, Start the tour, 
     FM.Tour().step = "done"
     Settle(FM, env)
     H.same({ f.title.text, f.primary.text, f.extra.text, FM.TourBubble.Current().anchor },
-        { "That's the tour", "Done", "Open help", nil }, "the done step floats without the marketplace")
+        { "That's the tutorial", "Done", "Open help", nil }, "the done step floats without the marketplace")
     local opened = 0
     FM.HelpOpen = function() opened = opened + 1 end
     f.extra.scripts.OnClick(f.extra)
@@ -993,7 +996,7 @@ H.test("tour: the welcome's close button closes it for good with one line; the w
     local f = env.ForeverMarketTour
     f.close.scripts.OnClick(f.close)
     H.same({ FM.Tour().state, FM.Tour().how, FM.TourBubble.Shown() }, { "closed", "x", false }, "closed")
-    H.eq(env.printed[#env.printed]:find("Tour closed. /ffm tour starts it again.", 1, true) ~= nil, true, "its line")
+    H.eq(env.printed[#env.printed]:find("Tutorial closed. /ffm tutorial begins it.", 1, true) ~= nil, true, "its line")
     H.eq(FM.TourDriverRuns(), false, "the driver stops")
 end)
 
@@ -1001,7 +1004,7 @@ H.test("tour: an account with saved data gets the news line once and no bubble",
     local FM, env = WithUI({ settings = {} })
     env.FireEvent("PLAYER_ENTERING_WORLD")
     env.FlushTimers()
-    H.eq(Has(env.printed, "New: a guided tour of Forever Free Market. /ffm tour starts it."), true, "the line")
+    H.eq(Has(env.printed, "New: a tutorial for Forever Free Market. /ffm tutorial begins it."), true, "the line")
     H.same({ FM.Tour().news, FM.Tour().state, FM.TourDriverRuns() }, { nil, "closed", false }, "once, no bubble")
     local printed = #env.printed
     env.FireEvent("PLAYER_ENTERING_WORLD")
@@ -1053,10 +1056,10 @@ H.test("tour: a tour in the middle says once what it waits for after the loading
     env.FireEvent("PLAYER_ENTERING_WORLD")
     H.eq(FM.TourDriverRuns(), true, "the driver runs at once")
     env.FlushTimers()
-    H.eq(Has(env.printed, "Tour: open the marketplace (/ffm) to go on. /ffm tour stop ends it."), true, "the line")
+    H.eq(Has(env.printed, "Tutorial: open the marketplace (/ffm) to go on. /ffm tutorial stop ends it."), true, "the line")
 end)
 
-H.test("tour: /ffm tour at a tab that is not selected or shows only at the AH says what to do, not starts again (FRV-464)", function()
+H.test("tour: /ffm tutorial at a tab that is not selected selects it again, at one of the AH says to open the AH (FRV-464)", function()
     local opened = {}
     local shownTab = "latest"
     local FM, env = WithUI({ settings = {}, tour = { v = 1, state = "active", step = "p", seen = {}, ack = {} } },
@@ -1077,9 +1080,8 @@ H.test("tour: /ffm tour at a tab that is not selected or shows only at the AH sa
     Settle(FM, env)
     H.same({ opened, FM.TourBubble.Shown() }, { { "picks" }, false }, "Picks selected once, no bubble")
     FM.TourCommand("")
-    H.same({ FM.Tour().step, env.printed[#env.printed]:find(
-        "Tour: click the Picks tab in the marketplace to go on. /ffm tour again starts it from the beginning", 1, true) ~= nil },
-        { "p", true }, "/ffm tour says what to click and does not start again")
+    Settle(FM, env)
+    H.same({ FM.Tour().step, opened }, { "p", { "picks", "picks" } }, "/ffm tutorial selects it again and does not start over")
     shownTab = "picks"
     Settle(FM, env)
     H.eq(FM.TourBubble.Current().step, "p", "Picks clicked: the step shows")
@@ -1087,12 +1089,13 @@ H.test("tour: /ffm tour at a tab that is not selected or shows only at the AH sa
     FM.Tour().step = "s"
     Settle(FM, env)
     H.eq(FM.TourBubble.Shown(), false, "it waits for the AH")
-    env.clock = env.clock + 11 -- past the 10 s in which /ffm tour again starts it from the beginning
     FM.TourCommand("")
-    H.same({ FM.Tour().step, env.printed[#env.printed]:find("Tour: open the Auction House for the Selling tab to go on.", 1,
+    H.same({ FM.Tour().step, env.printed[#env.printed]:find("Tutorial: open the Auction House for the Selling tab to go on.", 1,
         true) ~= nil }, { "s", true }, "/ffm tour says to open the AH for Sell")
     FM.TourCommand("")
-    H.eq(FM.Tour().step, "a", "again within 10 s: from the beginning")
+    H.eq(FM.Tour().step, "s", "again: still there")
+    FM.TourCommand("restart")
+    H.eq(FM.Tour().step, "go", "restart: from the beginning, past the welcome")
 end)
 
 H.test("tour: a step on an Auction House tab selects it again after the AH closed and opened (FRV-478)", function()
@@ -1129,4 +1132,226 @@ H.test("tour: a step on an Auction House tab selects it again after the AH close
     shownTab = "picks"
     Settle(FM, env)
     H.same({ opened, FM.TourBubble.Shown() }, { { "sell", "sell" }, false }, "a click on Picks stays")
+end)
+
+---------------------------------------------------------------- begin, start over, continue (FRV-1283)
+
+-- The buttons of one place, as the settings page and the help page make them; done counts the clicks that leave the page
+local function Buttons(FM, env)
+    local place = { start = env.CreateFrame("Button"), go = env.CreateFrame("Button"), note = env.CreateFrame(), left = 0 }
+    for _, button in ipairs({ place.start, place.go }) do
+        function button:SetEnabled(on) self.enabled = on and true or false end
+    end
+    place.done = function() place.left = place.left + 1 end
+    FM.TourBindButtons(place)
+    function place.Now()
+        local shown = place.go:IsShown()
+        return { place.start.text, shown and place.go.text or "-", shown and place.go.enabled or false, place.note.text }
+    end
+    function place.Click(which) place[which].scripts.OnClick(place[which]) end
+    function place.Tip(which)
+        local lines = {}
+        env.GameTooltip = { SetOwner = function() end, Show = function() end, Hide = function() end,
+            AddLine = function(_, text) lines[#lines + 1] = text end }
+        place[which].scripts.OnEnter(place[which])
+        return lines
+    end
+    return place
+end
+
+local function Saved(state, step, seen)
+    return { settings = {}, tour = { v = 1, state = state, step = step, seen = seen or {}, ack = {} } }
+end
+
+H.test("tour: the buttons in every state: never begun, closed at the welcome, finished, closed, waiting, on screen", function()
+    local BEGIN, GO = { "Begin tutorial", "-", false, "" }, { "Start over", "Continue tutorial", true, "" }
+    for name, saved in pairs({ ["never begun"] = Saved("closed"), ["a new install"] = Saved("new"),
+        ["closed at the welcome"] = Saved("closed", "welcome"), ["finished"] = Saved("done", "done", { welcome = true }),
+        ["an account of an older version"] = { settings = {} } }) do
+        local FM, env = WithUI(saved)
+        H.same(Buttons(FM, env).Now(), BEGIN, name)
+    end
+    for name, saved in pairs({ closed = Saved("closed", "tabs", { welcome = true }), waiting = Saved("active", "tabs", { welcome = true }),
+        ["its step gone"] = Saved("closed", "gone", { welcome = true }) }) do
+        local FM, env = WithUI(saved)
+        H.same(Buttons(FM, env).Now(), GO, name)
+    end
+    -- each change shows at once, also on a second place
+    local FM, env = WithUI({ settings = {} })
+    local one, two = Buttons(FM, env), Buttons(FM, env)
+    one.Click("start")
+    H.same({ FM.Tour().state, FM.Tour().step, FM.Tour().seen }, { "active", "go-to-ah", { welcome = true } },
+        "Begin passes the welcome over")
+    H.same({ one.left, two.left }, { 1, 0 }, "the page clicked on closes")
+    H.same(one.Now(), GO, "begun, its bubble not up yet")
+    Settle(FM, env)
+    H.same({ one.Now(), two.Now() }, { { "Start over", "Continue tutorial", false, "" }, { "Start over", "Continue tutorial", false, "" } },
+        "its bubble up: Continue greyed")
+    H.same(one.Tip("go"), { "Continue tutorial", "It is on your screen. Its X closes it." }, "and says why")
+    env.FireEvent("PLAYER_REGEN_DISABLED")
+    H.same(one.Now(), GO, "a fight takes the bubble away")
+    env.FireEvent("PLAYER_REGEN_ENABLED")
+    env.FlushTimers()
+    Settle(FM, env)
+    local f = env.ForeverMarketTour
+    f.close.scripts.OnClick(f.close)
+    H.same(one.Now(), GO, "closed with its X")
+    H.eq(env.printed[#env.printed]:find("Tutorial closed. /ffm tutorial continues it.", 1, true) ~= nil, true, "its line")
+    H.same(one.Tip("go"), { "Continue tutorial", "Goes on at \"First stop: an Auction House\"." }, "the step it goes on at")
+    FM.Tour().state, FM.Tour().step = "active", "done"
+    FM.TourNext(FM.Tour(), {})
+    FM.RefreshTourButtons()
+    H.same(one.Now(), BEGIN, "finished")
+end)
+
+H.test("tour: closed in the middle, a /reload, Continue: the same step, seen kept, its OK forgotten", function()
+    local FM, env = WithUI(nil)
+    local tour = FM.Tour()
+    FM.TourStart(tour, true)
+    FM.TourOk(tour)
+    tour.seen.x = "skipped"
+    FM.TourStop(tour, "x")
+    FM, env = WithUI(Copy(env.ForeverMarketDB))
+    local place = Buttons(FM, env)
+    place.Click("go")
+    tour = FM.Tour()
+    H.same({ tour.state, tour.step, tour.seen, tour.ack, tour.how }, { "active", "go-to-ah", { welcome = true, x = "skipped" }, {} },
+        "as it was, the OK gone")
+    Settle(FM, env)
+    H.same({ FM.TourBubble.Current().step, place.left }, { "go-to-ah", 1 }, "its bubble shows, the page closes")
+end)
+
+H.test("tour: Continue opens the marketplace for its step; the Auction House and the sniper it only names", function()
+    local shown, opened = false, 0
+    local function Setup(FM)
+        FM.TableShown = function() return shown end
+        FM.OpenTable = function() opened, shown = opened + 1, true end
+    end
+    local FM, env = WithUI(Saved("closed", "tabs", { welcome = true }), Setup)
+    local place = Buttons(FM, env)
+    place.Click("go")
+    H.same({ opened, place.left, place.note.text, FM.Tour().step }, { 1, 1, "", "tabs" }, "the marketplace opened, the page closes")
+    -- switched off it does not open: said, as for the others
+    shown, opened = false, 0
+    FM, env = WithUI(Saved("closed", "tabs", { welcome = true }), Setup)
+    FM.OpenTable = function() opened = opened + 1 end
+    place = Buttons(FM, env)
+    place.Click("go")
+    H.same({ opened, place.left, place.note.text }, { 1, 0, "Open the marketplace (/ffm) to go on." }, "it did not open")
+
+    for step, text in pairs({ ["first-scan"] = "Open the Auction House to go on.",
+        ["sniper-add"] = "Open the sniper (/ffm snipe) to go on." }) do
+        shown, opened = false, 0
+        FM, env = WithUI(Saved("closed", step, { welcome = true }), Setup)
+        place = Buttons(FM, env)
+        place.Click("go")
+        H.same({ opened, place.left, place.note.text, FM.Tour().state, FM.Tour().step }, { 0, 0, text, "active", step },
+            step .. ": the page stays and says what is missing")
+        H.same(place.Now(), { "Start over", "Continue tutorial", true, text }, step .. ": it can be clicked again")
+        FM.ahOpen = true
+        FM.SnipeShown = function() return true end
+        Settle(FM, env)
+        H.same(place.Now(), { "Start over", "Continue tutorial", false, "" }, step .. ": there: the line goes, the bubble shows")
+    end
+    -- closed while it waits: the line goes with it
+    FM, env = WithUI(Saved("closed", "first-scan", { welcome = true }), Setup)
+    place = Buttons(FM, env)
+    place.Click("go")
+    FM.TourCommand("stop")
+    H.eq(place.note.text, "", "stopped")
+end)
+
+H.test("tour: a step that is gone goes on at the first one not seen, with all seen from the beginning", function()
+    local FM, env = WithUI(Saved("closed", "gone", { welcome = true, ["go-to-ah"] = true, ["ah-buttons"] = "skipped" }))
+    Buttons(FM, env).Click("go")
+    H.same({ FM.Tour().state, FM.Tour().step, FM.Tour().seen["ah-buttons"] }, { "active", "first-scan", "skipped" }, "the first not seen")
+    FM = WithUI(Saved("active", "gone", { welcome = true, ["go-to-ah"] = true }))
+    H.eq(FM.Tour().step, "ah-buttons", "one that ran goes on there by itself")
+    local all = {}
+    for _, step in ipairs(FM.TOUR_STEPS) do all[step.id] = true end
+    FM, env = WithUI(Saved("closed", "gone", all))
+    Buttons(FM, env).Click("go")
+    H.same({ FM.Tour().state, FM.Tour().step }, { "active", "go-to-ah" }, "all seen: the beginning")
+    -- saved data of a newer build is left as it is, and no button breaks on it
+    for _, tour in ipairs({ { state = "future" }, { state = "closed", step = 7, seen = "x" }, { state = "active", step = {} } }) do
+        FM, env = WithUI({ settings = {} })
+        FM.db.tour = tour
+        H.eq(Buttons(FM, env).Now()[1], "Begin tutorial", "nothing to go on with")
+    end
+end)
+
+H.test("tour: a button clicked in a fight: no bubble and no error, one line, the bubble after the fight", function()
+    for _, which in ipairs({ "start", "go" }) do
+        local FM, env = WithUI(Saved("closed", "go-to-ah", { welcome = true }))
+        local place = Buttons(FM, env)
+        env.InCombatLockdown = function() return true end
+        env.FireEvent("PLAYER_REGEN_DISABLED")
+        place.Click(which)
+        Settle(FM, env)
+        H.same({ FM.TourBubble.Shown(), FM.Tour().state, place.left }, { false, "active", 1 }, which .. ": in the fight")
+        H.eq(env.printed[#env.printed]:find("Tutorial: it goes on after the fight.", 1, true) ~= nil, true, which .. ": said")
+        env.InCombatLockdown = function() return false end
+        env.FireEvent("PLAYER_REGEN_ENABLED")
+        env.FlushTimers()
+        Settle(FM, env)
+        H.eq(FM.TourBubble.Shown(), true, which .. ": after it")
+    end
+end)
+
+H.test("tour: a finished one stays finished when it is started again", function()
+    local FM = WithUI(Saved("done", "done", { welcome = true }))
+    H.eq(FM.TourFinished(FM.Tour()), true, "finished")
+    FM.TourCommand("")
+    H.same({ FM.Tour().state, FM.TourFinished(FM.Tour()) }, { "active", true }, "again")
+    FM = WithUI({ settings = {} })
+    FM.TourCommand("")
+    H.eq(FM.TourFinished(FM.Tour()), false, "never finished")
+end)
+
+-- The string literals of a Lua source, its comments left out
+local function Literals(source)
+    local list, i = {}, 1
+    while i <= #source do
+        local c = source:sub(i, i)
+        if source:find("^%-%-%[=*%[", i) or source:find("^%[=*%[", i) then
+            local from, to, level = source:find("^%-?%-?%[(=*)%[", i)
+            local close = "]" .. level .. "]"
+            local stop = source:find(close, to + 1, true) or #source
+            if source:sub(from, from) == "[" then list[#list + 1] = source:sub(to + 1, stop - 1) end
+            i = stop + #close
+        elseif source:find("^%-%-", i) then
+            i = (source:find("\n", i, true) or #source) + 1
+        elseif c == '"' or c == "'" then
+            local j = i + 1
+            while j <= #source and source:sub(j, j) ~= c do j = j + (source:sub(j, j) == "\\" and 2 or 1) end
+            list[#list + 1] = source:sub(i + 1, j - 1)
+            i = j + 1
+        else
+            i = i + 1
+        end
+    end
+    return list
+end
+
+local function SaysTour(text)
+    return text:lower():find("%f[%w_]tours?%f[^%w_]") ~= nil
+end
+
+H.test("tour: no text a player sees says tour: it is the tutorial", function()
+    H.same(Literals([==[local a = "one" -- "two"
+        --[[ "three" ]] local b = 'fo\'ur' .. [[five]] ]==]), { "one", "fo\\'ur", "five" }, "(literals, no comments)")
+    H.same({ SaysTour("Start the tour."), SaysTour("TOUR_STEPS ForeverMarketTour contour") }, { true, false }, "(the word alone)")
+    local files = 0
+    for line in io.lines(ADDON .. "/ForeverFreeMarket.toc") do
+        local path = line:match("^%s*([^#%s].-%.lua)%s*$")
+        if path and not path:find("^Libs") then
+            files = files + 1
+            for _, text in ipairs(Literals(assert(io.open(ADDON .. "/" .. path:gsub("\\", "/"), "r")):read("*a"))) do
+                -- the command's second word, in the help source, is the one place left
+                H.eq(SaysTour(text) and text ~= "tour", false, path .. ": " .. text)
+            end
+        end
+    end
+    H.eq(files > 100, true, "the files of the .toc")
+    H.eq(SaysTour(assert(io.open(ADDON .. "/README.md", "r")):read("*a")), false, "README.md, the CurseForge page's text")
 end)

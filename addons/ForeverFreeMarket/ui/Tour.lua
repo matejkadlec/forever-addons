@@ -9,11 +9,13 @@ local _, FM = ...
 --   * the driver: while the tour is active (or a new install's welcome is due) it builds the world 5 times a second,
 --     asks FM.TourView and shows, moves or hides the bubble; it hides at once in combat and while a purchase or a
 --     popup is up
---   * /ffm tour [stop | reset | check | show <step>] and the settings page's Start / Stop the tour
+--   * /ffm tutorial [restart | stop | reset | check | show <step>] ("tour" is its second word) and the buttons Begin
+--     tutorial, or Start over and Continue tutorial, on the settings' About tab and the help page's First steps
+--     (FM.TourBindButtons, FRV-1283)
 -- The bubble never takes the mouse wheel or a key: the sniper's wheel catcher (TOOLTIP strata) stays above it, Esc
 -- and the key bindings work as without it. It calls nothing protected: shown and hidden in combat too. The tour never
 -- opens the sniper window, scans, searches, buys, posts or cancels. What it does by itself: it selects a tab of the
--- marketplace, and while a step explains a window of ours (FRV-1169)
+-- marketplace (Continue tutorial also opens the window when its step needs it), and while a step explains a window of ours (FRV-1169)
 --   * that window is covered but for the part explained and stands in front (ui/TourCover.lua)
 --   * the sniper is paused during the sniper's steps (FM.TourPausesSniper, scan/sniper/Control.lua)
 --   * a marketplace without a row shows an example one (ui/table/Example.lua)
@@ -36,10 +38,18 @@ local SHOW_DELAY = 0.3    -- a bubble shows once its conditions held this long
 local WELCOME_DELAY = 6   -- a new install's welcome, after the first loading screen of the session
 local LINE_DELAY = 8      -- the chat line of a resumed tour or of the news, after the loading screen
 local COMBAT_BACK = 1     -- the bubble back this long after a fight
-local AGAIN = 10          -- /ffm tour typed again within this many seconds starts the tour again
 
-local CLOSED_LINE = "Tour closed. " .. CMD .. " tour starts it again."
-local NEWS_LINE = "New: a guided tour of " .. FM.DISPLAY_NAME .. ". " .. CMD .. " tour starts it."
+local NEWS_LINE = "New: a tutorial for " .. FM.DISPLAY_NAME .. ". " .. CMD .. " tutorial begins it."
+local ON_SCREEN = "It is on your screen. Its X closes it."
+
+-- What /ffm tutorial does with a tour that does not run: "continues" or "begins" it
+local function Verb(tour)
+    return FM.TourResumeStep(tour) and "continues" or "begins"
+end
+
+local function ClosedLine(tour)
+    return "Tutorial closed. " .. CMD .. " tutorial " .. Verb(tour) .. " it."
+end
 
 ---------------------------------------------------------------- regions on screen
 
@@ -211,7 +221,7 @@ local function CreateBubble()
     frame.close:SetScript("OnClick", function() Click("close") end)
     frame.close:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
-        GameTooltip:AddLine("Close the tour")
+        GameTooltip:AddLine("Close the tutorial")
         GameTooltip:Show()
     end)
     frame.close:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -270,7 +280,7 @@ end
 
 -- The view's texts and buttons, and the bubble's height from them
 local function Fill(view)
-    f.top:SetText("Tour \194\183 " .. (view.chapterTitle or ""))
+    f.top:SetText("Tutorial \194\183 " .. (view.chapterTitle or ""))
     FillPips(view)
     f.title:SetText(view.title or "")
     f.text:SetText(view.text or "")
@@ -388,7 +398,7 @@ function Bubble.Show(view, handlers)
     if not f then
         local ok, err = pcall(CreateBubble)
         if not ok then
-            FM.PrintError("Failed to create the tour's bubble: " .. tostring(err))
+            FM.PrintError("Failed to create the tutorial's bubble: " .. tostring(err))
             return
         end
     end
@@ -400,16 +410,19 @@ function Bubble.Show(view, handlers)
     if not same then
         f:Show()
         if f.fade then f.fade:Play() end
+        FM.RefreshTourButtons()
     end
 end
 
 -- keep: another step follows right away, its window stays covered until then (FM.TourCover.Wait)
 function Bubble.Hide(keep)
+    local was = f ~= nil and f:IsShown()
     current = nil
     if keep then FM.TourCover.Wait() else FM.TourCover.Hide() end
     if FM.TableExample then FM.TableExample(false) end
     if f then f:Hide() end
     if highlight then highlight:Hide() end
+    if was then FM.RefreshTourButtons() end
 end
 
 function Bubble.Shown()
@@ -518,11 +531,11 @@ end
 local driver = CreateFrame("Frame")
 driver:Hide()
 local welcomeDue = false   -- a new install's welcome may show (6 s after the first loading screen)
-local debugShown = false   -- /ffm tour show holds the bubble
+local debugShown = false   -- /ffm tutorial show holds the bubble
 local shownKey             -- the step and anchor of the bubble the driver shows
 local pendingKey, pendingSince -- the one whose conditions hold, not yet SHOW_DELAY long
 local tabAsked             -- the step whose tab was selected once
-local lastAsk              -- when /ffm tour said what the tour waits for
+local missing              -- what Continue tutorial said is missing, shown beside the buttons until it is there
 
 local function HideBubble(keep)
     Bubble.Hide(keep)
@@ -556,36 +569,36 @@ local function RunDriver()
     FollowSniper()
 end
 
--- After a button or a command changed the state: the bubble goes (a /ffm tour show bubble too, so the driver shows
--- bubbles again), the driver follows the state, the settings button its label. keep: a Next, see Bubble.Hide
+-- After a button or a command changed the state: the bubble goes (a /ffm tutorial show bubble too, so the driver shows
+-- bubbles again), the driver follows the state, the buttons their labels. keep: a Next, see Bubble.Hide
 local function Changed(keep)
     debugShown = false
     HideBubble(keep)
     FM.TourCover.Reset()
-    tabAsked = nil
+    tabAsked, missing = nil, nil
     RunDriver()
-    if FM.RefreshTourButton then FM.RefreshTourButton() end
+    FM.RefreshTourButtons()
 end
 
 -- An error in the tour ends it: nothing of it may stay on screen (a cover, a window held in front, a paused sniper)
 Guard = function(run, ...)
     local ok, err = pcall(run, ...)
     if ok then return end
-    debugShown, welcomeDue = false, false
+    debugShown, welcomeDue, missing = false, false, nil
     local tour = FM.Tour()
     if tour then FM.TourStop(tour, "error") end
     driver:Hide()
     pcall(HideBubble)
     pcall(FollowSniper)
-    if FM.RefreshTourButton then pcall(FM.RefreshTourButton) end
-    FM.PrintError("The tour ended because of an error: " .. tostring(err))
+    pcall(FM.RefreshTourButtons)
+    FM.PrintError("The tutorial ended because of an error: " .. tostring(err))
 end
 
 local handlers = {}
 function handlers.next()
     local tour = FM.Tour()
     if not tour then return end
-    -- the welcome of a new install: Start the tour
+    -- the welcome of a new install: Begin tutorial
     if tour.state == "new" then FM.TourStart(tour) end
     welcomeDue = false
     FM.TourNext(tour, FM.TourWorld())
@@ -601,7 +614,7 @@ function handlers.close()
     if tour then FM.TourStop(tour, "x") end
     welcomeDue = false
     Changed()
-    FM.Print(CLOSED_LINE)
+    FM.Print(ClosedLine(tour))
 end
 -- the second button runs its action and leaves the step up, without its cover: what it opened has to be seen
 function handlers.extra(view)
@@ -637,6 +650,12 @@ local function Present(view)
     shownKey, pendingKey = key, nil
 end
 
+-- "Open the Auction House to go on.": the window a view waits for, nil when it waits for none
+local function MissingText(view, w)
+    local wait = view and view.waitsFor and FM.TourViewWait(view, w)
+    return wait and (wait:sub(1, 1):upper() .. wait:sub(2) .. " to go on.") or nil
+end
+
 -- One look: the world, the view, the bubble
 local function Tick()
     if debugShown then return end
@@ -661,6 +680,14 @@ local function Tick()
             tabAsked = view.step
             FM.OpenTable(view.selectTab)
         end
+        -- what is missing beside the buttons: gone, or another window, once the tour waits for that
+        if missing and view then
+            local text = MissingText(view, w)
+            if text ~= missing then
+                missing = text
+                FM.RefreshTourButtons()
+            end
+        end
     elseif not (w.combat or w.buying) then
         local step = FM.TourStep("welcome") or FM.TOUR_STEPS[1]
         view = step and FM.TourStepView(step, w, false)
@@ -679,15 +706,19 @@ end)
 
 ---------------------------------------------------------------- what the tour waits for
 
--- "it goes on after the fight", "open the marketplace (U) to go on", "click the Picks tab in the marketplace to go
--- on", ... for a chat line; nil when the tour waits for nothing (its bubble is about to show)
-local function WaitLine(tour)
-    local w = FM.TourWorld()
+-- "it goes on after the fight", nil outside of one and of a purchase
+local function BusyLine(w)
     if w.combat then return "it goes on after the fight." end
     if w.buying then return "it goes on after the purchase." end
-    local view = FM.TourView(tour, w)
-    if tour.state ~= "active" then return nil end
-    local wait = FM.TourViewWait(view, w)
+    return nil
+end
+
+-- "open the marketplace (U) to go on", ... for a chat line; nil when the tour waits for nothing the player can do (its
+-- bubble is about to show; its tab is about to be selected)
+local function WaitLine(view, w)
+    local busy = BusyLine(w)
+    if busy then return busy end
+    local wait = view and view.waitsFor and FM.TourViewWait(view, w)
     if wait then return wait .. " to go on." end
     if view and view.idle then return "it goes on when the marketplace has finished computing." end
     return nil
@@ -724,7 +755,7 @@ FM.On("PLAYER_ENTERING_WORLD", function()
             if not (t and t.state == "active") or Bubble.Shown() then return end
             local w = FM.TourWorld()
             local wait = FM.TourViewWait(FM.TourView(t, w), w)
-            if wait then FM.Print("Tour: " .. wait .. " to go on. " .. CMD .. " tour stop ends it.") end
+            if wait then FM.Print("Tutorial: " .. wait .. " to go on. " .. CMD .. " tutorial stop ends it.") end
         end)
     end
 end)
@@ -735,7 +766,7 @@ local combatToken = 0
 FM.On("PLAYER_REGEN_DISABLED", function()
     combatHold = true
     combatToken = combatToken + 1
-    debugShown = false -- a /ffm tour show bubble goes for good
+    debugShown = false -- a /ffm tutorial show bubble goes for good
     HideBubble()
     FollowSniper()
 end)
@@ -747,35 +778,55 @@ FM.On("PLAYER_REGEN_ENABLED", function()
     end)
 end)
 
----------------------------------------------------------------- commands and the settings button
+---------------------------------------------------------------- begin, continue, stop
 
--- The tour from its first step (/ffm tour, the settings button); after /ffm tour reset a fresh record
+-- The tour from its first step after the welcome (/ffm tutorial, Begin tutorial, Start over); after /ffm tutorial reset
+-- a fresh record
 local function Begin()
     local tour = FM.Tour()
     if not tour then
         if not FM.db then return end
         tour = FM.TourInit(FM.db, true)
     end
-    lastAsk = nil
     welcomeDue = false
-    FM.TourStart(tour)
+    FM.TourStart(tour, true)
     Changed()
 end
 
--- /ffm tour stop and the settings button: the tour (or a new install's welcome) closed, with its line
+-- An unfinished tour goes on at its step (FRV-1283: /ffm tutorial, Continue tutorial). The marketplace opens when the
+-- step needs it, the click asked for it; the Auction House and the sniper are the player's to open. Returns the view
+-- now and its world, a fight or a purchase aside (FM.TourLook)
+local function Continue()
+    local tour = FM.Tour()
+    FM.TourResume(tour)
+    welcomeDue = false
+    Changed()
+    local w = FM.TourWorld()
+    local view = FM.TourLook(tour, w)
+    if view and view.waitsFor == "table" and FM.OpenTable then
+        FM.OpenTable()
+        w = FM.TourWorld()
+        view = FM.TourLook(tour, w)
+    end
+    return view, w
+end
+
+-- /ffm tutorial stop: the tour (or a new install's welcome) closed, with its line
 local function Stop(how)
     local tour = FM.Tour()
     if not (tour and (tour.state == "active" or tour.state == "new")) then
-        FM.Print("The tour is not running. " .. CMD .. " tour starts it.")
+        FM.Print("The tutorial is not running. " .. CMD .. " tutorial " .. Verb(tour) .. " it.")
         return
     end
     FM.TourStop(tour, how)
     welcomeDue = false
     Changed()
-    FM.Print(CLOSED_LINE)
+    FM.Print(ClosedLine(tour))
 end
 
--- /ffm tour show <step>: that step's bubble now, at its anchor when that is on screen, else at the top center; its
+---------------------------------------------------------------- the commands
+
+-- /ffm tutorial show <step>: that step's bubble now, at its anchor when that is on screen, else at the top center; its
 -- buttons just close it (the second one still runs its action)
 local function StepIds()
     local ids = {}
@@ -795,7 +846,7 @@ debugHandlers.extra = handlers.extra
 local function ShowStep(id)
     local step = id ~= "" and FM.TourStep(id) or nil
     if not step then
-        FM.PrintError(string.format("Failed to execute command. Invalid value '%s' for 'tour show' (expected one of: %s)",
+        FM.PrintError(string.format("Failed to execute command. Invalid value '%s' for 'tutorial show' (expected one of: %s)",
             id, StepIds()))
         return
     end
@@ -807,7 +858,7 @@ local function ShowStep(id)
     FollowSniper()
 end
 
--- /ffm tour check: one line per step with its anchor, its fallback, its window and the window it keeps off, each with
+-- /ffm tutorial check: one line per step with its anchor, its fallback, its window and the window it keeps off, each with
 -- whether it is on screen now
 local function Check()
     local w = FM.TourWorld()
@@ -815,7 +866,7 @@ local function Check()
         if not FM.TourRegistered(id) then return id .. ": not registered" end
         return id .. ": " .. (w.anchors[id] and "on screen" or "not on screen")
     end
-    FM.Print("Tour steps (id, chapter, anchor):")
+    FM.Print("Tutorial steps (id, chapter, anchor):")
     for _, step in ipairs(FM.TOUR_STEPS) do
         local where = step.anchor and State(step.anchor) or "no anchor"
         if step.fallback then where = where .. ", else " .. State(step.fallback) end
@@ -826,22 +877,24 @@ local function Check()
     end
 end
 
--- /ffm tour [stop | reset | check | show <step>]
+-- /ffm tutorial [restart | stop | reset | check | show <step>], also /ffm tour
 function FM.TourCommand(arg)
     local word, rest = (arg or ""):match("^%s*(%S*)%s*(.-)%s*$")
     word = (word or ""):lower()
     if word == "" then
-        -- active with nothing on screen: say what it waits for; the same again within 10 s starts it again
-        local tour = FM.Tour()
-        if tour and tour.state == "active" and not Bubble.Shown() and not (lastAsk and GetTime() - lastAsk <= AGAIN) then
-            local line = WaitLine(tour)
+        -- an unfinished one goes on, as Continue tutorial does, and says what it waits for; else from the beginning
+        if not FM.TourResumeStep(FM.Tour()) then
+            Begin()
+        elseif Bubble.Shown() and not debugShown then
+            FM.Print("Tutorial: it is on your screen. Its X closes it, " .. CMD .. " tutorial restart starts over.")
+        else
+            local line = WaitLine(Continue())
             if line then
-                lastAsk = GetTime()
-                FM.Print("Tour: " .. line .. " " .. CMD .. " tour again starts it from the beginning, " .. CMD
-                    .. " tour stop ends it.")
-                return
+                FM.Print("Tutorial: " .. line .. " " .. CMD .. " tutorial restart starts over, " .. CMD
+                    .. " tutorial stop ends it.")
             end
         end
+    elseif word == "restart" then
         Begin()
     elseif word == "stop" then
         Stop("command")
@@ -853,27 +906,105 @@ function FM.TourCommand(arg)
         end
         welcomeDue, debugShown = false, false
         Changed()
-        FM.Print("Tour reset: after a /reload this account is a new install for the tour, and its welcome shows "
+        FM.Print("Tutorial reset: after a /reload this account is a new install for the tutorial, and its welcome shows "
             .. WELCOME_DELAY .. " seconds after the loading screen.")
     elseif word == "check" then
         Check()
     elseif word == "show" then
         ShowStep((rest or ""):lower())
     else
-        FM.PrintError(string.format("Failed to execute command. Invalid value '%s' for 'tour' (expected stop, reset, check or show <step>)",
+        FM.PrintError(string.format("Failed to execute command. Invalid value '%s' for 'tutorial' (expected restart, stop, reset, check or show <step>)",
             word))
     end
 end
 
--- The settings page's button (About tab): its label, and what a click does
-function FM.TourButtonLabel()
-    local tour = FM.Tour()
-    return (tour and tour.state == "active") and "Stop the tour" or "Start the tour"
+---------------------------------------------------------------- the buttons (FRV-1283)
+
+local BEGIN, OVER, CONTINUE = "Begin tutorial", "Start over", "Continue tutorial"
+FM.TOUR_BEGIN_TIP = "Bubbles that point at the parts of the marketplace and the sniper, about three minutes, closed at any time. Also "
+    .. CMD .. " tutorial."
+
+-- What the buttons say now: start (the left one's label), and while a tour was begun and not finished go, the right one:
+-- "on" or "off" (its bubble is on screen); missing: what Continue tutorial lacks, beside them
+function FM.TourButtons()
+    if not FM.TourResumeStep(FM.Tour()) then return { start = BEGIN } end
+    local up = Bubble.Shown() and not debugShown
+    return { start = OVER, go = up and "off" or "on", missing = missing }
 end
 
-function FM.TourSettingsClick()
+-- "Goes on at "The budget row"."
+local function GoTip()
+    if FM.TourButtons().go == "off" then return ON_SCREEN end
     local tour = FM.Tour()
-    if tour and tour.state == "active" then Stop("settings") else Begin() end
+    local w = FM.TourWorld()
+    local view = FM.TourLook(tour, w)
+    local step = FM.TourStep(view and view.step or FM.TourResumeStep(tour))
+    return step and ("Goes on at \"" .. FM.TourStepView(step, w, false).title .. "\".") or nil
+end
+
+local function ButtonTip(button, Title, Text)
+    button:SetScript("OnEnter", function(self)
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:AddLine(Title())
+        local text = Text()
+        if text then GameTooltip:AddLine(text, 1, 1, 1, true) end
+        GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave", function() GameTooltip:Hide() end)
+end
+
+local places = {} -- { start, go, note, done, follow } per place the buttons stand at
+
+local function FillPlace(place)
+    local now = FM.TourButtons()
+    place.start:SetText(now.start)
+    place.go:SetShown(now.go ~= nil)
+    place.go:SetEnabled(now.go == "on")
+    place.note:SetText(now.missing or "")
+    if place.follow then place.follow(now) end
+end
+
+-- Every place's buttons follow the tour's state
+function FM.RefreshTourButtons()
+    for _, place in ipairs(places) do FillPlace(place) end
+end
+
+-- In a fight or a purchase nothing shows yet: one chat line says so
+local function SayBusy(w)
+    local busy = BusyLine(w)
+    if busy then FM.Print("Tutorial: " .. busy) end
+end
+
+-- The buttons of one place (the settings' About tab, the help page's First steps): start and go (buttons) and note (a
+-- font string) are its own, their labels, clicks and tooltips come from here. done: called after a click that had
+-- nothing missing; follow(now): called with FM.TourButtons() after each change
+function FM.TourBindButtons(place)
+    places[#places + 1] = place
+    place.go:SetText(CONTINUE)
+    place.go:SetMotionScriptsWhileDisabled(true) -- greyed it says why
+    place.note:SetTextColor(1, 0.5, 0.2)
+    ButtonTip(place.start, function() return FM.TourButtons().start end, function()
+        return FM.TourButtons().go and "The tutorial from its beginning." or FM.TOUR_BEGIN_TIP
+    end)
+    ButtonTip(place.go, function() return CONTINUE end, GoTip)
+    place.start:SetScript("OnClick", function()
+        Guard(function()
+            Begin()
+            if place.done then place.done() end
+            SayBusy(FM.TourWorld())
+        end)
+    end)
+    place.go:SetScript("OnClick", function()
+        Guard(function()
+            local view, w = Continue()
+            missing = MissingText(view, w)
+            FM.RefreshTourButtons()
+            if missing then return end
+            if place.done then place.done() end
+            SayBusy(w)
+        end)
+    end)
+    FillPlace(place)
 end
 
 -- Whether the driver runs (the tests)

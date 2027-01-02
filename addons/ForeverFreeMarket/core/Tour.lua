@@ -1,6 +1,6 @@
 local _, FM = ...
 
--- The guided tour (FRV-159 to FRV-161; the design: docs/foreverfreemarket-introduction.md, section 4): its chapters and
+-- The guided tour, "the tutorial" in every text the player sees (FRV-1283; FRV-159 to FRV-161; the design: docs/foreverfreemarket-introduction.md, section 4): its chapters and
 -- steps in one table, the rules that decide what shows now, where a bubble sits next to its widget, the anchor
 -- registry and the saved state. Tables and functions only: no frame and no client call, so tests/ loads it with
 -- core/Core.lua and core/Guide.lua alone (tests/foreverfreemarket/tour_test.lua). The bubble and the driver that runs the
@@ -85,15 +85,15 @@ local function ScanStatus(w)
 end
 
 FM.TOUR_STEPS = {
-    { id = "welcome", chapter = "start", advance = "next", button = "Start the tour",
+    { id = "welcome", chapter = "start", advance = "next", button = "Begin tutorial",
         title = "Welcome to Forever Free Market",
-        text = "Forever Free Market records the Auction House and works out from it what to craft, buy and resell, and what your items are worth. A short tour shows you around: about three minutes, and you can close it at any time. Everything it says is also on the help page." },
+        text = "Forever Free Market records the Auction House and works out from it what to craft, buy and resell, and what your items are worth. A short tutorial shows you around: about three minutes, and you can close it at any time. Everything it says is also on the help page." },
 
     -- Auction House (FRV-162): a new player has no data, so the first stop is the Auction House and its first scan. With
-    -- a scan saved its steps are passed away from the Auction House: /ffm tour in the wild goes on at open-table
+    -- a scan saved its steps are passed away from the Auction House: /ffm tutorial in the wild goes on at open-table
     { id = "go-to-ah", chapter = "ah", unless = "snapshot", advance = "ah", ok = true,
         title = "First stop: an Auction House",
-        text = "Forever Free Market knows nothing about your realm yet: it learns by scanning the Auction House. On your way, open each of your profession windows once, so their recipes are read. The tour goes on by itself when the Auction House opens." },
+        text = "Forever Free Market knows nothing about your realm yet: it learns by scanning the Auction House. On your way, open each of your profession windows once, so their recipes are read. The tutorial goes on by itself when the Auction House opens." },
     { id = "ah-buttons", chapter = "ah", needs = { "ah" }, advance = "next",
         anchor = "ah.scan", around = "ah.window", avoid = "snipe.window", sides = AH_SIDES, align = "start",
         variants = { { when = "ahTabHidden",
@@ -176,7 +176,7 @@ FM.TOUR_STEPS = {
     -- player gets here right after the first scan, hours before the plan has a pick: the Plan list is empty then (noPicks)
     { id = "buy-go", chapter = "buy", unless = "buyHidden", advance = "ah",
         title = "Buy, at the Auction House",
-        text = "{tab:buy} is a tab of the Auction House window: your shopping list, with prices checked live. Open the Auction House: the tour goes on by itself. Skip goes on to the sniper." },
+        text = "{tab:buy} is a tab of the Auction House window: your shopping list, with prices checked live. Open the Auction House: the tutorial goes on by itself. Skip goes on to the sniper." },
     { id = "buy-list", chapter = "buy", needs = { "page:buy", "idle" }, advance = "next",
         cover = BUY_COVER,
         anchor = "table.buyList", sides = { "bottom", "top" }, align = "start",
@@ -226,9 +226,9 @@ FM.TOUR_STEPS = {
         anchor = "table.help", sides = { "bottom", "left" }, align = "end", missing = "float",
         extra = { label = "Open help", action = function() if FM.HelpOpen then FM.HelpOpen() end end },
         variants = { { when = "noItemClicks",
-            text = "The help page lists every tab, every click and key, and every command: the ? in the marketplace's title bar, or /ffm help. The gear next to it opens the settings. /ffm tour starts this tour again. Good luck at the Auction House!" } },
-        title = "That's the tour",
-        text = "The help page (the ? in the marketplace's title bar, or /ffm help) lists every tab, click, key and command; the gear next to it opens the settings. On any item in the game, {click:item.find} opens it in the marketplace and {click:item.history} shows its price history: Settings > General > Keybinds changes both. /ffm tour starts this tour again. Good luck at the Auction House!" },
+            text = "The help page lists every tab, every click and key, and every command: the ? in the marketplace's title bar, or /ffm help. The gear next to it opens the settings. /ffm tutorial shows this tutorial again. Good luck at the Auction House!" } },
+        title = "That's the tutorial",
+        text = "The help page (the ? in the marketplace's title bar, or /ffm help) lists every tab, click, key and command; the gear next to it opens the settings. On any item in the game, {click:item.find} opens it in the marketplace and {click:item.history} shows its price history: Settings > General > Keybinds changes both. /ffm tutorial shows this tutorial again. Good luck at the Auction House!" },
 }
 
 -- The named predicates of advance and variants, each a function of the world state w (below)
@@ -635,16 +635,65 @@ function FM.TourOk(tour)
     tour.ack[tour.step] = true
 end
 
--- The tour from its first step
-function FM.TourStart(tour)
+-- The tour from its first step. begun: a button or a command asked for it, so its first step, the welcome, which only
+-- asks whether to begin, is passed (FRV-1283). One that was finished stays so (FM.TourFinished)
+function FM.TourStart(tour, begun)
     if type(tour) ~= "table" then return end
+    if tour.state == "done" then tour.finished = true end
+    local steps = FM.TOUR_STEPS
     tour.state = "active"
-    tour.step = FM.TOUR_STEPS[1] and FM.TOUR_STEPS[1].id or nil
+    tour.step = steps[1] and steps[1].id or nil
     tour.seen, tour.ack = {}, {}
     tour.how = nil
+    if begun and steps[2] then
+        tour.seen[steps[1].id] = true
+        tour.step = steps[2].id
+    end
 end
 
--- The tour closed; how: "x" (its close button), "command" (/ffm tour stop), "settings" (the settings page's button)
+-- The step an unfinished tour goes on at (FRV-1283), nil when there is none to go on with: never begun, closed at its
+-- welcome, or finished. The saved step; when it does not exist any more, the first one not seen yet, else the first
+-- one after the welcome
+function FM.TourResumeStep(tour)
+    if type(tour) ~= "table" or (tour.state ~= "active" and tour.state ~= "closed") then return nil end
+    local index = Index(tour.step)
+    if index then return index > 1 and tour.step or nil end
+    if type(tour.seen) ~= "table" or next(tour.seen) == nil then return nil end
+    local steps = FM.TOUR_STEPS
+    for i = 2, #steps do
+        if not tour.seen[steps[i].id] then return steps[i].id end
+    end
+    return steps[2] and steps[2].id or nil
+end
+
+-- An unfinished tour goes on where it was, the steps seen kept; a step hidden by its OK shows again. False when there
+-- is none to go on with
+function FM.TourResume(tour)
+    local step = FM.TourResumeStep(tour)
+    if not step then return false end
+    tour.state, tour.step, tour.how = "active", step, nil
+    if type(tour.ack) == "table" then tour.ack[step] = nil end
+    return true
+end
+
+-- FM.TourView of an unfinished tour as it would go on now, a fight or a purchase aside: read on a copy, so nothing
+-- advances. nil when there is none to go on with, or it would end
+function FM.TourLook(tour, w)
+    local copy = { state = "closed" }
+    if type(tour) == "table" then
+        copy.state, copy.step, copy.seen, copy.ack = tour.state, tour.step, {}, {}
+        for id, seen in pairs(type(tour.seen) == "table" and tour.seen or {}) do copy.seen[id] = seen end
+    end
+    if not FM.TourResume(copy) then return nil end
+    return FM.TourView(copy, setmetatable({ combat = false, buying = false }, { __index = w }))
+end
+
+-- Whether the tour was finished once, also when it runs again (the help page's First steps)
+function FM.TourFinished(tour)
+    return type(tour) == "table" and (tour.state == "done" or tour.finished == true)
+end
+
+-- The tour closed; how: "x" (its close button), "command" (/ffm tutorial stop), "error"
 function FM.TourStop(tour, how)
     if type(tour) ~= "table" then return end
     tour.state = "closed"
@@ -816,7 +865,7 @@ function FM.TourRegion(id)
     return region
 end
 
--- Whether an anchor id is registered (/ffm tour check)
+-- Whether an anchor id is registered (/ffm tutorial check)
 function FM.TourRegistered(id)
     return anchors[id] ~= nil
 end
@@ -831,12 +880,13 @@ end
 
 ---------------------------------------------------------------- the saved state
 
--- ForeverMarketDB.tour = { v, state = "new" | "active" | "done" | "closed", step, seen = {}, ack = {}, news, how }, at
+-- ForeverMarketDB.tour = { v, state = "new" | "active" | "done" | "closed", step, seen = {}, ack = {}, news, how,
+-- finished (true: it was finished before it was started again) }, at
 -- the root of the saved data (one for the account; the settings' Defaults and /ffm wipe confirm leave it). Called by
 -- FM.InitializeSavedData with whether ForeverMarketDB existed before it: a new install gets "new" (the tour offers
 -- itself), an account that already used the AddOn "closed" with news (one chat line about the tour, never pushed into
--- it). A broken record is mended: not a table, an unknown state ("closed"), a step that no longer exists (the first
--- one). /ffm tour reset leaves db.tourReset, which reads as no saved data. On saved data of a newer build
+-- it). A broken record is mended: not a table, an unknown state ("closed"), a step that no longer exists (none; while
+-- active the one it goes on at, FM.TourResumeStep, else the first one). /ffm tutorial reset leaves db.tourReset, which reads as no saved data. On saved data of a newer build
 -- (FM.SavedDataNewer) a record is only made where there is none. A second run changes nothing
 local STATES = { new = true, active = true, done = true, closed = true }
 function FM.TourInit(db, existed)
@@ -860,11 +910,13 @@ function FM.TourInit(db, existed)
     if type(tour.ack) ~= "table" then tour.ack = {} end
     if tour.news ~= true then tour.news = nil end
     if tour.step ~= nil and not FM.TourStep(tour.step) then tour.step = nil end
-    if tour.step == nil and tour.state == "active" then tour.step = FM.TOUR_STEPS[1] and FM.TOUR_STEPS[1].id or nil end
+    if tour.step == nil and tour.state == "active" then
+        tour.step = FM.TourResumeStep(tour) or (FM.TOUR_STEPS[1] and FM.TOUR_STEPS[1].id) or nil
+    end
     return tour
 end
 
--- The saved state, nil before the saved data is loaded or after /ffm tour reset
+-- The saved state, nil before the saved data is loaded or after /ffm tutorial reset
 function FM.Tour()
     local db = FM.db
     if type(db) ~= "table" or type(db.tour) ~= "table" then return nil end

@@ -23,7 +23,7 @@ The AddOn's folder is `ForeverFreeMarket` and its command is `/ffm` (also `/fore
 
 Forever Free Market has a hidden channel for its players on your realm and faction, over which their copies share market data. What goes over it are hidden data messages between the copies, which nobody sees in the chat.
 
-**It is your choice, and it works both ways:** share your data and get everyone's, or neither. A dialog asks you once, some seconds after your first login (once the tour is over, if you take it):
+**It is your choice, and it works both ways:** share your data and get everyone's, or neither. A dialog asks you once, some seconds after your first login (once the tutorial is over, if you take it):
 
 - **Share and receive:** your copy joins the channel, sends what is listed below and receives the same from the others
 - **No, thanks**, or no answer yet: your copy does not join the channel, sends nothing and receives nothing. Everything else in the AddOn works the same
@@ -70,7 +70,7 @@ The AddOn knows nothing about your realm until it has scanned the Auction House,
 5. Come back after about two hours of scans (one per 15 minutes while the Auction House is open): the sales columns and the first plan need them. Picks makes its plan after a scan by itself (with "Auto-refresh" unchecked: press Refresh). A scan counts only when it comes at most 8 hours after the one before
 6. Flip fills once an item has 24 scans within 72 hours (6 hours at the Auction House), its vendor flips once there are prices on 3 of the 7 days before today; with [Market Data](#market-data) both after your first scan
 7. Before you use the sniper, read its section below: **the mouse wheel buys**
-8. `/ffm tour` shows you around: a short guided tour, also offered once when you first log in with the AddOn
+8. `/ffm tutorial` shows you around in about three minutes; it is also offered when you first log in with the AddOn, and it goes on where you closed it
 
 ## What it records
 
@@ -239,7 +239,7 @@ Right-click a row > Watch item price..., or `/ffm watch <item>`: get told when a
 | `/ffm chars`, `/ffm forget <name>` | Your characters on this realm and faction; forgets a deleted, renamed or moved one (also "Forget <name>..." in the character dropdowns); one the game no longer lists as yours is forgotten by itself |
 | `/ffm tooltip`, `/ffm autoscan`, `/ffm rescan`, `/ffm auctionator` `<on\|off>` | The tooltip lines, the scan when the Auction House opens, the scan every 15 minutes while it stays open, the prices written into Auctionator |
 | `/ffm options` | The settings, in tabs: General, Marketplace, Picks, Learn, Upgrades, Sniper, Watchlist, Tabs, Tooltips, About (the row scrolls with its arrows or the mouse wheel where it does not fit) |
-| `/ffm tour`, `/ffm tour stop` | The guided tour |
+| `/ffm tutorial`, `/ffm tutorial restart`, `/ffm tutorial stop` | The tutorial: begin or continue it, start over, close it |
 | `/ffm wipe confirm` | Deletes all data of this realm and faction: the market data, your own logs, the Profit history, your picks and the sniper's list |
 | `/ffm help` | The commands, and the help page |
 | `/ffm status`, `/ffm scanlog`, `/ffm held` | What is stored, its size, the AddOn's memory, the last scans and what the Profit tab holds (for bug reports) |

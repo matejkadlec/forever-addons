@@ -160,7 +160,7 @@ function FM.SnipeStatus()
     -- away from the AH a stop does not matter: opening the window there starts sniping again (FM.SnipeStart)
     if not FM.ahOpen then return "Open the Auction House to snipe items.", "idle" end
     if S.halted then return "Stopped: " .. S.halted .. ".", "stopped" end
-    if S.tourPaused and not S.buy and not InCombatLockdown() then return "Paused during the tour.", "paused" end
+    if S.tourPaused and not S.buy and not InCombatLockdown() then return "Paused during the tutorial.", "paused" end
     -- the watched items the round checks (FRV-151): with them an empty list still searches
     local watching = S.active and CountWatches(Budget(false)) or 0
     if #list == 0 and watching == 0 then return "Add an item to start sniping.", "idle" end

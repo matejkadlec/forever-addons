@@ -141,7 +141,7 @@ function Cover.Follow(view, hole)
     local spec = view.cover
     if off and off ~= view.step then off = nil end
     local window = spec and not off and FM.TourRegion(spec.front) or nil
-    -- (nothing is covered in a fight, also not by a bubble that /ffm tour show opens in one)
+    -- (nothing is covered in a fight, also not by a bubble that /ffm tutorial show opens in one)
     if not (window and FM.TourRegionRect(window)) or (InCombatLockdown and InCombatLockdown()) then
         Cover.Hide()
         return

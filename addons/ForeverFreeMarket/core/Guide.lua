@@ -396,7 +396,8 @@ GUIDE.commands = {
     { word = "auctionator", args = "<on|off>", text = "Feed Auctionator from Forever Free Market", level = "more" },
     { word = "options", text = "Open the settings panel", level = "first" },
     { word = "config", alias = "options" },
-    { word = "tour", args = "[stop]", text = "The guided tour (also in the settings)", level = "first" },
+    { word = "tutorial", args = "[restart / stop]", text = "The tutorial: begins it, or continues one you did not finish (also in the settings and on the help page's First steps)", level = "first" },
+    { word = "tour", alias = "tutorial" },
     { word = "wipe", args = "confirm", text = "Delete all data of this realm and faction: the market data, your own logs, the Profit history, your picks and the sniper's list", level = "more" },
     { word = "help", text = "This list, and the help page", level = "first" },
 }
@@ -471,7 +472,7 @@ end
 -- The help page's First steps (FRV-449, the analysis's section 3), in their order. text: the step; "{key:<binding>}"
 -- in it is the bound key ("Press U") or, with no key, its command ("Type /ffm"). mark: the saved fact that tells the
 -- step is done (ui/Help.lua reads it: "recipes" = recipes read on this character, "snapshot" = a snapshot saved,
--- "plan" = a plan with a pick); none where nothing saved can tell (the mailbox, the bank, other characters)
+-- "plan" = a plan with a pick, "tutorial" = the tutorial finished once); none where nothing saved can tell (the mailbox, the bank, other characters)
 GUIDE.steps = {
     { text = "Open each of your profession windows once: their recipes are read then.", mark = "recipes" },
     { text = "Go to an Auction House and keep it open for a few seconds: the first scan runs by itself.", mark = "snapshot" },
@@ -481,7 +482,7 @@ GUIDE.steps = {
         mark = "plan" },
     { text = "Flip fills once an item has 24 scans within 72 hours (6 hours at the Auction House), its Vendor flips once there are prices on 3 of the 7 days before today." },
     { text = "Before you use the sniper, read its section: the mouse wheel buys." },
-    { text = "/ffm tour shows you around." },
+    { text = "The tutorial shows you around in about three minutes: the button below, or /ffm tutorial.", mark = "tutorial" },
 }
 
 ---------------------------------------------------------------- words

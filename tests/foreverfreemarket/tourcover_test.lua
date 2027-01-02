@@ -106,7 +106,7 @@ local function At(id, spec)
     if spec.table then FM.OpenTable(spec.table) end
     if spec.page then H.eq(FM.AHTabSelect(spec.page), true, "(the page)") end
     env.Settle()
-    FM.TourSettingsClick() -- Start the tour
+    FM.TourCommand("restart")
     local tour = FM.Tour()
     tour.step = id
     if spec.snipe then FM.ShowSnipe() end
@@ -212,7 +212,7 @@ H.test("tour cover: on Buying our page is covered, Blizzard's title bar, X, gold
         UI.Fire(key, "OnClick", "LeftButton", true)
         UI.Fire(key, "OnClick", "LeftButton", false)
         H.eq(clicks, 0, id .. ": the action key buys nothing")
-        FM.TourSettingsClick()
+        FM.TourCommand("stop")
         H.same({ page:GetFrameStrata(), #FM.TourCover.Blockers() }, { "MEDIUM", 0 }, id .. ": back in the AH's layer")
         buy:SetEnabled(true)
         UI.Fire(key, "OnClick", "LeftButton", true)
@@ -244,9 +244,9 @@ H.test("tour cover: an open tooltip of the window, a menu and the cursor in an i
     UI.Fire(env.ForeverMarketTour, "OnUpdate", 0.3)
     H.same({ hidden, search:HasFocus() }, { 1, false }, "an input that takes the cursor again loses it")
     -- another window's tooltip is left alone
-    FM.TourSettingsClick()
+    FM.TourCommand("stop")
     owner = env.UIParent
-    FM.TourSettingsClick()
+    FM.TourCommand("restart")
     FM.Tour().step = "table-intro"
     Look(FM, env)
     H.eq(hidden, 1, "a tooltip of another window stays")
@@ -362,7 +362,7 @@ H.test("tour cover: the step's window is in front at each priority, whichever wa
                 H.eq(HEIGHT[mine:GetFrameStrata()] > HEIGHT[other:GetFrameStrata()], true, what .. ": in front")
                 FM.LayerClicked(other)
                 H.eq(HEIGHT[mine:GetFrameStrata()] > HEIGHT[other:GetFrameStrata()], true, what .. ": also after a click on the other")
-                FM.TourSettingsClick()
+                FM.TourCommand("stop")
                 H.eq(mine:GetFrameStrata(), before, what .. ": in its own layer again")
             end
         end
@@ -375,9 +375,13 @@ end)
 H.test("tour cover: X, Stop, Skip, Done, a fight, the window or the AH closed and an error leave nothing behind", function()
     local ends = {
         X = function(FM, env) UI.Fire(env.ForeverMarketTour.close, "OnClick") end,
-        ["/ffm tour stop"] = function(FM) FM.TourCommand("stop") end,
-        ["the settings' Stop"] = function(FM) FM.TourSettingsClick() end,
-        ["/ffm tour reset"] = function(FM) FM.TourCommand("reset") end,
+        ["/ffm tutorial stop"] = function(FM) FM.TourCommand("stop") end,
+        ["Start over"] = function(FM)
+            FM.TourCommand("restart")
+            H.eq(#FM.TourCover.Blockers(), 0, "at once")
+            FM.TourCommand("stop")
+        end,
+        ["/ffm tutorial reset"] = function(FM) FM.TourCommand("reset") end,
         ["a fight"] = function(FM, env)
             env.FireEvent("PLAYER_REGEN_DISABLED")
             H.eq(#FM.TourCover.Blockers(), 0, "at once")
@@ -491,7 +495,7 @@ H.test("tour cover: the sniper first opened at its step is paused, buys nothing,
     local FM, env, tour = At("sniper-open", { ah = true })
     H.eq(#FM.TourCover.Blockers(), 0, "(it waits for the window)")
     FM.ShowSnipe()
-    H.same({ FM.SnipeIsActive(), (FM.SnipeStatus()) }, { false, "Paused during the tour." }, "from its first moment")
+    H.same({ FM.SnipeIsActive(), (FM.SnipeStatus()) }, { false, "Paused during the tutorial." }, "from its first moment")
     Look(FM, env)
     H.eq(FM.TourBubble.Current().step, "sniper-wheel", "the wheel step shows")
     for _, id in ipairs({ "sniper-add", "sniper-budget" }) do

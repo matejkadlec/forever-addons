@@ -1,5 +1,10 @@
 # Changelog: Forever Free Market
 
+## 1.292.0
+
+- **The guided tour is now the tutorial, and it goes on where you closed it:** `/ffm tutorial` continues one you did not finish, else it begins; `/ffm tutorial restart` starts over. `/ffm tour` still works
+- **Settings > About and the help page's First steps:** both have the same buttons, "Begin tutorial", or "Start over" and "Continue tutorial" for one you began. When Continue needs the Auction House or the sniper, it says so beside the buttons; the marketplace it opens by itself
+
 ## 1.291.0
 
 - **A smaller saved file:** daily prices are kept for 30 days in place of 60, older ones as one line a month. That is up to 7 MB less, so the game loads and saves it a little faster and uses less memory. Shortly after the first login, the older days go into their months: only which day of the month a price was from is lost. Everything that decides what to buy, craft or sell reads the last days as before

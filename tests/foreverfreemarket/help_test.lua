@@ -77,32 +77,39 @@ H.test("help: First steps marks a step done from the saved data, none on a fresh
         for i, line in ipairs(FM.HelpLines("steps")) do marks[i] = line.mark == nil and "-" or tostring(line.mark) end
         return table.concat(marks, " ")
     end
-    H.eq(#FM.HelpLines("steps"), 8, "eight steps (the tour's the last, FRV-161)")
-    -- a fresh install: the three steps with a mark are not done yet, the others have none
-    H.eq(Marks(), "false false - - false - - -", "a fresh install")
+    H.eq(#FM.HelpLines("steps"), 8, "eight steps (the tutorial's the last, FRV-161)")
+    -- a fresh install: the four steps with a mark are not done yet, the others have none
+    H.eq(Marks(), "false false - - false - - false", "a fresh install")
     -- recipes read, then a snapshot, then a plan with a pick (the plan shown now)
     FM.RecipesMissing = function() return nil end
-    H.eq(Marks(), "true false - - false - - -", "recipes read")
+    H.eq(Marks(), "true false - - false - - false", "recipes read")
     r.last = { t = 12345 }
-    H.eq(Marks(), "true true - - false - - -", "a snapshot")
+    H.eq(Marks(), "true true - - false - - false", "a snapshot")
     FM.trade = { picks = { { key = "1", extra = true } } }
-    H.eq(Marks(), "true true - - false - - -", "a pick outside the plan is no plan")
+    H.eq(Marks(), "true true - - false - - false", "a pick outside the plan is no plan")
     FM.trade = { picks = { { key = "1", extra = true }, { key = "2" } } }
-    H.eq(Marks(), "true true - - true - - -", "a plan with a pick")
+    H.eq(Marks(), "true true - - true - - false", "a plan with a pick")
     -- after a /reload: the plan log tells (its 10th field "x..." for a pick outside the plan)
     FM.trade = nil
     r.plans = { "t1,Me,123,craft,5,100,50,80,1,x,,ppg" }
-    H.eq(Marks(), "true true - - false - - -", "the log holds only a pick outside the plan")
+    H.eq(Marks(), "true true - - false - - false", "the log holds only a pick outside the plan")
     r.plans[2] = "t1,Me,456,craft,5,100,50,80,2,,,ppg"
-    H.eq(Marks(), "true true - - true - - -", "the log holds a pick of a plan")
+    H.eq(Marks(), "true true - - true - - false", "the log holds a pick of a plan")
     r.plans = { "t1,Me,789,flip,5,100,50,80,1,e,under,ppg" }
-    H.eq(Marks(), "true true - - true - - -", "a pick whose amount you set is in the plan")
+    H.eq(Marks(), "true true - - true - - false", "a pick whose amount you set is in the plan")
+    -- the tutorial once it was finished, also while it runs again (FRV-1283)
+    r.plans = nil
+    FM.Tour = function() return { state = "done" } end
+    H.eq(Marks(), "true true - - false - - true", "the tutorial finished")
+    FM.Tour = function() return { state = "active", finished = true } end
+    H.eq(Marks(), "true true - - false - - true", "and begun again")
     -- step 3: the key as it is bound now, else the command
     H.eq(FM.HelpLines("steps")[3].text, "Type /ffm: the marketplace. Items works at once.", "no key bound")
     keys.FOREVERMARKET_TABLE = "U"
     H.eq(FM.HelpLines("steps")[3].text, "Press U: the marketplace. Items works at once.", "U bound")
     H.eq(FM.HelpLines("steps")[3].term, "3.", "numbered")
-    H.eq(FM.HelpLines("steps")[8].text, "/ffm tour shows you around.", "the last step names the tour")
+    H.eq(FM.HelpLines("steps")[8].text, "The tutorial shows you around in about three minutes: the button below, or /ffm tutorial.",
+        "the last step names the tutorial")
 end)
 
 H.test("help: Tabs lists the groups and every tab in the strip's order with what it needs, then the lists of Items", function()
@@ -327,6 +334,46 @@ H.test("help: while sniping runs every section starts with the note that the whe
     active = false
     f.scripts.OnShow(f)
     H.eq(f.wheelNote, false, "and without it once sniping stopped")
+end)
+
+-- FRV-1283: the tutorial's buttons under First steps
+H.test("help: First steps has the tutorial's buttons under its lines, no other section; a click closes the page", function()
+    local files = { unpack(FILES) }
+    files[#files + 1] = "ui/TourCover.lua"
+    files[#files + 1] = "ui/Tour.lua"
+    local FM, env = H.LoadAddon(ADDON, files)
+    env.ForeverMarketDB = { settings = {} }
+    FM.InitializeSavedData()
+    env.GetBindingKey = function() return nil end
+    FM.HelpOpen("steps")
+    local f = env.ForeverMarketHelp
+    local bottom
+    function f.scroll:SetPoint(point, _, _, _, y) if point == "BOTTOMRIGHT" then bottom = y end end
+    for _, section in ipairs(FM.HELP_SECTIONS) do
+        f.section = section.id
+        f.scripts.OnShow(f)
+        H.same({ f.foot:IsShown(), bottom }, { section.id == "steps", section.id == "steps" and 44 or 12 }, section.id)
+    end
+    f.section = "steps"
+    f.scripts.OnShow(f)
+    local foot = f.foot
+    local function Now() return { foot.start.text, foot.go:IsShown(), foot.note.text } end
+    H.same(Now(), { "Begin tutorial", false, "" }, "never begun")
+    foot.start.scripts.OnClick(foot.start)
+    H.same({ FM.HelpShown(), FM.Tour().step }, { false, "go-to-ah" }, "Begin closes the page")
+    -- closed at a step of the Auction House, the page open: both buttons at once, Continue says what is missing
+    FM.HelpOpen("steps")
+    FM.Tour().step = "first-scan"
+    FM.TourCommand("stop")
+    H.same(Now(), { "Start over", true, "" }, "begun and closed")
+    foot.go.scripts.OnClick(foot.go)
+    H.same({ FM.HelpShown(), Now() }, { true, { "Start over", true, "Open the Auction House to go on." } }, "the page stays")
+    -- finished while the page is open: one button again, the last step done
+    FM.Tour().step = "done"
+    FM.TourNext(FM.Tour(), {})
+    FM.RefreshTourButtons()
+    H.same(Now()[1], "Begin tutorial", "finished")
+    H.eq(f.fonts[8].text:find("done|r", 1, true) ~= nil, true, "its line says done")
 end)
 
 H.test("help: ui/Help.lua names no tab, click or command of its own", function()

@@ -283,6 +283,12 @@ local function SwitchBoth(command)
     FM.SetPartEnabled("sniper", command == "on")
     FM.Print("Marketplace and sniper:", command)
 end
+
+-- /ffm tutorial and /ffm tour
+local function Tutorial(_, arg)
+    if FM.TourCommand then FM.TourCommand(arg) end
+end
+
 local SUBCOMMANDS = {
     [""] = { handler = ToggleTable },
     table = { handler = ToggleTable },
@@ -342,8 +348,10 @@ local SUBCOMMANDS = {
     end },
     options = { handler = OpenSettings },
     config = { handler = OpenSettings },
-    -- the guided tour (FRV-161, ui/Tour.lua): start, stop, and the debug forms reset, check and show <step>
-    tour = { handler = function(_, arg) if FM.TourCommand then FM.TourCommand(arg) end end },
+    -- the guided tour (FRV-161, ui/Tour.lua): begin or continue, restart, stop, and the debug forms reset, check and
+    -- show <step>; "tour" was its word until 1.291
+    tutorial = { handler = Tutorial },
+    tour = { handler = Tutorial },
     wipe = { handler = function(_, arg) Wipe(arg) end },
     -- the list in the chat as always, and the help page opened or closed (FRV-449, ui/Help.lua)
     help = { handler = function()

@@ -6,7 +6,8 @@ local _, FM = ...
 -- data (tests/foreverfreemarket/help_test.lua), the window only draws them.
 -- Ways in: the ? left of the gear in the marketplace's title bar (ui/table/Frame.lua), a click on the sniper window's
 -- ? (ui/sniper/Frame.lua), /ffm help (core/SlashCommands.lua), Open help on the settings page's About tab
--- (FM.HelpFromSettings), and FM.HelpToggle / FM.HelpOpen for the tour's last step (FRV-161).
+-- (FM.HelpFromSettings), and FM.HelpToggle / FM.HelpOpen for the tour's last step (FRV-161). First steps has the
+-- tutorial's buttons under its lines (FRV-1283; what they say and do: ui/Tour.lua).
 -- It calls nothing protected and reads no secret value: it opens in combat and with either part switched off. Moved
 -- by its title bar (not in combat, like the AddOn's other windows), its place saved in helpPos, Esc closes it
 -- (UISpecialFrames), and it follows the Marketplace window's layer (FM.LayerRegister, ui/Layers.lua), lifted above
@@ -24,6 +25,7 @@ local TOP = 32          -- under the title bar
 local PAD = 12
 local BAR_W = 22        -- room for the scroll bar right of the list
 local GAP = 6           -- between two lines of a section
+local FOOT = 32         -- First steps: the tutorial's buttons under the lines
 local LIST_X = PAD + NAV_W + PAD
 local LIST_W = W - LIST_X - PAD - BAR_W
 
@@ -70,7 +72,8 @@ local function Sentence(text)
     return text .. "."
 end
 
--- The saved facts First steps reads: recipes read on this character, a snapshot saved, a plan with a pick
+-- The saved facts First steps reads: recipes read on this character, a snapshot saved, a plan with a pick, the tutorial
+-- finished
 local MARKS = {}
 function MARKS.recipes()
     return FM.RecipesMissing ~= nil and FM.RecipesMissing() == nil
@@ -98,6 +101,10 @@ function MARKS.plan()
         end
     end
     return false
+end
+
+function MARKS.tutorial()
+    return FM.TourFinished ~= nil and FM.TourFinished(FM.Tour())
 end
 
 -- One line of the page: kind "head" (a heading inside the section, in color = { r, g, b } when it has one), "line"
@@ -305,7 +312,48 @@ local function Select(f, section)
         if button.section == section then button:LockHighlight() else button:UnlockHighlight() end
     end
     f.heading:SetText(f.names[section] or "")
+    -- the tutorial's buttons stand under First steps alone: its lines end above them
+    local foot = f.foot ~= nil and section == SECTIONS[1].id
+    if f.foot then f.foot:SetShown(foot) end
+    f.scroll:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -PAD - BAR_W, PAD + (foot and FOOT or 0))
+    f.finished = MARKS.tutorial()
     Draw(f)
+end
+
+-- The tutorial's buttons at the bottom right (ui/Tour.lua fills them): the right one hidden, the left one takes its place;
+-- left of them what Continue tutorial lacks. A click closes the page
+local function CreateFoot(f)
+    if not FM.TourBindButtons then return end
+    local foot = CreateFrame("Frame", nil, f)
+    foot:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", LIST_X, PAD)
+    foot:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -PAD, PAD)
+    foot:SetHeight(FOOT - 8)
+    local start = CreateFrame("Button", nil, foot, "UIPanelButtonTemplate")
+    start:SetSize(130, 22)
+    local go = CreateFrame("Button", nil, foot, "UIPanelButtonTemplate")
+    go:SetSize(140, 22)
+    go:SetPoint("RIGHT", foot, "RIGHT", 0, 0)
+    local note = foot:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    note:SetPoint("LEFT", foot, "LEFT", 0, 0)
+    note:SetPoint("RIGHT", start, "LEFT", -8, 0)
+    note:SetJustifyH("RIGHT")
+    note:SetWordWrap(true)
+    f.foot, foot.start, foot.go, foot.note = foot, start, go, note
+    FM.TourBindButtons({ start = start, go = go, note = note,
+        done = function() f:Hide() end,
+        follow = function(now)
+            start:ClearAllPoints()
+            if now.go then
+                start:SetPoint("RIGHT", go, "LEFT", -8, 0)
+            else
+                start:SetPoint("RIGHT", foot, "RIGHT", 0, 0)
+            end
+            -- finished while the page is open: the last step's "done"
+            if f:IsShown() and f.section == SECTIONS[1].id and f.finished ~= MARKS.tutorial() then
+                f.finished = MARKS.tutorial()
+                Draw(f)
+            end
+        end })
 end
 
 local function CreateWindow()
@@ -364,6 +412,7 @@ local function CreateWindow()
     f.child:SetSize(1, 1)
     f.scroll:SetScrollChild(f.child)
     f.fonts = {}
+    CreateFoot(f)
 
     -- First steps' marks and Tabs' hidden tabs follow the saved data: drawn again each time the page opens
     f:SetScript("OnShow", function(self) Select(self, self.section or SECTIONS[1].id) end)
