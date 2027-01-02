@@ -4471,16 +4471,38 @@ H.test("a Priest's bars: from his casts, the two that are off by default only on
     Cast(env, EMBRACE)
     Cast(env, INFUSION)
     Cast(env, FADE)
-    H.same(Bars(env), { "Weakened Soul 10.0", "Vampiric Embrace 30.0" }, "the one that ends first on top")
+    H.same(Bars(env), { "Weakened Soul 10.0" }, "no bar for Vampiric Embrace, a debuff on the target (FRV-1352)")
     CastAt(env, WORD_SHIELD, "Tester")
-    H.same(Bars(env), { "Weakened Soul 15.0", "Vampiric Embrace 30.0" }, "the last shield counts")
+    H.same(Bars(env), { "Weakened Soul 15.0" }, "the last shield counts")
     ns.SetOption("spells.priestPowerInfusion.enabled", true)
     ns.SetOption("spells.priestFade.enabled", true)
     Fight(env, true)
     env.clock = env.clock + 1
     Cast(env, FADE)
     Cast(env, INFUSION)
-    H.same(Bars(env), { "Fade 10.0", "Weakened Soul 14.0", "Power Infusion 15.0", "Vampiric Embrace 29.0" }, "all four")
+    H.same(Bars(env), { "Fade 10.0", "Weakened Soul 14.0", "Power Infusion 15.0" }, "all three, the one that ends first on top")
+end)
+
+H.test("settings saved with the Vampiric Embrace bar load, copy and import without it (FRV-1352)", function()
+    local function Old()
+        return { spells = { priestVampiricEmbrace = { enabled = true, color = { r = 1, g = 0, b = 0 }, opacity = 50 },
+            priestFade = { enabled = true } } }
+    end
+    local saved = Old()
+    saved.characters = { ["Other-Realm"] = Old() }
+    local ns, env = Load("PRIEST", saved)
+    H.eq(ns.GetDB().spells.priestFade.enabled, true, "the other bars keep their settings")
+    Cast(env, EMBRACE)
+    Cast(env, FADE)
+    H.same(Bars(env), { "Fade 10.0" }, "no bar for it")
+    env.printed = {}
+    env.SlashCmdList.FST("debug")
+    H.eq(table.concat(env.printed, "\n"):find("Vampiric", 1, true), nil, "/fst debug")
+    env.SlashCmdList.FST("test")
+    H.eq(table.concat(Bars(env), "\n"):find("Vampiric", 1, true), nil, "/fst test")
+    local result = ns.settings:Compare({ ["spells.priestVampiricEmbrace.enabled"] = false, ["spells.priestFade.enabled"] = false }, "*")
+    H.eq(#result.changes, 1, "an import changes only what is still there")
+    H.same(result.skipped, { "spells.priestVampiricEmbrace.enabled (not a setting of this version)" }, "and names what it leaves out")
 end)
 
 H.test("a Priest's reminders in a fight: missing, cast there, a spell not learned (FRV-977)", function()
@@ -4526,7 +4548,8 @@ end)
 
 H.test("the Priest's tab: his bars, reminders and options, what is off by default, his samples (FRV-977, FRV-978)", function()
     local ns, env, texts = LoadPriest(FORTITUDE)
-    for _, key in ipairs({ "priestWeakenedSoul", "priestVampiricEmbrace" }) do H.eq(Control(env, key).checked, true, key) end
+    H.eq(Control(env, "priestWeakenedSoul").checked, true, "Weakened Soul is on")
+    H.eq(Control(env, "priestVampiricEmbrace"), nil, "no card for Vampiric Embrace (FRV-1352)")
     for _, key in ipairs({ "priestPowerInfusion", "priestFade", "ReminderpriestShadowProtection", "ReminderpriestShadowguard",
         "ReminderpriestTouchOfWeakness" }) do
         H.eq(Control(env, key).checked, false, key .. " is off")

@@ -6,7 +6,7 @@ Countdown bars for timed spells in **WoW: Forever**, so you see when one runs ou
 
 - **Paladins:** a bar for your active seal, and a reminder for a missing Blessing, Aura or seal and for Righteous Fury. With the talent Unsealed Wrath also a text with the next step of your seal cycle
 - **Hunters:** a reminder for a missing or wrong Aspect, Trueshot Aura, your tracking, your pet and your ammo. With the talent Summon Hawk also a bar for each of your hawks
-- **Priests:** a bar for Weakened Soul and Vampiric Embrace, and a reminder for missing Fortitude, Inner Fire, Divine Spirit and Shadowform
+- **Priests:** a bar for Weakened Soul, and a reminder for missing Fortitude, Inner Fire, Divine Spirit and Shadowform
 - **Mages:** a bar for Ice Barrier, and a reminder for missing Arcane Intellect, armor, Ice Barrier and mana gem
 - **Warlocks:** a bar for Banish and Subjugate Demon, and a reminder for a missing demon, armor, Soul Link, Healthstone, Soulstone and weapon stone, and for low Soul Shards
 - **Warriors:** a bar for Death Wish, Recklessness, Shield Wall and Last Stand, and a reminder for a missing Battle Shout, the wrong stance and a tank without a shield
@@ -20,7 +20,7 @@ It works without any setting. The bars stand a little below the middle of your s
 
 - **Your seal:** its icon, its name and the time left. A new seal replaces it, and the same seal cast again starts over
 - **Your hawks:** up to 2 bars of 18 seconds each. A third cast replaces the bar of the oldest hawk
-- **Your Power Word: Shield and Vampiric Embrace:** 15 seconds until the target of your last shield can be shielded again, and 30 seconds until you can cast Vampiric Embrace again. Bars for Power Infusion and Fade can be switched on in the settings
+- **Your Power Word: Shield:** 15 seconds until the target of your last shield can be shielded again. Bars for Power Infusion and Fade can be switched on in the settings
 - **Your Ice Barrier:** 60 seconds, as long as its bonus to your Frost damage. Bars for Arcane Power and Ice Block can be switched on in the settings
 - **Your Banish and Subjugate Demon:** 20 or 30 seconds by the rank of your Banish, and 5 minutes at most until the demon is free again
 - **Your Death Wish, Recklessness, Shield Wall and Last Stand:** 30, 15, 12 and 20 seconds. Bars for Retaliation, Sweeping Strikes, Shield Block and Battle Shout can be switched on in the settings
@@ -89,7 +89,7 @@ It works without any setting. The bars stand a little below the middle of your s
 - The lines about your shots need a target that is a living enemy, and one of Wing Clip or a swing of your weapon to know that you are in melee
 - In a fight the charges of Inner Fire and Shadowguard are counted by the hits you take, not read from the buff, so they can be off by a few until the fight ends
 - In a fight a Shaman's shield counts as up for the 10 minutes from your cast, even when hits have used it up. `Also when it is used up in a fight` counts the hits you take instead, which can be off until the fight ends. A critical result of one of your own spells also uses up a charge of Water Shield; that is not counted
-- The Priest's bars follow your casts. A Weakened Soul that ends early, or a target that dies with your Vampiric Embrace, keeps its bar until its time is over
+- The bar for Weakened Soul follows your cast. One that ends early keeps its bar until its time is over
 - In a fight the game does not tell when your Ice Barrier breaks. Its bar and its reminder go by the 60 seconds from your cast there
 - Slice and Dice needs your combo points to know how long it lasts. If the game hides them from AddOns in a fight, a cast there has no bar until the fight ends
 - Retaliation, Sweeping Strikes, Shield Block and Nature's Grasp can end early, when their attacks or hits are used up. The game hides that in a fight, so their bars show the longest they can last
