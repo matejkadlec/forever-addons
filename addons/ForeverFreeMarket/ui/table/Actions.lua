@@ -776,6 +776,7 @@ local function OnRowClick(button, mouseButton)
     local row = button.row
     if not row then return end
     local tab = CurrentTab(ViewOf(button))
+    if FM.RecordRow then FM.RecordRow(tab.id, click, row) end
     local gap = tab.levelUp and not row.key
     if click == "BUTTON2" then -- guide: row.menu
         if not gap then MenuClick(button, row, tab) end

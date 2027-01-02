@@ -41,8 +41,8 @@ local CEILINGS = {
     idleRenders = { "renders in 30 idle seconds with the window open", 0, "stays" },
     worthReads = { "readings of what you hold per redraw of Profit with nothing new", 1, "FRV-868 to 0" },
     -- at the Auction House
-    showHandlers = { "handlers run by AUCTION_HOUSE_SHOW", 21, "stays" },
-    closeHandlers = { "handlers run by AUCTION_HOUSE_CLOSED", 20, "stays" },
+    showHandlers = { "handlers run by AUCTION_HOUSE_SHOW", 22, "stays" }, -- (22 since FRV-1042: the record's, which has to be the first)
+    closeHandlers = { "handlers run by AUCTION_HOUSE_CLOSED", 21, "stays" },
     showRequests = { "requests sent inside AUCTION_HOUSE_SHOW", 0, "stays" },
     closeRequests = { "requests sent inside AUCTION_HOUSE_CLOSED", 0, "stays" },
     clickSearches = { "searches for a click on a row", 1, "stays" },

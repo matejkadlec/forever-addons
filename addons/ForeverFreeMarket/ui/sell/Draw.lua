@@ -205,6 +205,8 @@ local function UpdateBar()
         text = why or old and (form.at and "Price checked " or "Price of the last scan, ") .. old .. " ago." or ""
     end
     FM.LargerText(bar.line, FM.InColor(color or GREY, text), bar.lineEnd - lineX)
+    FM.RecordSaid("sell.button", label)
+    FM.RecordSaid("sell", text)
 end
 FM.SellUpdateBar = UpdateBar
 

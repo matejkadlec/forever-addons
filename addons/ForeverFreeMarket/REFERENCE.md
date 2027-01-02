@@ -5958,6 +5958,24 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
   `debugprofilestop()`, wall time with `GetTime()`, twice per frame of work; without `debugprofilestop` nothing is timed.
   Nothing else reads the records (`timings`, below). Not yet verified in game
 
+## The record of the last minutes at the AH (1.288, FRV-1042: core/Record.lua, ui/ah/Record.lua, tools/fm_record.py)
+
+* While the AH is open, the newest 800 lines are kept in memory: every request to the AH by anybody, every event of the AH
+  and its throttle, every click on Buying, Selling and Cancelling, what the three tabs and the chat say, the purchase, post
+  and cancel waits, your gold, free bag slots and fights. Nothing is added while the AH is closed, and nothing is written to
+  the saved data before a record is saved. After you left the AH the last visit can still be saved, until `/reload`
+* **`/ffm record [note]`**, or the **red dot** in the bottom right corner of the three tabs, saves them as a record: "Record 3
+  saved. /reload, then name the number." The last 5 are kept (`records`, Data format)
+* A purchase, bid, post or cancel whose wait ends **without an answer of its own** (none in time, a call the client did not
+  take, a dropped message, no quote, a post still in your bags) saves one by itself a second later, which the chat says. At
+  most 3 a session, and the last 3 are kept, apart from yours. An answer that refuses saves none; the sniper's own purchases
+  are not watched
+* A button is heard by its `PreClick`, so the click stands before the call it makes; the action key and the rows say it
+  themselves. A call is heard once it is over and its first throttle events come while it runs: its line is put before
+  theirs. Not yet verified in game: whether a click on a disabled button is heard (its `OnMouseDown`)
+* `python3 addons/ForeverFreeMarket/tools/fm_record.py <ForeverFreeMarket.lua> [number]` prints a record as a timeline with the
+  time of day, the newest one without a number; `--list` names them all
+
 ## Buy tab (1.148, FRV-97: trade/Buy.lua, ui/buy/, scan/SearchQueue.lua)
 
 What to buy, with live prices that stay while you buy: since 1.217 (FRV-806) the tab "Buying" of the Auction House
@@ -9353,6 +9371,25 @@ Picks skip).
   oldest first, read by nothing in the AddOn: `t,kind,key,auctionID,taken,cached,keyinfo,named,updates,asked`; `kind` `p` a post (no
   auction ID), `x` a cancel, `o` a `PlaceBid` another window made (its `key` empty when the client does not know the auction; read
   right after the call, the others right before it); `taken` 1 when the client took the call, else 0; the rest as in `buyLog`
+* `records` (1.288, FRV-1042, optional, per realm and faction; `core/Record.lua`; read by `tools/fm_record.py`): `{ n = the last
+  number given, mine = { record, ... }, auto = { record, ... } }`, oldest first: the last 5 you saved and the last 3 saved by themselves. A
+  record is `{ n = its number, note (left out without one; of its own "buy: noanswer"), t = epoch seconds of the save, up = the
+  seconds since login then, v = the AddOn's version, who = the character, lines = one text, oldest line first }`, at most 800 lines and 60,000
+  bytes, so all 8 stay under 500 KB. A line is `seconds,kind,fields`: seconds since login (or the last `/reload`) with two decimals; an
+  empty field = not known, a value the client hides `secret`, a flag 1 or 0. Kinds:
+    * `c,function,arguments`: a call of `C_AuctionHouse` by anybody. An item key is `itemID`, with `/level` and `:suffix` where it has them, an item in
+      the bags its item ID, a browse search its text, a list `#3`; a search's sorts are left out
+    * `e,event,payload`: an event, its payload likewise; the throttle's as `s` sent, `q` queued, `d` dropped, `r` response
+      received, `y` ready. `REPLICATE_ITEM_LIST_UPDATE` has one line a second, `,x300` = how many came
+    * `k,tab,how,on,item,auctionID,ready,known,label`: a click; `tab` `buy`, `sell` or `auctions`; `how` the mouse button, `key` (the action
+      key) or `enter`; `on` whether the button was enabled; `ready` the throttle; `known` whether the client knew the auction (Buy and
+      Bid only); the label last, it can hold commas
+    * `s,where,text`: a text that changed: `buy`, `sell` a tab's line, `buy.button`, `sell.button`, `auctions.button`, `auctions.scan` a button's,
+      `chat` a line this AddOn printed. Without colors, at most 160 letters; one whose numbers only count time or steps is no change
+    * `w,what,how,item,auctionID,error`: a wait of a `buy`, `bid`, `post` or `cancel`; `how` `begin`, then how it ended (`buyLog`'s results;
+      of a post `posted`, `left`, `nottaken`, `still`, `refused`, `blocked`; of a cancel `cancelled`, `listed`, `sold`, `nottaken`, `dropped`,
+      `noanswer`, `refused`, `blocked`, `error`)
+    * `o,what,value`: `open`, `closed`, `show` and `hide` of a tab, `gold` in copper, `bags` the free slots, `combat`
 * `searchLog` (1.182.2, FRV-726, optional, per realm and faction; `scan/SearchQueue.lua`): the last 100 searches the Buy
   tab, the Sell tab, Undercut scan, (since 1.186) the live check of flips and (since 1.201) the Upgrades buy window asked for, (since 1.206.1) the first check of a watched item by its variants per AH visit, and since 1.199 (FRV-762) the one a click sends to
   Blizzard's own window (`FM.SearchAH`, `ui/AHButton.lua`), oldest first, a line each when its answer was read or its time was up;

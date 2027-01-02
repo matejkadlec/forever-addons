@@ -50,7 +50,8 @@ end
 
 -- A file that always comes right after another in an AddOn's .toc and that the files after it read: loaded with it
 -- unless the list names it itself, and the one that follows it in turn. ForeverFreeMarket's core/Core.lua brings the files
--- that came out of it (core/Defaults.lua to core/CraftCharacter.lua, FRV-1072); its help source (core/Guide.lua,
+-- that came out of it (core/Defaults.lua to core/CraftCharacter.lua, FRV-1072) and the record of the AH (core/Record.lua, FRV-1042),
+-- which the AH's files tell what they do; its help source (core/Guide.lua,
 -- FRV-448: tables only) follows those, and /ffm, the settings page, the sniper's ? and the hint lines read it;
 -- the row clicks (core/Clicks.lua, FRV-709) follow it, whose names of the clicks they give; the guided tour's tables (core/Tour.lua, FRV-159) follow them, and the UI files register the tour's anchors with it;
 -- the row tooltips' shared sections and their switches (ui/RowTips.lua, FRV-546) follow the marketplace window's last
@@ -86,7 +87,8 @@ local FOLLOWS = { ["addons/ForeverFreeMarket"] = { ["core/Core.lua"] = "core/Def
     ["core/Enable.lua"] = "core/Realm.lua",
     ["core/Realm.lua"] = "core/Player.lua",
     ["core/Player.lua"] = "core/CraftCharacter.lua",
-    ["core/CraftCharacter.lua"] = "core/Guide.lua",
+    ["core/CraftCharacter.lua"] = "core/Record.lua",
+    ["core/Record.lua"] = "core/Guide.lua",
     ["core/Guide.lua"] = "core/Clicks.lua",
     ["core/Clicks.lua"] = "core/Tour.lua",
     ["core/Tour.lua"] = "core/Timing.lua",

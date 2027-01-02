@@ -88,12 +88,16 @@ function FM.FormatMessage(msg, value)
 end
 
 function FM.Print(msg, value)
-    print(FM.FormatMessage(msg, value))
+    local text = FM.FormatMessage(msg, value)
+    print(text)
+    if FM.RecordChat then FM.RecordChat(text) end -- (core/Record.lua, FRV-1042)
 end
 
 function FM.PrintError(msg)
     if type(msg) ~= "string" then return end
-    print(string_format("%s[%s] %s%s|r", COLOR.ORANGE, FM.ADDON_PREFIX, COLOR.RED, msg))
+    local text = string_format("%s[%s] %s%s|r", COLOR.ORANGE, FM.ADDON_PREFIX, COLOR.RED, msg)
+    print(text)
+    if FM.RecordChat then FM.RecordChat(text) end
 end
 
 -- Read the AddOn version from the .toc file
