@@ -1,5 +1,9 @@
 # Changelog: Forever Free Market
 
+## 1.292.1
+
+- Internal: the code that reads and writes the price records of the last days has a file of its own
+
 ## 1.292.0
 
 - **The guided tour is now the tutorial, and it goes on where you closed it:** `/ffm tutorial` continues one you did not finish, else it begins; `/ffm tutorial restart` starts over. `/ffm tour` still works
