@@ -202,6 +202,7 @@ end
 local function NotTaken(aid)
     local p = S.pending[aid]
     S.pending[aid] = nil
+    FM.RecordWait("cancel", "nottaken", p.key, p.id)
     FM.CancelNotSent(aid)
     FM.PrintError((p.name or Name(p.key)) .. ": " .. FM.AH_NOT_TAKEN)
     FM.AuctionsCancelUpdate()
@@ -233,11 +234,13 @@ local function CancelRow(row)
     local p = { id = id, key = row.key, name = row.name, units = row.units, at = now, from = now }
     S.pending[row.aid] = p
     S.call, S.callAt, S.calling = row.aid, now, row.aid
+    FM.RecordWait("cancel", "begin", row.key, id)
     local readings = FM.ClickReadings(row.key)
     local ok, err = pcall(C_AuctionHouse.CancelAuction, id)
     S.calling = nil
     if not ok then
         S.pending[row.aid] = nil
+        FM.RecordWait("cancel", "error", row.key, id)
         FM.CancelNotSent(row.aid)
         FM.PrintError("Failed to cancel " .. (row.name or Name(row.key)) .. ": " .. tostring(err))
         return false
@@ -502,6 +505,7 @@ end
 local function SetButton(button, text, on)
     if button.says == text and button.on == on then return end
     button.says, button.on = text, on
+    FM.RecordSaid(button == S.bar.scan and "auctions.scan" or "auctions.button", text)
     button:SetText(text)
     button:SetEnabled(on)
 end
@@ -558,6 +562,7 @@ local function RowClicked(icon)
     -- rows under it move up, so the next click would hit another auction than the one it aimed at
     S.hold = true
     local aid = icon.pressed
+    FM.RecordClick("auctions", "Cancel (icon)", icon.state == "on" or icon.state == "armed", "LeftButton", icon.row and icon.row.key, AuctionID(aid))
     icon.pressed = nil
     if not (aid and icon.row and icon.row.aid == aid) then
         -- the list changed between the press and the release: the auction under the icon now is not the one pressed
@@ -825,6 +830,7 @@ local function CancelDone(aid)
     local p = S.pending[aid]
     S.pending[aid] = nil
     if not p then return end
+    FM.RecordWait("cancel", "cancelled", p.key, p.id)
     WatchThrottle()
     S.done[aid] = p
     -- the messages go out one after another: the others' wait for an answer begins again
@@ -856,17 +862,19 @@ function FM.AuctionsCancelDropped()
     if not aid then return end
     local p = S.pending[aid]
     S.pending[aid] = nil
+    FM.RecordWait("cancel", "blocked", p.key, p.id)
     FM.CancelNotSent(aid)
     FM.PrintError("Failed to cancel " .. (p.name or Name(p.key)) .. ": the game blocked the call.")
     Update()
 end
 
--- The items of the cancels that `which` takes, marked as without an answer; nil when there is none
-local function NoAnswer(which)
+-- The items of the cancels that `which` takes, marked as without an answer (how: the record's word for it); nil when there is none
+local function NoAnswer(how, which)
     local list
     for _, p in pairs(S.pending) do
         if which(p) then
             p.late = true
+            FM.RecordWait("cancel", how, p.key, p.id)
             list = list or {}
             list[#list + 1] = p.name or Name(p.key)
         end
@@ -905,6 +913,7 @@ function FM.AuctionsCancelAnswer(aid, cancel)
     p = S.pending[aid]
     if p and p.units == 1 then
         S.pending[aid] = nil
+        FM.RecordWait("cancel", "sold", p.key, p.id)
         FM.Print((p.name or Name(p.key)) .. " sold or ended before its cancel.")
     end
     Update()
@@ -920,6 +929,7 @@ function FM.AuctionsCancelsRead(told)
             CancelDone(aid)
         elseif p then
             S.pending[aid] = nil
+            FM.RecordWait("cancel", how == "listed" and "listed" or "sold", p.key, p.id)
             local into = how == "listed" and listed or sold
             into[#into + 1] = p.name or Name(p.key)
             if how == "listed" then
@@ -976,7 +986,7 @@ end)
 -- The AH dropped a message, it does not say which: a cancel not known to be sent may be it
 FM.On("AUCTION_HOUSE_THROTTLED_MESSAGE_DROPPED", function()
     S.kept = math_max(0, S.kept - 1)
-    local names = NoAnswer(function(p) return not p.sent and not p.late end)
+    local names = NoAnswer("dropped", function(p) return not p.sent and not p.late end)
     if not names then return end
     FM.Print("The AH dropped a message, maybe the cancel of " .. Names(names) .. ": your auctions are read again to see.")
     AskList()
@@ -985,7 +995,7 @@ end)
 
 -- An error names no request: it may be about a cancel or about anything else
 FM.On("AUCTION_HOUSE_SHOW_ERROR", function(err)
-    local names = NoAnswer(function(p) return (p.sent or not p.queued) and not p.late end)
+    local names = NoAnswer("refused", function(p) return (p.sent or not p.queued) and not p.late end)
     if not names then return end
     local text
     if AuctionHouseUtil and AuctionHouseUtil.GetErrorText then
@@ -1056,7 +1066,7 @@ local function Tick()
     end
     changed = changed or opening ~= nil and S.opening == nil
     if FM.ahOpen then
-        local names = NoAnswer(function(p) return not p.late and now - p.from > CANCEL_WAIT end)
+        local names = NoAnswer("noanswer", function(p) return not p.late and now - p.from > CANCEL_WAIT end)
         if names then
             FM.Print("No answer yet to the cancel of " .. Names(names) .. ": your auctions are read again to see.")
             changed = true

@@ -844,6 +844,7 @@ local function HookReplicate()
     if replicateHooked or not (ah and type(ah.ReplicateItems) == "function") or not hooksecurefunc then return end
     replicateHooked = true
     hooksecurefunc(ah, "ReplicateItems", function()
+        FM.RecordCall(nil, "ReplicateItems")
         if ownCall then return end
         local ok, err = pcall(OtherCall)
         if not ok and geterrorhandler then geterrorhandler()(err) end

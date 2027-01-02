@@ -61,7 +61,10 @@ local function MakeLine(frame, spec)
         end)
     end, "both")
     if spec.rightClick then frame:RegisterForClicks("LeftButtonUp", "RightButtonUp") end -- guide: buy.unselect, buy.unselectAll
-    frame:SetScript("OnClick", function(self, button) spec.Click(self.line, button) end) -- guide: buy.auction, buy.level, sell.listing
+    frame:SetScript("OnClick", function(self, button) -- guide: buy.auction, buy.level, sell.listing
+        if FM.RecordLine then FM.RecordLine(self.line, button) end
+        spec.Click(self.line, button)
+    end)
 end
 
 -- An auction's line has columns of its own where the tab gives them (spec.itemCols, with the bid; FRV-735)

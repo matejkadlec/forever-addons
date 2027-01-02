@@ -514,7 +514,7 @@ H.test("the message under the list of Selling, Buying and Cancelling is larger, 
     H.eq(select(2, v.frame.footer:GetFont()) >= 10, true, "Cancelling")
     FM.TableUI.ShowFooter(v, "1-12 of 12 auctions  ·  12 running (340 units), 3 undercut, read 2m ago")
     H.same({ (select(2, v.frame.footer:GetFont())), FM.CutText(v.frame.footer) }, { 11 }, "Cancelling")
-    FM.TableUI.ShowFooter(v, ("x"):rep(105)) -- (588 of its 604 px in its own size)
+    FM.TableUI.ShowFooter(v, ("x"):rep(105)) -- (588 of its 590 px in its own size)
     H.same({ (select(2, v.frame.footer:GetFont())), FM.CutText(v.frame.footer) }, { 10 }, "a long one: not cut")
     H.eq(select(2, FM.AHPageView("buy").frame.footer:GetFont()), 10, "Buying's footer stays: its message is the line in the bar")
 end)

@@ -103,6 +103,8 @@ function FM.OnAHRequest(fn)
     listeners[#listeners + 1] = fn
 end
 
+FM.OnAHRequest(FM.RecordCall) -- (the record of the last minutes at the AH, core/Record.lua)
+
 local function Answered(kind)
     state[kind.id].answered = GetTime()
 end

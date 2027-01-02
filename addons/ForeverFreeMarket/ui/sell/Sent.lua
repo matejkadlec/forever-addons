@@ -135,6 +135,7 @@ function FM.SellSent(p)
         T.had[p.key] = { n = n, of = of }
     end
     T.sent[#T.sent + 1] = p
+    FM.RecordWait("post", "begin", p.key)
     -- its row is posted again: that an earlier post of it did not go is over
     local S = FM.sellState
     local was = S.note and (S.note.first or S.note)
@@ -145,6 +146,7 @@ end
 -- The client did not take the call of a post: nothing of it is on its way
 function FM.SellNotTaken(p)
     p.still, p.unasked = true, true
+    FM.RecordWait("post", "nottaken", p.key)
     FM.SellNote(FM.AH_NOT_TAKEN, ORANGE, { bad = true, post = p })
 end
 
@@ -177,6 +179,7 @@ local function Took(p, n)
     if p.left > 0 then return end
     if p.kind == "i" and p.units > 1 then FM.PostingSeveralOver() end
     Forget(p)
+    FM.RecordWait("post", "posted", p.key)
     FM.SellNote("Posted " .. What(p, p.units) .. ".", GREEN, { post = p })
 end
 
@@ -296,10 +299,12 @@ function FM.SellSentTick()
             local n = math_min(p.left, (InBags(p.key)))
             if n < 1 then
                 Forget(p) -- (they left with another post of the item)
+                FM.RecordWait("post", "left", p.key)
                 if FM.sellState.note and FM.sellState.note.open == p then FM.SellNote(nil) end
             else
                 local some = n < p.units and (FM.FormatCount(n) .. " of " .. FM.FormatCount(p.units) .. " ") or ""
                 local one = some == "" or n == 1
+                FM.RecordWait("post", p.error and "refused" or "still", p.key)
                 FM.SellNote(some .. p.name .. (one and " is" or " are") .. " still in your bags: the AH did not take "
                     .. (one and "it" or "them") .. (p.error and (" (" .. p.error .. ")") or "") .. ".", RED, { bad = true, post = p })
             end
@@ -314,6 +319,7 @@ function FM.SellNotSent()
     local p = T.sent[#T.sent]
     if not p or p.still then return nil end
     Forget(p)
+    FM.RecordWait("post", "blocked", p.key)
     FM.SellNote("Failed to post " .. p.name .. ": the game blocked the click.", RED, { bad = true, post = p })
     return p
 end

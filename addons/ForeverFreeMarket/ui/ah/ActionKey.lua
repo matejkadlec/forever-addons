@@ -101,6 +101,7 @@ local function Press()
     if FM.TourCovers and FM.TourCovers(button) then return end -- the guided tour explains the page (FRV-1169)
     local click = button:GetScript("OnClick")
     if not click then return end
+    if FM.RecordKey then FM.RecordKey(button) end
     pressing, pressedAt, pressedPage = page, GetTime(), page
     local ok, err = pcall(click, button, "LeftButton")
     pressing = nil
