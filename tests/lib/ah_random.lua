@@ -5,6 +5,7 @@
 --                                      profile, seed and steps give the same run on every machine
 --   Random.PROFILES, Random.ORDER      what the AH does wrong in each profile
 --   Random.WantedCount(w, id, from)    purchases and clicks of an auction the player wants (rule twice)
+--   Random.CancelledAsSold(w)          whether the ledger has a cancel of yours as a sale (rule verdict)
 -- The profile afterscan ("after a scan", FRV-1270) is a run of its own: a deep scan, then ten minutes of the test clock (not a
 -- number of steps) while the client loads its list, forgets items and ignores calls for those it does not have.
 -- The tests' runs: tests/foreverfreemarket/ahrandom_test.lua; a sweep by hand: tests/ahrandom.sh.
@@ -119,6 +120,24 @@ function Random.WantedCount(w, id, from)
         if b.item == id and asked[b.id] then bought = bought + 1 end
     end
     return bought, clicked
+end
+
+-- Whether the ledger has more units of a cancelled auction of yours as sold than the server sold of it: a stack can sell in part
+-- before its cancel. What was sold is the server's own record: the units an auction was last seen with miss a sale before the
+-- first look at it (FRV-1348)
+function Random.CancelledAsSold(w)
+    local FM, S = w.FM, w.server
+    local sold, booked = {}, {}
+    for _, sale in ipairs(S.sales) do sold[sale.id] = (sold[sale.id] or 0) + sale.qty end
+    for _, line in ipairs(FM.R().events or {}) do
+        local f = FM.Split(line, ",")
+        local a = f[3] == "osold" and f[7] and S.auctions[FM.Dec(f[7]) or -1]
+        if a and a.owner == "me" and a.why == "cancel" then
+            booked[a.id] = (booked[a.id] or 0) + (FM.Dec(f[5]) or 0)
+            if booked[a.id] > (sold[a.id] or 0) then return true end
+        end
+    end
+    return false
 end
 
 function Random.Run(profile, seed, steps)
@@ -422,11 +441,9 @@ function Random.Run(profile, seed, steps)
         end
         chatSeen = #env.printed
     end
-    local had = {} -- the most units an auction of yours was seen with
     -- in the frame it is said: a moment later the server may have done more
     w.OnFrame(function()
         CheckVerdicts()
-        for _, a in ipairs(OthersAuctions(true)) do had[a.id] = math.max(had[a.id] or 0, a.qty) end
         local note = FM.sellState.note
         local p = note and note.post
         if not p or note.bad or notes[note] or not note.text:find("^Posted") then return end
@@ -438,16 +455,12 @@ function Random.Run(profile, seed, steps)
         end
         if took < claimed[p.key] then Finding("verdict", "Selling says \"Posted\" of units the server did not take") end
     end)
-    -- What the ledger wrote of an auction of yours that ended (a stack can sell in part before its cancel)
+    -- What the ledger wrote of an auction of yours that ended
     local function CheckLedger()
-        local sold = {}
+        if Random.CancelledAsSold(w) then Finding("verdict", "a cancelled auction is booked as sold") end
         for _, line in ipairs(FM.R().events or {}) do
             local f = FM.Split(line, ",")
             local a = f[7] and S.auctions[FM.Dec(f[7]) or -1]
-            if a and a.owner == "me" and f[3] == "osold" and a.why == "cancel" then
-                sold[a.id] = (sold[a.id] or 0) + (FM.Dec(f[5]) or 0)
-                if sold[a.id] > (had[a.id] or 0) - a.qty then Finding("verdict", "a cancelled auction is booked as sold") end
-            end
             if a and a.owner == "me" and f[3] == "ocancel" and a.why ~= "cancel" then Finding("verdict", "an auction that was not cancelled is booked as cancelled") end
         end
     end
