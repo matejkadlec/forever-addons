@@ -42,6 +42,7 @@ local H = require("harness")
 local AH = require("test_ah")
 local Sc = require("ah_scene")
 local F = require("fixtures")
+local Dropdown = require("dropdown")
 
 local FILES = { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/Diff.lua", "scan/Snapshot.lua", "scan/AHTraffic.lua",
     "scan/AHClicks.lua", "scan/Ledger.lua", "scan/Search.lua", "scan/SearchQueue.lua", "scan/Auctionator.lua", "trade/sources/", "trade/Week.lua",
@@ -738,6 +739,54 @@ H.test("sell tab: a check that moves the length moves the bar's until you choose
         "the row reads 2h, the bar keeps 8h")
     Click(w)
     H.eq(w.Calls("PostCommodity")[1].args[2], 2, "posted for 8 hours")
+end)
+
+H.test("sell tab: the bar's dropdown says the selected row's length, also after Blizzard wrote \"Length\" itself (FRV-1351)", function()
+    local FM, w = Load(BAGS())
+    FM.ahOpen = true
+    Costs(FM, 185)
+    Snapshot(FM, LEATHER, { { 250, 100 } }) -- 24h
+    FM.MoneyInput = { Enabled = function() end, Focused = function() return false end, Read = function() return 0 end,
+        Write = function() end, Boxes = function() return {} end }
+    local make = w.env.CreateFrame
+    w.env.CreateFrame = function(kind, ...)
+        local f = make(kind, ...)
+        return kind == "DropdownButton" and Dropdown.Client(f) or f
+    end
+    FM.SellCreateBar(w.env.CreateFrame("Frame"), { x = 14, y = -532, w = 932 })
+    local bar, visible = FM.sellState.bar, true
+    bar.IsVisible = function() return visible end
+    local length = bar.length
+    length:Shown()
+    FM.SellShowBar()
+    H.eq(length:GetText(), "Length", "no row selected")
+    local function Select()
+        FM.SellSelect(tostring(LEATHER))
+        FM.SellUpdateBar()
+        return length:GetText()
+    end
+    H.eq(Select(), "24 hours", "the row's length")
+    local made = length.made
+    for _ = 1, 3 do FM.SellUpdateBar() end
+    H.eq(length.made, made, "no menu is made while nothing changes")
+    -- the AH closes: nothing is selected, the hidden bar is not drawn; it shows again, and a row is selected at once
+    visible = false
+    w.env.FireEvent("AUCTION_HOUSE_CLOSED")
+    H.eq(FM.sellState.form, nil, "no row")
+    visible = true
+    length:Shown()
+    H.eq(length:GetText(), "Length", "Blizzard's own text")
+    H.eq(Select(), "24 hours", "the same length as before the close")
+    -- a length you chose stays
+    FM.sellState.form.duration, FM.sellState.form.lengthSet = 1, true
+    FM.SellUpdateBar()
+    H.eq(length:GetText(), "2 hours", "chosen")
+    length:Shown()
+    FM.SellUpdateBar()
+    H.eq(length:GetText(), "2 hours", "also after another tab")
+    made = length.made
+    FM.SellUpdateBar()
+    H.eq(length.made, made, "and no menu is made again")
 end)
 
 H.test("sell tab: a post the AH wants confirmed: Confirm, Blizzard's popup hidden, the same arguments", function()

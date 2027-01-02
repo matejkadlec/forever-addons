@@ -9,13 +9,14 @@
 --   * the same profile and seed give the same trace
 
 local H = require("harness")
+local AH = require("test_ah")
 local Random = require("ah_random")
 
 local STEPS = 150
 -- The seeds of each profile; more of them by hand: tests/ahrandom.sh
 local SEEDS = {
     measured = { 2, 9, 13 }, slow = { 2, 9 }, lossy = { 1, 15 }, drops = { 1, 2, 7 },
-    mute = { 4, 9, 30 }, errors = { 3, 4, 10 }, ghosts = { 1, 2 }, evening = { 2, 20, 25 }, afterscan = { 6, 12, 53 },
+    mute = { 4, 9, 30 }, errors = { 3, 4, 10 }, ghosts = { 1, 2 }, evening = { 2, 20, 25, 62 }, afterscan = { 6, 12, 53 },
 }
 -- (afterscan: seeds with ignored buyouts and ignored searches, about 1 in 20 has both since FRV-1265 and FRV-1267)
 
@@ -90,6 +91,29 @@ H.test("random runs at the AH, afterscan: an ignored click does not hide that th
     H.same(Count({ "PlaceBid" }, { 2, 2 }, { 2 }), { 1, 1 }, "the first ignored, the second bought one")
     H.same(Count({ "SendSearchQuery" }, { 2, 3 }, { 2, 3 }), { 2, 2 }, "an ignored search is no click on Buy")
     H.same(Count({}, { 2, 3 }, { 1, 2, 3 }), { 2, 2 }, "one asked for before arrives now: not theirs")
+end)
+
+H.test("random runs at the AH: a stack sold in part before its cancel is no cancel booked as sold, a unit more is (FRV-1348)", function()
+    local w = AH.New({ seed = 1 })
+    local FM = w.FM
+    local stack = w.MyAuction(9003, 353, 30).id
+    w.Open("auctions")
+    w.Run(8)
+    w.OtherBuys(stack, 29)
+    w.Owned()
+    w.Run(8)
+    w.Safe("CancelAuction", w.env.C_AuctionHouse.CancelAuction, stack)
+    w.Run(8)
+    H.eq(w.server.auctions[stack].why, "cancel", "the last unit is cancelled")
+    local units = 0
+    for _, line in ipairs(FM.R().events) do
+        local f = FM.Split(line, ",")
+        if f[3] == "osold" and f[7] == FM.Enc(stack) then units = units + FM.Dec(f[5]) end
+    end
+    H.eq(units, 29, "the ledger has the 29 that were sold")
+    H.eq(Random.CancelledAsSold(w), false, "and that is no finding")
+    FM.Log("events", table.concat({ FM.Stamp(FM.Now()), "Tester", "osold", "9003", FM.Enc(1), FM.Enc(353), FM.Enc(stack), "" }, ","))
+    H.eq(Random.CancelledAsSold(w), true, "the cancelled unit booked as sold too is one")
 end)
 
 H.test("random runs at the AH: every known finding still appears", function()
