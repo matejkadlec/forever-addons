@@ -74,9 +74,10 @@ local function Secret(v)
     return FM.IsSecret(v)
 end
 
+-- (a secret value may not be compared, not even with nil: whether it is one is asked first, here and below)
 local function Value(v)
-    if v == nil then return "" end
     if Secret(v) then return "secret" end
+    if v == nil then return "" end
     local kind = type(v)
     if kind == "number" then return v == math_floor(v) and string_format("%.0f", v) or tostring(v) end
     if kind == "boolean" then return v and "1" or "0" end
@@ -96,13 +97,15 @@ end
 -- What a table in a call or an event names: an item key, an item in the bags, a browse search's text, how many items a list
 -- has; nil for one that names nothing (a search's sorts)
 local function TableText(v)
-    if v.itemID ~= nil then return KeyText(v) end
+    if Secret(v.itemID) or v.itemID ~= nil then return KeyText(v) end
     if type(v.searchString) == "string" or Secret(v.searchString) then return Value(v.searchString) end
     if type(v.GetBagAndSlot) == "function" or type(v.bagID) == "number" then
         return C_Item and C_Item.GetItemID and C_Item.DoesItemExist and C_Item.DoesItemExist(v) and Value(C_Item.GetItemID(v)) or "?"
     end
     local first = v[1]
-    if type(first) == "table" and not Secret(first) and (first.itemID ~= nil or first.itemKey ~= nil) then return "#" .. #v end
+    if type(first) == "table" and not Secret(first) and (Secret(first.itemID) or first.itemID ~= nil or Secret(first.itemKey) or first.itemKey ~= nil) then
+        return "#" .. #v
+    end
     return nil
 end
 
@@ -248,13 +251,14 @@ function FM.RecordSave(note, list)
     list = list or "mine"
     local all = type(r.records) == "table" and r.records or {}
     r.records = all
-    all.n = (type(all.n) == "number" and all.n or 0) + 1 -- numbers only rise: a name stays one record's
+    local n = (type(all.n) == "number" and all.n or 0) + 1 -- numbers only rise: a name stays one record's
     if type(all[list]) ~= "table" then all[list] = {} end
     note = type(note) == "string" and Plain(note):match("^%s*(.-)%s*$") or ""
-    table_insert(all[list], { n = all.n, note = note ~= "" and note or nil, t = FM.Now(), up = math_floor((GetTime() - started) * 100 + 0.5) / 100,
+    table_insert(all[list], { n = n, note = note ~= "" and note or nil, t = FM.Now(), up = math_floor((GetTime() - started) * 100 + 0.5) / 100,
         v = FM.GetVersion(), who = UnitName and Value((UnitName("player"))) or nil, lines = RingText() })
+    all.n = n
     while #all[list] > LIMITS[list] do table_remove(all[list], 1) end
-    return all.n
+    return n
 end
 
 -- /ffm record [note] and the red dot

@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.288.0
+## 1.288.1
 
 - **A record for a bug report:** something went wrong on Buying, Selling or Cancelling? Click the small red dot in the tab's bottom right corner, or type `/ffm record` with a few words of your own. It saves your last minutes at the Auction House: what you clicked, what was asked, what the Auction House answered and what the tabs said. Then `/reload` and send the saved file with the number from the chat. When a click gets no answer at all, a record is saved by itself and the chat gives its number (at most 3 per session). It stays on your computer: nothing is sent
 

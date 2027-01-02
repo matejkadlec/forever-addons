@@ -245,6 +245,14 @@ H.test("record: what a field holds: a secret value, item keys, a browse search, 
     w.FM.RecordCall(nil, "F", w.env.ItemLocation:CreateFromBagAndSlot(0, 99), 5)
     local lines = w.Lines()
     InOrder(lines, { "e,AUCTION_HOUSE_SHOW_ERROR,secret", "c,A,7,1", "c,B,7/20:1182,0,1.5", "c,C,secret,,a;b c", "c,D,cloth", "c,E,#2", "c,F,?,5" })
+    -- whether a value is secret is asked before it is compared, also with nil: here nil itself counts as hidden
+    local Ask = w.FM.IsSecret
+    w.FM.IsSecret = function(v) return v == nil or IsSecret(v) end
+    w.FM.RecordCall(nil, "G", nil, 5)
+    w.FM.RecordCall(nil, "H", {})
+    w.FM.RecordCall(nil, "I", { {}, {} })
+    w.FM.IsSecret = Ask
+    InOrder(w.Lines(), { "c,G,secret,5", "c,H,secret/secret:secret", "c,I,secret/secret:secret" })
     -- a time that only counts is no new text, another text is
     for _, text in ipairs({ "Price checked 1 s ago.", "Price checked 2 s ago.", "At most 7 s.", "At most 6 s.", "Scan 3/12", "Scan 4/12", "Buy 1", "Buy 2" }) do
         w.FM.RecordSaid("sell", text)
