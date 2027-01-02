@@ -522,9 +522,10 @@ end
 -- with them; a depth flag "p" or "s" dropped when the item was neither posted nor searched within LIMITS.searchDays,
 -- is not on your price watches, not in the sniper's list, not in a list of your auctions and got no reason this
 -- session ("m", added by hand before 1.80, stays: the player's own); an entry with nothing left removed. It marks
--- nothing (only the limits the writes apply: safe every session), works a slice of items per frame and waits while a
+-- only that it went through once with the daily rollups' 30 days (FM.DailyFoldDone, FRV-882), works a slice of items per frame and waits while a
 -- scan is read or saved, the feed imports, Auctionator scans or a pass that reads the records runs
 local SWEEP_PER_FRAME = 200
+local SWEEP_FIRST = 20 -- while the daily rollups past their new length are folded for the first time (FM.DailyFoldDue)
 local SWEEP_DELAY = 20 -- seconds after login: the feed import and the first passes start then
 local SWEEP_WAIT = 2   -- seconds between looks while something else runs
 
@@ -635,7 +636,7 @@ function FM.SweepItems(onDone)
         local nowMinutes = math_floor((FM.Now() - FM.EPOCH) / 60)
         local cutoff = nowMinutes - FM.LIMITS.searchDays * 1440
         keep = keep or DepthKept(r, cutoff)
-        local stop = math_min(#keys, index + SWEEP_PER_FRAME - 1)
+        local stop = math_min(#keys, index + (FM.DailyFoldDue(r) and SWEEP_FIRST or SWEEP_PER_FRAME) - 1)
         for i = index, stop do
             if FM.SweepKey(r, keys[i], nowMinutes, cutoff, keep) then changed = changed + 1 end
         end
@@ -644,6 +645,7 @@ function FM.SweepItems(onDone)
             C_Timer.After(0, again)
             return
         end
+        FM.DailyFoldDone(r)
         -- the rows and caches read the data again (the Items tab, the tooltips, the last prices)
         if changed > 0 then FM.dataVersion = (FM.dataVersion or 0) + 1 end
         if onDone then onDone(changed) end

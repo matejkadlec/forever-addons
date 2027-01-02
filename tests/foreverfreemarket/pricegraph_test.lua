@@ -4,7 +4,7 @@
 --     them, else its minimum; a record with only yours, or none, says "not listed by others"; an Auctionator browse
 --     record with yours among them cannot tell
 --   * a daily rollup keeps others' cheapest apart (fields 11-13) only on a day where yours made a difference
---   * a daily rollup older than 60 days folds into its month: "M<month>,days,sumDay,low,scans,n,sumQty" (the days
+--   * a daily rollup older than 30 days folds into its month: "M<month>,days,sumDay,low,scans,n,sumQty" (the days
 --     with a price of others and the sum of their average prices); a month whose last day is more than a year old goes
 --   * a month line begun from 1.90 on (FRV-317) adds ",sold,soldVal,soldDays": the units that left the AH and their
 --     value, summed over every folded day, and the folded days whose departures were measured (gap > 0); a month line
@@ -95,7 +95,7 @@ H.test("rollups: others' cheapest apart only on a day with yours, older days fol
     local now = T(2026, 11, 20)
     local FM, _, _, item = Load(now)
     local dayA, dayB = T(2026, 11, 10, 10), T(2026, 11, 11, 10)
-    -- two days in August, older than 60 days: one rollup from before 1.26, one with others apart
+    -- two days in August, older than 30 days: one rollup from before 1.26, one with others apart
     local aug1, aug2 = math.floor((T(2026, 8, 3) - EPOCH) / 86400), math.floor((T(2026, 8, 4) - EPOCH) / 86400)
     item.r = table.concat({
         table.concat({ "D" .. B(aug1), "3", "3", B(90), B(300), B(30), "0", "0", "0", "0" }, ","),
@@ -273,7 +273,7 @@ H.test("price graph: rollup days use others' average, Monthly reads the monthly 
     item.r = table.concat({ "D" .. B(day), "4", "4", B(90), B(390), B(8), "0", "0", "0", "0", "3", B(105), B(330) }, ",")
     item.m = "M" .. B(7) .. ",2," .. B(200) .. "," .. B(95) .. ",6,6," .. B(12) -- August 2026: days at 100 on average
     local days = FM.PriceSeries(KEY, "day").periods
-    H.eq(#days, 1, "the daily rollup only: Daily goes back 60 days")
+    H.eq(#days, 1, "the daily rollup only: Daily goes back 30 days")
     Near(days[1].value, 110, "others' average")
     H.eq(days[1].low, 105, "others' lowest")
     H.eq(days[1].n, 3, "others' scans")

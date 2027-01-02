@@ -67,10 +67,10 @@ function FM.DatabaseTrendText(trend)
     return (trend > 0 and (GREEN .. "+") or (RED .. "-")) .. rounded .. "%|r"
 end
 
--- "3h", "2d" since it was seen; "-" when not in the last 60 days
+-- "3h", "2d" since it was seen, "~45d" by the month alone (FRV-882); "-" when not in the last 60 days
 local function SeenText(row)
     if type(row.seen) ~= "number" then return GREY .. "-|r" end
-    return FM.FormatAge(math.max(0, FM.Now() - row.seen))
+    return (row.seenAbout and "~" or "") .. FM.FormatAge(math.max(0, FM.Now() - row.seen))
 end
 
 local function QualityHex(key)
@@ -99,7 +99,7 @@ local TIPS = {
     c8 = "C/8h: units that leave the AH in about 8 hours, bought or taken down. Grey = from the 3 day window.",
     c24 = "C/24h: the same over about 24 hours. Grey = from the 3 day window.",
     have = "Bags: units in this character's bags and bank.",
-    seen = "Last seen: how long ago it was last listed on the AH. \"-\": not in the last 60 days.",
+    seen = "Last seen: how long ago it was last listed on the AH. \"~45d\": about, over 30 days ago only the month is known. \"-\": not in the last 60 days.",
 }
 
 -- The columns (FRV-486: no Lvl and no Vendor, both in the row tooltip; the Level filter stays). The window is 960 px
@@ -286,7 +286,9 @@ function FM.DatabaseTooltipLines(tip, row)
     end
     Line("On AH", FM.TableOnAH(row))
     Line("C/8h", Sold(row, 8) .. "   " .. LABEL .. "C/24h:|r  " .. Sold(row, 24))
-    if type(row.seen) == "number" then
+    if type(row.seen) == "number" and row.seenAbout then
+        Line("Last seen", "about " .. FM.FormatAge(math.max(0, FM.Now() - row.seen)) .. " ago" .. GREY .. "  (over 30 days ago only the month is known)|r")
+    elseif type(row.seen) == "number" then
         Line("Last seen", FM.FormatAge(math.max(0, FM.Now() - row.seen)) .. " ago" .. GREY .. "  (" .. FM.FormatDate(row.seen, true) .. date(" %H:%M", row.seen) .. ")|r")
     else
         Note("Not seen listed in the last 60 days.")

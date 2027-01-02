@@ -245,7 +245,7 @@ local function ReadSpec(w)
     if w.low.check:GetChecked() then
         spec.y = tonumber(w.low.box:GetText() or "")
         local range = FM.WATCH_RANGE.y
-        if not spec.y or spec.y < range[1] or spec.y > range[2] then return nil, "Cheapest of: enter 1 to 60 days." end
+        if not spec.y or spec.y < range[1] or spec.y > range[2] then return nil, "Cheapest of: enter 1 to " .. range[2] .. " days." end
     end
     if w.again.check:GetChecked() then spec.a = true end
     if not (spec.d or spec.u or spec.c or spec.b or spec.y or spec.a) then return nil, "Check at least one condition." end

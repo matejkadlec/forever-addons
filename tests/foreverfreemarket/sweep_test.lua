@@ -204,3 +204,98 @@ H.test("sweep: once a session after login, a slice of items at a time", function
     env.FlushTimers()
     for i = 1, 450 do H.eq(FM.R().items[tostring(i)].d, nil, "item " .. i .. " folded") end
 end)
+
+-- 60 days of lines, the newest 3 days ago: each with its own price, units and departures, every 7th day with yours apart
+local function SixtyDays(FM)
+    local today, lines = math.floor(NOW / 1440), {}
+    for ago = 62, 3, -1 do
+        local low = 1000 + ago * 7
+        local f = { "D" .. FM.Enc(today - ago), "4", "4", FM.Enc(low), FM.Enc(low * 4 + 40), FM.Enc(50 + ago), FM.Enc(ago % 5),
+            FM.Enc(ago % 5 * low), "0", ago % 3 == 0 and "0" or "1o" }
+        if ago % 7 == 0 then f[11], f[12], f[13] = "3", FM.Enc(low + 5), FM.Enc((low + 5) * 3 + 9) end
+        lines[#lines + 1] = table.concat(f, ",")
+    end
+    return lines
+end
+
+-- Rule (FRV-882): the daily rollups past LIMITS.rollupDays (30) go into their months once at the first sweep: the months hold
+-- the same days, scans, sums, lows, units and departures as those days did; the lines within stay byte for byte; the bucket is
+-- marked, and a second sweep changes nothing
+H.test("sweep: 60 days of daily rollups become 30 and their months, nothing lost", function()
+    local FM, env = Load()
+    local r = FM.R()
+    local lines, today = SixtyDays(FM), math.floor(NOW / 1440)
+    H.eq(FM.LIMITS.rollupDays, 30, "30 days")
+    r.items["2589"] = { r = table.concat(lines, ";") }
+    local want, kept = {}, {}
+    for _, text in ipairs(lines) do
+        local f = FM.Split(text, ",")
+        local day = FM.Dec(f[1]:sub(2))
+        if day >= today - 30 then
+            kept[#kept + 1] = text
+        else
+            local id = FM.MonthOfDay(day)
+            local m = want[id] or { days = 0, sum = 0, low = math.huge, scans = 0, n = 0, qty = 0, sold = 0, val = 0, measured = 0 }
+            want[id] = m
+            local n, low, sum = FM.RollupOthers(f)
+            m.days, m.sum, m.low, m.scans = m.days + 1, m.sum + sum / n, math.min(m.low, low), m.scans + n
+            m.n, m.qty = m.n + FM.Dec(f[2]), m.qty + FM.Dec(f[6])
+            m.sold, m.val = m.sold + FM.Dec(f[7]), m.val + FM.Dec(f[8])
+            if FM.Dec(f[10]) > 0 then m.measured = m.measured + 1 end
+        end
+    end
+    H.eq(#kept, 28, "the lines of 30 to 3 days ago")
+    H.eq(FM.DailyFoldDue(r), true, "not folded yet")
+    H.eq(Sweep(FM, env), 1, "the item changed")
+    local item = r.items["2589"]
+    H.eq(item.r, table.concat(kept, ";"), "the lines within 30 days, byte for byte")
+    local months = 0
+    for text in item.m:gmatch("[^;]+") do
+        months = months + 1
+        local f = FM.Split(text, ",")
+        local m = want[FM.Dec(f[1]:sub(2))]
+        -- a sum of averages is saved in whole copper, rounded as each day joins it
+        H.eq(math.abs(FM.Dec(f[3]) - m.sum) <= m.days, true, "the month's sum of its days' averages")
+        H.same({ FM.Dec(f[2]), FM.Dec(f[4]), FM.Dec(f[5]), FM.Dec(f[6]), FM.Dec(f[7]), FM.Dec(f[8]), FM.Dec(f[9]), FM.Dec(f[10]) },
+            { m.days, m.low, m.scans, m.n, m.qty, m.sold, m.val, m.measured }, "the month's days")
+        want[FM.Dec(f[1]:sub(2))] = nil
+    end
+    H.eq(next(want), nil, "every month of them")
+    H.eq(months > 0, true, "months")
+    H.eq(r.dailyVersion, 1, "marked")
+    local after = Copy(r.items)
+    H.eq(Sweep(FM, env), 0, "a second sweep changes nothing")
+    H.same(r.items, after, "nothing")
+end)
+
+-- Rule (FRV-882): until the mark is set the sweep takes 20 items a frame, then 200; a session that ends before its end leaves
+-- no mark; a watch's "Cheapest of the last N days" above 30 becomes 30 with the mark, once; a newer build's mark stays
+H.test("sweep: the first fold in small steps, the watches' days with its mark", function()
+    local FM, env = Load()
+    local r = FM.R()
+    local frames = {}
+    env.C_Timer.After = function(_, fn) frames[#frames + 1] = fn end
+    for i = 1, 50 do FM.Item(tostring(i)).r = table.concat(SixtyDays(FM), ";") end
+    r.watchlist = { a = { y = 45, m = { y = 5 } }, b = { y = 7 }, c = { d = 100 } }
+    local function Folded()
+        local n = 0
+        for _, item in pairs(r.items) do if item.m then n = n + 1 end end
+        return n
+    end
+    FM.SweepItems()
+    H.eq(Folded(), 20, "20 in the first frame")
+    table.remove(frames, 1)()
+    H.eq(Folded(), 40, "20 more")
+    H.eq(r.dailyVersion, nil, "no mark yet")
+    H.eq(r.watchlist.a.y, 45, "nor the watches")
+    table.remove(frames, 1)()
+    H.eq(Folded(), 50, "all")
+    H.eq(r.dailyVersion, 1, "marked at the end")
+    H.same(r.watchlist, { a = { y = 30, m = { y = 5 } }, b = { y = 7 }, c = { d = 100 } }, "45 days became 30, the rest stays")
+    r.dailyVersion = 2
+    r.watchlist.a.y = 45
+    FM.SweepItems()
+    H.eq(#frames, 0, "marked: all 50 in one frame")
+    H.eq(r.dailyVersion, 2, "a newer build's mark stays")
+    H.eq(r.watchlist.a.y, 45, "and what it wrote")
+end)

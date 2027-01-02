@@ -210,7 +210,7 @@ local function Footer(mode, breakEven, usual, watched)
     local per = mode == "week" and "week" or mode == "month" and "month" or "day"
     local parts = { "a dot per " .. per .. ": the average cheapest price of others" }
     parts[#parts + 1] = "hollow = not listed, price carried"
-    parts[#parts + 1] = mode == "month" and "a year back" or "60 days back (Monthly: a year)"
+    parts[#parts + 1] = mode == "month" and "a year back" or FM.LIMITS.rollupDays .. " days back (Monthly: a year)"
     local legend = { "bars = units that left the AH" }
     local kinds = {}
     for _, kind in ipairs(KIND_ORDER) do kinds[#kinds + 1] = Square(KIND[kind].rgb) .. " " .. KIND[kind].label:lower() end

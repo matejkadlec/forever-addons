@@ -570,7 +570,7 @@ class Market:
         return out
 
     def months(self, key):
-        """The item's monthly rollups (daily rollups older than 60 days): 'M<month>,days,sumDay,low,scans,n,sumQty'
+        """The item's monthly rollups (daily rollups older than 30 days, 60 until 1.289): 'M<month>,days,sumDay,low,scans,n,sumQty'
         and, on a month line written from 1.90 on (FRV-317), ',sold,soldVal,soldDays'. Without those fields, or with no
         measured day (soldDays 0), the month's demand is not known: 'sold' and 'soldVal' are None, never 0."""
         item = self.items.get(str(key)) or {}
@@ -948,7 +948,7 @@ def cmd_item(m, args):
                       money(d['minMin']), money(d['avgMin']), d['avgQty'], d['sold'], d['amb']))
         months = m.months(key)[-12:]
         if months:
-            print('Monthly (older than 60 days):')
+            print('Monthly (older than the daily ones):')
             for mo in months:
                 demand = ('sold %d for %s on %d measured days' % (mo['sold'], money(mo['soldVal']), mo['soldDays'])
                           if mo['sold'] is not None else 'sold not known')

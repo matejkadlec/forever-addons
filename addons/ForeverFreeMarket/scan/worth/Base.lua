@@ -136,7 +136,10 @@ function FM.FairPrice(key, t, strict)
     for _, e in ipairs(list) do
         if e[1] <= to and (not best or e[1] > best[1]) then best = e end
     end
-    return best and best[2] or nil
+    if best or t then return best and best[2] or nil end
+    -- last listed before the daily rollups: about what its month says (FRV-882)
+    local _, price = FM.MonthSeen(FM.R().items[key], math_floor(to / 1440), true)
+    return price
 end
 
 ---------------------------------------------------------------- what you hold
