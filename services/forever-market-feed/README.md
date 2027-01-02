@@ -405,17 +405,17 @@ of `fmf-deploy` run it (Europe/Prague, up to ten minutes of jitter):
 
 | Timer | When | Operation |
 | ----- | ---- | --------- |
-| `forever-market-feed-backup` | daily 03:40 | Dump, validate, upload; keep 7 daily, 4 weekly, 12 monthly |
+| `forever-market-feed-backup` | daily 03:40 | Dump, validate, upload; keep the 7 daily backups, delete older ones |
 | `forever-market-feed-backup-check` | daily 09:50 | Last backup under 26 hours old, present remotely, 5% of the data read back |
 | `forever-market-feed-restore-rehearsal` | monthly, the 3rd, 05:10 | Restore the latest snapshot into a throwaway PostgreSQL with no network; compare tables, rows and the newest snapshot time |
 
 Each operation records its outcome in `/srv/forever-market-feed/state/backups/` (a failure replaces the earlier
 success) and `forever-market-feed-deploy status` prints them.
 
-A backup keeps the snapshots the database held that day, so it holds older data than the database does: with 12 monthly
-backups up to about 13 months old, and the newest three pre-deployment dumps as old as those deployments plus 30 days.
-Shorter: `RETENTION` in the backup script (only `--keep-daily 7` is at most 37 days); the script is a root-owned copy on
-the host, so the owner installs a changed one.
+A backup is kept for 7 days (`RETENTION` in the backup script); each successful run deletes the older ones for good. It
+keeps the snapshots the database held that day, so it holds older data than the database does: at most 37 days old. The
+newest three pre-deployment dumps are as old as those deployments plus 30 days. The script is a root-owned copy on the
+host, so the owner installs a changed one.
 
 Setting up storage, once per storage account or password change: write `backup.env` with the no-echo pattern above
 (`init` creates the bucket), run `init`, `run`, `check` and `rehearse` once

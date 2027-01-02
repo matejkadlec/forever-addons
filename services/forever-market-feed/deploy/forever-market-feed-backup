@@ -35,7 +35,8 @@ readonly STAGING="$ROOT/backups/scheduled"
 readonly REHEARSAL_STAGING="$ROOT/backups/rehearsal"
 readonly EVIDENCE="$ROOT/state/backups"
 readonly MAXIMUM_BACKUP_AGE_SECONDS=$((26 * 3600))
-readonly RETENTION=(--keep-daily 7 --keep-weekly 4 --keep-monthly 12)
+# Only a week: a dump holds the last FEED_KEEP_DAYS (30) days, so the oldest data in a backup is at most 37 days old.
+readonly RETENTION=(--keep-daily 7)
 
 log() { printf '[backup] %s\n' "$*"; }
 die() {
