@@ -125,7 +125,7 @@ role. No service publishes a host port.
 | Service | What it is | Networks |
 | ------- | ---------- | -------- |
 | `db` | PostgreSQL 18. Database `feed`, the configured house: tables `feed_snapshot` (one row per snapshot: records string, counts) and `feed_state` (gzip JSON of the previous snapshot with its gear variants, pending stats, variants; the house as the AddOn gets it). Database `houses`, every other house and all packs: `house_snapshot`, `house_state`, `house_pack` ([The auction houses](#the-auction-houses)) | `backend` (no route out) |
-| `collector` | `python server.py collect`: owns the tables; every `FEED_INTERVAL` (1800 s, the first cycle at start) and house: `feed.fetch_snapshot` → `feed.process_snapshot` → one transaction (session advisory lock, the download happens outside it); a house that failed is asked again after 5 minutes, the others go on; snapshots older than `FEED_KEEP_DAYS` (90, the configured house) are deleted | `backend`, `egress` |
+| `collector` | `python server.py collect`: owns the tables; every `FEED_INTERVAL` (1800 s, the first cycle at start) and house: `feed.fetch_snapshot` → `feed.process_snapshot` → one transaction (session advisory lock, the download happens outside it); a house that failed is asked again after 5 minutes, the others go on; snapshots older than `FEED_KEEP_DAYS` (30, the configured house) are deleted with the next new one: Blizzard's API terms allow no data older than 30 days | `backend`, `egress` |
 | `api` | `python server.py serve`: port 8080, read-only database role `feed_api`, at most two `/v1/feed` builds at once (503 otherwise), `/healthz` cached for 30 s | `backend`, `frontend` (no route out) |
 | `cloudflared` | Tunnel connector, the only way in; runs once the token file exists | `frontend`, `egress` |
 
@@ -162,7 +162,7 @@ Decisions that are not obvious from the files:
 
 ### The auction houses
 
-`FEED_HOUSE` is the configured house: the one the PC pulls, with its tables, its 90 days, its backups. Besides it the
+`FEED_HOUSE` is the configured house: the one the PC pulls, with its tables, its 30 days, its backups. Besides it the
 collector takes every auction house the API lists (FRV-815):
 
 - **How they are found.** Every `FEED_INTERVAL` the collector reads each region's `/data/wow/ruleset/index` and each
@@ -204,7 +204,7 @@ rollback to a release from before leaves it unused, and dropping it (`drop datab
 | All 35 other houses, estimated from the US houses' hour | about 1.6 MB | about 40 MB |
 
 - Disk for all houses: about 350 to 400 MB at the 9 days kept (estimate), plus 10 MB of states and 20 MB of packs; it stops
-  growing then. The configured house's own 90 days come on top as before
+  growing then. The configured house's own 30 days come on top as before
 - One pass over all 60 houses took 3:47 minutes with 34 s of CPU and peaked at 278 MB; building the pack of a full week
   took 8 s and 98 MB. The collector's limits (768 MB, 1 CPU) stay
 - What it really takes on the host: `fmf docker exec --user postgres forever-market-feed-db psql --username feed --dbname
@@ -412,6 +412,11 @@ of `fmf-deploy` run it (Europe/Prague, up to ten minutes of jitter):
 Each operation records its outcome in `/srv/forever-market-feed/state/backups/` (a failure replaces the earlier
 success) and `forever-market-feed-deploy status` prints them.
 
+A backup keeps the snapshots the database held that day, so it holds older data than the database does: with 12 monthly
+backups up to about 13 months old, and the newest three pre-deployment dumps as old as those deployments plus 30 days.
+Shorter: `RETENTION` in the backup script (only `--keep-daily 7` is at most 37 days); the script is a root-owned copy on
+the host, so the owner installs a changed one.
+
 Setting up storage, once per storage account or password change: write `backup.env` with the no-echo pattern above
 (`init` creates the bucket), run `init`, `run`, `check` and `rehearse` once
 each (`sudo -u fmf-deploy /usr/local/libexec/forever-market-feed-backup <operation>`), and only then enable the
@@ -437,8 +442,9 @@ restored state.
 
 ### A dump for the analysis
 
-`addons/ForeverFreeMarket/tools/fm_analyze.py flips --feed-dump` reads every snapshot record the server keeps (up to
-`FEED_KEEP_DAYS`; the API hands out only the last 72 hours). The owner takes the dump on the PC, in the main checkout; it only reads, writes
+`addons/ForeverFreeMarket/tools/fm_analyze.py flips --feed-dump` reads every snapshot record the server keeps (the last
+30 days, `FEED_KEEP_DAYS`; the API hands out only the last 72 hours). Older days come from the saved data of the game
+and its older copies (`--older`). The owner takes the dump on the PC, in the main checkout; it only reads, writes
 one JSON object per snapshot and line (`house`, `t`, `gap`, `auctions`, `items`, `sold`, `recs`, oldest first; 706
 snapshots of 30 days are 84 MB packed) and prints the number of snapshots:
 

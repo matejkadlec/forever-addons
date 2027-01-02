@@ -16,7 +16,7 @@ The AddOn's folder is `ForeverFreeMarket` and its command is `/ffm` (also `/fore
 | [Questie](https://www.curseforge.com/wow/addons/questie) | The Farm tab (places to farm, from Questie's map of where mobs stand and its drop data) and, on Learn, the recipes sold by vendors you have not visited yet and where the patterns nobody sells drop |
 | [Forever Drop Tables](https://github.com/valcheffnet/DropTables) (its part "Forever Drop Tables Data") | The Farm tab: what mobs you have not killed often give, measured by other players, in place of an estimate. Learn: how likely a pattern that only drops is on which mob, and about how long one takes. Items: which mobs drop an item and how often (Settings > Marketplace > Farm switches all of it off) |
 | [TomTom](https://www.curseforge.com/wow/addons/tomtom) | Arrows to farm spots, dungeon entrances and vendors or trainers ("Track" in a row's menu) |
-| Forever Free Market [Market Data] (from the same author, not out yet) | The last week of prices for your Auction House, so you do not start with nothing ([Market Data](#market-data)) |
+| [Forever Free Market \[Market Data\]](https://www.curseforge.com/wow/addons/forever-free-market-market-data) (from the same author; the CurseForge app installs it with Forever Free Market) | The last week of prices for your Auction House, so you do not start with nothing ([Market Data](#market-data)) |
 | [Forever Craft Queue](https://www.curseforge.com/wow/addons/forever-craft-queue) | Ctrl+click a craft pick on Picks (or "Add plan to queue" in its menu) and its crafts go into the crafting queue, the materials its steps craft first. On Learn, Ctrl+click adds a Level up row's crafts, or a recipe with the number you type, also one you have not learned yet |
 
 ## Shared market data
@@ -83,7 +83,7 @@ Only prices of your own realm and faction are used: what the AddOn saw itself an
 
 ## Market Data
 
-**Forever Free Market [Market Data]** is a second AddOn, an optional one, with the prices of the last week for every Auction House of Forever. It is not out yet; this version reads it as soon as you have it.
+**[Forever Free Market \[Market Data\]](https://www.curseforge.com/wow/addons/forever-free-market-market-data)** is a second AddOn with the prices of the last week for every Auction House of Forever, updated several times a day. The CurseForge app installs it with Forever Free Market; if you install by hand, get it from its page. Forever Free Market also works without it, from your own scans alone.
 
 - **What you get:** on a new character every tab has prices at the first login: what items cost, their usual price, how much of them sells, Craft's week and the first picks. Flip fills after your first scan, no longer after 6 hours of scans and 3 days
 - **Where the data comes from:** Blizzard. The prices are what Blizzard publishes in its Battle.net API, collected by the author's server. Nothing of any player is in it, and it sends nothing anywhere

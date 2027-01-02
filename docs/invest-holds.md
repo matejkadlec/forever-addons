@@ -29,7 +29,7 @@ The question behind it: Picks and the Flip tab cover what sells within a day (Un
 | Full ladders (`last.fp`) | 47, from 2026-11-22 | Exact depth, too few for holds: the backtest estimates the ladder as `fm_analyze.py flips` does |
 | The maintainer's own logs (posts, sales, purchases, crafts, plans, `dipWaits`) | crafts: 292 lines from 2026-11-19, 53 materials | What he used and earned; small |
 | Auctionator's database | 2026-11-13 to 12-03 (its setting keeps 21 days) | A daily minimum only; adds no earlier day |
-| Feed server | Battle.net snapshots about hourly since 2026-11-17, kept 90 days | Not read here: a dump needs a step on the host (FRV-247). No day before 11-17; its 90 days are full in mid February 2027 |
+| Feed server | Battle.net snapshots about hourly since 2026-11-17, kept 30 days (FRV-1081; 90 until January 2027) | Not read here: a dump needs a step on the host (FRV-247). No day before 11-17; older days than its 30 only from the saved data and its copies |
 | Battle.net Game Data API | the auctions of now | No history |
 | The client's item tables (wago.tools, product `wowf`, build 1.60.1.71037) | required level, item level and class of 4,353 of the 5,994 items seen | Random suffix gear has no row and stays out (1,613 items) |
 | The who list | players online by level | Not verified in game (FRV-318) |
@@ -157,7 +157,7 @@ Designed so that it can be built once a rule passes the gate (FRV-322, FRV-323);
 ## Measuring again
 
 - **The gate** for every row kind: strict gold above zero in both halves of the days and in 95% of the bootstrap draws, on liquid rows the Flip's Dip refuses and whose price was not back within 24h, on 45+ days of hourly records of the whole market
-- **When:** 60 days of market history exist from 2027-01-18 (the daily rollups of the whole market), the feed server's 90 days from mid February 2027 (`flips --feed-dump` reads its dump since FRV-247, `holds` does not yet). FRV-321 is that measurement
+- **When:** 60 days of market history exist from 2027-01-18 (the daily rollups of the whole market), the hourly records of those days come from the saved data and its older copies; the feed server keeps only the last 30 days (FRV-1081; `flips --feed-dump` reads its dump since FRV-247, `holds` does not yet). FRV-321 is that measurement
 - **How long a hold:** an investment is meant for about a week (the maintainer's words, FRV-320). The dip backtest measured waits of 2, 3 and 5 days; FRV-321 and the `holds` command (FRV-314) add a wait of 7. The 60 days are the market history the measurement needs, not a hold
 - **How:** `fm_analyze.py holds` (FRV-314) prints the tables of [the backtest](#the-backtest) and one gate line per hold (PASSES, NOT YET when only the days are missing, or FAILS); `fm_analyze.py levels --items <ItemSparse.csv> <Item.csv>` (FRV-316) prints [the level spread](#the-players-level-spread) by day. Both read the saved data and every older copy given with `--older` ([ForeverFreeMarket's REFERENCE.md, Analysis outside the game](../addons/ForeverFreeMarket/REFERENCE.md#analysis-outside-the-game))
 - **Traps met here:** a screen at day medians overstates a hold by 15 to 30 points against the strict count; a hold's result depends on its size (one listing's units, not a day's); split every result by when the price came back, or a Dip is mistaken for a hold

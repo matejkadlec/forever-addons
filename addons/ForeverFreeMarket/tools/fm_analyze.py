@@ -2387,7 +2387,7 @@ class FeedDump(Market):
 
 
 class _DumpRecord:
-    """a record of the dump with the fields FlipSeries reads, as small as it gets: 90 days are 14 million of them"""
+    """a record of the dump with the fields FlipSeries reads, as small as it gets: 30 days are about 5 million of them"""
     __slots__ = SERIES_FIELDS
 
     def __init__(self, rec):
@@ -3317,8 +3317,8 @@ def cmd_flips(m, args):
                 money(r['cost'])] for r in now[:args.top]],
               ['item', 'strategy', 'buy', 'list at', 'when', 'Conf.', 'profit', 'worst', 'gold'])
     if not dump:
-        print('\nNot read: the feed server keeps up to 90 days of snapshot records, which no saved copy reaches '
-              '(--feed-dump).')
+        print('\nNot read: the feed server\'s snapshot records of the last 30 days, which fill the hours no saved '
+              'record covers (--feed-dump).')
 
 
 # --------------------------------------------------------------------------- room (Picks' cap against your sales)
@@ -8226,7 +8226,7 @@ def main(argv=None):
     p.add_argument('--feed', help="ForeverFreeMarket_DataFeed's Feed.lua: its list of random suffix items (default: the feed "
                                   'AddOn next to --addon)')
     p.add_argument('--feed-dump', dest='feed_dump', metavar='PATH',
-                   help="a dump of the feed server's snapshot records (FRV-247, up to 90 days; the command is in "
+                   help="a dump of the feed server's snapshot records (FRV-247, the last 30 days; the command is in "
                         'services/forever-market-feed/README.md): fills the hours no saved record covers')
     p = sub.add_parser('room')
     p.add_argument('items', nargs='*', help='items to show (default: every item you listed in the window)')

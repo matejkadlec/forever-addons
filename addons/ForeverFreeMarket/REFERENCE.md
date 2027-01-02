@@ -22,7 +22,7 @@ ForeverFreeMarket reads: Leatherworking, Cooking, First Aid, Tailoring, Blacksmi
 (1.150: its skill; its smelts come from the client's data), and Skinning for Farm): they load before it when they are installed, and one left out or disabled only empties its part,
 as before. Copy the `ForeverFreeMarket` folder into `Interface/AddOns` next to ForeverArtisan's folders (the root
 `README.md`, Installation). On CurseForge its file declares ForeverArtisan as a Required Dependency
-(`## X-Curse-Required-Dependencies: foreverartisan`, sent with every upload, [`docs/releasing.md`](../../docs/releasing.md)),
+(`foreverartisan` in `## X-Curse-Required-Dependencies`, sent with every upload, [`docs/releasing.md`](../../docs/releasing.md)),
 so the CurseForge app installs it with ForeverFreeMarket.
 
 **[Pawn](https://www.curseforge.com/wow/addons/pawn) is optional** (1.53, FRV-202): it scores the gear of the
@@ -35,8 +35,10 @@ CurseForge has none, ForeverFreeMarket imports nothing then, and its texts name 
 (`FM.FeedInstalled`, `FM.IfFeed`).
 
 **Forever Free Market [Market Data] is optional** (1.245, FRV-817): the load-on-demand AddOn `ForeverFreeMarket_MarketData`
-with a week of prices of every auction house (Market Data, below); without it ForeverFreeMarket works as before. It is no
-required project of the `.toc` before it has an approved file of the type Release (FRV-1172).
+with a week of prices of every auction house (Market Data, below); without it ForeverFreeMarket works as before. On
+CurseForge the file declares it as a Required Dependency all the same (FRV-1314, `## X-Curse-Required-Dependencies`, the
+project `forever-free-market-market-data`), so the CurseForge app installs it with ForeverFreeMarket; it is no
+`## Dependencies:`, so the game loads ForeverFreeMarket without it.
 
 **[Auctionator](https://www.curseforge.com/wow/addons/auctionator) is optional** too: with it, Forever Free Market
 writes its prices into Auctionator's price database after every deep scan, feed import and item search (below, In
@@ -9696,10 +9698,10 @@ at least 1c (FRV-242; the backtest takes the cut by the listing's time since 1.8
 random suffix items are left out by the mark `items[key].v` where the data was repaired (FRV-138) and by the feed's
 list (`--feed`, default the `ForeverFreeMarket_DataFeed` AddOn's `Feed.lua` next to the AddOn).
 
-`--feed-dump` (1.179.3, FRV-247) adds the feed server's snapshot records, up to 90 days of one every hour, from a dump
+`--feed-dump` (1.179.3, FRV-247) adds the feed server's snapshot records, the last 30 days of one every hour (FRV-1081), from a dump
 of its database (a step on the host: the command is in
 [the feed's README](../../services/forever-market-feed/README.md#a-dump-for-the-analysis)), so the Dip on the hourly
-records and the constants' sweeps run on all of those days:
+records and the constants' sweeps run on all of those days. Older days come from your own scans: the `--older` copies:
 - A record of the saved variables (the file's and the `--older` copies') always stays. A record of the dump joins them
   when its interval overlaps none of theirs of 8 hours or less, so no buyer counts twice: the days before an item's
   first saved record, and the nights without scans between them. The report names the days that came from the dump,
