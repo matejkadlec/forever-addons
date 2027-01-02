@@ -236,11 +236,11 @@ The schedule needs nothing from you. By hand, for a check or a file right now:
    - `alpha`, the default: the file is on the website, and the CurseForge app gives it to nobody: for a test
    - `release`: what the schedule uploads, for everyone
 
-The marketplace names the data as an AddOn it needs (from 1.286.3 on, FRV-1314), so the CurseForge app installs both. So the project must always have a public file of the type `release`: without one it would stand in the way of the marketplace's own installation. CurseForge approved each of the first seven within 4 to 12 minutes.
+The marketplace names the data as an AddOn it needs (from 1.286.4 on, FRV-1314), so the CurseForge app installs both. So the project must always have a public file of the type `release`: without one it would stand in the way of the marketplace's own installation. CurseForge approved each of the first seven within 4 to 12 minutes.
 
 ### 30 days
 
-Blizzard's terms allow no data older than 30 days. A file's oldest day is 7 days old when it is built, so it must be **replaced or archived about 3 weeks later**; the run's summary names the day. The schedule keeps that by itself: each file replaces the one before within hours. Only when no run has uploaded for about 3 weeks (the schedule stopped, or every run red) is it yours again: upload a new file, or archive the last one on the project's Files tab.
+Blizzard's terms allow no data older than 30 days. A file's oldest day is 7 days old when it is built, so it must be **replaced or archived about 3 weeks later**; the run's summary names the day. The schedule keeps that by itself: each file replaces the one before within hours. Only when no run has uploaded for about 3 weeks (the schedule stopped, or every run red) is it yours again: upload a new file. When no new file can be made, first release a version of ForeverFreeMarket without `forever-free-market-market-data` in `## X-Curse-Required-Dependencies`, then archive the old files on the project's Files tab: without a public file the required project would stand in the way of the marketplace's own installation.
 
 ### Stopping it, and a bad file
 
