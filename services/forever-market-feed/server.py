@@ -16,7 +16,8 @@ as on the PC. Settings come from the environment:
   FEED_PACKS_TOKEN                             serve, optional: a second token that reads the packs and nothing else
   FEED_REGION (eu), FEED_RULESET (1 = PvP), FEED_HOUSE (110), FEED_FACTION (Alliance),
   FEED_BUCKET (realm bucket "Realm-Faction" that imports it, e.g. "CAMWOW EU4 Realm 2 PvP-Alliance")
-  FEED_RECORD_HOURS (4), FEED_INTERVAL (1800 s), FEED_KEEP_DAYS (90, snapshots of that house kept), FEED_PORT (8080)
+  FEED_RECORD_HOURS (4), FEED_INTERVAL (1800 s), FEED_KEEP_DAYS (30, the most Blizzard's API terms allow:
+  snapshots of that house kept), FEED_PORT (8080)
   FEED_REGIONS (us,eu,kr,tw)                   whose other auction houses are collected too; "none" = only FEED_HOUSE
   FEED_SKIP_HOUSES                             houses left out, "<region>-<house>" with commas, e.g. "eu-116,kr-117"
   FEED_PACK_DAYS (7, at most 30)               full days in a Market Data pack; the other houses are kept 2 days longer
@@ -476,14 +477,18 @@ class Collector:
             self.due[key] = time.monotonic() + (interval if ok else min(300, interval))
 
 
-def collect(loop=True):
-    house = house_config()
+def collector_settings():
+    """What the collector reads from the environment"""
     pack_days = max(1, min(feed.PACK_MAX_DAYS, int(env("FEED_PACK_DAYS", str(feed.PACK_DAYS)))))
-    settings = {"record_hours": feed.record_hours_of(os.environ), "interval": int(env("FEED_INTERVAL", "1800")),
-                "keep_days": float(env("FEED_KEEP_DAYS", "90")), "regions": regions_config(),
-                "skip": skipped_config(), "pack_days": pack_days, "pack_hours": float(env("FEED_PACK_HOURS", "3")),
-                # a pack reads its full days, today's part and a few hours before; never over the terms' 30 days
-                "houses_keep_days": min(feed.PACK_MAX_DAYS, pack_days + 2)}
+    return {"record_hours": feed.record_hours_of(os.environ), "interval": int(env("FEED_INTERVAL", "1800")),
+            "keep_days": float(env("FEED_KEEP_DAYS", str(feed.PACK_MAX_DAYS))), "regions": regions_config(),
+            "skip": skipped_config(), "pack_days": pack_days, "pack_hours": float(env("FEED_PACK_HOURS", "3")),
+            # a pack reads its full days, today's part and a few hours before; never over the terms' 30 days
+            "houses_keep_days": min(feed.PACK_MAX_DAYS, pack_days + 2)}
+
+
+def collect(loop=True):
+    house, settings = house_config(), collector_settings()
     feed.STATE_DIR = env("FEED_STATE_DIR", "/tmp/forever-market-feed")  # the API token cache
     os.makedirs(feed.STATE_DIR, exist_ok=True)
     apis = {region: feed.Api(region, env("BLIZZARD_CLIENT_ID", ""), env("BLIZZARD_CLIENT_SECRET", ""))

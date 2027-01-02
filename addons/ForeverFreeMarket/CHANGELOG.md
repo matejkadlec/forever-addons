@@ -1,5 +1,9 @@
 # Changelog: Forever Free Market
 
+## 1.286.4
+
+- **Market Data is out:** [Forever Free Market \[Market Data\]](https://www.curseforge.com/wow/addons/forever-free-market-market-data) brings the last week of prices for every Auction House, several times a day, so a new player has prices and picks right after the first scan at the Auction House, without days of scans. That first scan tells which Auction House is yours. The CurseForge app now installs it together with Forever Free Market. Without it everything works as before, from your own scans alone
+
 ## 1.286.2
 
 - **Your picks in the mailbox:** Forever Enhanced Mailbox (1.8.2 or newer) can now ask what your picks still need, and takes exactly that out of your mail. Without that AddOn nothing changes

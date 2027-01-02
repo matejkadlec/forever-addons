@@ -81,7 +81,7 @@ services:
       FEED_BUCKET: CAMWOW EU4 Realm 2 PvP-Alliance
       FEED_RECORD_HOURS: "4"
       FEED_INTERVAL: "1800"
-      FEED_KEEP_DAYS: "90"
+      FEED_KEEP_DAYS: "30"                          # the most Blizzard's API terms allow
       # Every other auction house and the Market Data packs (README.md, The auction houses)
       FEED_REGIONS: us,eu,kr,tw                     # none = only FEED_HOUSE
       FEED_SKIP_HOUSES: ""                          # e.g. eu-116,kr-117

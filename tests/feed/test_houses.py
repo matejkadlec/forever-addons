@@ -109,7 +109,7 @@ class HouseTest(unittest.TestCase):
         own = {"region": "eu", "ruleset": 1, "house": 110, "name": NAMES[110], "faction": "Alliance",
                "bucket": "Realm-Alliance", "href": "/data/wow/ruleset/1/auctions/110"}
         return server.Collector(own, {"eu": self.eu, "us": self.us}, {
-            "record_hours": 4, "interval": 1800, "keep_days": 90, "regions": ["us", "eu"], "skip": set(),
+            "record_hours": 4, "interval": 1800, "keep_days": 30, "regions": ["us", "eu"], "skip": set(),
             "pack_days": 7, "pack_hours": 3, "houses_keep_days": 9, **settings})
 
 
@@ -142,13 +142,27 @@ class DiscoverTest(HouseTest):
             self.assertEqual(server.regions_config(), ["us", "eu", "kr", "tw"])
 
 
+class KeepDaysTest(unittest.TestCase):
+    """FRV-1081: Blizzard's API terms allow no data older than 30 days"""
+
+    def test_the_configured_house_is_kept_30_days_by_default(self):
+        with mock.patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(server.collector_settings()["keep_days"], 30)
+        with mock.patch.dict(os.environ, {"FEED_KEEP_DAYS": "14"}, clear=True):
+            self.assertEqual(server.collector_settings()["keep_days"], 14)
+
+    def test_the_server_says_the_same(self):
+        with open(os.path.join(ROOT, "services", "forever-market-feed", "compose.yml"), encoding="utf-8") as handle:
+            self.assertRegex(handle.read(), r'(?m)^ +FEED_KEEP_DAYS: "30"( |$)')
+
+
 class PassTest(HouseTest):
     def test_every_house_with_auctions_is_stored(self):
         done = self.collector().one_pass()
         self.assertEqual(done, dict.fromkeys([("eu", 110), ("us", 110), ("us", 113), ("eu", 113), ("eu", 116)], True))
         # the same ID in another region is another house; the one without auctions has nothing stored
         self.assertEqual({key: (e["kind"], e["keep_days"], e["snapshots"][0]["n"]) for key, e in MemoryStore.saved.items()},
-                         {("eu", 110): ("own", 90, 40), ("us", 110): ("houses", 9, 60), ("us", 113): ("houses", 9, 10),
+                         {("eu", 110): ("own", 30, 40), ("us", 110): ("houses", 9, 60), ("us", 113): ("houses", 9, 10),
                           ("eu", 113): ("houses", 9, 20)})
 
     def test_one_that_fails_does_not_stop_the_others(self):
