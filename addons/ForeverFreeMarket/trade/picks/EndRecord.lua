@@ -13,7 +13,7 @@ local _, FM = ...
 -- weigh more, half after HALF days by their first listing. Under LEAST units it is no record.
 -- Nothing is scanned or saved: it reads the record of your listings (trade/Listings.lua). tools/fm_analyze.py has the same rules
 -- (end_record; "confidence" measures what the record said before each batch against what the batch brought: 2 January 2027, 56
--- batches of 2 days and more: one listing said 52%, the record 87%, 99% sold)
+-- batches of 2 days and more: one listing said 53%, the record 88%, 99% sold)
 
 local Dec = FM.Dec
 local type = type
@@ -254,7 +254,7 @@ function FM.RecordSlow(rec)
 end
 
 -- One unit of a craft's row that costs `cost` as RecordListing has it, for a tooltip outside a plan (now = time()): its 8h
--- listing at the price rule's price, else the record's. nil without a record
+-- listing at the price rule's price, else the record's. nil without a record, or while no price of the item is known
 function FM.RecordPreview(row, cost, now)
     local key, nowMinutes = row.key, math_floor((now - FM.EPOCH) / 60)
     local rec = FM.EndRecord(key, nowMinutes)
@@ -263,7 +263,9 @@ function FM.RecordPreview(row, cost, now)
     local opts = { market = FM.ConfidenceMarket(key, now), cost = cost, floor = cost / (1 - AH_CUT), deposits = deposits }
     local lines, worth = FM.ConfidencePrices(key, 1, opts, LISTING_HOURS), FM.RecordSale(rec, row.usual)
     local line = lines and lines[LISTING_HOURS]
-    local price = line and line.price or FM.RecordPrice(worth or row.listAt or row.sell, cost)
+    local price, sale = line and line.price, worth or row.listAt or row.sell
+    if not (price or sale) then return nil end
+    price = price or FM.RecordPrice(sale, cost)
     local L = { hours = LISTING_HOURS, price = price, q = FM.Confidence(key, price, 1, LISTING_HOURS, opts), dep8 = deposits[LISTING_HOURS] or 0 }
     L.q = L.q or 0
     return FM.RecordListing(L, row, 1, 0, cost, rec, {})

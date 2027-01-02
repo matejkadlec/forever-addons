@@ -341,6 +341,11 @@ H.test("your record: a pick at any Confidence of one listing where the units sol
     H.same({ L.price, L.sale, L.one }, { 19000, 18000, 0.3 }, "the Craft row's listing")
     Near(L.q, (16 + 4 * 0.3) / 20, "its chance in the end")
     H.eq(FM.RecordPreview({ key = "404", usual = 20000 }, 10000, w.env.clock), nil, "nothing without a record")
+    -- the price rule has none: the record's, and nothing while no price of the item is known at all
+    FM.ConfidencePrices = function() return { [8] = { why = "pays" } } end
+    H.eq(FM.RecordPreview({ key = "401", usual = 20000 }, 10000, w.env.clock).price, 18000, "the record's price")
+    FM.ConfidencePrices = function() return nil end
+    H.eq(FM.RecordPreview({ key = "401" }, 10000, w.env.clock), nil, "nothing while nobody knows a price")
     -- the item without one is the same pick as in a plan without records
     FM.EndRecord = function() return nil end
     local plain = w.Plan()["404"]

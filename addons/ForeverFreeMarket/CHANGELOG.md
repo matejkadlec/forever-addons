@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.287.0
+## 1.287.1
 
 - **Picks, items you sold before:** whether an item is worth making is now judged by what became of your units in the end, over all their listings of the last 14 days, in place of the chance of one 8h listing. An item that sells after three or four listings is a pick again when it pays, and one that keeps coming back is not, however good one listing looks. Its tooltip says so: "88%: 16 of your last 16 sold, after 4 listings and 2 days on average", with the chance of one listing and what each is expected to bring under it, all deposits counted. Needs 4 units whose end is known; any other item is judged as before
 - **Picks, the order:** the days such an item takes to sell push it back only while your gold does not pay for both it and a quicker one
