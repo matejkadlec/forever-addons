@@ -2089,8 +2089,16 @@ H.test("flip picks: a clean Dip buys one batch where two are under the Profit mi
     FM.SetPickDepth(pick, 50, FM.Now())
     H.eq(NoteWith(pick, "The buy is "):find("one batch: with a second one it would be under your minimum profit. Under your price stay 50", 1, true) ~= nil,
         true, "and after a search")
+    -- FRV-1347: the 60 lie right under the 2g, more than one listing sells: read again with its own number, or with yours, the Dip is no
+    -- Underpriced flip of 60 that the number is too small for
+    local clean, _, _, _, Once = Of(8, 0)
+    for what, change in pairs({ ["a held plan"] = false, ["your number"] = function(pin) pin.pin = nil end }) do
+        local read = Once(change or nil)
+        H.same({ read and read.flipKind, read and read.amount, read and Raw(read) }, { "dip", 12, Raw(clean) }, what .. ": the Dip of 12 stays")
+    end
+    local few = Once(function(pin) pin.pin, pin.n = nil, 4 end)
+    H.same({ few and few.flipKind, few and few.amount }, { "dip", 4 }, "your 4: a Dip of 4")
     -- a held plan read again keeps the pick and why it is one batch, twice over; with more units than that batch it is no longer so
-    -- (units at 1g 60s above them: no listing among them that the cheap ones could go under at once)
     local between = { { 14400, 60 }, { 16000, 20 }, { 20000, 100 } }
     local two, _, _, _, Twice = Of(8, 0, between)
     H.eq(NoteWith(two, "The buy is "):find("The buy is 12, two batches", 1, true), 1, "two batches")

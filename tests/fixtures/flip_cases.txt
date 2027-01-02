@@ -922,3 +922,79 @@ case thin_no_underpriced_8_buyers
 ladder 5000x1 9000x5
 st commodity=0 u72=10000 u7d=none buyers=8 listed72=6 swing=0.3 fresh=1 med24=10000 dep8=none
 none a thin market: a Buy-out or a Dip only, of a market at 75% of its usual price or under
+
+# ---------------------------------------------------------------- an amount you set under a cheap lot (FRV-1347)
+# The market's own flip decides: a lot your number is too small for ends the rule only where the market's flip is that lot.
+# 60 at 1g 44s right under the wall at the usual 2g, one listing 6: more than one listing sells, so the market is a clean Dip of
+# two batches (48 left: 3.84 hours of buyers, the dear cell 81%). 0.81 x (6 x (0.98 x 18050 - 0.4 x 1330) + 6 x (0.96 x 0.98 x
+# 18050 - 0.4 x 1330) - 172800) + 0.19 x (12 x (0.85 x 0.95 x 14400 - 1330) - 172800) = 1g 40s 07c
+case lot_over_one_listing_is_a_dip
+ladder 14400x60 20000x100
+st commodity=1 u72=20000 u7d=none buyers=300 listed72=160 swing=0.3 fresh=1 med24=20000 dep8=1330
+expect kind=dip units=12 cost=172800 sell=19000 chance=0.81 hours=11 expected=14007 depth=48 batches=2
+
+case lot_over_one_listing_set_amount
+ladder 14400x60 20000x100
+st commodity=1 u72=20000 u7d=none buyers=300 listed72=160 swing=0.3 fresh=1 med24=20000 dep8=1330
+lim maxUnits=12 any=1
+expect kind=dip units=12 cost=172800 sell=19000 chance=0.81 hours=11 expected=14007 depth=48 batches=2
+
+# a number that takes the whole lot buys it and lists it under the wall, as before
+case lot_over_one_listing_set_amount_whole
+ladder 14400x60 20000x100
+st commodity=1 u72=20000 u7d=none buyers=300 listed72=160 swing=0.3 fresh=1 med24=20000 dep8=1330
+lim maxUnits=60 any=1
+expect kind=under units=60 cost=864000 sell=19999 wall=20000
+
+# no Dip of it (95% of usual): the lot's reason stays
+case lot_over_one_listing_no_dip
+ladder 15600x60 20000x100
+st commodity=0 u72=20000 u7d=none buyers=30 listed72=160 swing=0.3 fresh=1 med24=20000 dep8=1330
+lim maxUnits=12 any=1
+none the limits leave no buy that earns the margin under the listing that stays
+
+# an item, one listing 5: the 13 up to 60s are more than that, so the market is the Buy-out of the 5 at 40s, under the 60s
+case buyout_under_a_bigger_lot_set_amount
+ladder 4000x5 6000x8 10000x10
+st commodity=0 u72=10000 u7d=none buyers=30 listed72=23 swing=0.3 fresh=1 med24=10000 dep8=none
+lim maxUnits=5 any=1
+expect kind=buyout units=5 cost=20000 sell=5999
+
+# a real Underpriced flip of 4 and a real Buy-out of 8: a smaller number buys no part of them, as before
+case real_underpriced_set_amount_under
+ladder 7000x4 10000x20
+st commodity=0 u72=10000 u7d=none buyers=30 listed72=24 swing=0.3 fresh=1 med24=10000 dep8=none
+lim maxUnits=3 any=1
+none the limits leave no buy that earns the margin under the listing that stays
+
+case real_buyout_set_amount_under
+ladder 7000x8 10000x20
+st commodity=0 u72=10000 u7d=none buyers=30 listed72=28 swing=0.3 fresh=1 med24=10000 dep8=none
+lim maxUnits=5 any=1
+none the limits leave no buy-out of the units under the list price
+
+# the same two without a fair chance to sell now: the market is a Dip, and so it is with the number
+case unfair_underpriced_set_amount_under
+ladder 7000x4 10000x20
+st commodity=0 u72=10000 u7d=none buyers=30 listed72=24 swing=0.3 fresh=1 med24=10000 dep8=none conf=0.10
+lim maxUnits=3 any=1
+expect kind=dip units=3 cost=21000 sell=9500 depth=1
+
+case unfair_buyout_set_amount_under
+ladder 7000x8 10000x20
+st commodity=0 u72=10000 u7d=none buyers=30 listed72=28 swing=0.3 fresh=1 med24=10000 dep8=none conf=0.10
+lim maxUnits=5 any=1
+expect kind=dip units=5 cost=35000 sell=9500 depth=3
+
+# 8 buyers a day: 2 at 50s are over the 40% of a thin market's Buy-out, so the market is a Dip of 1; at 35s they are its Buy-out
+case thin_dip_set_amount
+ladder 5000x2
+st commodity=0 u72=10000 u7d=none buyers=8 listed72=2 swing=0.3 fresh=1 med24=10000 dep8=none
+lim maxUnits=1 any=1
+expect kind=dip units=1 cost=5000 sell=9500 depth=1
+
+case thin_buyout_set_amount_under
+ladder 3500x2
+st commodity=0 u72=10000 u7d=none buyers=8 listed72=2 swing=0.3 fresh=1 med24=10000 dep8=none
+lim maxUnits=1 any=1
+none the limits leave no buy-out of the units under the list price

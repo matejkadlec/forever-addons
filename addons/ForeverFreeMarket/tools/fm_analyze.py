@@ -1559,17 +1559,17 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
             r.update({'p8': w['p8'], 'p24': w['p24'], 'p48': w['p48']})
         return r
 
-    def list_at(r, k):
+    def list_at(r, k, yours):
         """List of FM.FlipRule: the list price and Confidence of a flip of the k + 1 cheapest levels, its Expected
-        (value); returns why it is none"""
+        (value); returns why it is none (yours: an amount you set is one at any chance, else as the market judges it)"""
         stay = ladder[k + 1:]
         r['sell'], r['chance'], none = r['clear'], st.get('conf'), None
         if st.get('list'):
             r['sell'], r['chance'], none = st['list'](r['units'], r['cost'] / r['units'], stay, r['clear'],
-                                                      anyl or c['LIST_OWN'])
+                                                      yours or c['LIST_OWN'])
         r['ahead'] = sum(q for u, q in stay if u < r['sell'])
         r['value'] = flip_outcome(r, com, dep_of(r['units'], r['sell']), r['units'], r['cost'], c)[0]
-        if anyl:
+        if yours:
             return None
         if none == 'fair' or r['chance'] < c['LEAST']:
             return 'no fair chance to sell: %d%% in 8h' % math.floor(r['chance'] * 100)
@@ -1621,12 +1621,16 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
         elif full and full['promised'] < c['MIN_PROFIT']:
             why, full, best = 'profit under 1s', None, None
         if best and best['promised'] >= c['MIN_PROFIT']:
-            unlisted = list_at(best, best.pop('k'))
+            unlisted = list_at(best, best.pop('k'), anyl)
             if not unlisted:
                 return finish(best), None
             full = None   # (a Buy-out or a Dip may still take them)
         if full:
-            return None, 'the limits leave no buy that earns the margin under the listing that stays', full
+            why = 'the limits leave no buy that earns the margin under the listing that stays'
+            # an amount you set is too small for them: where they are no flip of the market's either, a Buy-out or a Dip may
+            # still take them (FRV-1347)
+            if not anyl or full['units'] <= batch and not list_at(full, full['k'], False):
+                return None, why, full
     why = unlisted or why
     if 'buyout' not in strategies and 'dip' not in strategies:
         return None, why
@@ -1668,6 +1672,9 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
         # Buy-out (FRV-279): every unit under the list price bought, listed now; none in a shallow dip. A thin market's
         # (FRV-336) takes a level only while its unit is at most THIN_TOP x usual and the whole buy THIN_GOLD at most
         most = c['BUYOUT'] * batch
+        # (an amount you set lifts a thin market's two limits, but a Buy-out over them is not the market's own: its Dip is,
+        # FRV-1347)
+        few = anyl and not com and c['DIP_BUYERS'] <= buyers < c['MIN_BUYERS'][False]
         full = best = None
         units = cost = 0
         for k in range(n):
@@ -1702,12 +1709,16 @@ def flip_rule(ladder, st, lim=None, c=FLIP, strategies=('under', 'buyout', 'dip'
                     'promised': units * clear * cut - cost, 'rp': rp, 'thin': thin or None}
             if cand['promised'] < c['MIN_PROFIT']:
                 continue
-            no = list_at(cand, k)
+            # (one over two listings or without a fair chance, which only an amount you set reaches, is not the market's own)
+            own = units <= most and not (anyl and list_at(cand, k, False))
+            if few and (ladder[k][0] > c['THIN_TOP'] * U or c['THIN_GOLD'] is not None and cost > c['THIN_GOLD']):
+                own = False
+            no = list_at(cand, k, anyl)
             if no:
                 unlisted = unlisted or no
                 continue
-            if units <= most and (full is None or cand['value'] > full['value']):
-                full = cand   # (over two listings, which only an amount you set reaches, it is not the market's own)
+            if own and (full is None or cand['value'] > full['value']):
+                full = cand
             if fits(units, cost) and (best is None or cand['value'] > best['value']):
                 best = cand
         if best:

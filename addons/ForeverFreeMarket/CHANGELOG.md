@@ -1,5 +1,9 @@
 # Changelog: Forever Free Market
 
+## 1.286.5
+
+- **Picks, flips keep their place:** a Dip or Buy-out no longer drops out of Picks ("48 cheaper listings would stay under ...") when something of yours changes, such as a purchase, your mail or a craft. The same goes for a number you set on such a flip: it is bought as that flip, in place of being refused
+
 ## 1.286.4
 
 - **Market Data is out:** [Forever Free Market \[Market Data\]](https://www.curseforge.com/wow/addons/forever-free-market-market-data) brings the last week of prices for every Auction House, several times a day, so a new player has prices and picks right after the first scan at the Auction House, without days of scans. That first scan tells which Auction House is yours. The CurseForge app now installs it together with Forever Free Market. Without it everything works as before, from your own scans alone
