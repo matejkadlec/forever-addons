@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.288.0
+## 1.288.1
 
 - **Settings, a search box:** "Search settings" at the top right of the page finds a setting on every tab by its name, its group, the choices of its dropdown and its tooltip; "sniper sound" works in any order. A click on a result opens the tab at that setting and lights its row for a moment, and a click on the box brings the results back. Esc or the X empties it
 - **Settings, what is set in the marketplace:** the search also lists the choices of the marketplace's tabs, such as the budget row of Picks and the Filters windows. A click opens the marketplace on that tab, with its Filters window where the choice is there

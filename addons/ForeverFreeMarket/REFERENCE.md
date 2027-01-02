@@ -5202,7 +5202,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   builders of its rows (`SP.Index` in each of them), so a new row is found by itself; `settingssearch_test.lua` fails on a
   control without an entry. Under "In the marketplace" stand the choices of the tabs' rows (`FM.ROW_CHOICES`, which
   `FM.RowChoice` in `core/TabFilters.lua` notes beside the tooltips it also fills) and of the filters (`FM.FILTER_ROW`,
-  `FM.FILTER_ORDER`), but none that is a setting of the page too; a click is `FM.OpenTableAt(tab, filters)`.
+  `FM.FILTER_ORDER`), but none that is a setting of the page too; a click is `FM.OpenTableAt(tab, filters)`, which
+  opens the marketplace above the options (`FM.LayerLift`, its other windows with it) until they close (`FM.LayerDrop`).
   The tabs and their groups, with the saved keys (unchanged by FRV-255 and by FRV-587, which
   in 1.173 ordered the tabs General, Marketplace, Picks, Sniper, Watchlist, Tabs, Tooltips, About (Learn and Upgrades
   after Picks since 1.278), named the groups after where a thing happens and put the number inputs most players never change into an *Advanced* group at the end):

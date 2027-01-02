@@ -835,6 +835,8 @@ local function ModeDropdown(f)
 end
 
 -- Learn's list dropdown, the mode dropdown and Target skill (ui/table/Frame.lua CreateTable calls it once)
+local LIST = FM.RowChoice({ tabs = { "learn", "levelup" }, label = "List",
+    tip = "What Learn lists: Recipes, every recipe you can learn, or Level up, a route of recipes to a skill. Each keeps its own search text and sort." })
 function FM.LevelUpCreate(f)
     local dd = CreateFrame("DropdownButton", nil, f, "WowStyle1DropdownTemplate")
     dd:SetWidth(110)
@@ -856,7 +858,7 @@ function FM.LevelUpCreate(f)
         end)
         dd:SetSelectionText(function() return ListLabel(FM.TableLearnList()) end)
     end
-    Tip(dd, "List", "What Learn lists: Recipes, every recipe you can learn, or Level up, a route of recipes to a skill. Each keeps its own search text and sort.", true)
+    Tip(dd, LIST.label, LIST.tip, true)
     dd:Hide()
     f.learnList = dd
     f.levelMode = ModeDropdown(f)

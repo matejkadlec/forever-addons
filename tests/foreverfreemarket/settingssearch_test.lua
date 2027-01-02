@@ -286,6 +286,33 @@ H.test("settings search: a choice in the Filters window opens the window with th
     H.eq(FM.FiltersWanted(), true, "with its filters")
 end)
 
+H.test("settings search: a choice of Learn's recipes or of Items opens that list, whatever list was shown last", function()
+    local FM = Load()
+    FM.FiltersDialogSync = function() end
+    FM.GetSettings().tableLearnList = "levelup"
+    FM.OpenTableAt("learn", true)
+    H.eq(FM.TableUI.CurrentTab().id, "learn", "Recipes, not Level up")
+    H.eq(FM.FiltersWanted(), true, "with its filters")
+    FM.GetSettings().tableItemsList = "watch"
+    FM.OpenTable = function() end -- (its rows: ui/Database.lua's tests)
+    FM.TableShown = function() return false end
+    H.eq(FM.TableItemsList(), "watch", "the Watchlist shown last")
+    FM.OpenTableAt("database")
+    H.eq(FM.TableItemsList(), "all", "every item, not the Watchlist")
+end)
+
+H.test("settings search: the marketplace opens above the options, and is back in its layer when they close", function()
+    local FM, world, env = Load()
+    FM.FiltersDialogSync = function() end
+    FM.OpenTableAt("latest")
+    local window = env.ForeverMarketTable
+    H.eq(FM.LayerLifted(window), true, "lifted")
+    for _, fn in ipairs(FM.SettingsPage().hooks.OnHide) do fn(FM.SettingsPage()) end
+    H.eq(FM.LayerLifted(window), false, "no more")
+    H.eq(FM.TableShown(), true, "and still open")
+    H.eq(world.box:GetText(), "", "the box is empty")
+end)
+
 H.test("settings search: what is greyed on its tab is greyed in the results, and follows a change", function()
     local FM, world = Load()
     local SP = FM.SettingsParts

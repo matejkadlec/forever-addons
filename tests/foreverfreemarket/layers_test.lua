@@ -276,6 +276,20 @@ H.test("layers: a window opened from the settings is lifted above them until it 
     end
 end)
 
+H.test("layers: the Marketplace lifted above the settings takes its other windows with it, until it is dropped (FRV-1354)", function()
+    local FM, w = Setup("standard", "standard")
+    FM.LayerLift(w.market)
+    H.eq(w.market:GetFrameStrata(), "DIALOG", "lifted")
+    H.eq(w.history:GetFrameStrata(), "DIALOG", "the item history with it")
+    w.Click(w.history)
+    H.eq(Above(w.history, w.market), true, "still above it")
+    H.eq(w.sniper:GetFrameStrata(), "MEDIUM", "the Sniper where it was")
+    FM.LayerDrop(w.market)
+    H.eq(w.market:GetFrameStrata(), "MEDIUM", "dropped")
+    H.eq(w.history:GetFrameStrata(), "MEDIUM", "and the item history")
+    H.eq(Above(w.history, w.market), true, "above it again")
+end)
+
 -- Rule (AGENTS.md, Coding Rules): what a frame of the game tells of itself can be a secret value; it is checked
 -- before it is looked at, and such a frame is left out
 H.test("layers: a frame that answers with secret values is left out, without an error", function()

@@ -209,6 +209,7 @@ local function Forget()
     if SP.ResultsShown() then SP.ShowTab() end
     searched = nil
     SP.IndexForget()
+    if FM.TableDrop then FM.TableDrop() end -- (a result opened the marketplace above the options)
 end
 
 -- The box in the row of the description, under Defaults and Settings scope (Panel.lua calls it once)

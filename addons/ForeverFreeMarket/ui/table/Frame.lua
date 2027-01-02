@@ -815,12 +815,23 @@ function FM.OpenTable(tab)
     Render()
 end
 
--- A tab opened by its id, with its Filters window when filters is true (a result of the settings page's search, FRV-1354)
+-- A tab opened by its id from the settings page (a result of its search, FRV-1354), above the options, with its Filters window
+-- when filters is true. "learn" and "database" are their first lists, whatever list they showed last (FM.OpenTable keeps it)
 function FM.OpenTableAt(id, filters)
+    if id == "learn" and FM.SetTableLearnList then FM.SetTableLearnList("learn") end
+    if id == "database" and FM.SetTableItemsList then FM.SetTableItemsList("all") end
     FM.OpenTable(id)
-    if not filters or not FM.TableShown() or CurrentTab().id ~= id then return end -- (off or hidden: the chat says so)
-    view.filtersOpen = true
-    Render()
+    if not FM.TableShown() or CurrentTab().id ~= id then return end -- (off, hidden or a tab of the Auction House: the chat says so)
+    if filters then
+        view.filtersOpen = true
+        Render()
+    end
+    if FM.LayerLift then FM.LayerLift(view.frame) end
+end
+
+-- The options closed: the marketplace is back in its own layer
+function FM.TableDrop()
+    if view.frame and FM.LayerDrop then FM.LayerDrop(view.frame) end
 end
 
 -- "<Tab> is hidden: Settings > Tabs" (FRV-330), for whatever would open a hidden tab
