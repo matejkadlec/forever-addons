@@ -144,7 +144,7 @@ end
 
 -- The newest time the item was seen listed by others or anyone: its newest record with a price (best: the detail records'
 -- one, FM.RecordsSeen; AH searches), else the newest daily rollup with one (noon of that day), or the Market Data's later one; nil when nothing in
--- 60 days had a price
+-- 60 days had a price. Beyond the daily rollups the month tells it, about (FM.MonthSeen, FRV-882): true as the second value
 local function LastSeen(item, best, key)
     for record in string_gmatch(type(item.s) == "string" and item.s or "", "[^;]+") do
         local stamp, ladder = record:match("^s([^,]*),[^,]*,[^,]*,[^,]*,([^,]*)")
@@ -160,12 +160,18 @@ local function LastSeen(item, best, key)
             if not best or t > best then best = t end
         end
     end
+    if not best then
+        local day = FM.MonthSeen(item, math_floor((FM.Now() - FM.EPOCH) / 86400))
+        local about = day and FM.EPOCH + day * 86400 + 43200
+        local seen = PackSeen(key, about)
+        return seen, seen ~= nil and seen == about or nil
+    end
     return PackSeen(key, best)
 end
 
 local NONE = {} -- no records: the rollups alone
 
--- The numbers of one item as of now: { price, usual, usualDays, usualThen, trend, qty, own, sold12, soldWide, seen }: those the
+-- The numbers of one item as of now: { price, usual, usualDays, usualThen, trend, qty, own, sold12, soldWide, seen, seenAbout }: those the
 -- trade pass noted when it parsed the item's records while they hold (FM.NotedNumbers, FRV-869), else one parse; the same functions as the other tabs and the item tooltip. trend = the usual price against the one
 -- of 7 days before, in % (nil without both)
 function FM.DatabaseNumbers(key, now, view)
@@ -213,11 +219,11 @@ function FM.DatabaseNumbers(key, now, view)
     end
     local seen
     if noted then seen = noted.seen elseif FM.RecordsSeen then seen = FM.RecordsSeen(records) end
-    out.seen = LastSeen(item, seen, key)
+    out.seen, out.seenAbout = LastSeen(item, seen, key)
     return out
 end
 
-local NUMBERS = { "price", "usual", "usualDays", "usualThen", "trend", "qty", "own", "sold12", "soldWide", "seen" }
+local NUMBERS = { "price", "usual", "usualDays", "usualThen", "trend", "qty", "own", "sold12", "soldWide", "seen", "seenAbout" }
 
 -- The snapshot's market view, made again when the snapshot changes
 local viewOf, viewNow

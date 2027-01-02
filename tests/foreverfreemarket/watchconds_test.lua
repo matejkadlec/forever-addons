@@ -202,4 +202,6 @@ H.test("watch conditions: saved alone or with others, clamped to their ranges; a
     FM.WatchSave(LEATHER, { b = 30, d = 250 }, env.clock)
     H.same({ w.b, w.y, w.a, w.m.b, w.ag }, { 30, nil, nil, nil, nil }, "a new percent starts over; the ones switched off go")
     H.eq(FM.WatchSave(CLOTH, { b = 0, y = "x" }, env.clock), nil, "no condition on: not saved")
+    FM.WatchSave(CLOTH, { y = 45 }, env.clock)
+    H.eq(FM.WatchOf(CLOTH).y, 30, "30 days at most: the daily rollups there are (FRV-882)")
 end)

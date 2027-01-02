@@ -1,7 +1,8 @@
 -- ForeverFreeMarket trade/calc/ and trade/sources/: the price sources of Core without Auctionator (FRV-48).
 -- Rules:
 --   * Last price (an item not listed now): the cheapest price of its newest record that has one, others' when the
---     record knows them, else its minimum; the per-scan records first, then the daily rollups of the last 60 days;
+--     record knows them, else its minimum; the per-scan records first, then the daily rollups, then the
+--     average of the newest month with a price (FRV-882: the days past 30 are in their month);
 --     nothing in 60 days = no price. The table prices a craft's list price and a material from it (source "last")
 --   * Usual price: own scans and rollups only, whatever Auctionator holds. Yesterday and the day before count at the median
 --     of their scans, an older day at the average of all its scans, still in the records or folded into its rollup: so it
@@ -82,6 +83,64 @@ H.test("last price: a newest record without a price falls back to the one before
     r.items["113"] = { r = Rollup(61, 1400) }
     H.eq(FM.LastPrice("113"), nil, "nothing in 60 days: no price")
     H.eq(FM.LastPrice("114"), nil, "never seen: no price")
+end)
+
+-- FRV-882: day 277 is 2026-10-05: 31 to 60 days ago are 2026-08-06 to 09-04
+H.test("last price: an item last listed 31 to 60 days ago is priced at the average of its month", function()
+    local FM, _, r = Load()
+    for i, ago in ipairs({ 31, 45, 60 }) do
+        local key = tostring(130 + i)
+        r.items[key] = { r = Rollup(ago, 1400) }
+        FM.PruneRollups(r.items[key], NOW_MINUTES)
+        H.eq(r.items[key].r, nil, ago .. " days ago: folded")
+        H.eq(FM.LastPrice(key), 1400, ago .. " days ago: still 14s")
+    end
+    r.items["134"] = { r = Rollup(50, 1000) .. ";" .. Rollup(40, 1400) }
+    FM.PruneRollups(r.items["134"], NOW_MINUTES)
+    H.eq(FM.LastPrice("134"), 1200, "two days of August: their average")
+    r.items["135"] = { r = Rollup(50, 1000) .. ";" .. Rollup(31, 1500) }
+    FM.PruneRollups(r.items["135"], NOW_MINUTES)
+    H.eq(FM.LastPrice("135"), 1500, "the newest month")
+    r.items["136"] = { m = r.items["135"].m, r = Rollup(20, 1700) }
+    H.eq(FM.LastPrice("136"), 1700, "a daily rollup comes first")
+    r.items["137"] = { r = Rollup(75, 1400) }
+    FM.PruneRollups(r.items["137"], NOW_MINUTES)
+    H.eq(FM.LastPrice("137"), nil, "a month over before the 60 days: no price")
+    r.items["138"] = { r = Rollup(40, 1400, 1450) }
+    FM.PruneRollups(r.items["138"], NOW_MINUTES)
+    H.eq(FM.LastPrice("138"), 1450, "others' price, yours apart")
+end)
+
+H.test("fair price: the sniper window's usual price of an item last listed 40 days ago is its month's average", function()
+    local FM, env = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "trade/calc/", "scan/worth/" })
+    FM.InitializeSavedData()
+    env.clock = FM.EPOCH + NOW_MINUTES * 60
+    local r = FM.R()
+    r.items["150"] = { r = Rollup(40, 1400) }
+    FM.PruneRollups(r.items["150"], NOW_MINUTES)
+    H.eq(FM.FairPrice("150"), 1400, "now: about 14s")
+    H.eq(FM.FairPrice("150", env.clock - 39 * 86400), nil, "at a moment of then: not known")
+    H.eq(FM.FairPrice("150", env.clock - 39 * 86400, true), nil, "nor to judge a purchase")
+end)
+
+H.test("usual price: the same before and after the days past 30 are folded", function()
+    local FM, _, r = Load()
+    local lines = {}
+    for ago = 60, 3, -1 do lines[#lines + 1] = Rollup(ago, 1000 + ago * 13 % 170) end
+    r.items["140"] = { d = Record(600, 1100, 5) .. ";" .. Record(300, 1120, 3), r = table.concat(lines, ";") }
+    local now = FM.EPOCH + NOW_MINUTES * 60
+    local function Numbers()
+        local usual, a, b, days = FM.UsualPrice("140", now)
+        local flip = FM.FlipSignals("140", now)
+        return { usual or false, a or false, b or false, days or false, FM.UsualPrice("140", now - 7 * 86400) or false, flip.u7d or false,
+            flip.u72 or false, FM.LastPrice("140") or false }
+    end
+    local before = Numbers()
+    H.eq(type(before[1]), "number", "a usual price")
+    FM.PruneRollups(r.items["140"], NOW_MINUTES)
+    H.eq(type(r.items["140"].m), "string", "folded")
+    FM.dataVersion = (FM.dataVersion or 0) + 1
+    H.same(Numbers(), before, "the same numbers")
 end)
 
 H.test("last price: a material not listed now is priced from it, marked last and estimated", function()

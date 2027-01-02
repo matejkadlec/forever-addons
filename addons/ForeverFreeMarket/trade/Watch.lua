@@ -68,10 +68,10 @@ local LINK = "addon:ForeverFreeMarket:" -- the chat links of the line (LinkTypes
 
 FM.WATCH_MAX = MAX
 -- The defaults and ranges of the conditions that need no price (FRV-150): a dip 25 % under the usual price (the Flip
--- tab's: a dip's robust price is at most FLIP.DIP of usual), the cheapest of 7 days (the daily rollups reach 60)
+-- tab's: a dip's robust price is at most FLIP.DIP of usual), the cheapest of 7 days (the daily rollups reach LIMITS.rollupDays)
 FM.WATCH_DIP_PCT = FM.FLIP and FM.FLIP.DIP and math_floor((1 - FM.FLIP.DIP) * 100 + 0.5) or 25
 FM.WATCH_LOW_DAYS = 7
-FM.WATCH_RANGE = { b = { 1, 99 }, y = { 1, 60 } }
+FM.WATCH_RANGE = { b = { 1, 99 }, y = { 1, FM.LIMITS.rollupDays } } -- y: the daily rollups there are (60 until 1.290)
 FM.WATCH_DIRS = { "both", "up", "down" }
 FM.WATCH_DIR_TEXT = { both = "up or down", up = "up", down = "down" }
 FM.WATCH_LINK = LINK

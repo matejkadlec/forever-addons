@@ -65,7 +65,7 @@ local function PackFill(key, today, have, fn)
 end
 
 -- The end of an item's daily rollups (item.r, oldest day first) that holds every line of the local day `from` and later:
--- found from the end, so the up to 60 lines before the days asked for are not read (FRV-869)
+-- found from the end, so the up to 30 lines before the days asked for are not read (FRV-869)
 local function RollupsFrom(rolls, from)
     local size, back = #rolls, 512 -- (about the 7 days a usual price reads)
     while back < size do

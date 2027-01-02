@@ -410,9 +410,10 @@ local function RollupPrice(f)
 end
 
 -- The last price ForeverFreeMarket saw of an item (FRV-48, Auctionator's last price before): the cheapest price of its
--- newest record that has one, the per-scan records of 72 hours first, then the daily rollups of 60 days or a later day of
--- the Market Data (FRV-817); nil when nothing in 60 days had a price. Cached until the data changes (FM.RowsVersion)
-local LAST_DAYS = FM.LIMITS.rollupDays
+-- newest record that has one, the per-scan records of 72 hours first, then the daily rollups (30 days) or a later day of
+-- the Market Data (FRV-817), then the monthly ones (the month's average, FRV-882); nil when nothing in about 60 days had a
+-- price (a month with a day in them counts whole). Cached until the data changes (FM.RowsVersion)
+local LAST_DAYS = FM.LIMITS.lastSeenDays
 local lastCache, lastVersion = {}, nil
 -- The newest price of the records (FM.DetailRecords), nil when none has one
 local function NewestPrice(records, key)
@@ -448,6 +449,7 @@ function FM.LastPrice(key)
             local p = day and day >= today - LAST_DAYS and RollupPrice(f)
             if p and (not newest or day > newest) then newest, price = day, p end
         end
+        if not price then newest, price = FM.MonthSeen(item, today, true) end
         if FM.PackLast then
             local p, day = FM.PackLast(key)
             if p and (not newest or day > newest) then price = p end

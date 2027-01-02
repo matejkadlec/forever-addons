@@ -10,6 +10,7 @@ local math_floor = math.floor
 local math_min = math.min
 local math_abs = math.abs
 local ipairs = ipairs
+local pairs = pairs
 local tonumber = tonumber
 local string_byte = string.byte
 local string_find = string.find
@@ -315,6 +316,57 @@ local function PruneRollups(item, nowMinutes)
         end
         item.m = months ~= "" and months or nil
     end
+end
+
+-- The days of the last LIMITS.lastSeenDays that are folded into months, by month: { first day, last day }
+local spans, spansDay = {}, nil
+local function FoldedSpans(today)
+    if spansDay ~= today then
+        spans, spansDay = {}, today
+        for day = today - FM.LIMITS.lastSeenDays, today - FM.LIMITS.rollupDays - 1 do
+            local month = FM.MonthOfDay(day)
+            local span = spans[month]
+            if span then span[2] = day else spans[month] = { day, day } end
+        end
+    end
+    return spans
+end
+
+-- When an item without a daily rollup was last listed, by its monthly ones, and what it cost (FRV-882): the newest month with
+-- days in the last LIMITS.lastSeenDays. A month line does not say which of its days had the item, so both are estimates: the
+-- middle of those days, the average of the month's days. priced: only a month with a price of others (the price is nil for a
+-- month in which only you listed it). nil without such a month
+function FM.MonthSeen(item, today, priced)
+    local seenDay, price
+    for text in string.gmatch(item and item.m or "", "[^;]+") do
+        local f = FM.Split(text, ",")
+        local span = FoldedSpans(today)[Dec(string_sub(f[1], 2))]
+        local days, sumDay = Dec(f[2]) or 0, Dec(f[3]) or 0
+        local known = days > 0 and sumDay > 0
+        if span and (known or (not priced and (Dec(f[7]) or 0) > 0)) then
+            seenDay = math_floor((span[1] + span[2]) / 2)
+            price = known and math_floor(sumDay / days + 0.5) or nil
+        end
+    end
+    return seenDay, price
+end
+
+-- The daily rollups' shorter stay (60 days until 1.290, FRV-882), once per bucket (r.dailyVersion): the sweep after login
+-- folds the days past it like any other; until it has been through the whole bucket it takes fewer items a frame
+-- (FM.DailyFoldDue), since each then has a month of days to fold. At its end a price watch's "Cheapest of the last N days"
+-- goes down to the days there are. Bump the version when this logic changes after a build with it was synced
+local DAILY_VERSION = 1
+
+function FM.DailyFoldDue(r)
+    return not (type(r.dailyVersion) == "number" and r.dailyVersion >= DAILY_VERSION)
+end
+
+function FM.DailyFoldDone(r)
+    if not FM.DailyFoldDue(r) then return end
+    for _, w in pairs(type(r.watchlist) == "table" and r.watchlist or {}) do
+        if type(w) == "table" and type(w.y) == "number" and w.y > FM.LIMITS.rollupDays then w.y = FM.LIMITS.rollupDays end
+    end
+    r.dailyVersion = DAILY_VERSION
 end
 
 -- Move detail records older than LIMITS.detailHours into rollups (key: the item's, for others' prices). The list is walked by

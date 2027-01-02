@@ -149,6 +149,19 @@ H.test("database: one parse of an item's records gives the numbers each function
     H.eq(cloth.seen, now - 2 * 3600, "last seen: its newest record with a price")
     local vest = FM.DatabaseNumbers(CHEST, now, FM.FpView(FM.R().last))
     H.same({ vest.price, vest.qty, vest.usual, vest.trend }, { nil, 0, nil, nil }, "the vest: not listed, no usual price")
+    -- FRV-882: gone for 40 days, its days are in their months: about (day 330 is 2026-11-27: 60 to 31 days ago are 09-28 to
+    -- 10-27, of October the 1st to the 27th, their middle the 14th)
+    local saved = FM.R().items[CHEST]
+    FM.R().items[CHEST] = { r = Rollup(FM, now - 40 * DAY, 35000, 2) }
+    FM.PruneRollups(FM.R().items[CHEST], math.floor((now - FM.EPOCH) / 60))
+    local gone = FM.DatabaseNumbers(CHEST, now, FM.FpView(FM.R().last))
+    H.eq(gone.seen, FM.EPOCH + 286 * DAY + 43200, "the middle of October's days")
+    H.eq(gone.seenAbout, true, "about")
+    FM.R().items[CHEST] = { r = Rollup(FM, now - 95 * DAY, 35000, 2) }
+    FM.PruneRollups(FM.R().items[CHEST], math.floor((now - FM.EPOCH) / 60))
+    H.eq(FM.DatabaseNumbers(CHEST, now, FM.FpView(FM.R().last)).seen, nil, "not in the last 60 days")
+    FM.R().items[CHEST] = saved
+    H.eq(vest.seenAbout, nil, "a daily rollup tells the day")
     H.eq(vest.seen, FM.EPOCH + math.floor((now - 4 * DAY - FM.EPOCH) / DAY) * DAY + 43200, "seen four days ago (its rollup's day)")
     H.eq(Plain(FM.DatabaseTrendText(-2.6)), "-3%", "a fall in red with its minus")
     H.eq(Plain(FM.DatabaseTrendText(0.2)), "0%", "no move")
@@ -208,6 +221,7 @@ H.test("database: every item with data is a row, ignored ones too, found by name
     H.eq(Plain(cols[5].text(cloth)), "+20%", "7d Diff: its move over 7 days")
     H.eq(Plain(cols[6].text(cloth)), "260 (20)", "On AH with yours in brackets")
     H.eq(Plain(cols[10].text(cloth)), "2h", "last seen 2 hours ago")
+    H.eq(Plain(cols[10].text({ seen = cloth.seen - 45 * DAY, seenAbout = true })), "~45d", "by its month alone: about")
     -- the level and the vendor price in the tooltip only, "Vendor:" (FRV-486)
     local tip = {}
     FM.DatabaseTooltipLines({ AddLine = function(_, text) tip[#tip + 1] = Plain(text) end }, ring)

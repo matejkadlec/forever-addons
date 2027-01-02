@@ -6,7 +6,7 @@ local _, FM = ...
 -- purchases of the item (FM.ItemActivity) and its range of the last 3 days (FM.PriceRange3d).
 --
 -- Where the prices come from: the item's per-scan records (item.d, the last 72 hours), its daily rollups (item.r,
--- then 60 days), its monthly rollups (item.m, then a year; Monthly only) and your AH searches of it (item.s, with
+-- then 30 days), its monthly rollups (item.m, then a year; Monthly only) and your AH searches of it (item.s, with
 -- others' cheapest since 1.26; a burst of searches counts once, the newest). A day's price = the average of that
 -- day's cheapest prices; a week's or a month's = the average of its days.
 --
@@ -18,7 +18,7 @@ local _, FM = ...
 -- feed record before says (the same price, or still not listed); after an in-game scan it cannot tell (the import
 -- drops the feed's first record after one, scan/Feed.lua). A feed record knows no seller: at the price of one of
 -- your posts running then, it cannot tell either (FM.OthersMin). The daily rollups know only the scans that had
--- the item, so before the per-scan records a day without the item is carried as a whole, and before 60 days a
+-- the item, so before the per-scan records a day without the item is carried as a whole, and before 30 days a
 -- month is the average of the days that had it.
 --
 -- A day without a price of yours takes the Market Data's (FRV-817, scan/MarketData.lua): its average, its lowest and the units
