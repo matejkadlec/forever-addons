@@ -5192,7 +5192,19 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
   scrolls by one tab with the arrow at each end, greyed at the end reached, or the mouse wheel over the row; the tab
   shown is always whole, also one opened by `FM.OpenSettings(tabName)`, with a piece of the next beside it; where all fit
   there are no arrows. A tab taller than the page scrolls (each its own
-  `ScrollFrameTemplate`). The tabs and their groups, with the saved keys (unchanged by FRV-255 and by FRV-587, which
+  `ScrollFrameTemplate`). **Search settings** (1.288, FRV-1354; `ui/settings/Index.lua` and `Search.lua`), a
+  `SearchBoxTemplate` under Settings scope, the same on every tab: from two letters on its results take the place of the
+  tab's content and no tab is selected; an emptied box (Esc, the X) brings the tab back, and leaving the page empties it.
+  Every word has to be found, in any order and case; the labels come first, then groups and tabs, a dropdown's choices and
+  the tooltips (an entry goes by the worst of its words), with the sentence of the choice or tooltip that holds the word
+  in grey under it. A click opens the tab, scrolls to the row and lights it for 2 seconds; the text stays, and a click on the
+  box brings the results back. What is greyed on its tab is greyed in the results. The page's entries come from the
+  builders of its rows (`SP.Index` in each of them), so a new row is found by itself; `settingssearch_test.lua` fails on a
+  control without an entry. Under "In the marketplace" stand the choices of the tabs' rows (`FM.ROW_CHOICES`, which
+  `FM.RowChoice` in `core/TabFilters.lua` notes beside the tooltips it also fills) and of the filters (`FM.FILTER_ROW`,
+  `FM.FILTER_ORDER`), but none that is a setting of the page too; a click is `FM.OpenTableAt(tab, filters)`, which
+  opens the marketplace above the options (`FM.LayerLift`, its other windows with it) until they close (`FM.LayerDrop`).
+  The tabs and their groups, with the saved keys (unchanged by FRV-255 and by FRV-587, which
   in 1.173 ordered the tabs General, Marketplace, Picks, Sniper, Watchlist, Tabs, Tooltips, About (Learn and Upgrades
   after Picks since 1.278), named the groups after where a thing happens and put the number inputs most players never change into an *Advanced* group at the end):
   * **General**: *Marketplace and sniper* (*Parts* until 1.163) "Enable marketplace", "Enable sniper" (`marketEnabled`, `sniperEnabled`; see below), "Open marketplace" and "Open
@@ -5958,7 +5970,7 @@ characters' recipes, 10 the vendor resells, 11 the flips, 12 the rows of your se
   `debugprofilestop()`, wall time with `GetTime()`, twice per frame of work; without `debugprofilestop` nothing is timed.
   Nothing else reads the records (`timings`, below). Not yet verified in game
 
-## The record of the last minutes at the AH (1.288, FRV-1042: core/Record.lua, ui/ah/Record.lua, tools/fm_record.py)
+## The record of the last minutes at the AH (1.289, FRV-1042: core/Record.lua, ui/ah/Record.lua, tools/fm_record.py)
 
 * While the AH is open, the newest 800 lines are kept in memory: every request to the AH by anybody, every event of the AH
   and its throttle, every click on Buying, Selling and Cancelling, what the three tabs and the chat say, the purchase, post
@@ -9371,7 +9383,7 @@ Picks skip).
   oldest first, read by nothing in the AddOn: `t,kind,key,auctionID,taken,cached,keyinfo,named,updates,asked`; `kind` `p` a post (no
   auction ID), `x` a cancel, `o` a `PlaceBid` another window made (its `key` empty when the client does not know the auction; read
   right after the call, the others right before it); `taken` 1 when the client took the call, else 0; the rest as in `buyLog`
-* `records` (1.288, FRV-1042, optional, per realm and faction; `core/Record.lua`; read by `tools/fm_record.py`): `{ n = the last
+* `records` (1.289, FRV-1042, optional, per realm and faction; `core/Record.lua`; read by `tools/fm_record.py`): `{ n = the last
   number given, mine = { record, ... }, auto = { record, ... } }`, oldest first: the last 5 you saved and the last 3 saved by themselves. A
   record is `{ n = its number, note (left out without one; of its own "buy: noanswer"), t = epoch seconds of the save, up = the
   seconds since login then, v = the AddOn's version, who = the character, lines = one text, oldest line first }`, at most 800 lines and 60,000

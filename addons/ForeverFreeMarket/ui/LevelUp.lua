@@ -793,7 +793,7 @@ local function Tip(frame, title, text, hook)
     if hook then FM.TableTipHook(frame, show, "shift") else FM.TableTip(frame, show, "shift") end
 end
 
-local TARGET_TIP = "The skill the route ends at: 1 to 300, the profession's cap by default. Enter or click elsewhere to apply, Esc keeps the saved value."
+local TARGET_TIP = FM.RowChoice({ tabs = { "levelup" }, label = "Target skill", tip = "The skill the route ends at: 1 to 300, the profession's cap by default. Enter or click elsewhere to apply, Esc keeps the saved value." }).tip -- (FRV-1354)
 
 -- The mode dropdown left of the profession's (FRV-629): the four modes, each with its tooltip; as wide as the longest
 local function ModeDropdown(f)
@@ -835,6 +835,8 @@ local function ModeDropdown(f)
 end
 
 -- Learn's list dropdown, the mode dropdown and Target skill (ui/table/Frame.lua CreateTable calls it once)
+local LIST = FM.RowChoice({ tabs = { "learn", "levelup" }, label = "List",
+    tip = "What Learn lists: Recipes, every recipe you can learn, or Level up, a route of recipes to a skill. Each keeps its own search text and sort." })
 function FM.LevelUpCreate(f)
     local dd = CreateFrame("DropdownButton", nil, f, "WowStyle1DropdownTemplate")
     dd:SetWidth(110)
@@ -856,7 +858,7 @@ function FM.LevelUpCreate(f)
         end)
         dd:SetSelectionText(function() return ListLabel(FM.TableLearnList()) end)
     end
-    Tip(dd, "List", "What Learn lists: Recipes, every recipe you can learn, or Level up, a route of recipes to a skill. Each keeps its own search text and sort.", true)
+    Tip(dd, LIST.label, LIST.tip, true)
     dd:Hide()
     f.learnList = dd
     f.levelMode = ModeDropdown(f)

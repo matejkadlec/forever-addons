@@ -23,7 +23,7 @@ local PARENT_CATEGORY_NAME = "Jim's Forever AddOns"
 local PARENT_PANEL_NAME = "JimsForeverAddOnsSettingsPanel"
 local CHILD_CATEGORY_NAME = "Free Market"
 local CHILD_DESCRIPTION = "Auction House logger, marketplace and sniper"
-local tabs = {} -- per tab: { name, button, scroll, content, y }
+local tabs = {} -- per tab: { index, name, button, scroll, content, y }
 local current = 1 -- the tab shown: the one used last, for the session (FRV-255)
 
 ---------------------------------------------------------------- the row of tabs (FRV-1341)
@@ -190,7 +190,9 @@ end
 -- The tab shown: its scroll frame, its button selected (PanelTemplates_SetTab); its inputs filled once more a frame
 -- later (FRV-251: a box filled while hidden may show nothing)
 local function ShowTab(index)
+    if index == nil then index = current end -- the one shown before the search's results
     if not tabs[index] then index = 1 end
+    SP.ResultsHide()
     current = index
     for i, tab in ipairs(tabs) do tab.scroll:SetShown(i == index) end
     if PanelTemplates_SetTab then PanelTemplates_SetTab(SP.page, index) end
@@ -198,6 +200,7 @@ local function ShowTab(index)
     RefreshInputsLater()
 end
 FM.SettingsShowTab = ShowTab -- for the tests
+SP.ShowTab, SP.tabs = ShowTab, tabs -- (the search, Search.lua)
 
 -- The tab shown now, by name (the tests)
 function FM.SettingsTab()
@@ -305,7 +308,7 @@ function FM.RegisterSettingsPanel()
         scroll:SetScript("OnSizeChanged", function(_, width)
             if type(width) == "number" and width > 0 then content:SetWidth(width) end
         end)
-        tabs[i] = { name = name, button = button, scroll = scroll, content = content, y = FIRST_HEAD_Y }
+        tabs[i] = { index = i, name = name, button = button, scroll = scroll, content = content, y = FIRST_HEAD_Y }
     end
     if PanelTemplates_SetNumTabs then PanelTemplates_SetNumTabs(SP.page, #TAB_NAMES) end
     -- a thin line under the tabs, where the selected one joins the page
@@ -320,6 +323,7 @@ function FM.RegisterSettingsPanel()
         -- down to its last group's box: with the gap under it Picks had a scroll bar over nothing (FRV-1087)
         tab.content:SetHeight(math_floor(-tab.y - SP.GROUP_GAP + 0.5))
     end
+    SP.CreateSearch()
     ShowTab(current)
 
     SP.page:SetScript("OnShow", function()

@@ -1179,7 +1179,13 @@ function FM.RaritiesDropdown(parent, IsOn, Toggle, text)
     return dd
 end
 
-local LEVEL_TIP = "The level the items require, from the first box to the second (1 to 60), like the Auction House's own level filter. It starts at your level - 5 to your level + 1 and goes back to that after a /reload or a level-up. Enter or click elsewhere to apply."
+local function Choice(label, tip) return FM.RowChoice({ tabs = { "upgrades" }, label = label, tip = tip }).tip end -- (FRV-1354)
+local LEVEL_TIP = Choice("Level", "The level the items require, from the first box to the second (1 to 60), like the Auction House's own level filter. It starts at your level - 5 to your level + 1 and goes back to that after a /reload or a level-up. Enter or click elsewhere to apply.")
+local RARITIES_TIP = Choice("Rarities", function() return "Which item qualities are listed (default Uncommon to Legendary). " .. FM.FILTER_OWN end)
+local SLOTS_TIP = Choice("Slots", function()
+    return "Which slots are listed (default all" .. (PlayerIsHunter() and " but Thrown for a Hunter: " .. THROWN_HUNTER_TIP .. ")" or ").") .. " The Cost-Benefit of the rows that stay does not change. " .. FM.FILTER_OWN
+end)
+local SPEC_TIP = Choice("Spec", "Which spec scores the gear: the Pawn scales Pawn shows for this character. To list more, tick them in Pawn (/pawn).")
 
 -- The tab's widgets in the marketplace's filter row (ui/table/Frame.lua CreateTable calls it once)
 function FM.UpgradesCreateFilters(f)
@@ -1214,7 +1220,7 @@ function FM.UpgradesCreateFilters(f)
     w.rarity = FM.RaritiesDropdown(f, RarityOn, function(q)
         SetRarity(q, not RarityOn(q))
         Changed()
-    end, function() return "Which item qualities are listed (default Uncommon to Legendary). " .. FM.FILTER_OWN end)
+    end, RARITIES_TIP)
     -- Slots: several at once, every slot checked by default (Thrown not for a Hunter, FRV-358)
     w.slots = CreateFrame("DropdownButton", nil, f, "WowStyle1DropdownTemplate")
     w.slots:SetWidth(96)
@@ -1237,13 +1243,7 @@ function FM.UpgradesCreateFilters(f)
         end)
         w.slots:SetSelectionText(function() return FM.UpgradeSlotsText() end)
     end
-    Tip(w.slots, "Slots", function()
-        if PlayerIsHunter() then
-            return "Which slots are listed (default all but Thrown for a Hunter: " .. THROWN_HUNTER_TIP .. ") The "
-                .. "Cost-Benefit of the rows that stay does not change. " .. FM.FILTER_OWN
-        end
-        return "Which slots are listed (default all). The Cost-Benefit of the rows that stay does not change. " .. FM.FILTER_OWN
-    end)
+    Tip(w.slots, "Slots", SLOTS_TIP)
     -- Spec: one of the scales Pawn shows for this character, by the spec's name (FRV-244: "Marksmanship")
     w.spec = CreateFrame("DropdownButton", nil, f, "WowStyle1DropdownTemplate")
     w.spec:SetWidth(130)
@@ -1265,7 +1265,7 @@ function FM.UpgradesCreateFilters(f)
             return text and FM.UpgradeSpecName(text) or "Spec"
         end)
     end
-    Tip(w.spec, "Spec", "Which spec scores the gear: the Pawn scales Pawn shows for this character. To list more, tick them in Pawn (/pawn).")
+    Tip(w.spec, "Spec", SPEC_TIP)
     -- Upgrade (FRV-244): only real upgrades, checked by default
     w.only = FM.TextCheck(f, "Upgrade")
     w.only:SetScript("OnClick", function(self)

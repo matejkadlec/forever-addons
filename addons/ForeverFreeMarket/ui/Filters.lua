@@ -241,6 +241,7 @@ end
 local OPTION_BY_KEY = {}
 for _, opt in ipairs(OPTIONS) do OPTION_BY_KEY[opt.key] = opt end
 FM.FILTER_OPTIONS = OPTION_BY_KEY -- by key, for ui/RowFilters.lua
+FM.FILTER_ORDER = OPTIONS -- in their order, for the settings page's search (ui/settings/Index.lua)
 
 -- The filter row (FRV-326): a tab's main filters sit in the marketplace's filter row right of Rarities, in this order,
 -- and not in its dialog: Craft's Profitable and Skill up, Learn's Profitable, Flip's three exclusions (Flip has

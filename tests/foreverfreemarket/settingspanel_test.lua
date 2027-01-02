@@ -483,7 +483,7 @@ H.test("settings page: a new install shows 10% and 0g 0s 0c, 25%, 2%, 2% per sec
     H.eq(Shown(FM, MARKET), "10 0 0 0 25 2 2 8", "the defaults")
     local _, slider = InputOf(FM, "tableCircPct")
     H.same({ slider.value, slider.min, slider.max, slider.steps }, { 25, 1, 100, 99 }, "the slider: 1 to 100, a step per whole number")
-    for i, box in ipairs(made.boxes) do H.eq(box.cursor == 0 or box.text == "https://github.com/matejkadlec/forever-addons/issues", true, "box " .. i .. ": the cursor at its start") end
+    for i, box in ipairs(made.boxes) do H.eq(box.cursor == 0 or box.text == nil or box.text == "https://github.com/matejkadlec/forever-addons/issues", true, "box " .. i .. ": the cursor at its start") end
 end)
 
 H.test("settings page: values of the old dropdowns load into the inputs", function()
