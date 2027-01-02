@@ -198,6 +198,7 @@ local function ShowTab(index)
     if PanelTemplates_SetTab then PanelTemplates_SetTab(SP.page, index) end
     LayoutTabs()
     RefreshInputsLater()
+    SP.ShowSavedSize()
 end
 FM.SettingsShowTab = ShowTab -- for the tests
 SP.ShowTab, SP.tabs = ShowTab, tabs -- (the search, Search.lua)

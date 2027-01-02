@@ -114,6 +114,8 @@ local function Status()
     if takes then FM.Print("AH mail:", takes) end
     -- the last click on an item outside the marketplace and what became of it (ui/ItemClicks.lua, FRV-711)
     if FM.ItemClickStatus then FM.Print("Last item click:", FM.ItemClickStatus()) end
+    -- the AddOn's memory and the saved file's size by part (FRV-879, core/SavedSize.lua): last, the size comes when it is measured
+    if FM.PrintSavedBytes then FM.PrintSavedBytes() end
 end
 
 local function ItemSummary(rest)
@@ -216,6 +218,7 @@ local function Wipe(arg)
         FM.ResetSignatures()
         FM.dataVersion = FM.dataVersion + 1
         FM.Print("All data of " .. FM.RealmLabel(key) .. " deleted.")
+        if FM.ForgetSavedBytes then FM.ForgetSavedBytes() end -- its size too (FRV-879)
         if FM.CheckSaved then FM.CheckSaved() end -- how full the saved file is now (FRV-1174)
     else
         FM.PrintError(WIPE_TEXT .. " Type " .. CMD .. " wipe confirm to do it.")

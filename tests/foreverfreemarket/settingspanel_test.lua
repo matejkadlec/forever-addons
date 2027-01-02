@@ -937,6 +937,29 @@ H.test("settings page: the About tab's tour button starts and stops the tour, it
     H.eq(ours, true, "the page is known as a part of ours")
 end)
 
+-- FRV-879: the saved file is read only for a tab that is seen
+H.test("settings page: the saved data's size is measured once About is seen, on no other tab and not while the page is closed", function()
+    local FM = Load()
+    local asked, open, answer = 0, false, nil
+    FM.SavedSizeTexts = function() return "5 of the 10 values" end
+    FM.SavedRoomText = function() return "Room" end
+    FM.SavedBytesText = function(size) return "about " .. size end
+    FM.SavedBytes = function(onDone) asked, answer = asked + 1, onDone end
+    local page = FM.SettingsPage()
+    page.IsVisible = function() return open end
+    FM.SettingsShowTab(10)
+    FM.RefreshSettingsPanel()
+    H.eq(asked, 0, "About, the page closed")
+    FM.SettingsShowTab(1)
+    open = true
+    FM.RefreshSettingsPanel()
+    H.eq(asked, 0, "another tab")
+    FM.SettingsShowTab(10)
+    H.eq(asked, 1, "About opened")
+    answer("36 MB")
+    H.eq(FM.SettingsParts.sizeText:GetText(), "5 of the 10 values\nSize: about 36 MB.\nRoom.", "and its line")
+end)
+
 H.test("settings page: the About tab lists the version, the commands of /ffm help and where to report", function()
     local FM, made = Load(nil)
     H.eq(#FM.HELP_LINES, 29, "the commands of /ffm help")

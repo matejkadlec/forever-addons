@@ -1,5 +1,9 @@
 # Changelog: Forever Free Market
 
+## 1.289.0
+
+- **How large your saved data is:** `/ffm status` and Settings > About show the size of the saved file and what takes it (price records, price history, the latest snapshot, logs and more). `/ffm status` also shows the size of each realm and faction you are not logged in on, and how much memory the AddOn uses
+
 ## 1.288.1
 
 - **Settings, a search box:** "Search settings" at the top right of the page finds a setting on every tab by its name, its group, the choices of its dropdown and its tooltip; "sniper sound" works in any order. A click on a result opens the tab at that setting and lights its row for a moment, and a click on the box brings the results back. Esc or the X empties it

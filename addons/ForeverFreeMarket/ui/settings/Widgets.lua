@@ -133,6 +133,22 @@ local function ShowBindings()
     end
 end
 
+-- The Saved data card of About: how full the file is (core/SavedLimit.lua) and its size by part (FRV-879, core/SavedSize.lua),
+-- which is measured only once the tab is seen
+local function ShowSavedSize()
+    if not (SP.sizeText and FM.SavedSizeTexts) then return end
+    local function Show(size)
+        local text, most, help = FM.SavedSizeTexts()
+        local lines = { help and (FM.COLOR.ORANGE .. text .. "|r") or text }
+        for _, line in ipairs({ size and "Size: " .. FM.SavedBytesText(size) or "", most or "", help or "", FM.SavedRoomText() }) do
+            if line ~= "" then lines[#lines + 1] = line .. "." end
+        end
+        SP.sizeText:SetText(table.concat(lines, "\n"))
+    end
+    Show()
+    if FM.SavedBytes and FM.SettingsTab() == "About" and SP.page:IsVisible() then FM.SavedBytes(Show) end
+end
+
 local function Refresh()
     if not SP.page then return end
     if ahKey.Show then ahKey.Show() end
@@ -167,14 +183,7 @@ local function Refresh()
         k.text:SetText(key and ("key: " .. FM.COLOR.ORANGE .. key .. "|r") or "no key")
     end
     if SP.tourButton and FM.TourButtonLabel then SP.tourButton:SetText(FM.TourButtonLabel()) end
-    if SP.sizeText and FM.SavedSizeTexts then
-        local text, most, help = FM.SavedSizeTexts()
-        local lines = { help and (FM.COLOR.ORANGE .. text .. "|r") or text }
-        for _, line in ipairs({ most or "", help or "", FM.SavedRoomText() }) do
-            if line ~= "" then lines[#lines + 1] = line .. "." end
-        end
-        SP.sizeText:SetText(table.concat(lines, "\n"))
-    end
+    ShowSavedSize()
     if SP.packText and FM.PackStatus then SP.packText:SetText(SP.PACK_SOURCE .. "\n" .. FM.PackStatus():gsub("^%l", string.upper) .. ".") end
     if SP.infoText and FM.realm then
         local r = FM.realm
@@ -974,5 +983,6 @@ SP.ShowBindings, SP.Refresh, SP.RefreshInputsLater, SP.ShowTip = ShowBindings, R
 SP.HideTip, SP.HookTip, SP.CheckTip, SP.Group, SP.EndGroup = HideTip, HookTip, CheckTip, Group, EndGroup
 SP.Keep, SP.Check, SP.TabCheck, SP.BoxRow, SP.ScaleBox = Keep, Check, TabCheck, BoxRow, ScaleBox
 SP.SliderRow, SP.DropdownRow, SP.TabSizeRow, SP.NoPlanRow = SliderRow, DropdownRow, TabSizeRow, NoPlanRow
+SP.ShowSavedSize = ShowSavedSize
 SP.Button, SP.Text, SP.SoundPicker, SP.SniperSoundRows = Button, Text, SoundPicker, SniperSoundRows
 SP.MinProfitRows, SP.ThresholdRows, SP.VendorRows = MinProfitRows, ThresholdRows, VendorRows

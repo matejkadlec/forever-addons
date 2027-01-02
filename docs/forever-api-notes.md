@@ -1014,6 +1014,8 @@ Verified against wow-ui-source `forever` (1.60.1.71309) for FRV-410, not yet ver
   - The size in bytes is not the limit: ForeverFreeMarket's file of 40.6 MB with 98,505 constants (`luac5.1 -l`) loads
   - The failed load leaves the file as it is, the next save (logout or `/reload`) replaces it: at each save the client renames the `.lua` to `.lua.bak` and writes a new `.lua`. So in the session after the failed load the `.bak` is the save before the last one; one save later the `.bak` is the file that did not load and that save is gone
   - The limit is per file, so per AddOn folder, and apart for the account's and each character's file. Not verified in game: that a character's file loads in the same login in which the account's does not (ForeverFreeMarket's mark for a failed load relies on it, `core/SavedLimit.lua`)
+  - How the client writes the file (the maintainer's of 2027-01-02, client 1.60.1): CRLF line ends, one entry a line, no indentation, `["key"] = value,`, a list's entries as `value,`, numbers with up to 16 digits
+- An AddOn's memory (ForeverFreeMarket 1.289, FRV-879; verified against the source, **not yet verified in game**): `UpdateAddOnMemoryUsage()`, then `GetAddOnMemoryUsage(name)` in kilobytes (`PerformanceDocumentation.lua`, `SecretArguments = "AllowedWhenUntainted"`, no secret return and no `HasRestrictions`). `Blizzard_AddOnList/AddonList.lua` calls the update an expensive call and makes it at most every 15 s; it shows MB as the value / 1024
 
 ## Keyboard and mouse state
 
