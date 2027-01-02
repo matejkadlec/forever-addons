@@ -2132,6 +2132,45 @@ H.test("flip picks: a clean Dip buys one batch where two are under the Profit mi
         "its amount line")
 end)
 
+-- FRV-1347, review round 1: an Underpriced pick of 4 in a held plan, then 12 at its price (more than one listing sells: a Dip). The plan's
+-- own number is none of yours, so Exclude dip flips, on by default, ends the pick; a number of yours keeps the Dip
+H.test("flip picks: a held plan's Underpriced flip becomes no Dip while dip flips are excluded (FRV-1347)", function()
+    local function Again(noDip, yours)
+        local FM, env = Setup({ ["810"] = 27 }, { tableProfitPct = 5 }, 1000000)
+        FM.ItemStacks = function() return false end
+        FM.FilterSet("picks").noDip = noDip
+        FM.Deposit = function(_, n) return 400 * (n or 1) end
+        local st = { commodity = false, u72 = 10000, buyers = 30, listed72 = 30, swing = 0.3, fresh = true, conf = 0.8, med24 = 10000, dep8 = 400 }
+        local function Read(cheap)
+            local ladder = { { 7000, cheap }, { 10000, 20 } }
+            local row = FM.FlipRule(ladder, st)
+            row.key, row.st, row.usual, row.qty, row.own, row.sold12 = "810", st, row.U, cheap + 20, 0, 5
+            return row, View({ ["810"] = { ladder = ladder, qty = cheap + 20, own = 0 } })
+        end
+        local row, view = Read(4)
+        local out = { flips = { row } }
+        local pick = Compute(FM, env, out, view)["810"]
+        H.same({ pick and pick.flipKind, pick and pick.amount }, { "under", 4 }, "the plan's pick, not "
+            .. tostring(out.pickWhy and out.pickWhy["810"]))
+        local pin, again, ready = FM.PlanPin(pick, 1, env.clock), nil, false
+        if yours then pin.pin = nil end
+        row, view = Read(12)
+        again = { flips = { row } }
+        FM.ComputePicks(again, { view = view, sources = { profs = {} }, now = env.clock, nowMinutes = NOW_MINUTES, set = { pin },
+            dynamic = false, slots = out.pickSlots, minSlots = out.pickMinSlots, formula = out.pickFormula, light = { only = {}, stock = {},
+                after = {}, share = out.pickShare, places = out.pickPlaces, changed = {}, beats = 1 } }, function() ready = true end)
+        env.FlushTimers()
+        H.eq(ready, true, "read again")
+        local read = again.picks[1]
+        return read and read.flipKind, read and read.amount, tostring((again.pickSetDropped or {})["810"])
+    end
+    local kind, n, why = Again(true)
+    H.same({ kind, n }, {}, "excluded: no Dip")
+    H.eq(why:find("dip flips are off (Exclude dip flips)", 1, true) ~= nil, true, "its reason: " .. why)
+    H.same({ Again(true, true) }, { "dip", 4, "nil" }, "your number keeps it")
+    H.same({ Again(false) }, { "dip", 4, "nil" }, "not excluded: a Dip of 4")
+end)
+
 -- Review round 1 of FRV-852's pull request: units of a Dip you hold buy nothing, so every unit of others under the target is
 -- before them. 93 at 70s, usual 1g, 300 buyers a day, no slide: the Dip buys 12 and waits behind 81 (6.5 hours of buyers:
 -- 89%, 9 hours). Once they are bought the 81 are still there; less the 12 the rule would buy again they were 69 (5.5 hours:

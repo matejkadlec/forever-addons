@@ -1,6 +1,6 @@
 # Changelog: Forever Free Market
 
-## 1.286.5
+## 1.286.6
 
 - **Picks, flips keep their place:** a Dip or Buy-out no longer drops out of Picks ("48 cheaper listings would stay under ...") when something of yours changes, such as a purchase, your mail or a craft. The same goes for a number you set on such a flip: it is bought as that flip, in place of being refused
 

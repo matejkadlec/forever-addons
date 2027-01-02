@@ -4450,7 +4450,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     And where a pick of two batches is under your Profit minimum and one passes it, the pick buys one (at 72% of a usual
     price of 2g one batch earns 10.1% per item, two 8.1%); until then such a Dip was no pick at all. An amount you set is
     bought whatever the second batch earns.
-    **An amount under a cheap lot** (1.286.5, FRV-1347): a number too small for the cheap lot under a wall, or for a Buy-out,
+    **An amount under a cheap lot** (1.286.6, FRV-1347): a number too small for the cheap lot under a wall, or for a Buy-out,
     ends the flip only where the market's own flip is that lot ("2 cheaper listings would stay under ..."). Where the market
     refuses the lot itself (more units than one listing sells, a Buy-out of more than two, no fair chance to sell, a thin
     market's limits), the number goes to the next strategy, as the market does: 60 at 1g 44s under 100 at 2g are a Dip of 12,
