@@ -188,8 +188,10 @@ local function OnLevelUp()
 end
 
 local NO_PROFESSION = "No profession"
-local PROF_TIP = "Only crafts and recipes of this profession, of the character left of Refresh; vendor flips and AH flips on Picks stay. The two Any profession entries set both dropdowns: this character shows every profession of one character (the one chosen there, else the one you play), all characters every profession of all of them."
-local PROF_TIP_LEVEL = "The profession the route is for, one of the character left of Refresh. Level up keeps its own choice: the other tabs do not change with it."
+local PROF_TIP = FM.RowChoice({ tabs = { "picks", "latest", "learn" }, label = "Profession", tip = "Only crafts and recipes of this profession, of the character left of Refresh; vendor flips and AH flips on Picks stay. The two Any profession entries set both dropdowns: this character shows every profession of one character (the one chosen there, else the one you play), all characters every profession of all of them." }).tip -- (FRV-1354: noted for the settings page's search)
+local PROF_TIP_LEVEL = FM.RowChoice({ tabs = { "levelup" }, label = "Profession", tip = "The profession the route is for, one of the character left of Refresh. Level up keeps its own choice: the other tabs do not change with it." }).tip
+local CHAR_TIP = FM.RowChoice({ tabs = { "picks", "latest", "learn", "levelup" }, label = "Character",
+    tip = "Whose recipes count: one character's with its professions, skill, level and reputations, or All characters, where a craft counts when any of them passes the filters. Default: the character you play. Without a profession chosen, the dropdown left of it follows: Any profession (this character) or (all characters)." }).tip
 
 -- The profession dropdown of Picks, Craft, Learn and Level up (FRV-622): the two "any" entries (FM.PROF_ANY, FRV-1292:
 -- they set the character dropdown too), then every profession any of your characters has, once (FM.ProfessionChoices);
@@ -293,7 +295,7 @@ local function CharDropdown(f)
             FM.ForgetMenu(root)
         end)
     end
-    DropdownTip(dd, "Character", "Whose recipes count: one character's with its professions, skill, level and reputations, or All characters, where a craft counts when any of them passes the filters. Default: the character you play. Without a profession chosen, the dropdown left of it follows: Any profession (this character) or (all characters).")
+    DropdownTip(dd, "Character", CHAR_TIP)
     dd:Hide()
     return dd
 end
@@ -311,6 +313,17 @@ FM.PICKS_FORMULA_UI = {
     },
     tip = "How the plan weighs your gold against your time. Select 'Maximize PPG' if you have spare time for crafting, 'Maximize PPH' if you want to save time at the cost of profit efficiency, or 'Optimized profit' to balance between PPG and PPH.",
 }
+
+FM.RowChoice({ tabs = { "picks" }, label = "Picks formula", tip = function()
+    local UI = FM.PICKS_FORMULA_UI
+    local lines = { UI.tip }
+    for _, value in ipairs(UI.order) do lines[#lines + 1] = UI.name[value] .. ": " .. UI.line[value] end
+    return table.concat(lines, "\n")
+end, choices = function()
+    local names = {}
+    for _, value in ipairs(FM.PICKS_FORMULA_UI.order) do names[#names + 1] = FM.PICKS_FORMULA_UI.name[value] end
+    return names
+end })
 
 -- The name the dropdown shows: the formula read (an unknown saved value reads as Optimized profit)
 function FM.PICKS_FORMULA_UI.Label()

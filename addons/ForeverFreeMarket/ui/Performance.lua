@@ -169,7 +169,7 @@ end
 -- The character dropdown (FRV-231): "*" = all your characters together, else a character's key
 local ALL = "*"
 local WHO_W = 190
-local WHO_TIP = "Whose result the tab shows. All characters: all your characters of this realm and faction together, where an item one of them buys and another one sells counts as that sale against that purchase, and a mail between them is no loss. One character: its own result alone, from its own posts, purchases and mails; what it holds is read right now for the character you are logged in with, and is the last saved reading for another one."
+local WHO_TIP = FM.RowChoice({ tabs = { "perf" }, label = "Character", tip = "Whose result the tab shows. All characters: all your characters of this realm and faction together, where an item one of them buys and another one sells counts as that sale against that purchase, and a mail between them is no loss. One character: its own result alone, from its own posts, purchases and mails; what it holds is read right now for the character you are logged in with, and is the last saved reading for another one." }).tip -- (FRV-1354)
 
 local function SetWho(who)
     if FM.PerfWho() == who then return end
@@ -181,6 +181,7 @@ end
 local OWN_LABEL = "Ignore non-profit purchases"
 local OWN_TIP = "Ignore items that were purchased for a reason other than making a profit. Includes, but is not limited to: consumables, gear, ammo, poisons, mounts, pets, toys."
 local OWN_RULE_TIP = "A purchase counts once any of your characters lists its units again or crafts them into something listed. Consumables, ammo, recipes, mounts and pets not listed within an hour, and other items that leave you without ever being listed, were your own use. Crafting stations always count. Unchecked: every purchase counts."
+FM.RowChoice({ tabs = { "perf" }, label = OWN_LABEL, tip = OWN_TIP .. "\n" .. OWN_RULE_TIP }) -- (FRV-1354)
 
 -- Realized / Expected (FRV-474): the ticket's words for each
 local VIEW_W, VIEW_GAP = 84, 4

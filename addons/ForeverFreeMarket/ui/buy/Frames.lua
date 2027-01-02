@@ -47,6 +47,12 @@ local function Tip(widget, title, text, kind)
     end, kind)
 end
 
+local LEVELS = FM.RowChoice({ tabs = { "buy" }, label = "Level", tip = "The level range Search asks for. Empty: no limit." })
+local FILTER = FM.RowChoice({ tabs = { "buy" }, label = "Filter",
+    tip = "What Search asks for: only what you can use, and the qualities." })
+local LEFT_ONLY = FM.RowChoice({ tabs = { "buy" }, label = "Only what is left to buy", -- (FRV-1354)
+    tip = "Hides the rows whose Need is 0: what the plan or a flip buys and you have bought already." })
+
 -- The levels typed into the filter (a range the wrong way round is turned, an empty box is no limit)
 local function ReadLevels(c)
     local filter = FM.BuyFilter()
@@ -236,7 +242,7 @@ local function CreateSearchLine(f, c, y)
         end)
         box:HookScript("OnEnterPressed", function() Submit(f, true) end) -- guide: buy.search
         FM.AHInput(box)
-        Tip(box, "Level", "The level range Search asks for. Empty: no limit.", "shift")
+        Tip(box, LEVELS.label, LEVELS.tip, "shift")
         c[id] = box
     end
     c.dash:SetPoint("LEFT", c.min, "RIGHT", 4, 0)
@@ -248,7 +254,7 @@ local function CreateSearchLine(f, c, y)
         filter:SetupMenu(function(_, root) FilterMenu(root) end)
         if filter.SetSelectionText then filter:SetSelectionText(FilterText) end
     end
-    Tip(filter, "Filter", "What Search asks for: only what you can use, and the qualities.", "shift")
+    Tip(filter, FILTER.label, FILTER.tip, "shift")
     c.filter = filter
 
     local button = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
@@ -305,13 +311,13 @@ local function CreateControls(f, lineY)
     c.list = list
     FM.TourAnchor("table.buyList", list)
 
-    local leftOnly = FM.TextCheck(f, "Only what is left to buy")
+    local leftOnly = FM.TextCheck(f, LEFT_ONLY.label)
     leftOnly:SetScript("OnClick", function(self)
         Settings().buyLeftOnly = self:GetChecked() and true or false
         if FM.TableFromTop then FM.TableFromTop("buy") end
         Refresh()
     end)
-    Tip(leftOnly, "Only what is left to buy", "Hides the rows whose Need is 0: what the plan or a flip buys and you have bought already.", "shift")
+    Tip(leftOnly, LEFT_ONLY.label, LEFT_ONLY.tip, "shift")
     leftOnly:Hide()
     leftOnly.label:Hide()
     c.leftOnly = leftOnly

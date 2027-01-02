@@ -27,7 +27,7 @@ local TabCheck, BoxRow, ScaleBox, SliderRow = SP.TabCheck, SP.BoxRow, SP.ScaleBo
 local DropdownRow, TabSizeRow, NoPlanRow, Button = SP.DropdownRow, SP.TabSizeRow, SP.NoPlanRow, SP.Button
 local Text, SoundPicker, SniperSoundRows = SP.Text, SP.SoundPicker, SP.SniperSoundRows
 local MinProfitRows, ThresholdRows = SP.MinProfitRows, SP.ThresholdRows
-local Keybinds, AHKeyRow = SP.Keybinds, SP.AHKeyRow
+local Keybinds, AHKeyRow, Index = SP.Keybinds, SP.AHKeyRow, SP.Index
 
 ---------------------------------------------------------------- the tabs
 
@@ -239,6 +239,7 @@ local function SectionCheck(g, t, s, x, y)
         Refresh()
     end)
     CheckTip(checkbox, t.label .. ": " .. s.label, s.tip)
+    Index(g, { label = s.label, title = t.label .. ": " .. s.label, tip = s.tip, controls = { checkbox }, x = x, y = y })
     dependents[#dependents + 1] = { controls = { checkbox }, part = "market", parent = "rowTips", checkbox = true }
     sectionChecks[#sectionChecks + 1] = checkbox
     return checkbox
@@ -285,6 +286,7 @@ function BUILD.Tooltips(tab)
         name:SetPoint("TOPLEFT", box.box, "TOPLEFT", TIP_NAME_X, box.y - 6)
         name:SetText(t.label)
         local texts = { name }
+        box.sub = t.label
         if t.sections then
             for i, s in ipairs(t.sections) do
                 SectionCheck(box, t, s, TIP_SECTION_X + ((i - 1) % 3) * TIP_SECTION_W, box.y - math_floor((i - 1) / 3) * CHECK_ROW)
@@ -382,7 +384,7 @@ function BUILD.Learn(tab)
     Text(g, "The same choices as on Learn's Level up list.", "GameFontDisableSmall")
     BoxRow(g, { key = "levelUpMin", label = "Min. crafts per item", part = "market" })
     BoxRow(g, { key = "levelUpUsual", label = "Usual crafts per item", part = "market" })
-    BoxRow(g, { key = "levelUpUsualLow", label = "... under skill 75", indent = 1, part = "market" })
+    BoxRow(g, { key = "levelUpUsualLow", label = "... under skill 75", title = "Usual crafts per item, under skill 75", indent = 1, part = "market" })
     BoxRow(g, { key = "levelUpOptions", label = "Options per skill span", part = "market" })
     EndGroup(g)
 end
@@ -462,9 +464,9 @@ function BUILD.Watchlist(tab)
     Check(g, { key = "watchText", part = "market", label = "Text on the screen",
         tip = "The chat line's summary in a box in the middle of the screen for about 6 seconds, under Camp Features' alerts; it takes no clicks (default on)." }, 2)
     local soundY = g.y
-    Check(g, { key = "watchSound", part = "market", label = "Sound",
+    local sound = Check(g, { key = "watchSound", part = "market", label = "Sound",
         tip = "One sound per check, however many watches it finds met; pick it in the list, the play button plays it. The default is the game clock's alarm, so it never sounds like the sniper's ping or coin (default on)." })
-    SoundPicker(g, { key = "watchSoundKit", default = FM.DEFAULTS.watchSoundKit, part = "market", parent = "watchSound" },
+    SoundPicker(g, { key = "watchSoundKit", default = FM.DEFAULTS.watchSoundKit, part = "market", parent = "watchSound", row = sound.found },
         soundY - CHECK_ROW / 2)
     Check(g, { key = "watchFlash", part = "market", label = "Flash the taskbar icon",
         tip = "The game's icon in the taskbar flashes when a watch is met while the game is in the background, for a deep scan you left running at the AH (default off)." })
@@ -547,6 +549,7 @@ function BUILD.About(tab)
     link:SetScript("OnEditFocusGained", function(self) self:HighlightText() end)
     link:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     link:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    Index(g, { label = "Report a bug or an idea", controls = { link }, high = 30 })
     g.y = g.y - 30
     EndGroup(g)
 end

@@ -10,7 +10,7 @@ local SP = FM.SettingsParts
 local CONTENT_W, GROUP_X, CHECK_ROW, CHILD_INDENT = SP.CONTENT_W, SP.GROUP_X, SP.CHECK_ROW, SP.CHILD_INDENT
 local COL2_X, dependents, pageKeys, bindRows, ahKey = SP.COL2_X, SP.dependents, SP.pageKeys, SP.bindRows, SP.ahKey
 local ShowBindings, Refresh, ShowTip, HideTip, Group = SP.ShowBindings, SP.Refresh, SP.ShowTip, SP.HideTip, SP.Group
-local EndGroup, Keep, Check = SP.EndGroup, SP.Keep, SP.Check
+local EndGroup, Keep, Check, Index = SP.EndGroup, SP.Keep, SP.Check, SP.Index
 
 -- The Keybinds group's message line and the frame that catches Esc while a button listens (SP.listening)
 local bindMessage
@@ -121,6 +121,8 @@ local function BindRow(g, action, col, nameW, part)
         row.note:SetJustifyH("LEFT")
     end
     bindRows[#bindRows + 1] = row
+    Index(g, { label = action.name, tip = function() return BindTip(row) end, controls = { button }, y = g.lastY,
+        x = col == 2 and COL2_X - 6 or nil })
     if part == false then return end
     dependents[#dependents + 1] = { controls = { button }, label = name, texts = { row.note }, part = part or "market" }
 end
@@ -130,6 +132,7 @@ local function SubHead(g, text)
     local head = g.box:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
     head:SetPoint("TOPLEFT", g.box, "TOPLEFT", 14, g.y - 2)
     head:SetText(text)
+    g.sub = text -- in the path of its rows (the search)
     g.y = g.y - 18
 end
 
@@ -265,6 +268,7 @@ local function AHKeyRow(g)
     local note = g.box:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
     note:SetPoint("LEFT", button, "RIGHT", 8, 0)
     ahKey.button, ahKey.note = button, note
+    Index(g, { label = "Action key at the AH", tip = AH_KEY_TIP, controls = { button } })
     -- shown only while the button listens, so it takes the keyboard only then
     local catch = CreateFrame("Frame", nil, g.box)
     ahKey.catch = catch

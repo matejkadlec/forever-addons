@@ -17,7 +17,8 @@ local _, FM = ...
 -- The Marketplace's other windows (the item history, the sticky row tooltips, the filters dialogs, the upgrade buy
 -- window) follow the Marketplace window's layer and are raised after it, so they stay above it.
 -- One exception (FRV-459): the help page opened from the settings page's Open help is lifted above Blizzard's settings
--- panel (FM.LayerLift) until it closes.
+-- panel (FM.LayerLift) until it closes; so is the Marketplace, with its other windows, when a result of the settings' search
+-- opens it (FRV-1354), until the settings close (FM.LayerDrop).
 -- Another (FRV-1169): the window a step of the guided tour covers is held above every other window, whatever its
 -- priority (FM.LayerHold: the FULLSCREEN strata, right under the tour's bubble), until the step ends.
 --
@@ -242,7 +243,7 @@ end
 local function Apply()
     local fell = {}
     for frame, which in pairs(group) do
-        local strata = held[frame] and HELD or lifted[frame] and STRATA.anything or Strata(which)
+        local strata = held[frame] and HELD or (lifted[frame] or lifted[main[which]]) and STRATA.anything or Strata(which)
         local now = frame:GetFrameStrata()
         local known = not IsSecret(now)
         if not known or now ~= strata then
@@ -335,11 +336,20 @@ end
 
 -- A shown window of ours opened from Blizzard's settings panel (its HIGH strata covers Standard and Above the game's windows,
 -- Blizzard_SettingsPanel.xml): the help page from the settings page's About tab (FRV-459). It takes the DIALOG strata,
--- whatever its group's setting, and comes to the front, until it is hidden; then it follows its group's layer again
+-- whatever its group's setting, and comes to the front, until it is hidden; then it follows its group's layer again. A main
+-- window takes its group's other windows with it, also those opened later
 function FM.LayerLift(frame)
     if not (group[frame] and Shown(frame)) then return end
     lifted[frame] = true
     FM.LayerShown(frame)
+end
+
+-- A lifted window back in its group's layer while it stays open
+function FM.LayerDrop(frame)
+    if not lifted[frame] then return end
+    lifted[frame] = nil
+    Apply()
+    if group[frame] == "market" then RaiseStack() end
 end
 
 -- Whether a window is lifted now
