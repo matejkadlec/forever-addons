@@ -43,13 +43,14 @@ Files marked "no game calls" are run by `tests/foreverspelltimers/` outside the 
 ## The bars
 
 - **A new spell is one new entry in `Spells.lua`** and nothing else: class, spell IDs, the way of tracking, duration, how many at once, color, texts. Its `key` is in the saved settings: never change one that was released
+- **What gets a bar** (the maintainer's rule, FRV-1352): what is on the player or belongs to the player (a buff, a totem, a pet), not a debuff on an enemy, such as Vampiric Embrace or Devouring Plague. Banish and Subjugate Demon stay until he says otherwise, they time an enemy under control; so does Weakened Soul, which tells when the shield can be cast on that target again
 - **Tracking:** `aura` (the time from the buff itself), `cast` (each cast starts a bar) or `totem` (what stands in a slot)
 - **A buff in combat:** the client hides the player's buffs there, so the time runs from the cast, and the buff's aura instance ID tells when it ends
 - One group of bars, the one that ends first on top. Width, height and icon are shared, on/off and color are per spell
 - **Tracked now:**
   - Hunter: Summon Hawk, up to 2 hawks, 18 s each, from the player's `UNIT_SPELLCAST_SUCCEEDED`
   - Paladin: the seals, one bar with the seal's icon and name
-  - Priest (FRV-977): Weakened Soul, Vampiric Embrace, Power Infusion, Fade
+  - Priest (FRV-977): Weakened Soul, Power Infusion, Fade
   - Mage (FRV-979): Ice Barrier, Arcane Power, Ice Block
   - Warlock (FRV-981): Banish, Subjugate Demon
   - Warrior, Rogue, Druid and Shaman (FRV-986): their cooldown buffs, some off by default

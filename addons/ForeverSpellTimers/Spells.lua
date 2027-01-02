@@ -6,6 +6,10 @@ local type = type
 -- The tracked spells: one entry each. A new spell is one new entry here (its texts included) and nothing else: the
 -- tracking, the bars, the settings card, /fst test and /fst debug all read this table.
 --
+-- A bar is for what is on the player or belongs to the player (a buff, a totem, a pet), not for a debuff on an enemy:
+-- no Vampiric Embrace, no Devouring Plague (FRV-1352). The Warlock's Banish and Subjugate Demon stay: they time an enemy
+-- under control. Weakened Soul stays too: it tells when the player's own shield can be cast on that target again.
+--
 --   key        its name in the saved settings, never changed once released
 --   class      the class token whose characters track it (UnitClass: "HUNTER", "PALADIN", ...)
 --   name       what the settings page and /fst debug call it
@@ -131,19 +135,6 @@ ns.SPELLS = {
         duration = 15,
         max = 1,
         color = { r = 0.5, g = 0.75, b = 1 },
-        enabled = true
-    },
-    {
-        key = "priestVampiricEmbrace",
-        class = "PRIEST",
-        name = "Vampiric Embrace",
-        note = "30 seconds from your cast: how long it stays on the target, and its cooldown is as long, so you can cast it "
-            .. "again when the bar ends. The bar cannot see a target that dies.",
-        track = "cast",
-        spellIDs = { 15286 },
-        duration = 30,
-        max = 1,
-        color = { r = 0.65, g = 0.35, b = 0.95 },
         enabled = true
     },
     {

@@ -1,5 +1,9 @@
 # Changelog: Forever Spell Timers
 
+## 2.32.0
+
+- Priests: no bar for Vampiric Embrace any more. It is a debuff on your target, and the bars are for what is on you or belongs to you
+
 ## 2.31.0
 
 - Paladins with Unsealed Wrath: with 3 stacks of Seal of Wisdom or Seal of Light the text now tells you to cast another seal, whose first hit releases them, also while your mana or health is still low. Then it goes on in turns: 3 hits with the damage seal, 3 with Seal of Wisdom or Seal of Light
