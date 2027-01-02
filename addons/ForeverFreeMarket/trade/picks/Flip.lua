@@ -724,6 +724,13 @@ local function JudgeFlip(c, one)
         f, fWhy, market, fUnfair = FM.FlipRule(left, st, { maxUnits = want or dipLeft,
             maxCost = not want and cap or nil, any = want and true or nil, held = not want and heldAll or nil, one = one })
     end
+    -- the plan's own number is none of yours, it makes no Dip past Exclude dip flips (FRV-1347): a held plan's (pin) keeps only the Dip
+    -- it was, a frozen pick's own total (own: Reset total amount) none, as the same on a pick that is not frozen
+    local set = c.set or EMPTY
+    if f and f.kind == "dip" and PP.P.filters.noDip
+        and (set.own or set.pin and not set.mark and (set.was or EMPTY).flipKind ~= "dip") then
+        return nil, "dip flips are off (Exclude dip flips)"
+    end
     -- the price the rule clears the market to: every unit of others under it is bought (a Dip's: its target)
     local sell = f and f.clear or (whole and whole.clear) or row.clear or row.sell
     -- Picks' batch (FRV-103): not the size of a flip, but the units of it you hold that go with the

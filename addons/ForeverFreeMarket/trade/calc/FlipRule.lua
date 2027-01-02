@@ -592,7 +592,8 @@ end
 -- price the AH allows, FM.MinListPrice; under: a vendor's price with limited stock, only cheaper levels are bought,
 -- FRV-233; dep8: the deposit of one unit when no st.deposit tells; list: how a flip listed now is listed, FM.FlipLister, conf: its
 -- Confidence at the rule's own price when no st.list tells). lim = what a pick may buy: { maxUnits, maxCost,
--- any } (any: an amount you set, FRV-188: the market's gates do not stop it, the price rule holds); nil = the market's
+-- any } (any: an amount you set, FRV-188: the market's gates do not stop it, the price rule holds; a cheap lot it is too small
+-- for ends the rule only where the market's own flip is that lot, FRV-1347: else the next strategy is asked); nil = the market's
 -- flip. The Dip of an item whose usual price is over FLIP.DEAR has two more gates (FRV-310, FRV-311): the robust price
 -- at most FLIP.DIP_DEAR of usual, and st.med24 not under FLIP.SLIDE of usual; its Buy-out and Underpriced flip do not.
 -- A commodity over the dip line and at most FLIP.SHALLOW of usual is a shallow dip (FRV-319): a Dip only, units up to
@@ -645,16 +646,17 @@ function FM.FlipRule(ladder, st, lim)
         return st.deposit and st.deposit(units, sell) or st.dep8
     end
     -- Lists a flip of the k cheapest levels (FRV-1025): its price and Confidence among the listings that stay. Returns why it is none
-    local function List(c, k)
+    -- (yours: an amount you set is one at any chance; nil: as the market judges it)
+    local function List(c, k, yours)
         c.sell, c.chance = c.clear, st.conf
         local none
         if st.list then
             local stay = {}
             for j = k + 1, #ladder do stay[#stay + 1] = ladder[j] end
-            c.sell, c.chance, none, c.line = st.list(c.units, c.cost / c.units, stay, c.clear, any)
+            c.sell, c.chance, none, c.line = st.list(c.units, c.cost / c.units, stay, c.clear, yours)
         end
         c.value = FM.FlipOutcome(c, st.commodity, Dep(c.units, c.sell), c.units, c.cost)
-        if any then return nil end
+        if yours then return nil end
         if none == "fair" or c.chance < FLIP.LEAST then
             return string_format("no fair chance to sell: %d%% in 8h", math_floor(c.chance * 100))
         end
@@ -710,11 +712,16 @@ function FM.FlipRule(ladder, st, lim)
     end
     local none -- why the flip it would be is none: its listing
     if best and best.promised >= FLIP.MIN_PROFIT then
-        none = List(best, best.k)
+        none = List(best, best.k, any)
         if not none then return finish(best) end
         full = nil -- (a Buy-out or a Dip may still take them)
     end
-    if full then return nil, "the limits leave no buy that earns the margin under the listing that stays", full end
+    if full then
+        why = "the limits leave no buy that earns the margin under the listing that stays"
+        -- an amount you set is too small for them (FRV-1347): where they are no flip of the market's either, a Buy-out or a Dip may
+        -- still take them, as it does without your number
+        if not any or full.units <= batch and not List(full, full.k) then return nil, why, full end
+    end
     -- the Dip's gates (FM.FlipDip, the price watch's dip too): the market itself is under the usual price. Here with the
     -- swing of an item's Buy-out, a thin market's any (FRV-1286); the Dip's own comes after the Buy-out
     local rp, notDip, now = FM.FlipDip(ladder, st, U, FLIP.DIP, any, not thin and FLIP.BUYOUT_SWING)
@@ -732,6 +739,8 @@ function FM.FlipRule(ladder, st, lim)
     -- Dip alone). A thin market's (FRV-336) takes a level only while its unit is at most THIN_TOP of usual and the
     -- whole buy THIN_GOLD at most, the market's limits on top of a pick's
     local most = FLIP.BUYOUT * batch
+    -- (an amount you set lifts a thin market's two limits, but a Buy-out over them is not the market's own: its Dip is, FRV-1347)
+    local few = any and kind == "item" and buyers >= FLIP.DIP_BUYERS and buyers < FLIP.MIN_BUYERS.item
     full, best = nil, nil
     units, cost = 0, 0
     local thinWhy = "a thin market: no Buy-out of its cheap units earns the margin and 1s"
@@ -767,12 +776,14 @@ function FM.FlipRule(ladder, st, lim)
                 nextQty = nextLevel and nextLevel[2] or 0, wall = wall, support = support,
                 promised = units * clear * cut - cost, rp = rp, thin = thin or nil }
             if c.promised >= FLIP.MIN_PROFIT then
-                local no = List(c, k)
+                -- (one over two listings or without a fair chance, which only an amount you set reaches, is not the market's own)
+                local own = units <= most and not (few and (ladder[k][1] > FLIP.THIN_TOP * U or cost > FLIP.THIN_GOLD))
+                    and not (any and List(c, k))
+                local no = List(c, k, any)
                 if no then
                     none = none or no
                 else
-                    -- (over two listings, which only an amount you set reaches, it is not the market's own)
-                    if units <= most and (not full or c.value > full.value) then full = c end
+                    if own and (not full or c.value > full.value) then full = c end
                     if Fits(units, cost) and (not best or c.value > best.value) then best = c end
                 end
             end

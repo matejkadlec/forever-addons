@@ -2089,8 +2089,16 @@ H.test("flip picks: a clean Dip buys one batch where two are under the Profit mi
     FM.SetPickDepth(pick, 50, FM.Now())
     H.eq(NoteWith(pick, "The buy is "):find("one batch: with a second one it would be under your minimum profit. Under your price stay 50", 1, true) ~= nil,
         true, "and after a search")
+    -- FRV-1347: the 60 lie right under the 2g, more than one listing sells: read again with its own number, or with yours, the Dip is no
+    -- Underpriced flip of 60 that the number is too small for
+    local clean, _, _, _, Once = Of(8, 0)
+    for what, change in pairs({ ["a held plan"] = false, ["your number"] = function(pin) pin.pin = nil end }) do
+        local read = Once(change or nil)
+        H.same({ read and read.flipKind, read and read.amount, read and Raw(read) }, { "dip", 12, Raw(clean) }, what .. ": the Dip of 12 stays")
+    end
+    local few = Once(function(pin) pin.pin, pin.n = nil, 4 end)
+    H.same({ few and few.flipKind, few and few.amount }, { "dip", 4 }, "your 4: a Dip of 4")
     -- a held plan read again keeps the pick and why it is one batch, twice over; with more units than that batch it is no longer so
-    -- (units at 1g 60s above them: no listing among them that the cheap ones could go under at once)
     local between = { { 14400, 60 }, { 16000, 20 }, { 20000, 100 } }
     local two, _, _, _, Twice = Of(8, 0, between)
     H.eq(NoteWith(two, "The buy is "):find("The buy is 12, two batches", 1, true), 1, "two batches")
@@ -2122,6 +2130,61 @@ H.test("flip picks: a clean Dip buys one batch where two are under the Profit mi
     H.same({ row.batches, row.expected, pick and pick.amount }, { 1, 965, 6 }, "the rule's one batch, not " .. why)
     H.eq(NoteWith(pick, "The buy is "):find("The buy is 6, one batch: a second one would not add to its expected profit.", 1, true), 1,
         "its amount line")
+end)
+
+-- FRV-1347, review round 1: an Underpriced pick of 4 in a held plan, then 12 at its price (more than one listing sells: a Dip). The plan's
+-- own number is none of yours, so Exclude dip flips, on by default, ends the pick; a number of yours keeps the Dip. Round 2: the same for
+-- the plan's own total of an accepted pick ("Reset total amount", FM.RemakeFrozen), also once your number had made it a Dip
+H.test("flip picks: a held plan's Underpriced flip becomes no Dip while dip flips are excluded (FRV-1347)", function()
+    local function Again(noDip, yours)
+        local FM, env = Setup({ ["810"] = 27 }, { tableProfitPct = 5 }, 1000000)
+        FM.ItemStacks = function() return false end
+        FM.FilterSet("picks").noDip = noDip
+        FM.Deposit = function(_, n) return 400 * (n or 1) end
+        local st = { commodity = false, u72 = 10000, buyers = 30, listed72 = 30, swing = 0.3, fresh = true, conf = 0.8, med24 = 10000, dep8 = 400 }
+        local function Read(cheap)
+            local ladder = { { 7000, cheap }, { 10000, 20 } }
+            local row = FM.FlipRule(ladder, st)
+            row.key, row.st, row.usual, row.qty, row.own, row.sold12 = "810", st, row.U, cheap + 20, 0, 5
+            return row, View({ ["810"] = { ladder = ladder, qty = cheap + 20, own = 0 } })
+        end
+        local row, view = Read(4)
+        local out = { flips = { row } }
+        local pick = Compute(FM, env, out, view)["810"]
+        H.same({ pick and pick.flipKind, pick and pick.amount }, { "under", 4 }, "the plan's pick, not "
+            .. tostring(out.pickWhy and out.pickWhy["810"]))
+        local pin, again, ready = FM.PlanPin(pick, 1, env.clock), nil, false
+        if yours then pin.pin = nil end
+        row, view = Read(12)
+        again = { flips = { row } }
+        FM.ComputePicks(again, { view = view, sources = { profs = {} }, now = env.clock, nowMinutes = NOW_MINUTES, set = { pin },
+            dynamic = false, slots = out.pickSlots, minSlots = out.pickMinSlots, formula = out.pickFormula, light = { only = {}, stock = {},
+                after = {}, share = out.pickShare, places = out.pickPlaces, changed = {}, beats = 1 } }, function() ready = true end)
+        env.FlushTimers()
+        H.eq(ready, true, "read again")
+        local read = again.picks[1]
+        local function Total(of, n, own)
+            return FM.RemakeFrozen(again, { view = view, sources = { profs = {} }, now = env.clock, nowMinutes = NOW_MINUTES }, of, 0, n, nil, own)
+        end
+        return read and read.flipKind, read and read.amount, tostring((again.pickSetDropped or {})["810"]), Total, pick
+    end
+    local kind, n, why = Again(true)
+    H.same({ kind, n }, {}, "excluded: no Dip")
+    H.eq(why:find("dip flips are off (Exclude dip flips)", 1, true) ~= nil, true, "its reason: " .. why)
+    local function Three(a, b, c) return { a, b, c } end
+    H.same(Three(Again(true, true)), { "dip", 4, "nil" }, "your number keeps it")
+    H.same(Three(Again(false)), { "dip", 4, "nil" }, "not excluded: a Dip of 4")
+    local _, _, _, Total, pick = Again(true)
+    local all, three = Total(pick, 12), Total(pick, 3)
+    H.same({ all and all.flipKind, all and all.amount }, { "under", 12 }, "accepted, your 12: every cheap one")
+    H.same({ three and three.flipKind, three and three.amount, three and three.amountSet }, { "dip", 3, true }, "your 3: a Dip")
+    for what, old in pairs({ ["the plan's pick"] = pick, ["your 12"] = all, ["your Dip of 3"] = three }) do
+        local own, reason = Total(old, 4, true)
+        H.same({ own or false, reason }, { false, "dip flips are off (Exclude dip flips)" }, "reset from " .. what)
+    end
+    _, _, _, Total, pick = Again(false)
+    local own = Total(pick, 4, true)
+    H.same({ own and own.flipKind, own and own.amount, own and own.amountSet }, { "dip", 4 }, "not excluded: reset to a Dip of 4")
 end)
 
 -- Review round 1 of FRV-852's pull request: units of a Dip you hold buy nothing, so every unit of others under the target is

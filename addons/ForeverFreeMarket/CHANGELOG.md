@@ -1,5 +1,9 @@
 # Changelog: Forever Free Market
 
+## 1.286.7
+
+- **Picks, flips keep their place:** a Dip or Buy-out no longer drops out of Picks ("48 cheaper listings would stay under ...") when something of yours changes, such as a purchase, your mail or a craft. The same goes for a number you set on such a flip: it is bought as that flip, in place of being refused
+
 ## 1.286.6 (replaces 1.284.2)
 
 - **Selling, the length of a post:** the dropdown could say "Length" although a row with 8 hours was selected, until you clicked it. It shows the row's length again. Only the text was wrong: Post always used the right length
