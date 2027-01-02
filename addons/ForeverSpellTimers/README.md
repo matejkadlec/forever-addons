@@ -6,7 +6,7 @@ Countdown bars for timed spells in **WoW: Forever**, so you see when one runs ou
 
 - **Paladins:** a bar for your active seal, and a reminder for a missing Blessing, Aura or seal and for Righteous Fury. With the talent Unsealed Wrath also a text with the next step of your seal cycle
 - **Hunters:** a reminder for a missing or wrong Aspect, Trueshot Aura, your tracking, your pet and your ammo. With the talent Summon Hawk also a bar for each of your hawks
-- **Priests:** a bar for Weakened Soul, and a reminder for missing Fortitude, Inner Fire, Divine Spirit and Shadowform
+- **Priests:** a bar for Weakened Soul, and a reminder for missing Fortitude, Inner Fire, Divine Spirit and Shadowform. For Humans also one to cast Feedback when a spell hits them
 - **Mages:** a bar for Ice Barrier, and a reminder for missing Arcane Intellect, armor, Ice Barrier and mana gem
 - **Warlocks:** a bar for Banish and Subjugate Demon, and a reminder for a missing demon, armor, Soul Link, Healthstone, Soulstone and weapon stone, and for low Soul Shards
 - **Warriors:** a bar for Death Wish, Recklessness, Shield Wall and Last Stand, and a reminder for a missing Battle Shout, the wrong stance and a tank without a shield
@@ -42,6 +42,7 @@ It works without any setting. The bars stand a little below the middle of your s
   - **Priests:** `You don't have an active Power Word: Fortitude`, `Inner Fire` or `Divine Spirit`, and a line before each runs out. Another Priest's Fortitude or Spirit counts, Prayers too
     - **Inner Fire's charges:** `Refresh your Inner Fire (4 charges left)` with fewer than 5 left, so you can renew it before a pull; you can set 1 to 20
     - **Shadowform:** a line in a fight once you have been out of it for 8 seconds, so you have time to heal and go back; you can set 3 to 30
+    - **Feedback (Humans):** `Cast Feedback` for 5 seconds after a spell hits you, also one your shield absorbs, while Feedback is ready and you have the mana for it; you can set 2 to 15. No line while none of the enemies around you has mana
     - Shadow Protection, Shadowguard (Trolls) and Touch of Weakness (Undead) can be switched on
   - **Mages:** `You don't have an active Arcane Intellect` or `Armor`, and a line before each runs out. Another Mage's Arcane Intellect counts, Arcane Brilliance too. Pick an `Armor I want` in the settings and only that one counts
     - **Ice Barrier:** a line in a fight with an enemy as your target while it is not up, if you have the talent
@@ -88,6 +89,7 @@ It works without any setting. The bars stand a little below the middle of your s
 - For the same reason the reminders go in a fight by what was up before it, your own casts and your stance bar. A Blessing that another player casts on you in a fight is seen only after it. A buff that you turn off there with `/cancelaura` counts as off at once; of a right-click the game does not tell which buff it was, so `Turn off Righteous Fury` goes and any other buff counts as up until the fight ends
 - The lines about your shots need a target that is a living enemy, and one of Wing Clip or a swing of your weapon to know that you are in melee
 - In a fight the charges of Inner Fire and Shadowguard are counted by the hits you take, not read from the buff, so they can be off by a few until the fight ends
+- The line for Feedback needs a spell that does damage: a fear or a curse is not seen. Each tick of a damage over time spell counts as a hit, the game does not tell them apart. It does not say who hit you either, so the line goes by whether your target, its target or an enemy with a nameplate in a fight has mana
 - In a fight a Shaman's shield counts as up for the 10 minutes from your cast, even when hits have used it up. `Also when it is used up in a fight` counts the hits you take instead, which can be off until the fight ends. A critical result of one of your own spells also uses up a charge of Water Shield; that is not counted
 - The bar for Weakened Soul follows your cast. One that ends early keeps its bar until its time is over
 - In a fight the game does not tell when your Ice Barrier breaks. Its bar and its reminder go by the 60 seconds from your cast there

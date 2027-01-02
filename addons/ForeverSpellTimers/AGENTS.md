@@ -28,7 +28,7 @@ Files marked "no game calls" are run by `tests/foreverspelltimers/` outside the 
 | `Conditions.lua`, `ConditionState.lua` | When a text shows (its "Enable conditions", their check, which one holds or hides it), no game calls; the one frame that reads what they go by for every such text (FRV-875) |
 | `TextEffects.lua` | A text with its icon, font, size, color and effect: for the helper, the reminders and the settings' samples |
 | `ReminderCore.lua` | How each buff stands, the lines and their order, the reminders' default settings, no game calls |
-| `ReminderChecks.lua` | The checks that go by no buff, no game calls: shots and signs of melee inside a window, the tracking list, the pet in time, the shield, the ammo, the bags, the weapons, who else tanks |
+| `ReminderChecks.lua` | The checks that go by no buff, no game calls: shots and signs of melee inside a window, the tracking list, the pet in time, the shield, the ammo, the bags, the weapons, who else tanks, the answer to a spell that hit the player |
 | `ReminderReads.lua` | What the client tells for these checks, each only while a reminder that is on asks for it; what a character remembers of its pet and its Soulstone |
 | `ReminderBlock.lua` | What the client tells about buffs, casts, the stance bar and the buffs the player turns off, the block of lines, `/fst reminders`, `/fst debug reminders` |
 | `Spec.lua` | The spec: the talent tree with the most points, chosen without game calls (FRV-862); whether the player has a talent (`ns.HasTalent`, FRV-865) and the rank in one (`ns.GetTalentRank`, FRV-989) |
@@ -82,7 +82,7 @@ A line under the bars for each buff that is missing, wrong or about to run out.
 - **Reminders now:**
   - Paladin: a Blessing (any, or the one he picks), his own Aura, a Seal, Righteous Fury by the spec (FRV-862), the line to turn it off while somebody else tanks (FRV-1240)
   - Hunter: his own Aspect, Cheetah or Pack in a fight, Trueshot Aura (FRV-863); the Aspect that fits his shots or the melee he is stuck in, by his `Fighting style` (FRV-864); his tracking, pet and ammo (FRV-865)
-  - Priest: Fortitude, Inner Fire, Divine Spirit, Shadowform and three that are off by default (FRV-977); Inner Fire and Shadowguard also by their charges (FRV-978)
+  - Priest: Fortitude, Inner Fire, Divine Spirit, Shadowform and three that are off by default (FRV-977); Inner Fire and Shadowguard also by their charges (FRV-978); for a Human Feedback as the answer to a spell that hit him (FRV-1353)
   - Mage: Arcane Intellect, armor, Ice Barrier (FRV-979), the best mana gem (FRV-980)
   - Warlock: his demon, armor, Soul Link, Demonic Sacrifice (FRV-981); Healthstone, Soul Shards, Soulstone, weapon stone (FRV-982)
   - Rogue: the poisons, per hand (FRV-988)

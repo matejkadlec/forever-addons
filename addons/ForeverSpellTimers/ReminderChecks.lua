@@ -3,7 +3,8 @@ local _, ns = ...
 -- The reminders that go by more than the player's buffs, without game calls (tests/foreverspelltimers/ runs it outside the
 -- client): what the shots and the signs of melee of the last seconds say about a fight (FRV-864), the tracking, the pet and
 -- the ammo (FRV-865), what is on the weapons (FRV-983) and in the bags (FRV-976), the Warlock's demon (FRV-981) and his
--- Soulstone (FRV-982), the Shaman's totems (FRV-992), a tank's shield (FRV-987) and who else tanks (FRV-1240).
+-- Soulstone (FRV-982), the Shaman's totems (FRV-992), a tank's shield (FRV-987), who else tanks (FRV-1240) and the
+-- answer to a spell that hit the player (FRV-1353).
 -- ReminderReads.lua asks the client for all of it but the totems, which are TotemReads.lua's; what it hides or does not
 -- answer is nil here and shows nothing.
 
@@ -424,6 +425,57 @@ end
 function ns.REMINDER_CHECKS.shield(_, entry, facts)
     local isMissing = facts.inCombat and facts.shield and facts.shield.isWorn == false
     return isMissing and ns.IsExpected(entry.expected, facts) and "missing" or nil
+end
+
+--------------------------------------------------------------------------------
+-- The answer to a spell that hit the player
+--------------------------------------------------------------------------------
+
+-- Enum.Damageclass.MaskPhysical
+local PHYSICAL = 1
+-- How often a line that could show asks again whether its spell is ready: mana comes without an event of its own here
+local READY_SECONDS = 0.5
+
+-- True if a UNIT_COMBAT of the player is a hit by a spell: its event, flagText and schoolMask, all plain. An absorbed one
+-- counts, a resisted one does not. ns.IsHitTaken asks something else: what takes a charge
+function ns.IsSpellHit(event, flagText, schoolMask)
+    return (event == "ABSORB" or event == "WOUND" and flagText ~= "RESIST") and schoolMask > 0 and schoolMask ~= PHYSICAL
+end
+
+-- Whether the attacker, whom the client does not name, can have mana: false only when every enemy around tells that it has
+-- none. enemies: { hasMana } each, nil: not known
+function ns.MayHaveMana(enemies)
+    for _, enemy in ipairs(enemies) do
+        if enemy.hasMana ~= false then
+            return true
+        end
+    end
+    return #enemies == 0
+end
+
+-- The highest rank the character knows of an entry's only spell
+local function GetHighestRank(state, entry)
+    local highest = nil
+    for _, spellID in ipairs(entry.spells[1].ids) do
+        highest = state.knows[spellID] and spellID or highest
+    end
+    return highest
+end
+
+-- A spell hit the player a moment ago and his answer is ready
+function ns.REMINDER_CHECKS.reaction(state, entry, facts)
+    local ends = facts.spellHitAt and facts.spellHitAt + facts.options[entry.reaction]
+    if not ends or facts.now >= ends then
+        return nil
+    end
+    local spellID = GetHighestRank(state, entry)
+    local changesAt = math_min(ends, facts.now + READY_SECONDS)
+    -- right after the cast the client may not tell its cooldown yet, but the cast itself is known
+    local isUp = ns.GetReminderBuff(state, entry, facts.now).status == "present"
+    if spellID and not isUp and facts.IsSpellReady(spellID) then
+        return "missing", changesAt, spellID
+    end
+    return nil, changesAt
 end
 
 --------------------------------------------------------------------------------

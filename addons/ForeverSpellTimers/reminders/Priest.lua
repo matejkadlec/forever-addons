@@ -1,12 +1,13 @@
 local _, ns = ...
 
--- The Priest's reminders: the buffs on the Priest, their charges, and Shadowform.
+-- The Priest's reminders: the buffs on the Priest, their charges, Shadowform, and Feedback as the answer to a spell.
 -- What an entry can hold is explained in reminders/Registry.lua
 
 -- Seconds from a cast to the end (build 1.60.1.71619): Fortitude and Divine Spirit with their Prayers, and what lasts 10 minutes
 local PRIEST_BUFF_SECONDS = 3600
 local PRIEST_SHORT_SECONDS = 600
 local PRAYER_OF_SHADOW_PROTECTION_SECONDS = 1200
+local FEEDBACK_SECONDS = 15
 
 local REMINDERS = {
     -- the Priest's: every rank of his skill lines in the client's data (build 1.60.1.71619)
@@ -88,6 +89,29 @@ local REMINDERS = {
                 min = 3, max = 30, unit = " s",
                 note = "How long you can be out of Shadowform before the line shows: 3 to 30 seconds. The seconds before a "
                     .. "fight count too, so you see it at once when you start one without the form."
+            }
+        },
+        enabled = true
+    },
+    {
+        key = "priestFeedback",
+        class = "PRIEST",
+        name = "Feedback (Humans)",
+        note = "For a Human: a line for some seconds after a spell hits you, also one your shield absorbs, while Feedback is "
+            .. "ready and you have the mana for it. No line while none of the enemies around you has mana. A spell without "
+            .. "damage (a fear, a curse) is not seen, and each tick of a damage over time spell counts as a hit.",
+        check = "reaction",
+        spells = { { ids = { 13896, 19271, 19273, 19274, 19275 }, duration = FEEDBACK_SECONDS } },
+        reads = { "spellHits" },
+        reaction = "priestFeedbackSeconds",
+        noun = "Feedback",
+        texts = { missing = "Cast {buff}" },
+        options = {
+            {
+                key = "priestFeedbackSeconds", kind = "number", name = "Show for seconds after a spell hits you", default = 5,
+                min = 2, max = 15, unit = " s",
+                note = "How long the line stays after a spell hits you: 2 to 15 seconds. Each further hit starts the time "
+                    .. "again."
             }
         },
         enabled = true
