@@ -6,6 +6,7 @@
 -- table's wish. The client creates a frame shown, so the stub frames here start shown too.
 
 local H = require("harness")
+local Dropdown = require("dropdown")
 
 local FILES = { "core/Core.lua", "ui/Layers.lua", "ui/Filters.lua" }
 
@@ -536,6 +537,36 @@ H.test("filter row: Craft's Profitable and Skill up right of Rarities, in that o
     H.eq(learn.check:IsShown(), false, "hidden on Picks")
     FM.FilterRowLayout(f, nil)
     H.eq(skillUp.dropdown:IsShown(), false, "none without a tab")
+end)
+
+H.test("filter row: Skill up's dropdown says the tab's choice, also after Blizzard wrote another one itself (FRV-1351)", function()
+    local FM, env = LoadMeasured()
+    local create = env.CreateFrame
+    env.CreateFrame = function(kind, ...)
+        local f = create(kind, ...)
+        return kind == "DropdownButton" and Dropdown.Client(f) or f
+    end
+    local f = FilterRow(FM, env)
+    local rarities = env.CreateFrame("DropdownButton")
+    local dd = FM.FilterRowControl("skillUp").dropdown
+    local function Draw()
+        FM.FilterRowLayout(f, "latest", rarities)
+        return dd:GetText()
+    end
+    FM.FilterSet("latest").skillUp = 0
+    local gray = Draw()
+    FM.FilterSet("latest").skillUp = 2
+    local yellow = Draw()
+    H.eq(gray ~= yellow, true, "two texts")
+    local made = dd.made
+    Draw()
+    H.eq(dd.made, made, "nothing changed: no menu is made")
+    FM.FilterRowLayout(f, "picks", rarities) -- hidden
+    FM.FilterSet("latest").skillUp = 0
+    dd:Shown()
+    H.eq(dd:GetText(), gray, "Blizzard's own text")
+    FM.FilterSet("latest").skillUp = 2
+    H.eq(Draw(), yellow, "the choice of the last draw again")
 end)
 
 H.test("filter row: Flip's Exclude dip, vendor and AH flips right of Rarities, each tab its own values", function()
