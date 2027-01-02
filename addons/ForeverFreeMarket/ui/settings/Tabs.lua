@@ -515,10 +515,22 @@ function BUILD.About(tab)
     Text(g, "The help page: the first steps, every tab, click, key and command, the sniper's rules and the words. Also the ? in the marketplace's title bar and " .. FM.SLASH_COMMAND .. " help.")
     Button(g, "Open help", 130, function() if FM.HelpFromSettings then FM.HelpFromSettings() end end, nil, nil,
         "Opens the help page above these settings, or closes it.")
-    -- the guided tour (FRV-161, ui/Tour.lua): "Stop the tour" while it runs, Refresh keeps the label
-    SP.tourButton = Button(g, FM.TourButtonLabel and FM.TourButtonLabel() or "Start the tour", 130, function()
-        if FM.TourSettingsClick then FM.TourSettingsClick() end
-    end, 152, nil, "Starts the guided tour from its beginning: bubbles that point at the parts of the marketplace and the sniper, a few minutes, closed at any time. While it runs, stops it. Also " .. FM.SLASH_COMMAND .. " tour.")
+    -- the tutorial's buttons (FRV-161, FRV-1283): ui/Tour.lua gives them their labels, clicks and tooltips, and the note
+    -- right of them what Continue tutorial lacks
+    local found
+    SP.tourButton, found = Button(g, "Begin tutorial", 130, nil, 152, nil, FM.TOUR_BEGIN_TIP, "Start over Continue tutorial")
+    SP.tourGo = CreateFrame("Button", nil, g.box, "UIPanelButtonTemplate")
+    SP.tourGo:SetSize(140, 22)
+    found.controls[2] = SP.tourGo -- one result of the search for both
+    SP.tourGo:SetPoint("LEFT", SP.tourButton, "RIGHT", 8, 0)
+    SP.tourNote = g.box:CreateFontString(nil, "ARTWORK", "GameFontHighlightSmall")
+    SP.tourNote:SetPoint("LEFT", SP.tourGo, "RIGHT", 8, 0)
+    SP.tourNote:SetPoint("RIGHT", g.box, "RIGHT", -8, 0)
+    SP.tourNote:SetJustifyH("LEFT")
+    SP.tourNote:SetWordWrap(true)
+    if FM.TourBindButtons then
+        FM.TourBindButtons({ start = SP.tourButton, go = SP.tourGo, note = SP.tourNote })
+    end
     g.y = g.y - 30
     EndGroup(g)
 

@@ -918,19 +918,30 @@ H.test("settings page: Defaults and Restore All Defaults reset every setting of 
     H.eq(FM.SettingsPage().OnRefresh ~= nil, true, "and Settings can refresh the page")
 end)
 
--- FRV-161: "Start the tour" next to "Open help"; "Stop the tour" while the tour runs
-H.test("settings page: the About tab's tour button starts and stops the tour, its label follows", function()
+-- FRV-161, FRV-1283: "Begin tutorial" next to "Open help"; "Start over" and "Continue tutorial" for one not finished
+H.test("settings page: the About tab's tutorial buttons begin, start over and continue, their labels follow", function()
     local FM, made = Load({ settings = {} }, false, true)
-    local button = ButtonOf(made, "Start the tour")
-    H.eq(button ~= nil, true, "the button")
-    button.scripts.OnClick(button)
-    H.same({ FM.Tour().state, FM.Tour().step, button.text }, { "active", "welcome", "Stop the tour" }, "started")
+    local SP = FM.SettingsParts
+    local start, go = SP.tourButton, SP.tourGo
+    local function Now() return { start.text, go:IsShown(), go:IsShown() and go.enabled or false, SP.tourNote.text } end
+    H.eq(ButtonOf(made, "Begin tutorial"), start, "the button")
+    H.same(Now(), { "Begin tutorial", false, false, "" }, "never begun")
+    start.scripts.OnClick(start)
+    H.same({ FM.Tour().state, FM.Tour().step, Now() }, { "active", "go-to-ah", { "Start over", true, true, "" } }, "begun")
     FM.RefreshSettingsPanel()
-    H.eq(button.text, "Stop the tour", "a refresh keeps it")
-    button.scripts.OnClick(button)
-    H.same({ FM.Tour().state, FM.Tour().how, button.text }, { "closed", "settings", "Start the tour" }, "stopped")
-    FM.TourCommand("")
-    H.eq(button.text, "Stop the tour", "/ffm tour changes it too")
+    H.same(Now(), { "Start over", true, true, "" }, "a refresh keeps them")
+    FM.Tour().step = "first-scan"
+    FM.TourCommand("stop")
+    H.same(Now(), { "Start over", true, true, "" }, "closed")
+    go.scripts.OnClick(go)
+    H.same({ FM.Tour().state, FM.Tour().step, Now() },
+        { "active", "first-scan", { "Start over", true, true, "Open the Auction House to go on." } }, "continued, what is missing")
+    start.scripts.OnClick(start)
+    H.same({ FM.Tour().step, Now() }, { "go-to-ah", { "Start over", true, true, "" } }, "Start over")
+    FM.Tour().step = "done"
+    FM.TourNext(FM.Tour(), {})
+    FM.RefreshSettingsPanel()
+    H.same(Now(), { "Begin tutorial", false, false, "" }, "finished")
     -- the page's tooltips count as ours: they close while the tour covers a window (FRV-1169, tourcover_test.lua)
     local ours = false
     for _, frame in ipairs(made.frames) do ours = ours or FM.LayerOurs(frame) end

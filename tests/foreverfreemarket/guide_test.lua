@@ -202,7 +202,8 @@ H.test("guide: the source loads alone, with nothing of the client", function()
     -- the help page's First steps and Words (FRV-449): eight steps (the tour's the last, FRV-161), each word once with
     -- its sentence
     H.eq(#FM.GUIDE.steps, 8, "eight steps")
-    H.eq(FM.GUIDE.steps[8].text, "/ffm tour shows you around.", "the last step names the tour")
+    H.eq(FM.GUIDE.steps[8].text, "The tutorial shows you around in about three minutes: the button below, or /ffm tutorial.",
+        "the last step names the tutorial")
     local seen = {}
     for i, entry in ipairs(FM.GUIDE.words) do
         H.eq(type(entry.id) == "string" and not seen[entry.id], true, "word " .. i .. ": an id, once")
@@ -292,7 +293,7 @@ end)
 H.test("guide: every /ffm word has its handler and its entry, on and off after the bare entry, help last", function()
     local FM = H.LoadAddon(ADDON, { "core/Core.lua", "core/SlashCommands.lua" })
     H.same(CommandProblems(FM.SLASH_SUBCOMMANDS, FM.GUIDE.commands), {}, "the commands")
-    H.eq(#FM.GUIDE.commands, 33, "33 words, table, config and include among them (tour since FRV-161, debug since FRV-793, share since FRV-819, record since FRV-1042)")
+    H.eq(#FM.GUIDE.commands, 34, "34 words, table, config, include and tour among them (tour since FRV-161, tutorial since FRV-1283, debug since FRV-793, share since FRV-819, record since FRV-1042)")
     -- a word with a handler and no entry fails, and so does an entry without a handler
     local handlers = Copy(FM.SLASH_SUBCOMMANDS)
     handlers.frobnicate = { handler = function() end }
@@ -342,7 +343,7 @@ local HELP_BEFORE = {
     { "rescan <on|off>", "Deep scan again every 15 min while the AH is open" },
     { "auctionator <on|off>", "Feed Auctionator from Forever Free Market" },
     { "options", "Open the settings panel" },
-    { "tour [stop]", "The guided tour (also in the settings)" },
+    { "tutorial [restart / stop]", "The tutorial: begins it, or continues one you did not finish (also in the settings and on the help page's First steps)" },
     { "wipe confirm", "Delete all data of this realm and faction: the market data, your own logs, the Profit history, your picks and the sniper's list" },
     { "help", "This list, and the help page" },
 }

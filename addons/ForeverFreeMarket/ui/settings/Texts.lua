@@ -21,7 +21,7 @@ local _, FM = ...
 --   * SP.page: the canvas Settings shows (the header, the tab row and a scroll frame per tab), nil until it is registered
 --   * SP.infoText: the About card's lines; SP.packText and SP.sizeText: those of the Market Data card (FRV-817) and of the
 --     Saved data card (FRV-1174) below it
---   * SP.tourButton: "Start the tour" / "Stop the tour" (FRV-161), its label follows the tour's state
+--   * SP.tourButton, SP.tourGo: "Begin tutorial", or "Start over" and "Continue tutorial" (FRV-1283; ui/Tour.lua fills them)
 --   * SP.listening: the binding button that listens for its new click (a row of bindRows below)
 --   * SP.greyed: by control, whether it is greyed now (Widgets.lua sets it, the search's results show it)
 

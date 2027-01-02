@@ -184,49 +184,49 @@ H.test("slash: /ffm status leaves out Auctionator's scans at 0", function()
     H.eq(text:find("0 deep, 1 Auctionator", 1, true) ~= nil, true, "with one: " .. text)
 end)
 
--- FRV-161: /ffm tour starts the guided tour from its beginning, /ffm tour stop ends it, /ffm tour reset makes the account
--- a new install for the tour at the next /reload; FRV-160: /ffm tour show <step> and /ffm tour check
-H.test("slash: /ffm tour starts the tour, stop ends it with its line, reset makes a new install of the next load", function()
+-- FRV-161: /ffm tutorial begins or continues the guided tour, /ffm tutorial stop ends it, /ffm tutorial reset makes the account
+-- a new install for the tour at the next /reload; FRV-160: /ffm tutorial show <step> and /ffm tutorial check
+H.test("slash: /ffm tutorial starts the tour, stop ends it with its line, reset makes a new install of the next load", function()
     local FM, env, slash = Load()
     H.eq(FM.Tour().state, "new", "a new install")
-    slash("tour")
-    H.same({ FM.Tour().state, FM.Tour().step }, { "active", "welcome" }, "tour: started at the first step")
+    slash("tutorial")
+    H.same({ FM.Tour().state, FM.Tour().step }, { "active", "go-to-ah" }, "begun, past the welcome")
     FM.Tour().step = "done"
     slash("  TOUR  ")
-    H.eq(FM.Tour().step, "welcome", "again: from the beginning")
-    slash("tour stop")
+    H.eq(FM.Tour().step, "done", "again, by its old word: it goes on")
+    slash("tutorial stop")
     H.same({ FM.Tour().state, FM.Tour().how }, { "closed", "command" }, "stop")
-    H.eq(env.printed[#env.printed]:find("Tour closed. /ffm tour starts it again.", 1, true) ~= nil, true, "its line")
-    slash("tour stop")
-    H.eq(env.printed[#env.printed]:find("The tour is not running", 1, true) ~= nil, true, "stop again: not running")
-    slash("tour reset")
+    H.eq(env.printed[#env.printed]:find("Tutorial closed. /ffm tutorial continues it.", 1, true) ~= nil, true, "its line")
+    slash("tutorial stop")
+    H.eq(env.printed[#env.printed]:find("The tutorial is not running", 1, true) ~= nil, true, "stop again: not running")
+    slash("tutorial reset")
     H.same({ env.ForeverMarketDB.tour, env.ForeverMarketDB.tourReset }, { nil, true }, "reset: no record, the mark")
-    H.eq(env.printed[#env.printed]:find("after a /reload this account is a new install for the tour", 1, true) ~= nil,
+    H.eq(env.printed[#env.printed]:find("after a /reload this account is a new install for the tutorial", 1, true) ~= nil,
         true, "reset says so")
     FM.InitializeSavedData()
     H.same({ FM.Tour().state, env.ForeverMarketDB.tourReset }, { "new", nil }, "the next load: a new install")
-    -- after a reset without a reload /ffm tour still starts it
-    slash("tour reset")
-    slash("tour")
+    -- after a reset without a reload /ffm tutorial still starts it
+    slash("tutorial reset")
+    slash("tutorial")
     H.eq(FM.Tour().state, "active", "a fresh record started")
 end)
 
-H.test("slash: /ffm tour show <step>, check, and an unknown word", function()
+H.test("slash: /ffm tutorial show <step>, check, and an unknown word", function()
     local FM, env, slash = Load()
-    slash("tour show nosuch")
+    slash("tutorial show nosuch")
     local ids = {}
     for _, step in ipairs(FM.TOUR_STEPS) do ids[#ids + 1] = step.id end
     H.eq(ids[2], "go-to-ah", "(the chapters' steps between the welcome and the done step)")
-    H.eq(env.printed[#env.printed]:find("Invalid value 'nosuch' for 'tour show' (expected one of: "
+    H.eq(env.printed[#env.printed]:find("Invalid value 'nosuch' for 'tutorial show' (expected one of: "
         .. table.concat(ids, ", ") .. ")", 1, true) ~= nil, true, "an unknown step lists the ids")
-    slash("tour show done")
-    H.same({ FM.TourBubble.Shown(), env.ForeverMarketTour.title.text }, { true, "That's the tour" }, "the step's bubble")
+    slash("tutorial show done")
+    H.same({ FM.TourBubble.Shown(), env.ForeverMarketTour.title.text }, { true, "That's the tutorial" }, "the step's bubble")
     H.eq(FM.Tour().state, "new", "the tour itself unchanged")
     local close = env.ForeverMarketTour.close
     close.scripts.OnClick(close)
     H.eq(FM.TourBubble.Shown(), false, "its close button just closes it")
     local printed = #env.printed
-    slash("tour check")
+    slash("tutorial check")
     H.eq(#env.printed - printed, 1 + #FM.TOUR_STEPS, "a heading and one line per step")
     local wheel
     for i = printed + 1, #env.printed do
@@ -235,43 +235,61 @@ H.test("slash: /ffm tour show <step>, check, and an unknown word", function()
     H.eq(wheel and wheel:find("snipe.light: not registered, else snipe.banner: not registered, beside snipe.window: "
         .. "not registered", 1, true) ~= nil, true, "a step's fallback and window too")
     H.eq(env.printed[#env.printed]:find("table.help: not registered", 1, true) ~= nil, true, "the ?'s anchor")
-    slash("tour bogus")
-    H.eq(env.printed[#env.printed]:find("Invalid value 'bogus' for 'tour'", 1, true) ~= nil, true, "an unknown word")
+    slash("tutorial bogus")
+    H.eq(env.printed[#env.printed]:find("Invalid value 'bogus' for 'tutorial'", 1, true) ~= nil, true, "an unknown word")
 end)
 
--- Review round 1 of the tour's pull request: a /ffm tour show bubble still up when the tour starts or stops must not
+-- Review round 1 of the tour's pull request: a /ffm tutorial show bubble still up when the tour starts or stops must not
 -- keep the driver from showing the tour's bubbles
-H.test("slash: /ffm tour while a /ffm tour show bubble is up starts the tour and its bubbles show", function()
+H.test("slash: /ffm tutorial while a /ffm tutorial show bubble is up starts the tour and its bubbles show", function()
     local FM, env, slash = Load()
-    slash("tour show done")
+    slash("tutorial show done")
     H.eq(FM.TourBubble.Shown(), true, "the debug bubble")
-    slash("tour")
+    slash("tutorial")
     H.eq(FM.TourBubble.Shown(), false, "starting the tour takes it away")
     FM.TourTick()
     env.clock = env.clock + 0.3
     FM.TourTick()
-    H.same({ FM.TourBubble.Shown(), FM.TourBubble.Current().step }, { true, "welcome" }, "the tour's first bubble")
-    slash("tour show done")
-    slash("tour stop")
-    slash("tour")
+    H.same({ FM.TourBubble.Shown(), FM.TourBubble.Current().step }, { true, "go-to-ah" }, "the tour's first bubble")
+    slash("tutorial show done")
+    slash("tutorial stop")
+    slash("tutorial")
     FM.TourTick()
     env.clock = env.clock + 0.3
     FM.TourTick()
-    H.same({ FM.TourBubble.Shown(), FM.TourBubble.Current().step }, { true, "welcome" }, "after stop and start too")
+    H.same({ FM.TourBubble.Shown(), FM.TourBubble.Current().step }, { true, "go-to-ah" }, "after stop and start too")
 end)
 
-H.test("slash: /ffm tour while the tour waits says what for; the same again within 10 s starts it again", function()
-    local FM, env, slash = Load()
-    FM.TOUR_STEPS = {
-        { id = "w", chapter = "start", advance = "next", title = "W", text = "W." },
-        { id = "t", chapter = "table", needs = { "table" }, advance = "next", title = "T", text = "T." },
-    }
-    slash("tour")
-    FM.Tour().step = "t"
-    slash("tour")
-    H.eq(env.printed[#env.printed]:find("Tour: open the marketplace (/ffm) to go on.", 1, true) ~= nil, true, "what it waits for")
-    H.eq(FM.Tour().step, "t", "not started again")
-    env.clock = env.clock + 5
-    slash("tour")
-    H.eq(FM.Tour().step, "w", "again within 10 s: from the beginning")
+-- FRV-1283: one not finished goes on, restart starts over; /ffm tour is the same command
+H.test("slash: /ffm tutorial and /ffm tour continue an unfinished tour, restart starts over", function()
+    for _, word in ipairs({ "tutorial", "tour" }) do
+        local FM, env, slash = Load()
+        FM.TOUR_STEPS = {
+            { id = "w", chapter = "start", advance = "next", title = "W", text = "W." },
+            { id = "s", chapter = "ah", advance = "next", title = "S", text = "S." },
+            { id = "t", chapter = "ah", needs = { "ah" }, advance = "next", title = "T", text = "T." },
+        }
+        local function Last(text) return env.printed[#env.printed]:find(text, 1, true) ~= nil end
+        slash(word)
+        H.same({ FM.Tour().state, FM.Tour().step }, { "active", "s" }, word .. ": begun")
+        FM.TourTick()
+        env.clock = env.clock + 0.3
+        FM.TourTick()
+        slash(word)
+        H.same({ FM.TourBubble.Shown(), Last("Tutorial: it is on your screen. Its X closes it") }, { true, true }, word .. ": on screen")
+        FM.Tour().step = "t"
+        slash(word .. " stop")
+        H.eq(Last("Tutorial closed. /ffm tutorial continues it."), true, word .. " stop")
+        for _ = 1, 2 do
+            slash(word)
+            H.same({ FM.Tour().state, FM.Tour().step, Last("Tutorial: open the Auction House to go on. /ffm tutorial restart starts over") },
+                { "active", "t", true }, word .. ": goes on, also typed twice")
+        end
+        slash(word .. " restart")
+        H.same({ FM.Tour().step, FM.Tour().seen }, { "s", { w = true } }, word .. " restart: from the beginning")
+    end
+    local _, env, slash = Load()
+    slash("help")
+    local text = table.concat(env.printed, "\n")
+    H.same({ text:find("/ffm tutorial", 1, true) ~= nil, text:find("/ffm tour", 1, true) }, { true, nil }, "the list names one")
 end)

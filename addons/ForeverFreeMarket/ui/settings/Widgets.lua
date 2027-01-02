@@ -182,7 +182,7 @@ local function Refresh()
         local key = FM.BoundKey(k.binding)
         k.text:SetText(key and ("key: " .. FM.COLOR.ORANGE .. key .. "|r") or "no key")
     end
-    if SP.tourButton and FM.TourButtonLabel then SP.tourButton:SetText(FM.TourButtonLabel()) end
+    if FM.RefreshTourButtons then FM.RefreshTourButtons() end
     ShowSavedSize()
     if SP.packText and FM.PackStatus then SP.packText:SetText(SP.PACK_SOURCE .. "\n" .. FM.PackStatus():gsub("^%l", string.upper) .. ".") end
     if SP.infoText and FM.realm then
@@ -197,11 +197,6 @@ local function Refresh()
     if SP.ResultsFollow then SP.ResultsFollow() end -- the search's list: what is greyed (Search.lua)
 end
 FM.RefreshSettingsPanel = Refresh
-
--- The tour's button label after the tour started or stopped (ui/Tour.lua)
-function FM.RefreshTourButton()
-    if SP.tourButton and FM.TourButtonLabel then SP.tourButton:SetText(FM.TourButtonLabel()) end
-end
 
 -- The inputs once more a frame after the page or a tab is shown, now that it has its size (FRV-251: the fallback of
 -- docs/forever-api-notes.md for a box that still shows nothing)
@@ -775,8 +770,8 @@ local function NoPlanRow(g, def)
     return dd
 end
 
--- A button on the group's next row (x: after the button before it)
-local function Button(g, text, width, onClick, x, part, tip)
+-- A button on the group's next row (x: after the button before it), and its entry of the search
+local function Button(g, text, width, onClick, x, part, tip, also)
     local button = CreateFrame("Button", nil, g.box, "UIPanelButtonTemplate")
     button:SetSize(width, 22)
     button:SetPoint("TOPLEFT", g.box, "TOPLEFT", x or 14, g.y - 4)
@@ -787,8 +782,7 @@ local function Button(g, text, width, onClick, x, part, tip)
         button:SetScript("OnLeave", HideTip)
     end
     if part then dependents[#dependents + 1] = { controls = { button }, part = part } end
-    Index(g, { label = text, tip = tip, controls = { button }, high = 30, x = x and x - 4 })
-    return button
+    return button, Index(g, { label = text, also = also, tip = tip, controls = { button }, high = 30, x = x and x - 4 })
 end
 
 -- A text of the group, as wide as its box; the row grows with its lines

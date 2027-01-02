@@ -857,9 +857,11 @@ never lists a tab, click or command the AddOn does not have:
   an orange line that says so (1.129.1, FRV-459):
   * **First steps:** eight numbered steps (open each profession window once, the first scan at the AH, the marketplace's
     key, trainers, vendors, mailbox, bank and your other characters, about two hours of scans for the first Picks plan,
-    Flip after about a day, the sniper's wheel, and since 1.127 "/ffm tour shows you around."). Three of them say "done" with a check or "not yet" from your saved
+    Flip after about a day, the sniper's wheel, and since 1.127 the tutorial). Four of them say "done" with a check or "not yet" from your saved
     data: recipes read on this character, a snapshot saved, a plan with a pick (the plan shown now, else the plan log
-    of the last 14 days). Step 3 names the key bound now ("Press U") or, with no key, `/ffm`
+    of the last 14 days), the tutorial finished once. Step 3 names the key bound now ("Press U") or, with no key, `/ffm`.
+    At the window's bottom right, under the lines and only in this section, stand the tutorial's buttons (1.292,
+    FRV-1283, Tutorial below); a click on one closes the help page, unless Continue has to say what it needs
   * **Tabs:** the groups in their colors (the Auction House window's tabs as a group of their own) with what each is for, one line per tab in their order with what
     it needs ("Needs Pawn."), "(hidden in the settings)" after a tab hidden in Settings > Tabs, Learn's list Level up
     under its tab, then the lists of Items (Watchlist, Favorites, Ignored)
@@ -949,7 +951,7 @@ FRV-804's comments. This version sends only the hello; the records follow with F
   asked; a no stays a no
 * **The dialog** (`ui/ShareAsk.lua`, the text `FM.GUIDE.shareAsk`): a window of the AddOn's own (not `StaticPopup`, whose
   shared frames AddOns taint), 8 seconds after the first loading screen, "Share and receive" and "No, thanks" in the same
-  size. It waits for the end of a fight and of the tour (a new install's welcome and a tour that waits for a window
+  size. It waits for the end of a fight and of the tutorial (a new install's welcome and one that waits for a window
   included) and while the marketplace is off, and goes away until then when one of them starts while it is up. Esc closes
   it without an answer: it comes again at the next login or `/reload`
 * **Changing it:** "Share market data" in Settings > General, with the dialog's text as its tooltip. Off leaves the
@@ -988,10 +990,11 @@ FRV-804's comments. This version sends only the hello; the records follow with F
   seconds every byte value but 0 in eight messages, and prints what was taken and what came back. It uses the prefix
   `ForeverFreeMkTst`, which no other copy reads, at most once in 5 minutes
 
-## Guided tour (1.127, FRV-159 to FRV-161; its chapters since 1.129, FRV-162, FRV-163, FRV-167, Buy since 1.156, FRV-495: core/Tour.lua, ui/Tour.lua)
+## Tutorial (the guided tour until 1.291; 1.127, FRV-159 to FRV-161; its chapters since 1.129, FRV-162, FRV-163, FRV-167, Buy since 1.156, FRV-495: core/Tour.lua, ui/Tour.lua)
 
 Bubbles that point at the parts of the marketplace and the sniper, one step at a time, with an arrow and a gold
-outline around what they point at. Everything they say is also on the help page. After the welcome come five chapters:
+outline around what they point at. Everything they say is also on the help page. The player reads "tutorial" everywhere (1.292,
+FRV-1283); "the tour" below is the same thing, as the code names it. After the welcome come five chapters:
 
 * **Auction House:** with nothing saved yet, "First stop: an Auction House" (also: open each profession window once so
   its recipes are read), hidden by its **OK** until you get there. At the Auction House it shows the three buttons,
@@ -1003,7 +1006,7 @@ outline around what they point at. Everything they say is also on the help page.
   it, else below it, never over its list. While the sniper window is open they keep off it too (1.133, FRV-465): right
   of the Auction House only where that misses the sniper, else below it, and where neither fits (a small screen with
   the sniper at the Auction House's right edge) right next to the button, over the Auction House's list. With a scan
-  already saved, `/ffm tour` away from the Auction House goes on at
+  already saved, `/ffm tutorial` away from the Auction House goes on at
   "Open the marketplace"
 * **Marketplace:** the status line (how old the prices are), the groups of tabs with their lines from the help page
   (a group whose tabs are all hidden in Settings > Tabs is left out), the first row (what a click and a right-click
@@ -1024,25 +1027,40 @@ outline around what they point at. Everything they say is also on the help page.
   the window: the light's and the add row's right of it, else left of it, level with what they point at (1.133,
   FRV-465: never below the window, far from the light); the budget's right of it, else below it, else left of it.
   **Skip** on "The sniper" passes the chapter. During the chapter the sniper is paused (1.237, FRV-1169): it searches
-  nothing, the wheel buys nothing and its banner says "Paused during the tour."; it goes on by itself when the chapter
+  nothing, the wheel buys nothing and its banner says "Paused during the tutorial."; it goes on by itself when the chapter
   or the tour ends, a sniper that had stopped by itself stays stopped
 
-The last step, "That's the tour", points at the help page's `?` while the marketplace is open (else it sits at the
+The last step, "That's the tutorial", points at the help page's `?` while the marketplace is open (else it sits at the
 top of the screen) and has **Open help** next to **Done**. A step whose text depends on a setting says it the way the
 setting is: automatic scans, "Tooltips only while Shift is held", "Enable row tooltips" (off: the sticky click in place of
 a hover, 1.156), "Let the plan choose the number of picks", "Every sniped item needs max units" (1.156), the keys you
 bound.
 
 * **When it starts:** on a new install, 6 seconds after the first loading screen and never during a fight, the
-  welcome asks once per login until you click **Start the tour** or its X. An account that already used the AddOn gets
-  one chat line about the tour instead ("New: a guided tour of Forever Free Market. /ffm tour starts it."), once.
-  `/ffm tour` and **Start the tour** on the settings page's About tab start it from the beginning at any time
-* **Closing it:** the bubble's X, `/ffm tour stop` or **Stop the tour** on the About tab, each with the line "Tour
-  closed. /ffm tour starts it again."; **Done** on the last step ends it without a line
+  welcome asks once per login until you click **Begin tutorial** or its X. An account that already used the AddOn gets
+  one chat line instead ("New: a tutorial for Forever Free Market. /ffm tutorial begins it."), once
+* **Its buttons** (1.292, FRV-1283; `FM.TourButtons`, one rule for both places): in Settings > About right of Open help,
+  and at the bottom right of the help page's First steps. Their labels follow at once, also while the page is open:
+
+  | The tutorial | Buttons |
+  | --- | --- |
+  | never begun, closed at its welcome, or finished | **Begin tutorial** |
+  | begun and not finished | **Start over**, **Continue tutorial** |
+  | its bubble on your screen | **Start over**, **Continue tutorial** greyed: "It is on your screen. Its X closes it." |
+
+  * Begin tutorial and Start over start from the beginning, without the welcome
+  * Continue tutorial goes on at the step where you closed it (its tooltip names it); what you have seen stays seen, and
+    a step you hid with OK shows again. A step of the marketplace opens the marketplace. One that needs the Auction House
+    or the sniper opens nothing: the page stays open and says in orange what is missing ("Open the Auction House to go
+    on."). When an update removed the step, it goes on at the first one you have not seen, else from the beginning
+  * In a fight a click works too: one chat line says that it goes on after the fight
+* **The command:** `/ffm tutorial` continues one you did not finish, else begins it; `/ffm tutorial restart` starts over;
+  `/ffm tour` is the same command under its old name
+* **Closing it:** the bubble's X or `/ffm tutorial stop`, each with the line "Tutorial closed. /ffm tutorial continues
+  it." ("begins it" at the welcome); **Done** on the last step ends it without a line
 * **What it waits for:** a step that needs the Auction House, the marketplace or the sniper window waits silently while
-  that is closed; `/ffm tour` then says what it waits for ("open the marketplace (U) to go on"), and typed again within
-  10 seconds starts the tour from the beginning. Since 1.133 (FRV-464) it also says which tab to click when you left the
-  tab a step needs ("click the Picks tab in the marketplace to go on"), and a step on a tab of the Auction House
+  that is closed; `/ffm tutorial` then says what it waits for ("open the Auction House to go on"), opens the marketplace
+  for a step that needs it, and selects the tab a step needs again when you left it. Since 1.133 (FRV-464) a step on a tab of the Auction House
   window (Buying, Selling, Cancelling) waits for the Auction House ("open the Auction House for the Buying tab to go on"); a step on a tab
   hidden in Settings > Tabs is passed. After a `/reload`, a logout or on another character of the account it
   goes on at the same step and says once in the chat what it waits for
@@ -1061,9 +1079,9 @@ bound.
 * **It never acts for you:** it never opens the sniper window, scans, searches, buys, posts or cancels; by itself it
   selects a tab of the marketplace and does what the points above say (cover, front, pause). The mouse wheel over a bubble still reaches the sniper, Esc and the
   keys of the marketplace and the sniper work as without it, and the bubble hides with the UI (Alt+Z)
-* **For testing:** `/ffm tour reset` (after a `/reload` the account is a new install for the tour), `/ffm tour check`
+* **For testing:** `/ffm tutorial reset` (after a `/reload` the account is a new install for the tutorial), `/ffm tutorial check`
   (each step with its anchor, its fallback, the window it sits beside and the one it covers, each with whether it is on screen now) and
-  `/ffm tour show <step>` (that step's bubble now; its buttons just close it)
+  `/ffm tutorial show <step>` (that step's bubble now; its buttons just close it)
 * The state is saved for the account in `ForeverMarketDB.tour`; the settings' Defaults and `/ffm wipe confirm` leave it
 
 ## Marketplace (`/ffm`, key `U`, "FFM: table" at the AH, settings button)
@@ -5308,8 +5326,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     * The game's own Defaults ("All Settings", the page's `OnDefault`) resets every tab the same way, nothing of the
       windows, without this question, with the same Undo
   * **About**: "Author: Matej Kadlec (Jim Morioriarty)" (1.91, FRV-331), the version, the realm, the items tracked and
-    the last deep scan; **Open help**, the help page (1.121, FRV-449, above), and next to it **Start the tour** ("Stop the
-    tour" while it runs; 1.127, FRV-161, Guided tour above); the commands of `/ffm help`
+    the last deep scan; **Open help**, the help page (1.121, FRV-449, above), and next to it the
+    tutorial's buttons (1.127, FRV-161; 1.292, FRV-1283, Tutorial above); the commands of `/ffm help`
     (`FM.HELP_LINES`, core/SlashCommands.lua: one list for both, built from the help source
     `core/Guide.lua` since 1.120, FRV-448); where to report a bug or an idea (the repository's
     GitHub issues, the link in a box to copy it from)
@@ -5464,7 +5482,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     not learned) has done its work. Any other click does nothing, only a right-click with a modifier nobody has opens the menu
   * Its modifiers are those held when the mouse button goes down (1.225.15, FRV-949), also when Shift, Ctrl or Alt is let
     go before the button; with none held then, those held when it comes up. The same on a pick's Amount and status icon
-  * A click is written short, in the settings, every tooltip's hint, the help page and the tour alike (1.199, FRV-764;
+  * A click is written short, in the settings, every tooltip's hint, the help page and the tutorial alike (1.199, FRV-764;
     "Click", "Right-click", "Middle click", "Button 4" until 1.198): LMB, RMB and MMB, the left, right and middle mouse
     button, MB4 and more the extra ones, the modifiers before it ("Ctrl+Alt+Shift+LMB"; `FM.ClickBindingText`). The
     settings' button is as wide as the longest of them (116 px in the game's font)
@@ -5480,7 +5498,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     a click. A line under the buttons says what was refused and why, or which action lost its click; the next change
     clears it. A button's tooltip says what the action does and which action shares its click. Greyed while the
     marketplace is off; Defaults puts all back
-  * The tooltips' hints, the help page's Clicks and the tour name the clicks in use: a hint of an action without a click
+  * The tooltips' hints, the help page's Clicks and the tutorial name the clicks in use: a hint of an action without a click
     is left out, also one whose click does something else on that tab. Not yet verified in game
 * **The clicks on an item anywhere** (1.198, FRV-711 to FRV-713, designed in FRV-636; `ui/ItemClicks.lua`; Ctrl+Alt+click
   opened the item on Items until 1.197): the *Inventory actions* of Settings > General > *Keybinds*:

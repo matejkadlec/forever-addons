@@ -542,6 +542,33 @@ H.test("Profit's footer and the texts on its right stay in the window and show w
     H.eq(f.footer:GetRight() <= f:GetRight() - 16, true, "it ends inside the window")
 end)
 
+H.test("First steps' lines scroll above the tutorial's buttons, never under them; what Continue lacks fits beside them (FRV-1283)", function()
+    local FM, env = Load()
+    FM.SnipeIsActive = function() return true end -- the page's longest: with the line about the wheel
+    for i = 1, 90 do FM.GUIDE.steps[#FM.GUIDE.steps + 1] = { text = "Step " .. i .. ". " .. LONG } end -- more than fits
+    FM.HelpOpen("steps")
+    local f = env.ForeverMarketHelp
+    local foot = f.foot
+    H.eq(f.child:GetHeight() > f.scroll:GetHeight(), true, "the lines do not fit: they scroll")
+    H.eq(f.scroll:GetBottom() >= foot:GetTop(), true, "the list ends above the buttons")
+    H.eq(foot:GetBottom() > f:GetBottom(), true, "the buttons are inside the window")
+    H.eq(foot.start:GetRight(), foot:GetRight(), "Begin tutorial at the right")
+    FM.TourStart(FM.Tour(), true)
+    FM.RefreshTourButtons()
+    H.same({ foot.go:GetRight() == foot:GetRight(), foot.start:GetRight() < foot.go:GetLeft() }, { true, true },
+        "Continue at the right, Start over left of it")
+    -- every window the steps wait for, in two lines at most
+    for _, wait in ipairs({ "Open the Auction House to go on.", "Open the Auction House for the Buying tab to go on.",
+        "Open the sniper (/ffm snipe) to go on.", "Open the marketplace (/ffm) to go on." }) do
+        foot.note:SetText(wait)
+        H.eq(foot.note:GetUnboundedStringWidth() <= 2 * foot.note:GetWidth() * 0.9, true,
+            wait .. ": " .. foot.note:GetUnboundedStringWidth() .. " in twice " .. foot.note:GetWidth())
+    end
+    local wide = foot:GetWidth()
+    FM.HelpOpen("words")
+    H.same({ foot:IsShown(), f.scroll:GetBottom() < foot:GetTop(), wide > 0 }, { false, true, true }, "another section: the whole height")
+end)
+
 H.test("Level up's Skill column holds its longest stretch beside the icon, its rows as in the narrowest window (FRV-1340)", function()
     local FM, env = Load()
     FM.OpenTable("picks")
