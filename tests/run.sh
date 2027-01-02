@@ -78,6 +78,9 @@ python3 -B tests/tools/test_confidence.py || status=1
 echo "== Plan log reader tests"
 python3 -B tests/tools/test_plans.py || status=1
 
+echo "== Record of the Auction House reader tests"
+python3 -B tests/tools/test_record.py || status=1
+
 echo "== Auctionator history reader tests"
 python3 -B tests/tools/test_auctionator_history.py || status=1
 

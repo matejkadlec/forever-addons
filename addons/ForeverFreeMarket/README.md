@@ -245,6 +245,7 @@ Right-click a row > Watch item price..., or `/ffm watch <item>`: get told when a
 | `/ffm status`, `/ffm scanlog`, `/ffm held` | What is stored, its size, the AddOn's memory, the last scans and what the Profit tab holds (for bug reports) |
 | `/ffm share`, `/ffm share probe` | Shared market data: whether sharing is on and the channel joined, what was sent and received, how many players were heard (no names); `probe` tests how many messages the game lets through (about 40 seconds) |
 | `/ffm perf`, `/ffm perf <on\|off>` | How long the marketplace's last computing and the last gear scoring took, step by step, and what the last ones took by kind and by what started them (for reports of a slow window); `on`: a chat line after each one (also Settings > General > Chat > "Chat line after each computing") |
+| `/ffm record [note]` | Saves your last minutes at the Auction House for a report of a problem: your clicks on Buying, Selling and Cancelling, what was asked, what came back and what the tabs and the chat said. The red dot in the three tabs' bottom right corner does the same. Then `/reload` and name the number the chat gives. The last 5 are kept, and up to 3 that are saved by themselves when a click got no answer; nothing is sent anywhere |
 | `/ffm debug layout` | Lists every text that reaches past the edge of a window you have open (for a report of a text outside its window) |
 | `/ffm debug market` | Whether [Market Data](#market-data) is used, for which Auction House, and if not, why |
 

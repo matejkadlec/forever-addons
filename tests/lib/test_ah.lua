@@ -448,7 +448,7 @@ local function World(env, options, strict)
     }
     local function Slot(loc) return type(loc) == "table" and w.bags[loc.slot] or nil end
     env.ItemLocation = { CreateFromBagAndSlot = function(_, bag, slot)
-        return { bag = bag, slot = slot, IsValid = function(loc) return Slot(loc) ~= nil end }
+        return { bag = bag, slot = slot, bagID = bag, slotIndex = slot, IsValid = function(loc) return Slot(loc) ~= nil end }
     end }
     env.C_Item = env.C_Item or {}
     env.C_Item.GetItemMaxStackSizeByID = function(id) return ITEMS[id] and ITEMS[id].stack or nil end
@@ -1600,7 +1600,8 @@ local function World(env, options, strict)
         for i = (from or 0) + 1, #env.printed do lines[#lines + 1] = Plain(env.printed[i]) end
         return table.concat(lines, " | ")
     end
-    -- A click of the left mouse button on a widget, as the client delivers it: a hidden or disabled button gets none.
+    -- A click of the left mouse button on a widget, as the client delivers it: a hidden button gets none, a disabled one only
+    -- the press (OnMouseDown); PreClick runs before OnClick.
     -- Returns "clicked", "disabled" or "hidden"; every click is kept in w.clicks with what the AddOn did about it
     function w.Click(button, what)
         local click = { what = what or "?", at = env.clock - w.t0, calls = #w.calls, said = #env.printed }
@@ -1609,10 +1610,12 @@ local function World(env, options, strict)
             click.how = "hidden"
         elseif button.enabled == false then
             click.how = "disabled"
+            Safe("OnMouseDown " .. click.what, UI.Fire, button, "OnMouseDown", "LeftButton")
         else
             click.how = "clicked"
             w.inClick = true
             Safe("OnMouseDown " .. click.what, UI.Fire, button, "OnMouseDown", "LeftButton")
+            Safe("PreClick " .. click.what, UI.Fire, button, "PreClick", "LeftButton")
             Safe("OnClick " .. click.what, UI.Fire, button, "OnClick", "LeftButton")
             w.inClick = nil
         end

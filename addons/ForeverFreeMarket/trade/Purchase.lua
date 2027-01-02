@@ -324,6 +324,7 @@ local function Ended(p, result, detail)
     if UNDECIDED[p.result] and p.kind == "i" then p.first = p.result end
     local ignored = result == "nottaken" and p.known == true -- (nothing to find out: the next click tries it again)
     p.result, p.detail = result, detail or p.detail
+    FM.RecordWait(p.bid and "bid" or "buy", result, p.key, p.auctionID, detail)
     if p.kind == "i" then
         local was = P.tried[p.auctionID]
         if ignored then
@@ -410,6 +411,7 @@ local function Begin(p, kind, stage)
     p.id, p.kind, p.stage, p.at, p.result = P.id, kind, stage, GetTime(), nil
     p.took, p.paid, p.unclear, p.mark = nil, nil, nil, FM.AHTrafficMark and FM.AHTrafficMark() or nil
     P.pending = p
+    FM.RecordWait(p.bid and "bid" or "buy", "begin", p.key, p.auctionID)
 end
 
 -- Whether the last DEAF clicks for auctions of the item came to nothing although it was searched again: another one would do as

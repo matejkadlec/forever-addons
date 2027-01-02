@@ -118,7 +118,10 @@ local function Create()
     w.confirm:SetPoint("BOTTOMLEFT", w, "BOTTOM", 8, PAD - 2)
     w.confirm:SetText("Confirm")
     w.confirm:SetScript("OnClick", Confirm)
-    for _, button in ipairs({ w.back, w.confirm }) do button:SetSize(BUTTON_W, BUTTON_H) end
+    for _, button in ipairs({ w.back, w.confirm }) do
+        button:SetSize(BUTTON_W, BUTTON_H)
+        if FM.RecordButton then FM.RecordButton(button, "sell") end
+    end
 
     -- Esc is the window's, every other key goes on to the game (never in a fight, where the window does not show)
     w:EnableKeyboard(true)

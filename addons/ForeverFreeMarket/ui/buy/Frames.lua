@@ -92,6 +92,7 @@ end
 -- The search box's text searched with the category, levels and filter of the line under it: kept in the history and asked
 -- of the AH (one browse query), its answer on All items. quiet: Enter in an empty box says nothing
 local function Submit(f, quiet)
+    if quiet then FM.RecordClick("buy", "Search", true, "enter") end
     ReadLevels(f.buyControls)
     local text, filter = strtrim(f.search:GetText() or ""), FM.BuyFilter()
     if text == "" and not filter.path and quiet then return end
@@ -830,6 +831,8 @@ BP.DrawBar = function()
         status = status == "" and cheaper or table.concat(offer and { cheaper, status } or { status, cheaper }, GREY .. "  ·  |r")
     end
     FM.LargerText(bar.line, status, bar.lineRoom - lineEnd)
+    FM.RecordSaid("buy.button", bar.buy:GetText())
+    FM.RecordSaid("buy", status)
     local checkAll = f.buyControls and f.buyControls.checkAll
     if checkAll then
         checkAll:SetText(U.all and "Stop" or "Check all")
