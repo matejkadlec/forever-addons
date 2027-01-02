@@ -2538,7 +2538,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
       right below Exclude AH flips: no Dip flip (FRV-135: the flips that wait for the price, they buy now and list only
       once the price is back, "wait until the price is ..."; its tooltip says that). A Buy-out (1.79, FRV-279) lists
       now and stays. In Picks no Dip pick, the reason "dip flips are off
-      (Exclude dip flips)" (an item whose listings left for a pick now make a Dip too; your set amount keeps it, and
+      (Exclude dip flips)" (an item whose listings left for a pick now make a Dip too; your set amount keeps it, the
+      plan's own number does not, also not with "Reset total amount" on an accepted pick, FRV-1347, and
       units of a Dip you hold still wait as a Stock, wait at its target: they buy nothing); on
       the Flip tab no Dip row, the footer says "dip flips hidden" (1.98, FRV-27). An option of its own,
       not indented and always clickable (1.74.3, FRV-261; 1.74.0 to 1.74.2 indented it under Exclude AH flips and
@@ -4450,7 +4451,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     And where a pick of two batches is under your Profit minimum and one passes it, the pick buys one (at 72% of a usual
     price of 2g one batch earns 10.1% per item, two 8.1%); until then such a Dip was no pick at all. An amount you set is
     bought whatever the second batch earns.
-    **An amount under a cheap lot** (1.286.6, FRV-1347): a number too small for the cheap lot under a wall, or for a Buy-out,
+    **An amount under a cheap lot** (1.286.7, FRV-1347): a number too small for the cheap lot under a wall, or for a Buy-out,
     ends the flip only where the market's own flip is that lot ("2 cheaper listings would stay under ..."). Where the market
     refuses the lot itself (more units than one listing sells, a Buy-out of more than two, no fair chance to sell, a thin
     market's limits), the number goes to the next strategy, as the market does: 60 at 1g 44s under 100 at 2g are a Dip of 12,

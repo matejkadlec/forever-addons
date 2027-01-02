@@ -2133,7 +2133,8 @@ H.test("flip picks: a clean Dip buys one batch where two are under the Profit mi
 end)
 
 -- FRV-1347, review round 1: an Underpriced pick of 4 in a held plan, then 12 at its price (more than one listing sells: a Dip). The plan's
--- own number is none of yours, so Exclude dip flips, on by default, ends the pick; a number of yours keeps the Dip
+-- own number is none of yours, so Exclude dip flips, on by default, ends the pick; a number of yours keeps the Dip. Round 2: the same for
+-- the plan's own total of an accepted pick ("Reset total amount", FM.RemakeFrozen), also once your number had made it a Dip
 H.test("flip picks: a held plan's Underpriced flip becomes no Dip while dip flips are excluded (FRV-1347)", function()
     local function Again(noDip, yours)
         local FM, env = Setup({ ["810"] = 27 }, { tableProfitPct = 5 }, 1000000)
@@ -2162,13 +2163,28 @@ H.test("flip picks: a held plan's Underpriced flip becomes no Dip while dip flip
         env.FlushTimers()
         H.eq(ready, true, "read again")
         local read = again.picks[1]
-        return read and read.flipKind, read and read.amount, tostring((again.pickSetDropped or {})["810"])
+        local function Total(of, n, own)
+            return FM.RemakeFrozen(again, { view = view, sources = { profs = {} }, now = env.clock, nowMinutes = NOW_MINUTES }, of, 0, n, nil, own)
+        end
+        return read and read.flipKind, read and read.amount, tostring((again.pickSetDropped or {})["810"]), Total, pick
     end
     local kind, n, why = Again(true)
     H.same({ kind, n }, {}, "excluded: no Dip")
     H.eq(why:find("dip flips are off (Exclude dip flips)", 1, true) ~= nil, true, "its reason: " .. why)
-    H.same({ Again(true, true) }, { "dip", 4, "nil" }, "your number keeps it")
-    H.same({ Again(false) }, { "dip", 4, "nil" }, "not excluded: a Dip of 4")
+    local function Three(a, b, c) return { a, b, c } end
+    H.same(Three(Again(true, true)), { "dip", 4, "nil" }, "your number keeps it")
+    H.same(Three(Again(false)), { "dip", 4, "nil" }, "not excluded: a Dip of 4")
+    local _, _, _, Total, pick = Again(true)
+    local all, three = Total(pick, 12), Total(pick, 3)
+    H.same({ all and all.flipKind, all and all.amount }, { "under", 12 }, "accepted, your 12: every cheap one")
+    H.same({ three and three.flipKind, three and three.amount, three and three.amountSet }, { "dip", 3, true }, "your 3: a Dip")
+    for what, old in pairs({ ["the plan's pick"] = pick, ["your 12"] = all, ["your Dip of 3"] = three }) do
+        local own, reason = Total(old, 4, true)
+        H.same({ own or false, reason }, { false, "dip flips are off (Exclude dip flips)" }, "reset from " .. what)
+    end
+    _, _, _, Total, pick = Again(false)
+    local own = Total(pick, 4, true)
+    H.same({ own and own.flipKind, own and own.amount, own and own.amountSet }, { "dip", 4 }, "not excluded: reset to a Dip of 4")
 end)
 
 -- Review round 1 of FRV-852's pull request: units of a Dip you hold buy nothing, so every unit of others under the target is
