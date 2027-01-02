@@ -192,36 +192,12 @@ local function Forget(rest)
     if not ok then FM.PrintError(string_format("Failed to forget %s: %s.", key, why)) end
 end
 
--- What /ffm wipe confirm deletes besides the market data, and what it keeps (FRV-427): its help line says it short
-local WIPE_TEXT = "This deletes all data of this realm and faction: the market data (also of the neutral Auction House) and your own logs (posts, sales, purchases, crafts, gold), the Profit history, the cost of what you hold, your characters' saved bags, bank and mailbox, your set and frozen picks and the sniper's list. Your characters, settings, price watches, Legacy perks, reputation standings and recipe cooldowns stay."
-
--- /ffm wipe confirm: deletes the market data of this realm and faction, and your logs there
+-- /ffm wipe confirm: deletes the data of this realm and faction but its settings and characters (FM.WipeHere, core/OtherRealms.lua)
 local function Wipe(arg)
     if arg == "confirm" then
-        -- which characters are this realm's (charInfo, no market data) stays: with GetRealmName() empty the realm
-        -- is found by them (FM.RealmName, FRV-92), so the key and the feed import stay the same. Their own
-        -- settings, scopes and filters (FRV-228, FRV-254, FRV-674) are no market data either and stay, and so
-        -- do your price watches (FRV-145): the next check gives them prices again, your characters' Legacy perk
-        -- history (FRV-410), their reactions to vendors (FRV-409), their standings with the route factions (FRV-509) and
-        -- when their recipe cooldowns end (FRV-520)
-        local old = FM.R()
-        local key = FM.realmKey
-        local neutral = FM.NeutralKey() -- what was read at a neutral Auction House (FRV-896)
-        if neutral then FM.db.realms[neutral] = nil end
-        FM.db.realms[key] = { charInfo = old and old.charInfo or {}, settings = old and old.settings or nil,
-            settingsScope = old and old.settingsScope or nil, charFilters = old and old.charFilters or nil,
-            watchlist = old and old.watchlist or nil,
-            legacy = old and old.legacy or nil, vendorRep = old and old.vendorRep or nil,
-            standings = old and old.standings or nil, cooldowns = old and old.cooldowns or nil }
-        FM.realm = nil
-        FM.R()
-        FM.ResetSignatures()
-        FM.dataVersion = FM.dataVersion + 1
-        FM.Print("All data of " .. FM.RealmLabel(key) .. " deleted.")
-        if FM.ForgetSavedBytes then FM.ForgetSavedBytes() end -- its size too (FRV-879)
-        if FM.CheckSaved then FM.CheckSaved() end -- how full the saved file is now (FRV-1174)
+        FM.WipeHere()
     else
-        FM.PrintError(WIPE_TEXT .. " Type " .. CMD .. " wipe confirm to do it.")
+        FM.PrintError(FM.WipeText() .. " Type " .. CMD .. " wipe confirm to do it.")
     end
 end
 

@@ -211,6 +211,8 @@ local function Sliced(step, onDone)
     Run()
 end
 
+FM.Sliced = Sliced -- (core/OtherRealms.lua)
+
 -- Reads tables and all tables in them, a few ms a frame: Fill(Push) names the first ones with Push(t, part), Each(key, value,
 -- listed, part, Push) gets every entry (listed: the key is a position in a list) and pushes what is to be read further;
 -- onDone(err)
@@ -298,6 +300,7 @@ local function As(bucket, fn, ...)
     FM.realm, FM.houseScope = realm, house
     if not ok then error(err, 0) end
 end
+FM.AsBucket = As -- (core/OtherRealms.lua)
 
 local function Minutes() return math_floor((FM.Now() - FM.EPOCH) / 60) end
 
@@ -309,8 +312,7 @@ end
 
 -- The minutes of an item's newest per-scan record, nil without one
 local function NewestRecord(item)
-    local record = type(item) == "table" and LastOf(item.d)
-    return record and FM.RecordMinutes(record) or nil
+    return type(item) == "table" and FM.NewestMinutes(item.d) or nil
 end
 
 -- The day an item was last at the AH, by its records, else its day and month lines
@@ -556,8 +558,8 @@ function FM.SavedSizeTexts()
         FM.FormatCount(LIMITS.loads), math_floor(size.n / LIMITS.loads * 100 + 0.5))
     local most = mostText and ("Most of it: " .. mostText) or nil
     if size.n < LIMITS.warn then return text, most end
-    return text, most, "To make room, log in on a realm you no longer play and type " .. FM.SLASH_COMMAND
-        .. " wipe there: it says what it deletes and asks first"
+    return text, most, "To make room, delete the data of a realm you no longer play in Settings > About: it says what it "
+        .. "deletes and asks first"
 end
 
 -- When data last went to make room, nil when it never did
@@ -575,8 +577,8 @@ local function Say(size)
     if size.n > LIMITS.max and not tooMuchSaid and not FM.SavedDataNewer() then
         tooMuchSaid = true
         FM.PrintError(string_format("Failed to make room in the saved data: it holds %s, and your own logs are not "
-            .. "deleted for you. Above %s the game loads nothing of it. Log in on a realm you no longer play and type "
-            .. "%s wipe there: it says what it deletes and asks first.", (FM.SavedSizeTexts()), FM.FormatCount(LIMITS.loads), FM.SLASH_COMMAND))
+            .. "deleted for you. Above %s the game loads nothing of it. Delete the data of a realm you no longer play "
+            .. "in Settings > About: it says what it deletes and asks first.", (FM.SavedSizeTexts()), FM.FormatCount(LIMITS.loads)))
         return
     end
     local now = FM.Now()

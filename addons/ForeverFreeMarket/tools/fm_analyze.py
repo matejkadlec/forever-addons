@@ -420,6 +420,12 @@ DEEP_FIELDS = ['t', 'min', 'qty', 'n', 'q5', 'q20', 'median', 'own', 'gap', 'sol
                'amb', 'rep', 'new', 'newMin', 'ladder', 'sales', 'newLadder', 'ownMin', 'minOther', 'soldLow', 'scans',
                'buys']
 CARRIED = ['min', 'qty', 'n', 'q5', 'q20', 'median', 'own', 'ladder', 'ownMin', 'minOther']
+# the compact format of a full deep record (FRV-883, core/Records.lua, REFERENCE.md Data format): the characters of its three
+# that say which fields are empty, repeat another or are written, those states in their order, the fields only "d" has
+COMPACT_DIGITS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz'
+COMPACT_STATES = [('priced', 2), ('n', 2), ('q5', 2), ('q20', 2), ('median', 4), ('gap', 4), ('sold', 2), ('soldN', 2),
+                  ('soldLow', 4), ('amb', 2), ('rep', 2), ('new', 2), ('newMin', 4)]
+COMPACT_MORE = ['own', 'ladder', 'sales', 'newLadder', 'ownMin', 'minOther', 'scans', 'buys']
 
 
 def parse_ladder(s):
@@ -458,6 +464,81 @@ def character_settings(account, realm, char=None):
     if isinstance(own.get(key), dict):
         settings.update(own[key])
     return settings, key
+
+
+def to36(n):
+    """a whole number in base36"""
+    digits, out = '0123456789abcdefghijklmnopqrstuvwxyz', ''
+    while True:
+        n, rest = divmod(n, 36)
+        out = digits[rest] + out
+        if not n:
+            return out
+
+
+def unpack_record(raw, before):
+    """A compact record ('c...' or 'd...', FRV-883) behind one of the minute `before`: its fields as the old format has them"""
+    def number(text):
+        n = 0
+        for ch in text:
+            n = n * 62 + COMPACT_DIGITS.index(ch)
+        return n
+
+    delta, layout, state = int(raw[1:3], 36), number(raw[3:6]), {}
+    for name, states in COMPACT_STATES:
+        layout, state[name] = divmod(layout, states)
+    values = iter(raw[6 if raw[0] == 'c' else 8:].split(','))
+    f = dict.fromkeys(DEEP_FIELDS, '')
+    f['t'] = 'r' + to36(before + delta)
+    if state['priced']:
+        f['min'] = next(values)
+    f['qty'] = next(values)
+    f['n'] = f['qty'] if state['n'] else next(values)
+    if state['priced']:
+        f['q5'] = f['qty'] if state['q5'] else next(values)
+        f['q20'] = f['q5'] if state['q20'] else next(values)
+    if state['median']:
+        f['median'] = f['min'] if state['median'] == 1 else next(values)
+    if state['gap']:
+        f['gap'] = next(values) if state['gap'] == 3 else to36(delta + state['gap'] - 1)
+    if state['sold']:
+        f['sold'] = next(values)
+        f['soldN'] = f['sold'] if state['soldN'] else next(values)
+        f['soldVal'] = next(values)
+    for name in ('amb', 'rep', 'new'):
+        if state[name]:
+            f[name] = next(values)
+    if state['newMin']:
+        f['newMin'] = {1: f['min'], 2: f['median']}.get(state['newMin']) or next(values)
+    if state['soldLow']:
+        f['soldLow'] = {1: '0', 2: f['sold']}.get(state['soldLow']) or next(values)
+    if raw[0] == 'd':
+        more = number(raw[6:8])
+        for bit, name in enumerate(COMPACT_MORE):
+            if more >> bit & 1:
+                f[name] = next(values)
+    out = [f[name] for name in DEEP_FIELDS]
+    while len(out) > 22 and out[-1] == '':
+        out.pop()
+    return out
+
+
+def detail_records(detail):
+    """The records of an item's 'd' in either format as lists of fields of the old one, oldest first. Compact ones without a
+    record before them are left out: nothing tells their time"""
+    out, before = [], None
+    for raw in (detail or '').split(';'):
+        if not raw:
+            continue
+        if raw[0] in 'cd':
+            if before is None:
+                continue
+            f = unpack_record(raw, before)
+        else:
+            f = raw.split(',')
+        before = int(f[0][1:], 36)
+        out.append(f)
+    return out
 
 
 class Market:
@@ -521,10 +602,7 @@ class Market:
         item = self.items.get(str(key)) or {}
         out = []
         last_full = None
-        for raw in (item.get('d') or '').split(';'):
-            if not raw:
-                continue
-            f = raw.split(',')
+        for f in detail_records(item.get('d')):
             kind, t = f[0][0], stamp_to_epoch(f[0][1:])
             if kind == 'b':
                 out.append({'kind': 'b', 't': t, 'min': b36(f[1]) if len(f) > 1 else None,

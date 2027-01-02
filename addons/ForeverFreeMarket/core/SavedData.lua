@@ -18,8 +18,8 @@ local CopyValue, SameValue = CP.CopyValue, CP.SameValue
 -- repairs of FM.R), keeps the higher version and says so once per session; it still fills in and checks the settings
 -- it reads, and a realm bucket it makes itself (no keyVersion yet: a new realm or faction, /ffm wipe confirm) gets its
 -- marks as on any data. Each repair's own mark is compared with >= too, so data a newer build repaired is left alone.
--- Until 1.118 the version was set to 1 and never read
-FM.DB_VERSION = 1
+-- Until 1.118 the version was set to 1 and never read. 2 = per-scan records in the compact format (1.293, FRV-883, core/Records.lua)
+FM.DB_VERSION = 2
 
 -- Whether the saved data comes from a newer build than this one (ForeverMarketDB.version above FM.DB_VERSION)
 function FM.SavedDataNewer()

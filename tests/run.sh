@@ -2,7 +2,8 @@
 # Runs every test that needs no game client: the Lua tests (lua5.1; the files beside each other, run_lua.py), the feed service's parity
 # test, the tests of its Market Data pack and of its several auction houses, and the parity tests of fm_analyze.py's reader of your listings, of its flip rule and of its
 # share that sells with its batches report (python3) on the shared fixtures in tests/fixtures/, the
-# tests of its reader of the monthly rollups and of merged records, of its waits report, of its holds,
+# tests of its reader of the monthly rollups and of merged records, of its reader of the per-scan records
+# in both formats, of its waits report, of its holds,
 # levels, weeks, rises and confidence reports, of its reader of the plan log and of its reader of Auctionator's saved price
 # history, the tests of the pattern data generator
 # (build_patterns.py), the requirements generator (build_requirements.py), the recipe cooldowns generator
@@ -53,6 +54,9 @@ python3 -B tests/tools/test_monthly_rollups.py || status=1
 
 echo "== Merged records reader tests"
 python3 -B tests/tools/test_merged_records.py || status=1
+
+echo "== Record formats reader tests"
+python3 -B tests/tools/test_record_formats.py || status=1
 
 echo "== Craft and wait report tests"
 python3 -B tests/tools/test_waits.py || status=1

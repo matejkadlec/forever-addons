@@ -5326,7 +5326,8 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     * The game's own Defaults ("All Settings", the page's `OnDefault`) resets every tab the same way, nothing of the
       windows, without this question, with the same Undo
   * **About**: "Author: Matej Kadlec (Jim Morioriarty)" (1.91, FRV-331), the version, the realm, the items tracked and
-    the last deep scan; **Open help**, the help page (1.121, FRV-449, above), and next to it the
+    the last deep scan; how full and how large the saved data is and, under Realms, each realm's and faction's part with a button that
+    deletes it (1.293, FRV-881, Data format); **Open help**, the help page (1.121, FRV-449, above), and next to it the
     tutorial's buttons (1.127, FRV-161; 1.292, FRV-1283, Tutorial above); the commands of `/ffm help`
     (`FM.HELP_LINES`, core/SlashCommands.lua: one list for both, built from the help source
     `core/Guide.lua` since 1.120, FRV-448); where to report a bug or an idea (the repository's
@@ -8642,7 +8643,8 @@ per purchase.
 
 ## Data format (ForeverMarketDB.realms["Realm-Faction"])
 
-`ForeverMarketDB.version` is `FM.DB_VERSION` (1; since 1.118, FRV-437, before it was set to 1 and never read), raised
+`ForeverMarketDB.version` is `FM.DB_VERSION` (2 since 1.293, FRV-883: the compact records below, which an older release cannot read; 1 from 1.118,
+FRV-437, before it was set to 1 and never read), raised
 whenever a build changes the saved format in a way an older build must not touch. A build that loads a higher version
 (a player who went back to an older release: CurseForge offers every file) runs no one-time repair, migration or
 cleanup of old data (the conversions of old settings, the fold of a stray bucket below, the item key migration and
@@ -8661,6 +8663,21 @@ first visit of one: only `items`, `last`, `scans`, `scanLog`, `gearDays`, `depth
 each in the format below; everything else of a visit there is in the faction's bucket. Both factions of a realm share
 it. The sweep after login keeps it by the same limits, `/ffm wipe confirm` deletes it with the faction's, an older build
 ignores it.
+
+The realms and factions you are not logged in on (1.293, FRV-881, core/OtherRealms.lua). Until then a bucket was cleaned only at
+a login there, so one you no longer play kept its per-scan records for good.
+
+* **At each login**, after the sweep of your own bucket and its neutral one (The sweep, below), `FM.SweepOthers` leaves the items and depth flags of every
+  other bucket as a visit at the same time would: expired records into the day lines, old day lines into their months, old
+  searches gone, flags without a reason gone. Only where the newest per-scan record is older than `LIMITS.detailHours` (a bucket
+  read later is cleaned by its own visits) and the bucket has this build's item keys (`keyVersion`; a neutral one carries no
+  mark). Its logs, characters, settings, watches and marks stay as they are, `dailyVersion` too. It works a few ms a frame and waits
+  like the sweep; data a newer build saved is left alone
+* **Settings > About, Realms**: a row for each bucket, yours first, then the one written last: its name, its size (The saved
+  file's size, below), when it was last written (its newest scan, or when one of its characters was last seen) and **Delete market
+  data...**, which says what goes and asks. It deletes what `/ffm wipe confirm` deletes (`FM.DeleteRealmData`) and keeps what that keeps: `charInfo`, `settings`, `settingsScope`, `charFilters`, `watchlist`, `legacy`, `vendorRep`,
+  `standings`, `cooldowns`. On your own realm it is that command, the neutral Auction House with it; elsewhere that one bucket
+  alone, a neutral one whole. Refused while a scan or a pass runs and on data a newer build saved; greyed when only what is kept is left
 
 The realm was `GetRealmName()`. Since the client 1.60.1.71037 it is empty on Forever (FRV-92), so 1.30.2 finds the
 realm in the saved data (`FM.RealmName`): the bucket whose characters (`charInfo`) hold the logged-in character's
@@ -8709,11 +8726,12 @@ Picks skip).
   ambiguous, reposted, new, newMin, ladder(full depth), sales(full depth), newLadder(full depth), yourMin, othersMin,
   soldLow, scans, buyScans`. soldLow (since 1.4) = sold units priced at or below the cheapest previous auction that is still
   listed (buyers take the cheapest first, so the rest were most likely cancelled); empty in older records.
-  `r<t>,=,<gap>[,<scans>]` = market unchanged since the previous full deep record.
+  `r<t>,=,<gap>[,<scans>]` = market unchanged since the previous full deep record. Since 1.293 most full deep records are
+  saved in the compact format below, which holds the same fields.
   scans (1.137, FRV-436) = the scans a merged record holds, empty (one) otherwise; buyScans = those of them in which
   buyers took units, empty (none) when none did. The record of a scan that came at
   most `LIMITS.detailMergeMinutes` (30) after the one before joins the item's newest record (`FM.MergeDetail` from
-  `FM.AppendDetail`, core/Store.lua) when that record is of the scan right before, both together cover at most
+  `FM.AppendDetail`, core/Records.lua) when that record is of the scan right before, both together cover at most
   twice the limit, and others' cheapest price (othersMin, else min) is in both or in neither and the newer one is not
   under 75% of the older one (`FM.OUTLIER_DROP`: the drop "Cheapest now" waits to see confirmed keeps the scan before
   as its own record): the newer scan's time and market state, gap, sold, soldAuctions, soldValue, ambiguous, reposted,
@@ -8730,6 +8748,30 @@ Picks skip).
   "Cheapest now"'s scan before); the price history and the rebuild take those scans from the scan log, the own deep
   scans right before its stamp (`FM.HeldScans`), so a feed import just before its first scan changes nothing. Only the AddOn merges: the feed writes and
   imports hourly records, which are never within the limit. Records written before 1.137 are not rewritten
+* **The compact format of a per-scan record** (1.293, FRV-883, core/Records.lua; `FM.PackRecord` writes it, `FM.RecordFieldsAt` and
+  `FM.DetailRecords` read both). A record of the format above is mostly commas and numbers that repeat the one beside them
+  (292,025 records of the maintainer's file of 2027-01-02: 40% commas). The compact one leaves those out and decodes to exactly the
+  same fields; on that file the records take 8.9 MB in place of 14.4 (38% less). Told apart by its first letter:
+  * `c<time 2><layout 3><values>`, or `d<time 2><layout 3><more 2><values>` when one of the fields under "more" is not empty. The
+    values stand comma-separated, base36 as above, right behind the head
+  * time = minutes since the record before it in the list, two base36 digits (1 to 1295)
+  * layout = a number in three base62 digits (0-9, a-z, A-Z), the state of each field in mixed radix, the first one lowest: a price there
+    (2 states), auctions = qty (2), qty≤min+5% = qty (2), qty≤min+20% = qty≤min+5% (2), median (4: empty, = min, -, written),
+    gapMin (4: empty, = time, = time + 1, written), sold there (2), soldAuctions = sold (2), soldLow (4: empty, 0, = sold,
+    written), ambiguous, reposted, new written (2 each), newMin (4: empty, = min, = median, written)
+  * more = two base62 digits, a bit each, lowest first: yours, ladder, sales, newLadder, yourMin, othersMin, scans, buyScans
+  * the values that are written, in this order: min, qty, auctions, qty≤min+5%, qty≤min+20%, median, gapMin, sold, soldAuctions, soldValue,
+    ambiguous, reposted, new, newMin, soldLow, then those of more
+  * what it cannot hold exactly stays in the format above: the first record of a list (the times count from it), an unchanged (`=`) and a browse
+    (`b`) record, one over 1295 minutes after the one before, and any whose fields do not fit the states. When a fold takes the
+    first record, the next one is written in the format above
+  * nothing saved is rewritten: both formats stand in one list until the old records are folded after 72 hours. The feed service still writes
+    the format above, and the AddOn packs what it imports. An older release (1.292 and before)
+    runs no repair, migration or cleanup at login on the data (`ForeverMarketDB.version` 2), but its scans still add records and fold an
+    item's first one once it is over 72 hours old. The times of the compact records behind it count from that one, so they are
+    lost when 1.293 or later runs again: going back, scanning and returning can cost the per-scan prices of up to 72 hours. Day
+    and month lines already saved stay
+  * the cases both readers (and any later writer) must meet: `tests/fixtures/record_cases.txt`; `tools/fm_analyze.py` reads both
 * `items[key].r` daily rollups `D<day>,n,nMin,minMin,sumMin,sumQty,sold,soldVal,amb,gap[,nOth,minOth,sumOth[,buyers[,answers]]]`
   (older than 72h, kept 30 days, 60 until 1.290); nOth, minOth, sumOth (1.26) = others' cheapest per record (your auctions left out),
   written only on a day where yours made them differ from nMin, minMin, sumMin; without them (absent or empty) those count.
@@ -9487,7 +9529,7 @@ at the caps above stays below that (the maintainer's file of 2026-12-26: 98,503,
   the most that scan can have written to the last count; above 260,000 the other realms' snapshots and gear days go whole,
   then your realm's older gear days
 * **The warning** from 183,000 values (70%): one chat line at login, at most once a week, with the two realms that take the
-  most and what helps (`/ffm wipe` on a realm you no longer play, which says what it deletes; after it the values are counted
+  most and what helps (Settings > About, Realms: deleting the data of a realm you no longer play; after it the values are counted
   again). A realm saved without a name ("Server <id>") is named by its character seen last, only the one you are on is "this
   realm". `/ffm status` and the Saved data card of Settings > About show the number of values always
 * `ForeverMarketDB.savedSize` `{ n, t, said, dropped, droppedAt }`: the values and time of the last count, when the login line
@@ -9516,7 +9558,7 @@ above), but it is what the client reads at each login and writes at each logout.
   rest, the account's own data included). A part under 0.05 MB is shown in other
 * **When**: only when `/ffm status` or the About tab, once it is seen, asks (`FM.SavedBytes`), a few ms a frame, never while a scan
   is saved or a pass runs; `FM.ReadSaved` (core/SavedLimit.lua) is the reading it shares with the count of the values. The
-  result is kept for the session, until `/ffm wipe confirm` or making room takes much of the data (`FM.ForgetSavedBytes`)
+  result is kept for the session, until a deletion, making room or the sweep of the other realms takes data (`FM.ForgetSavedBytes`)
 * **The memory** (`FM.AddOnMemory`) is the client's own number for this AddOn, other AddOns' saved data it reads left out. Its
   `UpdateAddOnMemoryUsage()` reads every AddOn's memory in one call that cannot be cut, so only `/ffm status` asks for it
 

@@ -423,7 +423,7 @@ H.test("saved limit: the login line comes from the warning on, at most once a we
     H.eq(Printed(env, "Saved data:"), 1, "at the warning: one line")
     local line = env.printed[#env.printed]
     for _, part in ipairs({ "of the 262,143 values the game can load", "Most of it: " .. OTHER, "market data", "your own logs",
-        "/ffm wipe there", "never your own posts, sales, purchases and settings" }) do
+        "Settings > About", "never your own posts, sales, purchases and settings" }) do
         H.eq(line:find(part, 1, true) ~= nil, true, "the line says: " .. part)
     end
     env.clock = env.clock + 6 * 86400

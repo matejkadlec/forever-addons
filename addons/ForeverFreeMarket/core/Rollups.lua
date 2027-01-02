@@ -19,8 +19,8 @@ local string_match = string.match
 local table_concat = table.concat
 local type = type
 local tostring = tostring
-local RecordMinutes = FM.RecordMinutes
-local DEEP, BROWSE = 114, 98 -- "r" and "b", the first letter of a record
+local MinutesAt, FieldsAt = FM.RecordMinutesAt, FM.RecordFieldsAt -- a record of item.d by its place (core/Records.lua)
+local DEEP, BROWSE = 114, 98 -- "r" and "b", the first letter of a record as its fields have it
 
 -- The minutes of a record's stamp ("r<t>", "b<t>")
 local function StampMinutes(stamp)
@@ -374,31 +374,45 @@ end
 function FM.PruneDetail(item, nowMinutes, key)
     local detail = item.d
     if not detail or detail == "" then return end
+    if string_find(detail, "^[^rb]") then
+        -- compact records without the one their times count from (an older build folded it, FRV-883): nothing tells their time
+        local from = string_find(detail, ";[rb]")
+        detail = from and string_sub(detail, from + 1) or nil
+        item.d = detail
+        if not detail then return end
+    end
     local cutoff = nowMinutes - FM.LIMITS.detailHours * 60
-    local first = RecordMinutes(detail)
-    if not first or first >= cutoff then return end
+    local minutes = MinutesAt(detail, 1)
+    if not minutes or minutes >= cutoff then return end
     local lastFull -- fields of the last full deep record, to expand "=" records
     local priced -- fields of the last record with a price, which the next one can answer
-    local ahead -- fields of the record at `at`, when the one before it asked for them
-    local at, size = 1, #detail
+    local ahead, aheadEnd -- fields of the record at `at` and where it ends, when the one before it asked for them
+    local at, size = 1, #detail -- minutes: those of the record at `at`
     local written, lines = nil, {} -- the rollups before the line worked on (nil: none yet), the lines done since
     while at <= size do
-        local minutes = Dec(string_match(detail, "^.([^,;]*)", at))
         if minutes and minutes >= cutoff then break end
-        local f = ahead or FM.Split(string_match(detail, "^[^;]*", at), ",")
+        local f, after = ahead, aheadEnd
+        if not f then f, after = FieldsAt(detail, at, minutes) end
         ahead = nil
-        if f[2] == "=" then f = FM.ExpandUnchanged(f, lastFull) end
-        if string_byte(detail, at) == DEEP and f[2] ~= "=" then lastFull = f end
+        if f[2] == "=" then
+            f = FM.ExpandUnchanged(f, lastFull)
+        elseif string_byte(f[1]) == DEEP then
+            lastFull = f
+        end
         if (Dec(f[2]) or 0) > 0 then priced = f end
-        at = (string_find(detail, ";", at, true) or size) + 1
+        local own = minutes
+        at = after
         -- the record after it answers its price; an unchanged record or one of a browse answers nothing
         local answered = false
-        if priced and at <= size and string_byte(detail, at) == DEEP and not string_find(detail, "^r[^,;]*,=", at) then
-            ahead = FM.Split(string_match(detail, "^[^;]*", at), ",")
-            answered = FM.RecordAnswers(ahead, priced, key)
+        if at <= size then
+            minutes = MinutesAt(detail, at, own)
+            if priced and string_byte(detail, at) ~= BROWSE and not string_find(detail, "^r[^,;]*,=", at) then
+                ahead, aheadEnd = FieldsAt(detail, at, minutes)
+                answered = FM.RecordAnswers(ahead, priced, key)
+            end
         end
-        if minutes then
-            local day = math_floor(minutes / 1440)
+        if own then
+            local day = math_floor(own / 1440)
             if not written then
                 -- the item's last line goes on when it is of the same day
                 local rollups = item.r or ""
@@ -423,9 +437,13 @@ function FM.PruneDetail(item, nowMinutes, key)
     end
     if at > size then
         item.d = nil
+    elseif string_find(detail, "^[^rb]", at) then
+        -- the first one left is written out in the old format: the times of those after it count from its own
+        local f, after = FieldsAt(detail, at, minutes)
+        item.d = table_concat(f, ",") .. string_sub(detail, after - 1)
     else
         -- "=" records refer to the full deep record before them: the first deep one left is written out when it lost that
-        local from = lastFull and (string_byte(detail, at) == DEEP and at or (string_find(detail, ";r", at, true) or size) + 1)
+        local from = lastFull and (string_byte(detail, at) == DEEP and at or (string_find(detail, ";[^b]", at) or size) + 1)
         if from and string_find(detail, "^r[^,;]*,=", from) then
             local record = string_match(detail, "^[^;]*", from)
             item.d = string_sub(detail, at, from - 1) .. table_concat(FM.ExpandUnchanged(FM.Split(record, ","), lastFull), ",")

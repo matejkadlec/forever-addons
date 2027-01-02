@@ -971,6 +971,53 @@ H.test("settings page: the saved data's size is measured once About is seen, on 
     H.eq(FM.SettingsParts.sizeText:GetText(), "5 of the 10 values\nSize: about 36 MB.\nRoom.", "and its line")
 end)
 
+-- FRV-881: a row per realm and faction saved, its delete button asks first (what goes: otherrealms_test.lua)
+H.test("settings page: About lists each realm with its size and a delete button that asks first", function()
+    local list = { { key = "A-Horde", label = "A-Horde", here = true, holds = true }, { key = "B-Horde", label = "B-Horde", holds = true },
+        { key = "C-Horde", label = "C-Horde", holds = false } }
+    local deleted, answer = {}, true
+    local FM = Load(nil, false, false, function(FM)
+        FM.SavedRealms = function() return list end
+        FM.SavedRealmText = function(realm, size) return realm.key .. " " .. tostring(size) end
+        FM.DeleteRealmData = function(key) deleted[#deleted + 1] = key; return answer end
+        FM.SavedSizeTexts = function() return "5 of the 10 values" end
+        FM.SavedRoomText = function() return "Room" end
+        FM.SavedBytesText = function(size) return "about " .. size end
+        FM.SavedBytes = function(onDone) onDone("36 MB") end
+    end)
+    FM.SettingsPage().IsVisible = function() return true end
+    FM.SettingsShowTab(10)
+    local _, rows = FM.RealmQuestion()
+    H.eq(#rows, 4, "a row each and one for a neutral Auction House read later")
+    local function Shown()
+        local out = {}
+        for i, row in ipairs(rows) do
+            out[i] = (row.label.text or "") .. "|" .. (row.info.text or "") .. "|" .. (not row.realm and "-" or row.button.enabled and "on" or "off")
+        end
+        return out
+    end
+    H.same(Shown(), { "A-Horde|A-Horde 36 MB|on", "B-Horde|B-Horde 36 MB|on", "C-Horde|C-Horde 36 MB|off", "||-" }, "the rows")
+    -- two more realms than rows were made for: the last row says so
+    list[4], list[5] = { key = "D", label = "D", holds = true }, { key = "E", label = "E", holds = true }
+    FM.RefreshSettingsPanel()
+    H.eq(Shown()[4], "2 more, listed after the next /reload||-", "the last row")
+    list[4], list[5] = nil, nil
+    -- the question: Cancel keeps, Delete takes the one asked about
+    rows[2].button.scripts.OnClick(rows[2].button)
+    local ask = FM.RealmQuestion()
+    H.eq(ask:IsShown(), true, "asked")
+    H.eq(ask.text.text:find("B-Horde", 1, true) ~= nil and ask.text.text:find("your own logs", 1, true) ~= nil
+        and ask.text.text:find("There is no undo", 1, true) ~= nil, true, "which one, what goes and that it stays gone: " .. ask.text.text)
+    H.same(deleted, {}, "nothing yet")
+    ask.cancel.scripts.OnClick(ask.cancel)
+    H.same({ ask:IsShown(), #deleted }, { false, 0 }, "cancelled")
+    rows[2].button.scripts.OnClick(rows[2].button)
+    list[2].holds = false
+    ask.delete.scripts.OnClick(ask.delete)
+    H.same(deleted, { "B-Horde" }, "deleted")
+    H.same({ ask:IsShown(), Shown()[2] }, { false, "B-Horde|B-Horde 36 MB|off" }, "its row follows")
+end)
+
 H.test("settings page: the About tab lists the version, the commands of /ffm help and where to report", function()
     local FM, made = Load(nil)
     H.eq(#FM.HELP_LINES, 30, "the commands of /ffm help")

@@ -1,5 +1,11 @@
 # Changelog: Forever Free Market
 
+## 1.293.1
+
+- **A smaller saved file:** the detailed price records of the last 72 hours are saved in a shorter form that holds the same numbers, about a third less. Nothing is converted: new records are written that way, the old ones are gone after three days. If you go back to an older version of the AddOn, it cannot read the new records and says at login that the saved data is from a newer one. Do not scan with it: when you update again, the detailed prices of up to three days can be lost. The daily and monthly prices already saved stay
+- **Realms you do not play now:** their detailed price records older than 72 hours become daily prices at each login, as they always did for the realm you are on. Until now they stayed until your next visit there
+- **Settings > About, Realms:** every realm and faction with its size and when it was last written, and a button that deletes its market data and logs. It says what goes and asks first. Your characters, settings and price watches stay
+
 ## 1.292.0
 
 - **The guided tour is now the tutorial, and it goes on where you closed it:** `/ffm tutorial` continues one you did not finish, else it begins; `/ffm tutorial restart` starts over. `/ffm tour` still works
