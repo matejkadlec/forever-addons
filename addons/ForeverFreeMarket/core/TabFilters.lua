@@ -12,6 +12,16 @@ local string_format = string.format
 
 local CP = FM.CoreParts
 
+-- The choices that stand in the marketplace's own rows and not among its filters, as the settings page's search finds them
+-- (FRV-1354): noted once where the control is made, whose tooltip reads the same text. c: tabs (ids of the tabs that
+-- have it), label (the tooltip's title), tip (a text, or a function that gives it), choices (a dropdown's entries, a list
+-- or a function), place (where in the tab, nil: its row)
+FM.ROW_CHOICES = {}
+function FM.RowChoice(c)
+    FM.ROW_CHOICES[#FM.ROW_CHOICES + 1] = c
+    return c
+end
+
 ---------------------------------------------------------------- filters of the Picks, Craft, Flip, Learn and Farm tabs (FRV-89)
 -- Each of the five tabs has its own set (tableFilters.picks / .latest / .flips / .learn / .farm; Flip since 1.74, FRV-259,
 -- Farm since 1.86, FRV-298), and so has Learn's list Level up (.levelup, FRV-1322), and reads only the options it has (FM.FILTER_TABS). Until 1.78 a tab could use one shared set instead (tableFilters.global,

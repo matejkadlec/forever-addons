@@ -14,15 +14,16 @@ local _, FM = ...
 -- shows its value. A tab taller than the page scrolls (each tab its own ScrollFrameTemplate).
 --
 -- The files of ui/settings/ (FRV-1073; one ui/SettingsPanel.lua until 1.229.12), in the .toc's order: Texts.lua (this one:
--- the page's geometry, the lists of its controls, its texts and tooltips), Widgets.lua (values, tooltips, groups and
--- rows), Keybinds.lua (the Keybinds group, the action key's row), Tabs.lua (what each tab holds), Panel.lua (the page, its
--- place in the game's options, the gear). A file takes from FM.SettingsParts what it needs at its top and hands on what
+-- the page's geometry, the lists of its controls, its texts and tooltips), Index.lua (what the page's search finds and how,
+-- FRV-1354; without frames), Widgets.lua (values, tooltips, groups and rows), Keybinds.lua (the Keybinds group, the action key's row), Tabs.lua (what each tab holds), Panel.lua (the page, its
+-- place in the game's options, the gear), Search.lua (the search's box and its results). A file takes from FM.SettingsParts what it needs at its top and hands on what
 -- the files after it use at its end. What a function sets and another file reads is a field, never a local:
 --   * SP.page: the canvas Settings shows (the header, the tab row and a scroll frame per tab), nil until it is registered
 --   * SP.infoText: the About card's lines; SP.packText and SP.sizeText: those of the Market Data card (FRV-817) and of the
 --     Saved data card (FRV-1174) below it
 --   * SP.tourButton: "Start the tour" / "Stop the tour" (FRV-161), its label follows the tour's state
 --   * SP.listening: the binding button that listens for its new click (a row of bindRows below)
+--   * SP.greyed: by control, whether it is greyed now (Widgets.lua sets it, the search's results show it)
 
 local CreateFrame = CreateFrame
 local tostring = tostring
@@ -33,6 +34,7 @@ local type = type
 
 FM.SettingsParts = {} -- the files of ui/settings/ share their top-level locals here
 local SP = FM.SettingsParts
+SP.greyed = {}
 
 local REPORT_URL = "https://github.com/matejkadlec/forever-addons/issues"
 SP.PACK_SOURCE = "Prices and days of the Market Data AddOn come from Blizzard's Battle.net API." -- (FRV-817)

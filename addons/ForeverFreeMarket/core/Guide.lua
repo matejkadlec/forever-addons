@@ -348,6 +348,8 @@ GUIDE.clicks = {
         text = "Opens Items with its Watchlist." },
     { id = "settings.tabs", section = "game", where = "The row of tabs of the settings page", keys = "Mouse wheel, or its arrows",
         text = "Moves the row by one tab while the tabs are wider than the page." },
+    { id = "settings.search", section = "game", where = "Search settings, at the top right of the settings page", keys = "LMB on a result",
+        text = "Goes to the setting and lights its row for a moment; one of the marketplace's choices opens its tab. A click on the box brings the results back, Esc empties it." },
     { id = "chat.undo", section = "items", where = "The chat line after Defaults in the settings", keys = "LMB on [Undo]",
         text = "Brings back every setting that Defaults changed, until the next /reload." },
     { id = "chat.versions", section = "items", where = "The [JFA] login line", keys = "LMB on [versions]",

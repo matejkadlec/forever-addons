@@ -1,5 +1,10 @@
 # Changelog: Forever Free Market
 
+## 1.288.0
+
+- **Settings, a search box:** "Search settings" at the top right of the page finds a setting on every tab by its name, its group, the choices of its dropdown and its tooltip; "sniper sound" works in any order. A click on a result opens the tab at that setting and lights its row for a moment, and a click on the box brings the results back. Esc or the X empties it
+- **Settings, what is set in the marketplace:** the search also lists the choices of the marketplace's tabs, such as the budget row of Picks and the Filters windows. A click opens the marketplace on that tab, with its Filters window where the choice is there
+
 ## 1.287.1
 
 - **Picks, items you sold before:** whether an item is worth making is now judged by what became of your units in the end, over all their listings of the last 14 days, in place of the chance of one 8h listing. An item that sells after three or four listings is a pick again when it pays, and one that keeps coming back is not, however good one listing looks. Its tooltip says so: "88%: 16 of your last 16 sold, after 4 listings and 2 days on average", with the chance of one listing and what each is expected to bring under it, all deposits counted. Needs 4 units whose end is known; any other item is judged as before

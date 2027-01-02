@@ -793,7 +793,7 @@ local function Tip(frame, title, text, hook)
     if hook then FM.TableTipHook(frame, show, "shift") else FM.TableTip(frame, show, "shift") end
 end
 
-local TARGET_TIP = "The skill the route ends at: 1 to 300, the profession's cap by default. Enter or click elsewhere to apply, Esc keeps the saved value."
+local TARGET_TIP = FM.RowChoice({ tabs = { "levelup" }, label = "Target skill", tip = "The skill the route ends at: 1 to 300, the profession's cap by default. Enter or click elsewhere to apply, Esc keeps the saved value." }).tip -- (FRV-1354)
 
 -- The mode dropdown left of the profession's (FRV-629): the four modes, each with its tooltip; as wide as the longest
 local function ModeDropdown(f)

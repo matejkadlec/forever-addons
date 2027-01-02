@@ -32,6 +32,7 @@ local ListFilterChanged, TAB_PAGE_NOTE, GROUP_PAGE_NOTE = SP.ListFilterChanged, 
 local TAB_AUCTIONATOR_NOTE, TAB_LAST_NOTE = SP.TAB_AUCTIONATOR_NOTE, SP.TAB_LAST_NOTE
 local GROUP_LAST_NOTE, TAB_COL_W, SOUND_MENU_HEIGHT = SP.GROUP_LAST_NOTE, SP.TAB_COL_W, SP.SOUND_MENU_HEIGHT
 local HOVER_PREVIEW_DELAY = SP.HOVER_PREVIEW_DELAY
+local Index, greyed = SP.Index, SP.greyed
 
 ---------------------------------------------------------------- values
 
@@ -83,6 +84,7 @@ local function ShowEnabled(d, settings)
         and (not d.parent or settings[d.parent] == true) and (not d.needs or d.needs())
     local font = on and "GameFontHighlight" or "GameFontDisable"
     for _, control in ipairs(d.controls) do
+        greyed[control] = not on -- (the search's results show it too, FRV-1354)
         if control.SetEnabled then control:SetEnabled(on) end
         if d.checkbox and control.Text and control.Text.SetFontObject then control.Text:SetFontObject(font) end
         if d.fade then control:SetAlpha(on and 1 or 0.45) end
@@ -102,6 +104,7 @@ local function ShowTabCheck(c)
         checked, locked = FM.TableGroupChecked(c.group), FM.TableGroupLocked(c.group)
     end
     local on = FM.PartEnabled("market") and not locked and not (c.ah and FM.UseAuctionatorTabs())
+    greyed[c.checkbox] = not on
     c.checkbox:SetChecked(checked)
     if c.checkbox.SetEnabled then c.checkbox:SetEnabled(on) end
     if c.checkbox.Text and c.checkbox.Text.SetFontObject then
@@ -182,6 +185,7 @@ local function Refresh()
         SP.infoText:SetText(string_format("%s\nVersion %s\nRealm: %s\nItems tracked: %s  ·  Last deep scan: %s", AUTHOR_LINE,
             FM.GetVersion and FM.GetVersion() or "?", FM.RealmLabel(), FM.FormatCount(items), last))
     end
+    if SP.ResultsFollow then SP.ResultsFollow() end -- the search's list: what is greyed (Search.lua)
 end
 FM.RefreshSettingsPanel = Refresh
 
@@ -203,6 +207,7 @@ end
 
 local function ShowTip(owner, anchor, title, text, note)
     if type(text) == "function" then text = text() end -- a text that depends on what is installed (FRV-432)
+    if type(note) == "function" then note = note() end
     GameTooltip:SetOwner(owner, anchor or "ANCHOR_RIGHT")
     GameTooltip:AddLine(title)
     if text then GameTooltip:AddLine(text, 1, 1, 1, true) end
@@ -237,7 +242,8 @@ end
 ---------------------------------------------------------------- groups and rows
 
 -- A group of a tab: its gold header and a thin bordered box under it whose height follows its rows (EndGroup); g.y is
--- where the box's next row starts
+-- where the box's next row starts, g.top where the box is in the tab's content. Every builder of a row below notes its
+-- control for the page's search (Index, FRV-1354); g.sub: the part of the group the next rows belong to, in their path
 local function Group(tab, title)
     local header = tab.content:CreateFontString(nil, "ARTWORK", "GameFontNormal")
     header:SetPoint("TOPLEFT", tab.content, "TOPLEFT", GROUP_X + 4, tab.y)
@@ -250,7 +256,7 @@ local function Group(tab, title)
         box:SetBackdropColor(0.1, 0.1, 0.1, 0.5)
         box:SetBackdropBorderColor(0.4, 0.4, 0.4)
     end
-    return { tab = tab, box = box, header = header, title = title, y = -PAD }
+    return { tab = tab, box = box, header = header, title = title, y = -PAD, top = tab.y - GROUP_HEAD }
 end
 
 local function EndGroup(g)
@@ -269,7 +275,8 @@ end
 -- (keep: a setting another window sets too, by its own rule, FRV-1341: Defaults knows it);
 -- parent: indented under that checkbox and greyed while it is off; needs: greyed while it returns false
 -- (another AddOn the option works with is not there, FRV-432); replan: an input of the picks plan; indent: its x
--- under the box's edge (else CHILD_INDENT under a parent); title: its tooltip's title when the label is not one
+-- under the box's edge (else CHILD_INDENT under a parent); title: its tooltip's title when the label is not one;
+-- unlisted: its row notes itself for the search (PairRow)
 local function Check(g, def, col)
     local checkbox = CreateFrame("CheckButton", "ForeverMarketSettings_" .. (def.key or def.name or def.part), g.box, "UICheckButtonTemplate")
     checkbox:SetSize(26, 26)
@@ -329,6 +336,10 @@ local function Check(g, def, col)
         Keep(g, def.key)
     end
     CheckTip(checkbox, def.title or def.label, def.tip)
+    if not def.unlisted then
+        checkbox.found = Index(g, { label = def.label, title = def.title, tip = def.tip, controls = { checkbox },
+            y = g.lastY, x = col == 2 and COL2_X or nil })
+    end
     checkboxes[#checkboxes + 1] = checkbox
     return checkbox
 end
@@ -341,8 +352,17 @@ local function TabCheck(g, def, col)
     local name = "ForeverMarketSettings_Tab_" .. (def.tab or ("group_" .. def.group))
     local checkbox = CreateFrame("CheckButton", name, g.box, "UICheckButtonTemplate")
     checkbox:SetSize(26, 26)
+    -- the tooltip, also while greyed: why it cannot be turned off
+    local tip = def.tip .. (def.ah and " " .. (def.group and GROUP_PAGE_NOTE or TAB_PAGE_NOTE) or "")
+    local function Note()
+        if def.ah and FM.UseAuctionatorTabs() then return TAB_AUCTIONATOR_NOTE end
+        if def.tab then return FM.TableTabLocked(def.tab) and TAB_LAST_NOTE or nil end
+        return FM.TableGroupLocked(def.group) and GROUP_LAST_NOTE or nil
+    end
+    local x = col and 10 + CHILD_INDENT + (col - 1) * TAB_COL_W or nil
+    Index(g, { label = def.label, tip = tip, note = Note, controls = { checkbox }, x = x })
     if col then
-        checkbox:SetPoint("TOPLEFT", g.box, "TOPLEFT", 10 + CHILD_INDENT + (col - 1) * TAB_COL_W, g.y)
+        checkbox:SetPoint("TOPLEFT", g.box, "TOPLEFT", x, g.y)
     else
         checkbox:SetPoint("TOPLEFT", g.box, "TOPLEFT", 10, g.y)
         g.y = g.y - CHECK_ROW
@@ -356,14 +376,7 @@ local function TabCheck(g, def, col)
         if FM.RefreshTable then FM.RefreshTable() end
         Refresh()
     end)
-    -- the tooltip, also while greyed: why it cannot be turned off
-    checkbox:SetScript("OnEnter", function(self)
-        local locked = (self.tabId and FM.TableTabLocked(self.tabId)) or (self.groupId and FM.TableGroupLocked(self.groupId))
-        local text = def.tip
-        if def.ah then text = text .. " " .. (self.groupId and GROUP_PAGE_NOTE or TAB_PAGE_NOTE) end
-        ShowTip(self, nil, def.label, text, def.ah and FM.UseAuctionatorTabs() and TAB_AUCTIONATOR_NOTE
-            or locked and (self.tabId and TAB_LAST_NOTE or GROUP_LAST_NOTE) or nil)
-    end)
+    checkbox:SetScript("OnEnter", function(self) ShowTip(self, nil, def.label, tip, Note) end)
     checkbox:SetScript("OnLeave", HideTip)
     if checkbox.SetMotionScriptsWhileDisabled then checkbox:SetMotionScriptsWhileDisabled(true) end
     tabChecks[#tabChecks + 1] = { checkbox = checkbox, tab = def.tab, group = def.group, ah = def.ah }
@@ -460,7 +473,7 @@ end
 -- checkNeeds / inputNeeds (greyed while they return false: FM.SettingPairLive, FM.SnipeThrLive)
 local function PairRow(g, def)
     local checkbox = Check(g, { key = def.key, part = def.part, needs = def.checkNeeds, label = def.label,
-        title = def.title, tip = def.tip, indent = def.indent })
+        title = def.title, tip = def.tip, indent = def.indent, unlisted = true })
     local function Place(box)
         if def.label ~= "" then
             box:SetPoint("LEFT", checkbox.Text, "RIGHT", 8, 0)
@@ -489,11 +502,16 @@ local function PairRow(g, def)
     -- the suffix reads with its checkbox's state, the boxes with the input's
     dependents[#dependents + 1] = { controls = {}, texts = { suffix }, part = def.part, needs = def.checkNeeds }
     PartOf({ part = def.part, needs = def.inputNeeds }, input)
+    local controls = { checkbox }
+    for _, box in ipairs(input.boxes) do controls[#controls + 1] = box end
+    Index(g, { label = def.title, also = def.label .. " " .. (def.suffix or ""), controls = controls, y = g.lastY,
+        tip = def.tip .. "\n\n" .. INPUT_TIPS[def.valueKey] })
     Keep(g, def.valueKey)
     return input
 end
 
--- One box of whole numbers and the text after it (suffix); indent: the label's, under a checkbox
+-- One box of whole numbers and the text after it (suffix); indent: the label's, under a checkbox; title: its name where the
+-- label is not one by itself
 local function BoxRow(g, def)
     local label = RowLabel(g, def.label, def.indent)
     local box = FM.NumberBox(g.box, 3)
@@ -501,7 +519,9 @@ local function BoxRow(g, def)
     local suffix = g.box:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
     suffix:SetPoint("LEFT", box, "RIGHT", 4, 0)
     suffix:SetText(def.suffix or "")
-    InputTip(box, def.label, def.key)
+    InputTip(box, def.title or def.label, def.key)
+    Index(g, { label = def.title or def.label, also = def.label .. " " .. (def.suffix or ""), tip = INPUT_TIPS[def.key],
+        note = INPUT_NOTE, controls = { box }, high = VALUE_ROW })
     local input = { settingKey = def.key, boxes = { box }, texts = { suffix } }
     function input.Show() ShowText(box, tostring(ValueOf(def.key))) end
     WireInput(input, function() return FM.SettingClamp(def.key, box:GetText()) end)
@@ -522,6 +542,8 @@ local function ScaleBox(g, dd, def)
     suffix:SetPoint("LEFT", box, "RIGHT", 4, 0)
     suffix:SetText("%")
     InputTip(box, def.title, def.key)
+    Index(g, { label = def.title, tip = INPUT_TIPS[def.key], note = INPUT_NOTE, controls = { box }, y = g.y + VALUE_ROW,
+        high = VALUE_ROW, x = CONTROL_X + 200 + 6 }) -- (right of the dropdown)
     local input = { settingKey = def.key, boxes = { box }, texts = { suffix } }
     function input.Show() ShowText(box, tostring(ValueOf(def.key))) end
     WireInput(input, function() return FM.SettingClamp(def.key, box:GetText()) end)
@@ -546,6 +568,8 @@ local function SliderRow(g, def)
     suffix:SetText(def.suffix or "%")
     InputTip(box, def.label, def.key)
     HookTip(slider.Slider, def.label, INPUT_TIPS[def.key])
+    Index(g, { label = def.label, also = def.suffix or "%", tip = INPUT_TIPS[def.key], note = INPUT_NOTE,
+        controls = { slider, box }, high = VALUE_ROW })
     local input = { settingKey = def.key, boxes = { box }, slider = slider, texts = { suffix }, controls = { slider, box } }
     local setting = false -- true while Show puts the saved value into the slider
     local timer
@@ -587,6 +611,26 @@ local function SliderRow(g, def)
     return input
 end
 
+-- What a dropdown of the page offers ({ value, text } each), by its kind (DropdownRow)
+local function ChoicesOf(def)
+    if def.kind == "priority" then return FM.WINDOW_PRIORITIES or {} end
+    if def.kind == "pair" then return PairChoices(def.verb) end
+    if def.kind == "channel" then return FM.SOUND_CHANNELS end
+    if def.kind == "hide" then
+        local choices = {}
+        for i, m in ipairs(FM.HIDE_PICK_MINUTES or {}) do choices[i] = { value = m, text = FM.HideTimeText(m) } end
+        return choices
+    end
+    return def.choices or LOGIC_CHOICES[def.key]
+end
+
+-- The texts of a list of choices, for the search; field: where an entry has its text
+local function TextsOf(choices, field)
+    local texts = {}
+    for i, choice in ipairs(choices or {}) do texts[i] = choice[field or "text"] end
+    return texts
+end
+
 -- Blizzard's dropdown (WowStyle1DropdownTemplate, as the market table's) at CONTROL_X. kind "logic": LOGIC_CHOICES,
 -- saved for the next plan (FRV-126, FRV-673); kind "priority": a window's layer, applied
 -- at once (FRV-219, FM.LayersApply); kind "pair": a pair's "When both are checked:" (FRV-558, FRV-559) with def.verb
@@ -612,18 +656,7 @@ local function DropdownRow(g, def)
                     SaveSetting(def.key, value)
                 end
             end
-            local choices = def.choices or LOGIC_CHOICES[def.key]
-            if def.kind == "priority" then
-                choices = FM.WINDOW_PRIORITIES or {}
-            elseif def.kind == "pair" then
-                choices = PairChoices(def.verb)
-            elseif def.kind == "channel" then
-                choices = FM.SOUND_CHANNELS
-            elseif def.kind == "hide" then
-                choices = {}
-                for i, m in ipairs(FM.HIDE_PICK_MINUTES or {}) do choices[i] = { value = m, text = FM.HideTimeText(m) } end
-            end
-            for _, choice in ipairs(choices) do
+            for _, choice in ipairs(ChoicesOf(def)) do
                 local radio = root:CreateRadio(choice.text, IsSelected, SetSelected, choice.value)
                 local why = def.blocked and def.blocked(choice.value)
                 if why and radio then
@@ -633,11 +666,11 @@ local function DropdownRow(g, def)
             end
         end)
     end
-    if def.kind == "priority" then
-        HookTip(dd, def.label, PRIORITY_TIPS[def.key] .. "\n\n" .. PRIORITY_CHOICES_TIP, PRIORITY_NOTE)
-    else
-        HookTip(dd, def.title or def.label, def.tip or LOGIC_TIPS[def.key])
-    end
+    local tip, note = def.tip or LOGIC_TIPS[def.key], nil
+    if def.kind == "priority" then tip, note = PRIORITY_TIPS[def.key] .. "\n\n" .. PRIORITY_CHOICES_TIP, PRIORITY_NOTE end
+    HookTip(dd, def.title or def.label, tip, note)
+    Index(g, { label = def.label, title = def.title, tip = tip, note = note, controls = { dd }, high = VALUE_ROW,
+        choices = function() return TextsOf(ChoicesOf(def)) end })
     -- a greyed dropdown keeps its tooltip, so it can say why
     if dd.SetMotionScriptsWhileDisabled then dd:SetMotionScriptsWhileDisabled(true) end
     dd.settingKey = def.key
@@ -683,6 +716,8 @@ local function TabSizeRow(g, def)
         end)
     end
     HookTip(dd, def.label, def.tip)
+    Index(g, { label = def.label, tip = def.tip, controls = { dd }, high = VALUE_ROW,
+        choices = function() return TextsOf(FM.TableTabSizes and FM.TableTabSizes(), "name") end })
     dd.settingKey = def.key
     dropdowns[#dropdowns + 1] = dd
     dependents[#dependents + 1] = { controls = { dd }, label = label, part = "market" }
@@ -720,7 +755,9 @@ local function NoPlanRow(g, def)
             end
         end)
     end
-    HookTip(dd, def.label, function() return NO_PLAN_TIP .. (NoPlanKept() and ("\n\n" .. NO_PLAN_KEPT) or "") end)
+    local function Tip() return NO_PLAN_TIP .. (NoPlanKept() and ("\n\n" .. NO_PLAN_KEPT) or "") end
+    HookTip(dd, def.label, Tip)
+    Index(g, { label = def.label, tip = Tip, controls = { dd }, high = VALUE_ROW, choices = TextsOf(NO_PLAN_CHOICES) })
     dd.settingKey = def.key
     dropdowns[#dropdowns + 1] = dd
     dependents[#dependents + 1] = { controls = { dd }, label = label, part = def.part }
@@ -741,6 +778,7 @@ local function Button(g, text, width, onClick, x, part, tip)
         button:SetScript("OnLeave", HideTip)
     end
     if part then dependents[#dependents + 1] = { controls = { button }, part = part } end
+    Index(g, { label = text, tip = tip, controls = { button }, high = 30, x = x and x - 4 })
     return button
 end
 
@@ -762,7 +800,8 @@ end
 -- picking one saves and plays it, resting the mouse on one plays it after a moment; the play button plays the one
 -- chosen. Each plays on the picker's sound channel. def: key (its SOUNDKIT key setting), default (the key a missing one
 -- plays), channelKey (the channel's setting, nil: the client's default), part, parent (greyed while that switch is
--- off). Its text is the saved choice (a key the client no longer has shows and plays the default)
+-- off), row (the search's entry of the switch on the same row, which the picker belongs to). Its text is the saved choice
+-- (a key the client no longer has shows and plays the default)
 local function SoundPicker(g, def, y)
     local dd = CreateFrame("DropdownButton", nil, g.box, "WowStyle1DropdownTemplate")
     dd:SetWidth(220)
@@ -817,6 +856,13 @@ local function SoundPicker(g, def, y)
     play:SetScript("OnLeave", HideTip)
     dependents[#dependents + 1] = { controls = { dd, play }, part = def.part, parent = def.parent }
     soundPickers[#soundPickers + 1] = { dd = dd, key = def.key, default = def.default }
+    local function Sounds() return TextsOf(FM.SoundList and FM.SoundList(), "name") end
+    if def.row then
+        def.row.choices = Sounds
+        def.row.controls[2], def.row.controls[3] = dd, play
+    else
+        Index(g, { label = "Sound", controls = { dd, play }, choices = Sounds, high = VALUE_ROW })
+    end
     Keep(g, def.key)
     return dd
 end
@@ -826,6 +872,7 @@ end
 local function SniperSoundRows(g, kind, label, tip, default)
     local prefix = "snipe" .. kind
     Check(g, { key = prefix .. "Sound", part = "sniper", label = label, tip = tip })
+    g.sub = kind .. " sound"
     local soundLabel = RowLabel(g, "Sound", CHILD_INDENT)
     dependents[#dependents + 1] = { controls = {}, label = soundLabel, part = "sniper", parent = prefix .. "Sound" }
     SoundPicker(g, { key = prefix .. "SoundKit", default = default, channelKey = prefix .. "Channel", part = "sniper",
@@ -836,6 +883,7 @@ local function SniperSoundRows(g, kind, label, tip, default)
         part = "sniper", needs = on, tip = CHANNEL_TIP })
     BoxRow(g, { key = prefix .. "Gap", label = "Time between sounds for the same item", suffix = "seconds",
         indent = CHILD_INDENT, part = "sniper", needs = on })
+    g.sub = nil
 end
 
 -- A pair of Min. Craft profit / Min. Flip profit (FRV-559, Settings > Marketplace > Rows): its heading, "[x] [10] % of
@@ -843,6 +891,7 @@ end
 -- unchecked, the dropdown while not both are (FM.SettingPairLive)
 local function MinProfitRows(g, prefix, heading, what)
     local caption = Text(g, heading, "GameFontHighlight")
+    g.sub = what
     dependents[#dependents + 1] = { controls = {}, label = caption, part = "market" }
     local function Live(control) return function() return FM.SettingPairLive(FM.GetSettings(), prefix, control) end end
     PairRow(g, { key = prefix .. "PctOn", valueKey = prefix .. "Pct", label = "", suffix = "% of what one item costs",
@@ -853,6 +902,7 @@ local function MinProfitRows(g, prefix, heading, what)
         tip = "Checked: the amount per item is a minimum. With neither box checked there is no minimum." })
     DropdownRow(g, { key = prefix .. "Logic", kind = "pair", verb = "Min.", label = "When both are checked:",
         title = what, indent = CHILD_INDENT, part = "market", needs = Live("logic"), tip = MIN_TIP })
+    g.sub = nil
 end
 
 -- One section of Price thresholds (FRV-558, Settings > Sniper): its name, "Use global threshold settings" (all but
@@ -861,6 +911,7 @@ end
 local function ThresholdRows(g, section)
     local id, prefix = section.id, "snipeThr" .. section.id
     local name = Text(g, THR_NAMES[id] or id, "GameFontNormal")
+    g.sub = THR_NAMES[id] or id
     dependents[#dependents + 1] = { controls = {}, texts = { name }, part = "sniper" }
     local function Live(control) return function() return FM.SnipeThrLive and FM.SnipeThrLive(id, control) end end
     if section.global then
@@ -880,6 +931,7 @@ local function ThresholdRows(g, section)
         checkNeeds = Live("amountOn"), inputNeeds = Live("amount"), tip = THR_AMOUNT_TIP })
     DropdownRow(g, { key = prefix .. "Logic", kind = "pair", verb = "Add", label = "When both are checked:",
         title = title .. "both checked", indent = CHILD_INDENT, part = "sniper", needs = Live("logic"), tip = THR_TIP })
+    g.sub = nil
 end
 
 -- Vendor items (FRV-1319, FRV-1320, Settings > Sniper; trade/VendorSnipe.lua): the switch, what the sniper may pay above the
@@ -891,6 +943,7 @@ local function VendorRows(g)
     Check(g, { key = "snipeVendor", part = "sniper", label = "Add vendor items to sniper", tip = SP.VENDOR_TIP })
     local caption = Text(g, "Max. price above vendor's:", "GameFontHighlight", 16 + CHILD_INDENT)
     dependents[#dependents + 1] = { controls = {}, label = caption, part = "sniper", needs = On }
+    g.sub = "Max. price above vendor's"
     PairRow(g, { key = "snipeVendorPctOn", valueKey = "snipeVendorPct", decimals = true, label = "", suffix = "%",
         title = "Max. price above vendor's: %", indent = CHILD_INDENT, part = "sniper", checkNeeds = On,
         inputNeeds = Live("pct"), tip = SP.VENDOR_PCT_TIP })
@@ -899,6 +952,7 @@ local function VendorRows(g)
         inputNeeds = Live("amount"), tip = SP.VENDOR_AMOUNT_TIP })
     DropdownRow(g, { key = "snipeVendorLogic", kind = "pair", verb = "Add", label = "When both are checked:",
         title = "Max. price above vendor's", indent = CHILD_INDENT, part = "sniper", needs = Live("logic"), tip = SP.VENDOR_LOGIC_TIP })
+    g.sub = nil
     Check(g, { key = "snipeVendorOnly", part = "sniper", label = "Only snipe selected vendor items", parent = "snipeVendor",
         tip = SP.VENDOR_ONLY_TIP })
     local show = Button(g, "Show list", 130, function() FM.ItemListOpen("vendor", true) end, 16 + CHILD_INDENT, "sniper",

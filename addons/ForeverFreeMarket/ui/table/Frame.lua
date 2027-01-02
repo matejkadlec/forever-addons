@@ -131,6 +131,25 @@ function T.CreateSearch(v, x, y)
     return search
 end
 
+-- The budget row's texts (FRV-1354: noted for the settings page's search), and Rarities'
+local INVEST_BOTH = " With both boxes checked the settings (Picks tab) choose: the smaller budget (default) or the larger."
+local PROFIT_BOTH = " With both boxes checked the settings (Picks tab) choose: one is enough (default) or both are needed."
+local function BudgetRow(label, tip)
+    return FM.RowChoice({ tabs = { "picks" }, place = "the budget row", label = label, tip = tip })
+end
+local SLOTS = BudgetRow("Picks", string_format("The plan has up to this many picks (default 3, 1 to %d). Each pick gets a fair share of the budget that is left; what one does not use goes to the later ones. 1 = everything into the best pick. The picks out of scope are sized with one pick's share. Enter or click elsewhere to apply.", FM.PICKS_MAX or 12))
+local INVEST_PCT = BudgetRow("Budget: % of your gold",
+    "The budget is this share of your gold: 1 to 100 (default 90), up to 999 with Allow a budget over your gold (settings, Picks tab)." .. INVEST_BOTH .. " Enter or click elsewhere to apply.")
+local INVEST_AMOUNT = BudgetRow("Budget: set manually",
+    "The budget is this amount. Over your gold it is capped there (orange), unless Allow a budget over your gold is on (settings, Picks tab)." .. INVEST_BOTH .. " Enter or click elsewhere to apply, Esc keeps the saved amount.")
+local PROFIT_PCT = BudgetRow("Profit: % of a unit's cost",
+    "A pick must earn at least this much on each unit it sells (after the AH cut): this % of what the unit costs you, 0 to 999 (default 10, checked). A craft sold per auction makes only as many units as are each expected to bring it, the unsold ones and their deposits counted." .. PROFIT_BOTH .. " Enter or click elsewhere to apply.")
+local PROFIT_AMOUNT = BudgetRow("Profit: amount per pick",
+    "A pick must earn at least this much in total, all its units together, after the AH cut (default 1g, unchecked)." .. PROFIT_BOTH .. " Enter or click elsewhere to apply, Esc keeps the saved amount.")
+local RARITIES = FM.RowChoice({ tabs = { "picks", "latest", "flips", "learn" }, label = "Rarities", tip = function()
+    return "Which item qualities this tab lists: the crafted, resold or listed item, not its materials. " .. FM.FILTER_OWN
+end })
+
 local function CreateTable()
     local ok, f = pcall(CreateFrame, "Frame", FRAME_NAME, UIParent, "BasicFrameTemplateWithInset")
     if not ok or not f then
@@ -311,9 +330,7 @@ local function CreateTable()
     -- each tab its own selection; a change applies at once, on Picks with the next plan
     f.rarities = FM.RaritiesDropdown(f, function(q) return FM.TableRarityOn(view.tab, q) end, function(q)
         if FM.SetTableRarity(view.tab, q, not FM.TableRarityOn(view.tab, q)) then FM.TableFiltersChanged(view.tab) end
-    end, function()
-        return "Which item qualities this tab lists: the crafted, resold or listed item, not its materials. " .. FM.FILTER_OWN
-    end)
+    end, RARITIES.tip)
     -- the tab's main filters in this row (FRV-326, ui/RowFilters.lua), right of Rarities
     if FM.FilterRowCreate then FM.FilterRowCreate(f) end
     -- Favorites: "Search all at the AH" (FRV-47), the Buying tab on its Favorites list (FRV-503), with that tab hidden
@@ -401,8 +418,7 @@ local function CreateTable()
         self.restore = true
         self:ClearFocus()
     end)
-    BudgetTip(slots, "Picks", string_format("The plan has up to this many picks (default 3, 1 to %d). Each pick gets a fair share of the budget that is left; what one does not use goes to the later ones. 1 = everything into the best pick. The picks out of scope are sized with one pick's share. Enter or click elsewhere to apply.", slotsMax),
-        nil, FM.PICKS_COUNT_UI.Kind)
+    BudgetTip(slots, SLOTS.label, SLOTS.tip, nil, FM.PICKS_COUNT_UI.Kind)
     f.slots = slots
     -- while the count is dynamic (FRV-268) a cover over the greyed box takes the mouse and shows its three lines on
     -- hover (no Shift); hidden, the box is yours with its own tooltip
@@ -516,22 +532,20 @@ local function CreateTable()
         manualCheck:SetScript("OnClick", function() Toggle("manual") end)
         return w
     end
-    local INVEST_BOTH = " With both boxes checked the settings (Picks tab) choose: the smaller budget (default) or the larger."
     f.investPair = Pair({ label = "Invest", after = slots, pair = "invest", pctKey = "tableInvestPct", pctDefault = 90, pctMin = 1,
         PctMax = function() return FM.PicksPctMax and FM.PicksPctMax() or 100 end, amountKey = "tableInvestAmount",
         moneyName = "ForeverMarketPicksInvest", goldDigits = 4, Tip = BudgetTip, snaps = true,
-        pctTitle = "Budget: % of your gold",
-        pctTip = "The budget is this share of your gold: 1 to 100 (default 90), up to 999 with Allow a budget over your gold (settings, Picks tab)." .. INVEST_BOTH .. " Enter or click elsewhere to apply.",
-        manualTitle = "Budget: set manually",
-        manualTip = "The budget is this amount. Over your gold it is capped there (orange), unless Allow a budget over your gold is on (settings, Picks tab)." .. INVEST_BOTH .. " Enter or click elsewhere to apply, Esc keeps the saved amount." })
-    local PROFIT_BOTH = " With both boxes checked the settings (Picks tab) choose: one is enough (default) or both are needed."
+        pctTitle = INVEST_PCT.label,
+        pctTip = INVEST_PCT.tip,
+        manualTitle = INVEST_AMOUNT.label,
+        manualTip = INVEST_AMOUNT.tip })
     f.profitPair = Pair({ label = "Profit", after = f.investPair.manualCheck, pair = "profit", pctKey = "tableProfitPct", pctDefault = 10,
         pctMin = 0, PctMax = function() return 999 end, amountKey = "tableProfitAmount", moneyName = "ForeverMarketPicksProfit",
         goldDigits = 3, Tip = ProfitTip,
-        pctTitle = "Profit: % of a unit's cost",
-        pctTip = "A pick must earn at least this much on each unit it sells (after the AH cut): this % of what the unit costs you, 0 to 999 (default 10, checked). A craft sold per auction makes only as many units as are each expected to bring it, the unsold ones and their deposits counted." .. PROFIT_BOTH .. " Enter or click elsewhere to apply.",
-        manualTitle = "Profit: amount per pick",
-        manualTip = "A pick must earn at least this much in total, all its units together, after the AH cut (default 1g, unchecked)." .. PROFIT_BOTH .. " Enter or click elsewhere to apply, Esc keeps the saved amount." })
+        pctTitle = PROFIT_PCT.label,
+        pctTip = PROFIT_PCT.tip,
+        manualTitle = PROFIT_AMOUNT.label,
+        manualTip = PROFIT_AMOUNT.tip })
     -- the budget row's inputs, from Picks to Profit's last checkbox: the guided tour's picks-budget step outlines them
     -- (core/Tour.lua, FRV-163); shown and hidden with the row
     local budgetZone = CreateFrame("Frame", nil, budget)
@@ -798,6 +812,14 @@ function FM.OpenTable(tab)
     if view.frame:IsShown() then FM.TableEnsure() else view.frame:Show() end
     if view.opened then return end
     view.rowsCache = nil
+    Render()
+end
+
+-- A tab opened by its id, with its Filters window when filters is true (a result of the settings page's search, FRV-1354)
+function FM.OpenTableAt(id, filters)
+    FM.OpenTable(id)
+    if not filters or not FM.TableShown() or CurrentTab().id ~= id then return end -- (off or hidden: the chat says so)
+    view.filtersOpen = true
     Render()
 end
 

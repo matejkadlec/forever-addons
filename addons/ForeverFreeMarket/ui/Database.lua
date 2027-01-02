@@ -443,7 +443,7 @@ end
 
 ---------------------------------------------------------------- filter widgets (right of Rarities)
 
-local LEVEL_TIP = "The level the items require, from the first box to the second (1 to 60). An item whose level the game has not told yet stays listed. Enter or click elsewhere to apply; for this session."
+local LEVEL_TIP = FM.RowChoice({ tabs = { "database" }, label = "Level", tip = "The level the items require, from the first box to the second (1 to 60). An item whose level the game has not told yet stays listed. Enter or click elsewhere to apply; for this session." }).tip -- (FRV-1354)
 
 -- The Level boxes (ui/table/Frame.lua CreateTable calls it once); Rarities is the table's own dropdown
 function FM.DatabaseCreateFilters(f)

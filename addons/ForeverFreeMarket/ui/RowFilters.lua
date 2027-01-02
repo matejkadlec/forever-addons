@@ -32,13 +32,18 @@ local function RowApply(key, value)
     FM.TableFiltersChanged(name)
 end
 
+-- What a row option's tooltip says on a tab (the settings page's search reads it too)
+function FM.FilterRowTip(tabId, opt)
+    local own = tabId and ROW_TIP[tabId]
+    return own and own[opt.key] or opt.tip
+end
+
 -- A row control's tooltip, while Shift is held like the dialog's: its label and what it does on this tab
 local function RowTip(opt)
     return function(self)
         GameTooltip:SetOwner(self, "ANCHOR_TOP")
         GameTooltip:AddLine(opt.label)
-        local own = rowTab and ROW_TIP[rowTab]
-        GameTooltip:AddLine(own and own[opt.key] or opt.tip, 1, 1, 1, true)
+        GameTooltip:AddLine(FM.FilterRowTip(rowTab, opt), 1, 1, 1, true)
         GameTooltip:Show()
     end
 end
