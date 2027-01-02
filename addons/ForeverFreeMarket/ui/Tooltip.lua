@@ -100,7 +100,8 @@ end
 
 -- Why the price rule names no price for a length (a line's why, FM.ConfidencePrices), and what it says where the market pays you
 -- but disenchanting gives more (FM.PriceShort, FRV-1313)
-FM.NO_PRICE = { fair = "no price with a fair chance", pays = "no price that pays", disenchant = "disenchanting gives more" }
+FM.NO_PRICE = { fair = "no price with a fair chance", pays = "no price that pays", mark = "no price while others answer it",
+    disenchant = "disenchanting gives more" }
 
 -- The price rule's lines in words, for the item tooltip and Selling's row tooltip: one for each length, { text = "8h: 1g 11s 95c
 -- (69% Conf.)", late = true where the longer listing brings less than a shorter one }, "8h: no price that pays" without a price

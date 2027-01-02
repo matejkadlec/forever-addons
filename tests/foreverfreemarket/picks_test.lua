@@ -1407,13 +1407,14 @@ H.test("batch: proven 25 and your units ran out: one listing of 31, what you hol
     H.eq(HasStep(pick, "list 31 at " .. Mo(FM, 2000) .. " for 8h (20 you hold)"), true, "list 31, 20 of them yours")
     H.eq(pick.batch, 31, "the batch")
     H.eq(pick.kind, "craft", "Craft and sell")
-    -- Expected (FRV-441): 31 units for the 60 buyers of 8h (180 a day), a load of 0.52, at its usual price: 75% sells,
-    -- 31 x (0.746 x 5s 47c - 0.254 x 2s 05c) = 1g 10s 32c, for 8h
-    H.eq(Raw(pick), 11032, "Expected")
+    -- Expected (FRV-441): 31 units for the 60 buyers of 8h (180 a day), a load of 0.52, at its usual price: 75% sells in one
+    -- listing; your 25 units all sold at once (FRV-1359): (25 + 4 x 0.746) / 29 = 96.5%, 31 x 0.965 x 5s 47c = 1g 63s 63c, for 8h
+    H.eq(Raw(pick), 16363, "Expected")
     H.eq(pick.listHours, 8, "8h")
     H.eq(Reason(pick, "Proven: 25 sold within 8h (" .. os.date("%m/%d %H:%M", FM.EPOCH + (NOW_MINUTES - 1800) * 60)
         .. "), your units ran out: one listing 31 (x 1.25)") ~= nil, true, "the batch line")
-    H.eq(ConfidenceOf(pick), "75% at 20s 0c for 8h", "its Confidence section")
+    H.eq(ConfidenceOf(pick), "96%: 25 of your last 25 sold, after 1 listing and under 1 hour on average", "its Confidence section")
+    H.eq(NoteWith(pick, "One 8h listing") ~= nil, true, "the one listing under it")
     -- C/24h 80: the room's cap of 20 is under the 31
     FM, env, r = Setup({ ["801"] = 45 }, nil, 100000)
     craft, view = BatchMarket(FM, "801", 2000, 1353, 205, 80)

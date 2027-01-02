@@ -846,6 +846,7 @@ local function PickStatus(row)
             or "in the plan"), GREEN)
     else
         Note("Not in the picks: " .. reason, ORANGE)
+        if reason:find(FM.ANSWERED_SEEN, 1, true) then Note(FM.ANSWERED_DROP) end
     end
 end
 

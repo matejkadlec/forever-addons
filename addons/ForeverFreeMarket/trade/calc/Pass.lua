@@ -609,6 +609,8 @@ function FM.StartTrade(planOnly)
                 out.ownPace, out.ownPaceOf = FM.OwnPaceNow(CraftedKeys(sources), nowMinutes, pause)
                 for _, row in ipairs(out.crafts) do row.ownPace = out.ownPace end
                 pause(true)
+                if FM.EndRecordRead then FM.EndRecordRead(nowMinutes) end -- (and what became of your units over all their listings, for Picks, FRV-1359)
+                pause(true)
             end, Learn, fail)
         end,
         function(done)

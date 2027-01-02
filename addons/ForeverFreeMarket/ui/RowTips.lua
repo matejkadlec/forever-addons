@@ -876,6 +876,19 @@ function FM.TipSell(tt, row, listText)
     end
 end
 
+-- Under it for a craft of an item you sold before (FRV-1359): what became of your units, one listing, what one more is expected
+-- to bring, as the Confidence section of its pick (FM.RecordLines)
+function FM.TipRecord(tt, row)
+    if not (FM.RecordPreview and row.cost and row.craft and FM.trade and FM.trade.nowMinutes) then return end
+    local cost = row.cost / FM.CraftYield(row.craft)
+    local L = FM.RecordPreview(row, cost, FM.EPOCH + FM.trade.nowMinutes * 60)
+    if not L then return end
+    local sold, one, brings = FM.RecordLines(L, FM.ListingBrings(L, 1, L.sale * (1 - FM.TRADE.AH_CUT) - cost), Money)
+    Note(tt, sold, WHITE)
+    Note(tt, one)
+    Note(tt, brings, WHITE)
+end
+
 -- The buyers per day of an item and your own sales of it in 3 days, as Picks counts them (FM.Buyers on its deep records,
 -- your listings' record, trade/Listings.lua), at the time of the pass shown: computed on the first hover of each item
 -- and kept until the next pass. { perDay, estimated, sold72 }
@@ -976,6 +989,7 @@ function FM.TipCraft(tt, row, tabId)
     end
     FM.TipResult(tt, row, nil, tabId == "learn")
     FM.TipSell(tt, row)
+    FM.TipRecord(tt, row)
     FM.TipMarket(tt, row)
 end
 

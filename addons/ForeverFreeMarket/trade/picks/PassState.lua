@@ -82,6 +82,12 @@ local function OwnRecord(key)
     return PP.P.book.Proven(key)
 end
 
+-- What became of your units of an item over all their listings (trade/picks/EndRecord.lua, FRV-1359), nil without a record
+function PP.Record(key)
+    if PP.P.asked then PP.P.asked[key] = true end
+    return FM.EndRecord(key, PP.P.nowMinutes, PP.P.book)
+end
+
 -- Deposit as a share of the sale, from your invoices of the item (deposit / sale total); kept until a sale mail comes
 -- (FRV-770)
 local function DepositShares()
@@ -264,8 +270,9 @@ end
 --   later   it goes up later, so nobody's auctions of now count
 --   ladder  the auctions of others it will stand among (a flip's: those that stay after its buy); nil: the ones known now
 -- The price is the price rule's for that length (FM.ConfidencePrices, trade/Confidence.lua: never under what a unit cost). The
--- rule has none: L.why = "fair" (no price has a chance of 15%) or "pays" (the market stands under the cost, or the deposits
--- eat the profit); the price is then the one that came closest.
+-- rule has none: L.why = "fair" (no price has a chance of 15%), "pays" (the market stands under the cost, or the deposits
+-- eat the profit) or "mark" (others answer yours within minutes, without that there is one); the price is then the one that
+-- came closest.
 -- Returns L = { hours, price, q (the Confidence), dep (the deposit of one unit for those hours), dep8, line (the rule's, for
 -- FM.ConfidenceReason), why }. The 2h deposit is a quarter of the 8h one where nothing tells it. What the rule finds is kept
 -- for the plan (P.listed)
@@ -315,19 +322,22 @@ end
 -- They go up for 8h then, but a new one still does not earn that (new: what one the pick makes or buys costs; nil or false:
 -- it makes none, or its number stands): L.half = b.halved, and the pick is judged again with new ones only up to that many
 -- units in all (b.toHalf, FRV-873)
+-- An item sold before (FRV-1359, FM.EndRecord): what its units did in the end, over all their listings, is asked in place of this
+-- one's chance and deposit (FM.RecordListing); where the rule has no price it lists at what they sold for
 -- your: your own number is a pick at any chance, so where the rule has no price it lists at the row's (FRV-188). So does a
 -- pick the market does not pay for (L.why stays "pays"): why it is none is then said of that price
 function FM.PickListing(c, row, b, n, cost, new, at, your)
     local set = c.set or EMPTY
     local keep = c.hours or set.hours or set.was and set.was.listHours
     local L = FM.PickLength(row, n, b.listed, cost, { hours = keep, at = at, later = at ~= nil })
+    if c.kind == "craft" then L = FM.RecordListing(L, row, n, b.listed, cost, PP.Record(row.key), { hours = keep, at = at }) end
     if L.why == "pays" or L.why and your then
         local why = not your and L.why or nil
         L = FM.PickLength(row, n, b.listed, cost, { hours = keep, at = row.listAt or row.sell })
         L.why = why
     end
     local net = L.price * (1 - AH_CUT)
-    if not (keep or L.why) and L.hours ~= 2 and b.halved and n > b.halved then
+    if not (keep or L.why or L.rec) and L.hours ~= 2 and b.halved and n > b.halved then
         if net - cost < b.dep8 then
             local short = FM.PickLength(row, n, b.listed, cost, { hours = 2, at = at, later = at ~= nil })
             if short.hours == 2 and not short.why then L = short end

@@ -212,7 +212,7 @@ local SELL_LENGTH = { ["2"] = 1, ["8"] = 2, ["24"] = 3 }
 -- earns its deposit, FM.EarningLength, or "Selling tab length", then set = true; 8h without a price), listAt, src (SourceOf's;
 -- without lines "own", "est" = the guess, "last" = the last price seen, "floor" = "Sell at least" where that is more) }.
 -- Where the rule has no price for the length, listAt and src are the stand-in's (FM.StandInPrice, FRV-1313) and
---   rule   why the rule has none: "fair" or "pays" (FM.NO_PRICE)
+--   rule   why the rule has none: "fair", "pays" or "mark" (FM.NO_PRICE)
 --   why    what is true of the stand-in: "cost", "vendor", "disenchant" (FM.PriceShort), "mark", "fair" (FM.ConfidenceRefuses),
 --          else the rule's word ("pays": the lost deposits eat the gain)
 -- stand = { price, whys (by hours, of each length without a price), disenchant (that is why, in every length) }; cost, disenchant,

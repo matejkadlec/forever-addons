@@ -301,7 +301,7 @@ H.test("answered within minutes: no pick while the units near the cheapest price
     FM.R().answeredMarks = { ["401"] = B(NOW_MINUTES - 120) .. ",1" }
     local marked, out = w.Plan()
     H.eq(marked["401"], nil, "marked two hours ago: none")
-    H.eq(out.pickWhy["401"] ~= nil, true, "with a reason")
+    H.eq(Plain(out.pickWhy["401"]), "others answer your price within minutes, seen 2h ago", "its reason is the mark (FRV-1358)")
     Near(marked["402"].conf, first["402"].conf, "the other one: its Confidence")
     Near(marked["402"].expected, first["402"].expected, "its Expected")
     -- 60 hours after the sign a quarter of the five counts
@@ -311,6 +311,45 @@ H.test("answered within minutes: no pick while the units near the cheapest price
     FM.AnsweredForget("401")
     local again = w.Plan()["401"]
     H.same({ again.conf, again.expected, Said(again) }, { first["401"].conf, first["401"].expected, false }, "dropped: as before")
+end)
+
+---------------------------------------------------------------- an item you sold before (FRV-1359)
+
+H.test("your record: a pick at any Confidence of one listing where the units sold in the end, none where they did not", function()
+    local items = {}
+    for i = 1, 4 do items[i] = { key = "40" .. i, cost = 10000, sell = 20000 } end
+    local w = World(items)
+    local FM = w.FM
+    Sells(FM, { ["401"] = 0.05, ["402"] = 0.6, ["403"] = 0.05, ["404"] = 0.6 })
+    local recs = { ["401"] = { n = 16, sold = 16, share = 1, price = 0.9, lost = 2, lists = 3, days = 2 },
+        ["402"] = { n = 33, sold = 0, share = 0, lost = 6 } }
+    FM.EndRecord = function(key) return recs[key] end
+    local picks, out = w.Plan()
+    local might = picks["401"]
+    H.eq(might ~= nil, true, "5%, but 16 of 16 sold: a pick, not " .. Plain(out.pickWhy["401"]))
+    Near(might.conf, (16 + 4 * 0.05) / 20, "its Confidence is the record's")
+    Near(might.expected / might.listUnits, 0.81 * (18000 * 0.95 - 10000) - 2 * 100, "its Expected a unit, at 90% of the usual price")
+    H.eq(might.listAt, 20000, "the price rule's price")
+    H.eq(picks["402"], nil, "60%, but none of 33 sold: none")
+    H.eq(Plain(out.pickWhy["402"]):find("none of your last 33 sold", 1, true) ~= nil, true, Plain(out.pickWhy["402"]))
+    H.eq(Plain(out.pickWhy["402"]):find("no fair chance", 1, true), nil, "nothing of one listing's chance")
+    H.eq(Plain(out.pickWhy["403"]), "no fair chance to sell: 5% at 2g 0s 0c", "no record: today's rule")
+    -- what a Craft row's tooltip says of one more
+    FM.Confidence = function() return 0.3 end
+    FM.ConfidencePrices = function() return { [8] = { price = 19000 } } end
+    local L = FM.RecordPreview({ key = "401", usual = 20000 }, 10000, w.env.clock)
+    H.same({ L.price, L.sale, L.one }, { 19000, 18000, 0.3 }, "the Craft row's listing")
+    Near(L.q, (16 + 4 * 0.3) / 20, "its chance in the end")
+    H.eq(FM.RecordPreview({ key = "404", usual = 20000 }, 10000, w.env.clock), nil, "nothing without a record")
+    -- the item without one is the same pick as in a plan without records
+    FM.EndRecord = function() return nil end
+    local plain = w.Plan()["404"]
+    H.same({ picks["404"].conf, picks["404"].expected, picks["404"].listAt }, { plain.conf, plain.expected, plain.listAt }, "and the same numbers")
+    local line
+    for _, l in ipairs(FM.R().plans) do
+        if FM.Split(l, ",")[3] == "401" then line = line or FM.Split(l, ",") end
+    end
+    H.same({ line[8], line[15] }, { "81", "5" }, "the plan log: the record's chance, then the one listing's")
 end)
 
 ---------------------------------------------------------------- kept and logged

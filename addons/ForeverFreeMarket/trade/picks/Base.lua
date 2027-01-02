@@ -21,6 +21,8 @@ local _, FM = ...
 --   * buyers per day come from units that left the AH while nothing cheaper stayed listed (soldLow,
 --     since 1.4; older records: early-gone units x0.3 with relist bursts capped); the first batch and the stock
 --     check use them
+--   * an item you sold before (FRV-1359, EndRecord.lua): its Confidence is the chance that a unit sells in the end, over all its
+--     listings, its price what yours sold for, and the deposits lost on the way come off; no 15% is asked of it
 --   * Expected: units x (Confidence x (95% of the price - cost) - (1 - Confidence) x the deposit of its length); a wait's
 --     counts both ends of it, a Dip's is the rule's (FM.FlipOutcome). None at 0 or less. The order's score = Expected x
 --     Confidence x 8 / (8 + the hours of a wait): the Confidence counts twice, the profit once (FRV-1022), so 1g at 90%

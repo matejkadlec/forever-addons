@@ -110,7 +110,7 @@ do
                     tostring(PP.P.deposits[Name(key)]), tostring(FM.Deposit and FM.Deposit(key, 1, 2)),
                     tostring(FM.Deposit and FM.Deposit(key, 1000, 2)), tostring(FM.Deposit and FM.Deposit(key, 1000, 1)), tostring((pool.items or EMPTY)[key]),
                     tostring((pool.out or EMPTY)[key]), tostring((r.batches or EMPTY)[key]),
-                    tostring(FM.StationPlaced and FM.StationPlaced(key)) }) do
+                    FM.EndRecordMark(key, PP.P.nowMinutes, PP.P.book), tostring(FM.StationPlaced and FM.StationPlaced(key)) }) do
                     list[#list + 1] = v
                 end
             end
@@ -377,6 +377,20 @@ local function Rate(pick)
     return pick.score / (gold ^ (1 - theta) * math_max(1, pick.secs or 1) ^ theta)
 end
 
+-- The pick that goes first (FRV-1359): best, the one with the highest rate, unless its units take longer to sell than one listing
+-- (pick.slow) and the gold left does not pay for it beside the one that is best once those days count; then that one. Gold
+-- that lies idle costs nothing, so with enough for both the days cost it no place. Returns its index
+function FM.PicksFirst(best, cache, candidates, taken)
+    if not (best and cache[best].slow) then return best end
+    local first = best
+    local function Slowed(i) return cache[i].rate * (cache[i].slow or 1) end
+    for i, c in ipairs(candidates) do
+        if cache[i] and not taken[i] and c.kind ~= "level" and Slowed(i) > Slowed(first) then first = i end
+    end
+    local both = (cache[best].invest or 0) + (cache[first].invest or 0)
+    return first ~= best and both > PP.P.budgetLeft + 0.5 and first or best
+end
+
 -- A pick's kind as the plan log and the Type column name it
 local function PlanKind(p)
     if p.kind == "stock" then return p.wait and "swait" or "stock" end
@@ -396,7 +410,8 @@ FM.PickKind = PlanKind
 -- "optimized" or "pph", its 11th field then empty when the pick is no flip; a line without it is of a plan before
 -- 1.103, ordered by score per gold; FRV-830 adds ",2" to a pick listed for 2h, a line without it is of an 8h listing;
 -- FRV-1022 adds the planned price per unit in copper and the Confidence of the listing at it in %, the 13th field then
--- empty for 8h: conf is the same, a wait's times the chance that its price comes back. A line without them is of a plan
+-- empty for 8h: conf is the same, a wait's times the chance that its price comes back, or of an item you sold before the chance
+-- that its units sell in the end (FRV-1359). A line without them is of a plan
 -- before 1.259 or a pick frozen then, whose conf was how far its numbers could be trusted).
 -- A plan with the same formula, picks,
 -- kinds, batches, lengths and marks as the one its character logged last is logged again only after an hour, also in another

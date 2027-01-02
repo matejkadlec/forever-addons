@@ -278,7 +278,7 @@ function FM.ConfidenceMark(key, now)
         end
     end
     local mark = FM.AnsweredMark and FM.AnsweredMark(key, now)
-    if mark then list[#list + 1] = "mark " .. mark.t .. " " .. mark.hours end
+    if mark then list[#list + 1] = "mark " .. mark.t .. " " .. mark.hours .. " " .. mark.part end
     return table_concat(list, " ")
 end
 
@@ -437,11 +437,10 @@ end
 --   own       your cheapest auction of the item (Candidates)
 -- Returns { [2], [8], [24] = line }, nil when no price of the item is known. A line: { hours, price, chance, gain, parts, i (as
 -- FM.Confidence's), little = true (its buyers are not known), late = true (it brings less than a shorter one: a longer listing
--- must earn its deposit) }; without a price { hours, why = "fair" (none reaches 15%) or "pays" (only "Sell at least" is left,
--- or the lost deposits eat the gain), chance, parts, i (of the price that comes closest) }. last: no longer length is asked
-function FM.ConfidencePrices(key, units, opts, last)
-    opts = opts or {}
-    local m = opts.market or FM.ConfidenceMarket(key, opts.now or FM.Now())
+-- must earn its deposit) }; without a price { hours, why = "fair" (none reaches 15%), "pays" (only "Sell at least" is left,
+-- or the lost deposits eat the gain) or "mark" (the item's mark alone: without it there is one, FRV-1358), chance, parts, i (of the
+-- price that comes closest) }. last: no longer length is asked
+local function Prices(m, key, units, opts, last)
     local others = opts.ladder or m.known or {}
     local least = FM.MinListPrice and FM.MinListPrice(key) or 1
     local bottom = opts.floor and math_max(least, math.ceil(opts.floor - 0.001)) or least
@@ -487,6 +486,23 @@ function FM.ConfidencePrices(key, units, opts, last)
         end
         lines[hours] = line
         if hours == last then break end
+    end
+    return lines
+end
+function FM.ConfidencePrices(key, units, opts, last)
+    opts = opts or {}
+    local m = opts.market or FM.ConfidenceMarket(key, opts.now or FM.Now())
+    local lines = Prices(m, key, units, opts, last)
+    local mark, without = m.mark, nil
+    for _, line in pairs(mark and lines or {}) do
+        if line.why and (not line.i or line.i.mark) then -- (without one: it leaves no price to look at)
+            if not without then
+                m.mark = nil
+                without = Prices(m, key, units, opts, last)
+                m.mark = mark
+            end
+            if without[line.hours].price then line.why = "mark" end
+        end
     end
     return lines
 end

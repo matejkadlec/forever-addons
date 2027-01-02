@@ -174,8 +174,9 @@ H.test("frame budget: a pass gives the same rows and plan for every budget and f
         seen[#seen + 1] = n
     end
     H.eq(seen[3] > seen[1] and seen[1] >= seen[2], true, "a smaller budget takes more frames: " .. table.concat(seen, ", "))
-    -- the pass starts in the frame after the one that asked (FRV-867); your own pace has two frames for itself in step 8
-    H.eq(seen[4], 5, "steps that cost nothing share a frame (" .. frames .. " frames until 1.169)")
+    -- the pass starts in the frame after the one that asked (FRV-867); your own pace has two frames for itself in step 8,
+    -- your record over all listings one more (FRV-1359)
+    H.eq(seen[4], 6, "steps that cost nothing share a frame (" .. frames .. " frames until 1.169)")
 end)
 
 H.test("frame budget: a pick made again after an edit fits into one call, an error after it stops nothing", function()

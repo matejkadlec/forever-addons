@@ -9,6 +9,8 @@
 --   * at most 500 lines of 30 days; no search or scan of its own; no seller in it
 --   * each sign marks the item (R.answeredMarks, FRV-1023) or starts its mark's time again: whole for 24 hours, then evenly less,
 --     gone at 72. A cancel that was none takes its sign back; "Forget" drops the mark until the next sign
+--   * a sign counts by the part of its listing that did not sell (FRV-1358): sold out is none, and the mark goes by the sign that
+--     weighs the most; marks of an older version are judged by the log as well
 -- The whole AddOn at the test Auction House (tests/lib/test_ah.lua).
 
 local H = require("harness")
@@ -279,7 +281,7 @@ H.test("answered log: it asks the Auction House for nothing and names no seller"
         H.eq(line:match("^%w+,%d+,%w+,%w+,%w+,%w*,[oc]$") ~= nil, true, "its seven fields: " .. line)
         H.eq(line:find(FM.Hash("Sneakyseller"), 1, true), nil, "no seller")
     end
-    H.eq(r.answeredMarks[KEY]:match("^%w+,%w+$") ~= nil, true, "its mark is a time and a number: " .. r.answeredMarks[KEY])
+    H.eq(r.answeredMarks[KEY]:match("^%w+,%w+,%w+$") ~= nil, true, "its mark is two times and a number: " .. r.answeredMarks[KEY])
     local without = Visit(false)
     for _, call in ipairs({ "SendSearchQuery", "SendSellSearchQuery", "SendBrowseQuery", "ReplicateItems", "QueryOwnedAuctions" }) do
         H.eq(#w.Calls(call), #without.Calls(call), call .. ": as often as without the log")
@@ -451,4 +453,50 @@ H.test("answered mark: in words, by whole hours, and part of what a kept pick go
     local with = FM.ConfidenceMark(KEY, now)
     FM.AnsweredForget(KEY)
     H.eq(FM.ConfidenceMark(KEY, now) ~= with, true, "dropped: judged again")
+end)
+
+---------------------------------------------------------------- what the listings of the signs brought (FRV-1358)
+
+-- The marks after the record of your listings is read: signs = { hours ago, units, sold, still up } of one listing each, the oldest
+-- first, each 5 minutes after its post; old: the mark as a version before 1.287 wrote it. Returns FM and the book
+local function Judged(signs, old, forget)
+    local FM = H.LoadAddon("addons/ForeverFreeMarket", { "core/Core.lua", "core/Codec.lua", "core/Store.lua", "scan/AnsweredLog.lua" })
+    FM.InitializeSavedData()
+    local now, r, list = 400000, FM.R(), {}
+    r.answered, r.answeredMarks = {}, {}
+    for i, s in ipairs(signs) do
+        local t = now - s[1] * 60
+        r.answered[i] = table.concat({ FM.Enc(t), KEY, FM.Enc(900 + i), FM.Enc(s[2]), FM.Enc(5), "", "o" }, ",")
+        list[i] = { kind = "i", t = t - 5, unit = 900 + i, n = s[2], sold = s[3], cancelled = 0, open = s[4], finish = s[4] and now + 60 or t + 60, char = "Me" }
+    end
+    local last = now - signs[#signs][1] * 60
+    r.answeredMarks[KEY] = table.concat({ FM.Enc(last), FM.Enc(#signs), not old and FM.Enc(now - (forget or signs[1][1]) * 60) or nil }, ",")
+    local book = { now = now, byKey = { [KEY] = list }, looked = { Me = now } }
+    FM.AnsweredSettle(book, r)
+    local mark = FM.AnsweredMark(KEY, FM.EPOCH + now * 60)
+    return mark and string.format("%d: %dh x%.2f", mark.signs, mark.hours, mark.weight) or "none", FM, r, book
+end
+
+H.test("answered mark: a listing that sold out is no sign, one sold in part counts by the rest", function()
+    for _, old in ipairs({ false, true }) do
+        local of = old and " (an older version's mark)" or ""
+        H.eq((Judged({ { 2, 4, 4 } }, old)), "none", "sold out" .. of)
+        H.eq((Judged({ { 2, 4, 0 } }, old)), "1: 2h x1.00", "came back unsold: as before" .. of)
+        H.eq((Judged({ { 2, 4, 3 } }, old)), "1: 2h x0.25", "three of four sold" .. of)
+        H.eq((Judged({ { 2, 4, 1, true } }, old)), "1: 2h x1.00", "still up: whole, whatever sold so far" .. of)
+        -- two signs, the later one's listing sold out: back to the one before, its own time
+        H.eq((Judged({ { 36, 2, 0 }, { 2, 2, 2 } }, old)), "1: 36h x0.75", "the sign before it" .. of)
+        H.eq((Judged({ { 36, 2, 2 }, { 2, 2, 0 } }, old)), "1: 2h x1.00", "the earlier one sold out" .. of)
+        H.eq((Judged({ { 36, 2, 2 }, { 2, 2, 2 } }, old)), "none", "both" .. of)
+        -- the later one weighs less than the one before it
+        H.eq((Judged({ { 36, 4, 0 }, { 2, 4, 3 } }, old)), "2: 36h x0.75", "the one that weighs the most" .. of)
+    end
+end)
+
+H.test("answered mark: judged once more it stays; one from before a Forget does not come back", function()
+    local said, FM, r, book = Judged({ { 36, 4, 0 }, { 2, 4, 3 } })
+    local was = r.answeredMarks[KEY]
+    FM.AnsweredSettle(book, r)
+    H.same({ said, r.answeredMarks[KEY] }, { "2: 36h x0.75", was }, "the same mark")
+    H.eq((Judged({ { 36, 2, 0 }, { 2, 2, 2 } }, false, 3)), "none", "the sign 36 hours ago was forgotten")
 end)
