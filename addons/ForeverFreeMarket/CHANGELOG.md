@@ -1,8 +1,10 @@
 # Changelog: Forever Free Market
 
-## 1.292.1
+## 1.293.0
 
-- Internal: the code that reads and writes the price records of the last days has a file of its own
+- **A smaller saved file:** the detailed price records of the last 72 hours are saved in a shorter form that holds the same numbers, about a third less. Nothing is converted: new records are written that way, the old ones are gone after three days. If you go back to an older version of the AddOn, it cannot read the new records and says at login that the saved data is from a newer one
+- **Realms you do not play now:** their detailed price records older than 72 hours become daily prices at each login, as they always did for the realm you are on. Until now they stayed until your next visit there
+- **Settings > About, Realms:** every realm and faction with its size and when it was last written, and a button that deletes its market data and logs. It says what goes and asks first. Your characters, settings and price watches stay
 
 ## 1.292.0
 

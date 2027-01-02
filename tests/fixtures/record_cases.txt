@@ -1,0 +1,49 @@
+# An item's per-scan record in the two formats it is saved in (ForeverFreeMarket core/Records.lua, FRV-883; REFERENCE.md, Data
+# format). Shared by tests/foreverfreemarket/records_test.lua (the AddOn packs and reads it) and
+# tests/tools/test_record_formats.py (tools/fm_analyze.py reads it), and by whatever else ever writes the compact one (the
+# feed service, services/forever-market-feed/feed.py, still writes the old one): all must reach exactly these texts.
+#
+# before <record>             the record before those of the cases below
+# case <name>                 what the next line shows
+# old <record> new <record>   a record as the old format has it, and as it is saved behind the one before
+before r9a00,b4,5,5,5,5,b4,,1o,,,,,,,,,,,,,0
+case gear: as many auctions as units, all the same
+old r9a1o,b4,5,5,5,5,b4,,1o,,,,,,,,,,,,,0 new c1o0I3b4,5
+case a stackable good: nothing repeats
+old r9a1o,b4,1jk,2c,a,3f,b9,,2k,7,3,2jh,4,5,6,b8,,,,,,3 new c1oXxZb4,1jk,2c,a,3f,b9,2k,7,3,2jh,4,5,6,b8,3
+case the gap one minute longer than the time
+old r9a1n,b4,5,5,5,5,b4,,1o,,,,,,,,,,,,,0 new c1n0J5b4,5
+case no gap: nothing was compared
+old r9a1o,b4,5,5,5,5,b4,,,,,,,,,,,,,,, new c1o00Vb4,5
+case sold: as many auctions as units, all to buyers
+old r9a1p,b4,5,5,4,5,c0,,1p,2,2,mo,,,,,,,,,,2 new c1p0lHb4,5,4,5,c0,2,mo
+case sold, of it some at the cheapest price
+old r9a1p,b4,1k,5,4,5,c0,,1p,a,2,mo,,,,,,,,,,4 new c1p0tVb4,1k,5,4,5,c0,a,2,mo,4
+case new ones at the cheapest price
+old r9a1o,b4,5,5,2,5,c0,,1o,,,,,1,2,b4,,,,,,0 new c1oFDHb4,5,2,5,c0,1,2
+case new ones at the median
+old r9a1o,b4,5,5,2,5,c0,,1o,,,,1,,2,c0,,,,,,0 new c1oMfjb4,5,2,5,c0,1,2
+case new ones, dearer
+old r9a1o,b4,5,5,2,5,c0,,1o,,,,,,2,cz,,,,,,0 new c1oU8Bb4,5,2,5,c0,2,cz
+case nothing listed any more, one expired
+old r9a1o,,0,0,,,,,1o,,,,1,,,,,,,,,0 new c1o1Le0,1
+case nothing listed any more, one sold
+old r9a1o,,0,0,,,,,1o,1,1,b4,,,,,,,,,,1 new c1o0kU0,1,b4
+case yours among them
+old r9a1o,b4,5,5,5,5,b4,2,1o,,,,,,,,,,,b4,b5,0 new d1o0I30nb4,5,2,b4,b5
+case only yours
+old r9a1o,b4,2,2,2,2,b4,2,1o,,,,,,,,,,,b4,,0 new d1o0I30Hb4,2,2,b4
+case full depth
+old r9a1o,b4,7,3,5,7,b4,,1o,2,1,m8,,,2,b9,b4:5/b9:2,b4:2:3,b9:2,,,2 new d1oUSH0Eb4,7,3,5,7,2,1,m8,2,b9,b4:5/b9:2,b4:2:3,b9:2
+case merged of two scans, one with a buy
+old r9a0f,b4,5,5,5,5,b4,,u,1,1,b4,,,,,,,,,,1,2,1 new d0f0n136b4,5,u,1,b4,2,1
+case merged of three scans without a buy
+old r9a0u,b4,5,5,5,5,b4,,19,,,,,,,,,,,,,0,3 new d0u0K712b4,5,19,3
+case a day later: the longest time
+old r9azz,b4,5,5,5,5,b4,,zz,,,,,,,,,,,,,0 new czz0I3b4,5
+case too long after: stays as it is
+old r9b00,b4,5,5,5,5,b4,,100,,,,,,,,,,,,,0 new r9b00,b4,5,5,5,5,b4,,100,,,,,,,,,,,,,0
+case unchanged: stays as it is
+old r9a1o,=,1o new r9a1o,=,1o
+case unchanged, merged: stays as it is
+old r9a1o,=,1o,2 new r9a1o,=,1o,2

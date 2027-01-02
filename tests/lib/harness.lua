@@ -97,7 +97,7 @@ local FOLLOWS = { ["addons/ForeverFreeMarket"] = { ["core/Core.lua"] = "core/Def
     ["core/FitText.lua"] = "core/House.lua",
     ["core/House.lua"] = "core/ItemAnswers.lua",
     ["core/ItemAnswers.lua"] = "trade/ItemLists.lua",
-    ["core/Codec.lua"] = "core/Records.lua",
+    ["core/Codec.lua"] = "core/Records.lua", ["core/SlashCommands.lua"] = "core/OtherRealms.lua",
     ["core/Store.lua"] = "core/Rollups.lua",
     ["core/Rollups.lua"] = "core/Logs.lua",
     ["core/Logs.lua"] = "scan/VariantKeys.lua",

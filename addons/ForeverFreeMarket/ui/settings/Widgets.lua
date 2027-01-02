@@ -138,6 +138,7 @@ end
 local function ShowSavedSize()
     if not (SP.sizeText and FM.SavedSizeTexts) then return end
     local function Show(size)
+        if SP.ShowRealms then SP.ShowRealms(size) end
         local text, most, help = FM.SavedSizeTexts()
         local lines = { help and (FM.COLOR.ORANGE .. text .. "|r") or text }
         for _, line in ipairs({ size and "Size: " .. FM.SavedBytesText(size) or "", most or "", help or "", FM.SavedRoomText() }) do

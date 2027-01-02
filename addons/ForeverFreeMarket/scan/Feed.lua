@@ -71,19 +71,6 @@ local function GapOf(record)
     return Dec(string_match(record, "^[^,]*,[^,]*,[^,]*,[^,]*,[^,]*,[^,]*,[^,]*,[^,]*,([^,]*)"))
 end
 
--- Minutes of the newest record in an item's detail string
-local function LastMinutes(d)
-    if not d or d == "" then return nil end
-    local last, pos = 1, 1
-    while true do
-        local sep = string_find(d, ";", pos, true)
-        if not sep then break end
-        last = sep + 1
-        pos = sep + 1
-    end
-    return FM.RecordMinutes(string_sub(d, last))
-end
-
 -- Mark the newest snapshot's auctions that are yours ("@"), like a deep scan does (Forever hides sellers)
 local function TagOwn(fpByKey)
     local ok, pool = pcall(FM.BuildOwnPool)
@@ -208,7 +195,7 @@ local function Import(data)
                     local newest = lastOf[key]
                     if newest == nil then
                         local item = r.items[key]
-                        newest = item and LastMinutes(item.d) or false
+                        newest = item and FM.NewestMinutes(item.d) or false
                         lastOf[key] = newest
                     end
                     if minutes <= game or minutes - (GapOf(record) or 0) < game then

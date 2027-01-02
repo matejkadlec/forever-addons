@@ -229,8 +229,11 @@ local function DepthKept(r, cutoff)
     return keep
 end
 
--- One key of the sweep; true when it changed something
-function FM.SweepKey(r, key, nowMinutes, cutoff, keep)
+FM.DepthKept = DepthKept -- (core/OtherRealms.lua)
+
+-- One key of the sweep; true when it changed something. away: the bucket is another realm's, which this session's own
+-- reasons say nothing about
+function FM.SweepKey(r, key, nowMinutes, cutoff, keep, away)
     local changed = false
     local item = r.items[key]
     if type(item) == "table" then
@@ -246,7 +249,7 @@ function FM.SweepKey(r, key, nowMinutes, cutoff, keep)
         end
     end
     local flag = r.depth[key]
-    if (flag == "p" or flag == "s") and not keep[key] and not depthSession[key]
+    if (flag == "p" or flag == "s") and not keep[key] and (away or not depthSession[key])
         and not (type(item) == "table" and item.s) and not (type(r.watchlist) == "table" and r.watchlist[key]) then
         r.depth[key] = nil
         changed = true
@@ -318,7 +321,8 @@ FM.On("PLAYER_LOGIN", function()
     C_Timer.After(SWEEP_DELAY, function()
         FM.SweepItems(function()
             -- then what was read at a neutral Auction House (FRV-896)
-            if FM.NeutralBucket() then FM.InHouse(FM.NEUTRAL_HOUSE, FM.SweepItems) end
+            local function Others() if FM.SweepOthers then FM.SweepOthers() end end -- and the other realms' data (FRV-881, core/OtherRealms.lua)
+            if FM.NeutralBucket() then FM.InHouse(FM.NEUTRAL_HOUSE, FM.SweepItems, Others) else Others() end
         end)
     end)
 end)

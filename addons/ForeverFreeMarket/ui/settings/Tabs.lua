@@ -509,6 +509,7 @@ function BUILD.About(tab)
     g = Group(tab, "Saved data")
     SP.sizeText = Text(g, "?" .. ("\n?"):rep(9))
     EndGroup(g)
+    SP.RealmRows(tab) -- each realm's part of it and its delete button (FRV-881, Realms.lua)
 
     -- the help page (FRV-449, ui/Help.lua): with either part off too, so the button belongs to neither
     g = Group(tab, "Help")
