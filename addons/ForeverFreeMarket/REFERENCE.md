@@ -2996,7 +2996,36 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     tooltip's **Confidence** section names it with what it stands for, "75% at 1g 10s 95c for 8h", a wait's "70%: 84% that the
     price comes back, then 83% at 17s 52c for 8h", and while its listing is under 50%, or the item is marked as answered within
     minutes, what lowers it the most, the item tooltip's reason line ("Few buyers: about 4 a day for your 3 units")
-    * **Under 15% nothing is a pick** ("no fair chance to sell: 5% at 49g 89s 97c", rounded down); an amount you set still is one
+    * **Under 15% nothing is a pick** ("no fair chance to sell: 5% at 49g 89s 97c", rounded down); an amount you set still is one.
+      When the item's mark (Answered within minutes, below) alone leaves it no price, the reason is "others answer your price
+      within minutes, seen 13h ago", with a line how to drop it (1.287, FRV-1358)
+    * An item you sold before goes by **Your record with an item** (next) in place of both
+  * **Your record with an item** (1.287, FRV-1359, `FM.EndRecord` in trade/picks/EndRecord.lua): what became of your units of an
+    item sold per auction in the end, over all their listings. One listing of an item can have a low chance and still every
+    unit sells, at the third or fourth try: the listing costs a deposit, not the unit
+    * It follows your units first listed in the last 14 days: the units that came back are the first ones of that character's
+      next post of the item within 7 days. One that sold sold; one that came back did not, until it does; one whose first
+      listing still runs, or that came back while nobody has read the mailbox since, is not known. A listing cancelled within
+      30 minutes, a fight for the cheapest price, costs its deposit and is no listing. Newer units weigh more, half after 5
+      days. From 4 known units on it is a record: the share that sold, their price as a share of the usual price when they went
+      up first, and a unit's lost deposits, listings and days until the sale
+    * `pick.conf` = (units x share + 4 x the Confidence of one listing) / (units + 4)
+    * Expected = units x (`pick.conf` x (95% of what a unit sells for - cost) - the deposits it loses). What a unit sells for = the
+      record's share of the usual price now, at most the price it lists at. The Profit minimum is asked of that too; the
+      15% of one listing and the worst case at the usual low price are not asked
+    * It lists at the price rule's price, as any pick; where the rule has none, at what your units sold for, never under what a
+      unit cost after the cut
+    * The order: an item whose units take longer than 8 hours to sell counts 8 / those hours of its rate, but only while the gold
+      left does not pay for both it and the pick that is then the best. With enough for both the days cost it no place, and they
+      never make it no pick. Measured on 316 pairs of batches of 2 January 2027: with the whole factor the better one came first in
+      76%, without it in 75%, with a stronger one in 72%
+    * It counts for crafts, recipes of other characters and the units of it you hold, with or without a wait. A recipe to
+      learn, a vendor resell, an AH flip, Selling, the item tooltip and the Flip tab keep the chance of one listing
+    * The Confidence section (and a Craft row's tooltip, for one more): "88%: 16 of your last 16 sold, after 4 listings and 2 days
+      on average", "One 8h listing at 44g 60s: 38%", "Expected: about 2g each (they sold at 87% of the usual price)"; the reasons
+      name the record ("expected to lose 6s each: none of your last 33 sold")
+    * Measured by `confidence` of tools/fm_analyze.py (Your record), each batch against what was known before it: on 56 batches
+      (267 units) one listing said 53%, the record 88%, and 99% sold
     * It took the place of two numbers. **Sells**, the share of one 8h listing that sells (1.124 to 1.257, FRV-441, FRV-444:
       `FM.SellShare` with your last ten listings of the item), which Min. price's deposit and the
       Profit tab's Expected still count by (the Sell tab's length until 1.260, the Flip tab had fixed shares until 1.261). And the old **Conf.** (1.40 to 1.257), how far a pick's numbers could be trusted:
@@ -4687,7 +4716,10 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
     not there before. While it is marked, the units of others up to 2% above their cheapest price count as standing under your
     price, here and in the price rule's "more units under it than buyers come": those sellers follow whatever you ask. All of
     them for 24 hours after the last sign, then evenly less by the hour, none at 72 hours, where the mark is gone; each new
-    sign starts that time again, a sale does not end it. The reason reads "others answer your price within minutes, seen 2h ago
+    sign starts that time again. **A listing that sold out is no sign** (1.287, FRV-1358): others came, and buyers took yours all
+    the same. Once a listing with a sign is over and told, its sign counts by the part of it that did not sell, none when all
+    did, and the mark goes by the sign that weighs the most then, with that one's time; a listing that still runs counts
+    whole. Marks saved by earlier versions are judged the same way from the log. The reason reads "others answer your price within minutes, seen 2h ago
     (counted until 12/26 14:00)". A row's right-click menu has **Forget: answered within minutes** on every tab while the mark
     stands: it drops it until the next sign, and the next plan judges the item without it
   * a view = your last complete search of the item, also as it was saved before a reload, else the latest scan, at most 90
@@ -9196,9 +9228,11 @@ Picks skip).
   several posts at one price a sign is of the one that made the auction, told by its number (they rise with time);
   a cancel that turns out a sale or an expiry takes its line back; an item with "of the ..." variants has only the `c`. No
   seller is in it, and nothing is asked for it. A stray bucket's lines fold into the realm's, each at its time
-* `answeredMarks[key]` `t,n` (1.260, FRV-1023, optional, made by the first sign; scan/AnsweredLog.lua): an item whose price
-  others answered within minutes (Answered within minutes, under The Confidence): t = the minute of the last sign (since
-  `FM.EPOCH`), n = the signs so far, both in base 36. A sign is what writes or would write a line of `answered`; that of a
+* `answeredMarks[key]` `t,n[,from[,part]]` (1.260, FRV-1023, optional, made by the first sign; scan/AnsweredLog.lua): an item whose price
+  others answered within minutes (Answered within minutes, under The Confidence): t = the minute of the sign it goes by, the last one
+  until the log tells more (since `FM.EPOCH`), n = the signs that count; since 1.287 (FRV-1358) from = the minute of its first
+  sign (none from before a Forget comes back; missing in an older mark) and part = the % of that sign's listing that did not
+  sell, when some of it did; all in base 36. A sign is what writes or would write a line of `answered`; that of a
   cancel that turns out a sale or an expiry is taken back. An entry goes 72 hours after its last sign, or by the row menu's Forget. No
   seller is in it; it stays on this computer, in no feed and no export. A stray bucket's entry comes over where the realm has none
 * `hiddenPicks[key] = { t, till }` (1.167, FRV-627, optional, made by the first Hide plan from Picks): a pick you hid,
@@ -9478,6 +9512,8 @@ listing's hours. Its tables:
 - the order of picks: what the first quarter and the first half of the gold brought in the end, in the plan's order and by
   Confidence x profit (plan lines since 1.259)
 - the listings after a sign that the item is answered within minutes (`R.answered`, FRV-1020)
+- your record with an item (1.287, FRV-1359): for each batch of at least 2 days ago whose item had a record at its post, what one
+  listing and the record said then, the chance and the Expected a unit, against what its units brought in the end
 - last, every number that is off by more than 5 points on 50 listings or more, a candidate for a new fit
 
 What the saved data does not hold is said in its place. An item's records reach back 72 hours, so without older copies only

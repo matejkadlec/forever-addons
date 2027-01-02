@@ -290,7 +290,7 @@ H.test("answered within minutes: no price stands while more units near the cheap
     local free, marked = Lines(nil), Lines(Mark(FM, 2, 1))
     for i, hours in ipairs(FM.LISTING_LENGTHS) do
         H.same({ free[hours].price, math.floor(free[hours].chance * 100 + 0.5) }, { 428996, ({ 36, 50, 58 })[i] }, "no mark: a copper under others, " .. hours .. "h")
-        H.same({ marked[hours].price, marked[hours].why }, { nil, "pays" }, "marked: none, " .. hours .. "h")
+        H.same({ marked[hours].price, marked[hours].why }, { nil, "mark" }, "marked: none, by the mark alone (FRV-1358), " .. hours .. "h")
         H.eq(FM.ConfidenceWhy(marked[hours]), "others answer your price within minutes, seen 2h ago", "why, " .. hours .. "h")
     end
     -- half of the four: two, as many as 3.3 buyers a day take in 24 hours, not in 8

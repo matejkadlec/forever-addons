@@ -1,5 +1,12 @@
 # Changelog: Forever Free Market
 
+## 1.287.1
+
+- **Picks, items you sold before:** whether an item is worth making is now judged by what became of your units in the end, over all their listings of the last 14 days, in place of the chance of one 8h listing. An item that sells after three or four listings is a pick again when it pays, and one that keeps coming back is not, however good one listing looks. Its tooltip says so: "88%: 16 of your last 16 sold, after 4 listings and 2 days on average", with the chance of one listing and what each is expected to bring under it, all deposits counted. Needs 4 units whose end is known; any other item is judged as before
+- **Picks, the order:** the days such an item takes to sell push it back only while your gold does not pay for both it and a quicker one
+- **Craft:** a recipe's tooltip has the same lines for an item you sold before
+- **"Others answer your price within minutes":** a listing that sold out no longer counts as a sign, and one that sold in part counts by the rest. Marks from before are judged again. When the mark alone leaves an item without a price, its reason says so and how to drop it
+
 ## 1.286.7
 
 - **Picks, flips keep their place:** a Dip or Buy-out no longer drops out of Picks ("48 cheaper listings would stay under ...") when something of yours changes, such as a purchase, your mail or a craft. The same goes for a number you set on such a flip: it is bought as that flip, in place of being refused

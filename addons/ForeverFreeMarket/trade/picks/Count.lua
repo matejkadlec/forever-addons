@@ -26,7 +26,7 @@ local SellableOf = PP.SellableOf
 -- gold and the plan's seconds (FRV-368: its picks' at the gold they end with). Places are filled as the plan fills
 -- them (the share is the gold left over the places still open, the best rate of the Picks formula with the
 -- quarter-share floor: score per gold for theta 0 or nil, score / (gold^(1 - theta) x seconds^theta) else), then the
--- gold left goes in equal parts to the picks that can use more. into: a table that gets the picks, { r, take } each
+-- gold left goes in equal parts to the picks that can use more. slow: as a pick's, the first one is FM.PicksFirst's. into: a table that gets the picks, { r, take } each
 -- (FRV-952)
 function COUNT.Simulate(budget, readings, n, theta, free, into)
     local USED_UP = COUNT.USED_UP
@@ -36,7 +36,7 @@ function COUNT.Simulate(budget, readings, n, theta, free, into)
     local placed = 0 -- Crafting diversity (FRV-364): readings with place taken, at most free (nil: no limit)
     for place = 1, n do
         local share = left / (n - place + 1)
-        local best, bestRate, bestTake
+        local best, bestRate, bestTake, first, firstRate, firstTake
         for i, r in ipairs(readings) do
             if not taken[i] and share + 0.5 >= r.min and not (r.place and not r.held and free and placed >= free) then
                 local take = math_min(r.gold, share)
@@ -51,10 +51,13 @@ function COUNT.Simulate(budget, readings, n, theta, free, into)
                         rate = score / math_max(take, RATE_FLOOR * share, 1)
                     end
                     if not best or rate > bestRate then best, bestRate, bestTake = i, rate, take end
+                    rate = rate * (r.slow or 1)
+                    if not first or rate > firstRate then first, firstRate, firstTake = i, rate, take end
                 end
             end
         end
         if not best then break end
+        if first ~= best and bestTake + firstTake > left + 0.5 then best, bestTake = first, firstTake end
         taken[best] = true
         if readings[best].place then placed = placed + 1 end
         left = left - bestTake
@@ -175,7 +178,7 @@ function COUNT.Reading(c, pick)
     local fixed, grow = pick.secsFixed, pick.secsGrow
     if not (fixed and grow) then fixed, grow = FM.PickSeconds(pick, c) end
     return { gold = gold, score = math_max(0, pick.score or 0), brings = math_max(0, pick.brings or pick.score or 0), min = least,
-        fixed = fixed, grow = grow }
+        fixed = fixed, grow = grow, slow = pick.slow }
 end
 
 -- R.dipWaits entries of 1.76.0 to 1.76.3 (FRV-248), keyed by the item alone without k: moved to their key@character

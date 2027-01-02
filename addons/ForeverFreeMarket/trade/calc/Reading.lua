@@ -202,7 +202,7 @@ end
 -- what a unit cost) among the listings of others that stay after the buy, with its Confidence. st = its signals. o: listed = your
 -- units on the AH (nil: those known), markets = { [key] = FM.ConfidenceMarket's } to look in and to keep it in.
 -- Returns the function (units, the cost of one, the listings that stay, the rule's own price, any) -> the price, its Confidence,
--- why the rule has none ("fair" or "pays": the price is then the one that came closest; with any, an amount you set, the flip
+-- why the rule has none ("fair", "pays" or "mark": the price is then the one that came closest; with any, an amount you set, the flip
 -- rule's own) and its line
 function FM.FlipLister(key, now, st, o)
     local markets = o and o.markets or {}

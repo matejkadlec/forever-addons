@@ -657,6 +657,7 @@ function FM.PlanPass(out, ctx)
             -- out of scope too: picks that share a crafting station (FRV-407), those under the plan's minimum (FRV-1141)
             firstGroups = FM.PicksOutLook(candidates, first, Groups, KeptOut, Break)
         end
+        best = FM.PicksFirst(best, cache, candidates, taken)
         -- the best group that fits the places still open and beats the best single pick (FRV-407)
         group = nil
         if light then return nil end -- (nothing is chosen)
@@ -1102,6 +1103,7 @@ function FM.PlanPass(out, ctx)
             for i, c in ipairs(candidates) do
                 if cache[i] and not taken[i] and c.kind ~= "level" and (not best or cache[i].rate > cache[best].rate) then best = i end
             end
+            best = FM.PicksFirst(best, cache, candidates, taken)
         end
         if best then reserved, reservedGold = need[best], needGold[best] end
         return best

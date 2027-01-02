@@ -657,6 +657,7 @@ function FM.FlipRule(ladder, st, lim)
         end
         c.value = FM.FlipOutcome(c, st.commodity, Dep(c.units, c.sell), c.units, c.cost)
         if yours then return nil end
+        if none == "mark" then return FM.AnsweredSeen(c.line.i.mark) end
         if none == "fair" or c.chance < FLIP.LEAST then
             return string_format("no fair chance to sell: %d%% in 8h", math_floor(c.chance * 100))
         end

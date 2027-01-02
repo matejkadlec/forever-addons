@@ -256,6 +256,21 @@ class InputsTest(SaveTest):
         self.assertEqual(under(post_ago + 60, 20100)[:2], (3, 0))   # they are cheaper anyway
         self.assertEqual(under(post_ago + 60, 21000)[:2], (3, 0))   # those at 2g 20s are not near the cheapest
 
+    def test_a_sign_counts_by_what_its_listing_did_not_sell(self):
+        # a listing of 2 units 32 hours ago with its sign; a post 30:30 hours ago at the others' 2g (FRV-1358)
+        def under(sold):
+            ago = 32 * 60
+            sign = ",".join([b36(NOW - ago + 5), "100", b36(20000), "2", "5", "", "o"])
+            posts = [post(ago, "100", 2, 20000, "i"), post(30 * 60 + 30, "100", 1, 20000, "i")]
+            m = fa.Market(self.save(realm(posts=posts, invoices=[], answered=[sign])))
+            data, book = fa.ConfidenceData(m), fa.listings_book(m)
+            first = book.by_key["100"][0]
+            first["sold"], first["times"] = sold, [(first["t"] + 10, sold)]
+            return data.mark("100", first["t"] + 90, C, book), data.mark("100", first["t"] + 8 * 60, C, book)
+        self.assertEqual(under(2), (0, 0))         # sold out, before its time is over
+        self.assertEqual(under(1), (1, 0.5))       # it runs: whole; over: the half that did not sell
+        self.assertEqual(under(0), (1, 1))
+
     def test_a_listing_counts_once_its_character_has_looked_since(self):
         seen = {"Tester": {"t": fa.EPOCH + (NOW - 35 * 60) * 60, "list": "", "v": 2}}
         rows, every, early, untold = self.rows_of(realm(owned=seen, posts=[x for x in POSTS if ",100," in x or ",101," in x]))
@@ -431,6 +446,33 @@ class RulesTest(unittest.TestCase):
         self.assertAlmostEqual(ends[1]["back"], 4 * 950)
         self.assertAlmostEqual(ends[1]["deposits"], 30)   # the three that sold later lost one deposit each
         self.assertAlmostEqual(ends[3]["deposits"], 10)
+
+    def test_the_record_of_an_item_follows_its_units(self):
+        """as the cases of tests/foreverfreemarket/endrecord_test.lua (FRV-1359)"""
+        E = fa.end_constants(os.path.dirname(os.path.dirname(fa.__file__)))
+        now = 400000
+
+        def listing(ago, n, sold, cancels=(), char="Me"):
+            t = now - ago
+            return {"i": -ago, "t": t, "finish": t + 480, "char": char, "n": n, "sold": sold, "unit": 900, "hours": 8,
+                    "times": [(t + 30, sold)] if sold else [], "cancels": [t + c for c in cancels],
+                    "expired": n - sold - len(cancels) if t + 480 <= now else 0}
+
+        def record(*listings):
+            rec = fa.end_record(list(listings), now, lambda x: 1000, E)
+            return rec and tuple(None if rec[k] is None else round(rec[k], 2) for k in ("n", "sold", "share", "lost", "price", "lists"))
+        self.assertEqual(record(listing(3000, 4, 1), listing(2400, 3, 2), listing(1800, 1, 1)), (4, 4, 1, 1, 0.9, 2))
+        self.assertEqual(record(listing(3000, 4, 1)), (4, 1, 0.25, 0.75, 0.9, 1))
+        self.assertEqual(record(listing(3000, 4, 1), listing(100, 3, 0))[:3], (4, 1, 0.25))
+        self.assertEqual(record(listing(3000, 4, 1), listing(2000, 5, 5))[:2], (6, 6))
+        self.assertEqual(record(listing(3000, 4, 0), listing(2000, 4, 4, char="Other"))[:3], (8, 4, 0.52))
+        self.assertEqual(record(listing(1000, 4, 0, [5] * 4), listing(990, 4, 0, [10] * 4), listing(970, 4, 4)), (4, 4, 1, 2, 0.9, 1))
+        self.assertEqual(record(listing(1000, 4, 0, [60] * 4), listing(900, 4, 4)), (4, 4, 1, 1, 0.9, 2))
+        self.assertIsNone(record(listing(1000, 4, 0, [5] * 4)))
+        self.assertIsNone(record(listing(3000, 3, 3)))
+        self.assertIsNone(record(listing(100, 8, 2)))
+        self.assertEqual(record(listing(5 * 1440 + 600, 4, 0), listing(600, 4, 4, char="Other"))[2], 0.67)
+        self.assertEqual(record(listing(15 * 1440, 4, 0), listing(600, 4, 4))[:3], (4, 4, 1))
 
     def test_a_batch_is_an_hour_of_one_item_and_length(self):
         rows = [{"i": n, "t": t, "key": "1", "hours": hours, "n": units}

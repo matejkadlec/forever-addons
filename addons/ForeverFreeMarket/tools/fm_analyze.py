@@ -7373,6 +7373,7 @@ CONF_COVER = 120            # ... and needs of clean scan intervals (MIN_COVER)
 CONF_PLAN = 12 * 60         # a listing is a pick's when it went up within 12h of the plan (as in listings)
 CONF_PLAN_PRICE = 1.025     # ... and at the planned price, when its Confidence is measured: one step of the price rule either way
 CONF_CHAIN = 7 * 1440       # units that came back are the first ones of the item's next post within 7 days (FRV-1015)
+END_WAIT = 2 * 1440         # "your record": batches this old are judged, what they brought is mostly told by then
 CONF_FIRST = (0.25, 0.5)    # the order of picks: what the first quarter and the first half of the gold brought
 CONF_KINDS = (('i', 'items'), ('c', 'commodities'))
 CONF_NUMBER = r'-?\d+(?:\.\d+)?'
@@ -7582,7 +7583,8 @@ class ConfidenceData:
     minutes, from)}}: the daily lines that hold both (FRV-1020) and tell what no record does; from = the first record after
     the scans the line holds, None for a day without records. looks = {key: the complete searches, oldest first}. spans =
     {key: [(from, to, of a daily line)]}: the times a copy or a daily line tells the item's market of, with or without
-    auctions. signs = {key: the minutes its price was answered within minutes (R.answered, FRV-1020)}"""
+    auctions. signs = {key: {(the minute its price was answered within minutes, the minute of that listing's post, its
+    price)}} (R.answered, FRV-1020)"""
 
     def __init__(self, m, older=()):
         self.copies, self.posts, self.spans, self.signs = 0, {}, {}, {}
@@ -7670,12 +7672,24 @@ class ConfidenceData:
                 start = since
         return start
 
-    def mark(self, key, minute, C):
-        """the weight of the item's mark (FM.AnsweredMark, FRV-1023) at a post: 1 up to a day after the last sign before it, then
-        evenly less, 0 without one"""
-        before = [at for at in self.signs.get(key, ()) if at < minute]
-        hours = (minute - max(before)) // 60 if before else math.inf
-        return min(1, (C['MARK_GONE'] - hours) / (C['MARK_GONE'] - C['MARK_FULL'])) if hours < C['MARK_GONE'] else 0
+    def mark(self, key, minute, C, book=None):
+        """the weight of the item's mark (FM.AnsweredMark, FRV-1023) at a post: 1 up to a day after the sign before it that
+        weighs the most, then evenly less, 0 without one. A sign whose listing (of book) was over by then counts by the part
+        of it that did not sell (FRV-1358)"""
+        weight = 0
+        for at, posted, unit in self.signs.get(key, ()):
+            hours = (minute - at) // 60
+            if at >= minute or hours >= C['MARK_GONE']:
+                continue
+            part = 1
+            for L in book.by_key.get(key, ()) if book else ():
+                if L['t'] == posted and L['unit'] == unit:
+                    sold = book.sold_before(L, minute)
+                    if sold >= L['n'] or L['finish'] <= minute:
+                        part = max(0, 1 - sold / L['n'])
+                    break
+            weight = max(weight, part * min(1, (C['MARK_GONE'] - hours) / (C['MARK_GONE'] - C['MARK_FULL'])))
+        return weight
 
     def flow(self, key, since, until, capped=False):
         """(buyers, answers, minutes covered) of the item between two moments, as FlowOf of trade/Confidence.lua counts them;
@@ -7796,7 +7810,7 @@ def confidence_inputs(row, m, data, book, C, batches):
                 for L in own + [row] if L['t'] <= seen < L['finish']]
         i['under'] = max(0, sum(level[1] for level in view[1] if level[0] < price) - sum(q for u, q in mine if u < price))
         i['at'] = max(0, sum(level[1] for level in view[1] if level[0] == price) - sum(q for u, q in mine if u == price))
-        weight = data.mark(key, row['t'], C)
+        weight = data.mark(key, row['t'], C, book)
         if weight:
             # others near their cheapest price count as under yours (Ahead of trade/Confidence.lua, FRV-1023)
             others = {}
@@ -7960,6 +7974,136 @@ def listing_ends(rows):
     return out
 
 
+def end_record(listings, at, usual, E):
+    """FM.EndRecord (trade/picks/EndRecord.lua, FRV-1359) of one item's listings (oldest first) as known at minute `at`: what became of
+    your units first listed in the last E['DAYS'] days, each followed over its relists: {n (units whose outcome is known), sold,
+    share (that sold, the newer ones counting more), price (the sale's price against usual(the first listing)), lost (8h deposits
+    a unit lost), lists, days (of those that sold)}; None under E['LEAST'] units"""
+    pools, ended = {}, []
+    for x in listings:
+        if x['t'] >= at:
+            break
+        pool, parts, need = pools.setdefault(x['char'], []), [], x['n']
+        pool.sort(key=lambda p: p['free'])
+        for p in pool:
+            take = min(need, p['n']) if x['t'] - E['CHAIN'] <= p['free'] <= x['t'] + E['SAME'] else 0
+            if take > 0:
+                parts.append(dict(p, n=take))
+                p['n'], need = p['n'] - take, need - take
+        if need > 0:
+            parts.append({'n': need, 't': x['t'], 'first': x, 'lost': 0, 'lists': 0})
+        over = x['finish'] <= at
+        times = [(t, q) for t, q in x['times'] if over or t <= at]
+        sold = x['sold'] if over else min(x['sold'], sum(q for _, q in times))
+        cancels = [t for t in x['cancels'] if t <= at]
+        quick = sum(t - x['t'] < E['QUICK'] for t in cancels)
+        back = x['expired'] if over else 0
+        up = max(0, x['n'] - sold - len(cancels) - back)
+        when = sum(t * q for t, q in times) / sum(q for _, q in times) if times else x['finish']
+        for p in parts:
+            part = p['n'] / x['n']
+            lost, lists = p['lost'] + x['hours'] / 8, p['lists'] + 1
+            if sold > 0:
+                ended.append(dict(p, n=part * sold, sold=True, lists=lists, days=(when - p['t']) / 1440, unit=x['unit']))
+            if quick > 0:
+                pool.append(dict(p, n=part * quick, lost=lost, free=max(cancels)))
+            if len(cancels) > quick:
+                pool.append(dict(p, n=part * (len(cancels) - quick), lost=lost, lists=lists, free=max(cancels)))
+            if back > 0:
+                pool.append(dict(p, n=part * back, lost=lost, lists=lists, free=x['finish']))
+            if up > 0:
+                ended.append(dict(p, n=part * up, sold=False))
+    # a unit that came back did not sell, until it does; one whose first listing still runs is not known
+    ended += [dict(p, sold=False) for pool in pools.values() for p in pool]
+    out = dict.fromkeys(('n', 'sold', 'w', 'sw', 'price', 'pw', 'lost', 'lists', 'days'), 0)
+    for p in ended:
+        if p['n'] <= 1e-9 or p['t'] < at - E['DAYS'] * 1440 or not (p['sold'] or p['lists'] > 0):
+            continue
+        w = p['n'] * 0.5 ** ((at - p['t']) // 60 / 24 / E['HALF'])
+        out['n'], out['w'], out['lost'] = out['n'] + p['n'], out['w'] + w, out['lost'] + w * p['lost']
+        if p['sold']:
+            was = usual(p['first'])
+            out['sold'], out['sw'] = out['sold'] + p['n'], out['sw'] + w
+            out['lists'], out['days'] = out['lists'] + w * p['lists'], out['days'] + w * p['days']
+            if was:
+                out['price'], out['pw'] = out['price'] + w * p['unit'] / was, out['pw'] + w
+    if out['n'] < E['LEAST'] - 1e-6:
+        return None
+    sw, pw = out['sw'], out['pw']
+    return {'n': out['n'], 'sold': out['sold'], 'share': sw / out['w'], 'lost': out['lost'] / out['w'],
+            'price': out['price'] / pw if pw else None, 'lists': out['lists'] / sw if sw else None,
+            'days': out['days'] / sw if sw else None}
+
+
+def end_constants(addon):
+    """the constants of trade/picks/EndRecord.lua; None when one of them cannot be read"""
+    try:
+        with open(os.path.join(addon, 'trade', 'picks', 'EndRecord.lua'), encoding='utf-8') as fh:
+            text = re.sub(r'--[^\n]*', '', fh.read())
+    except OSError:
+        return None
+    out = {}
+    for name in ('DAYS', 'HALF', 'LEAST', 'PRIOR', 'CHAIN', 'SAME', 'QUICK'):
+        got = re.search(r'^local %s = ([\d.]+(?: \* [\d.]+)*)[ \t]*$' % name, text, re.M)
+        if not got:
+            return None
+        out[name] = math.prod(float(x) for x in got.group(1).split(' * '))
+    return out
+
+
+def record_rows(rows, every, data, book, E):
+    """your batches of items with a record at their post (FRV-1359), held out in time: the record knows only what was told before.
+    Each listing with fresh units at least END_WAIT old: {key, n (those units), q (the Confidence of the listing), chance (by the
+    record), sold (the share of them that sold in the end), one, mine, end (copper a unit: what the Confidence and the record
+    expected, what they brought; None without a cost or a usual price)}"""
+    said, known, ends, out = {x['row']['i']: x for x in rows}, {}, listing_ends([x for x in every if x['kind'] == 'i']), []
+
+    def usual(x):
+        if x['i'] not in known:
+            known[x['i']] = usual_price([r for r in data.recs.get(x['key'], []) if r.get('min')], data.rolls.get(x['key'], []),
+                                        EPOCH + x['t'] * 60)
+        return known[x['i']]
+
+    for e in ends.values():
+        row, x = e['row'], said.get(e['row']['i'])
+        if not x or e['n'] <= 0 or row['t'] > book.now - END_WAIT:
+            continue
+        rec = end_record(book.by_key[row['key']], row['t'], usual, E)
+        if not rec:
+            continue
+        q = x['said']
+        chance = (rec['n'] * rec['share'] + E['PRIOR'] * q) / (rec['n'] + E['PRIOR'])
+        got = {'key': row['key'], 't': row['t'], 'n': e['n'], 'q': q, 'chance': chance, 'sold': min(1, e['sold'] / e['n']),
+               'one': None, 'mine': None, 'end': None}
+        if row['cost'] and rec['price'] and usual(row):
+            dep = row['dep8'] or 0
+            net = (1 - AH_CUT) * min(row['unit'], rec['price'] * usual(row)) - row['cost']
+            got['one'] = q * ((1 - AH_CUT) * row['unit'] - row['cost']) - (1 - q) * dep * row['hours'] / 8
+            got['mine'] = chance * net - rec['lost'] * dep
+            got['end'] = (e['back'] - e['sold'] * row['cost'] - e['deposits']) / e['n']
+        out.append(got)
+    return sorted(out, key=lambda x: x['t'])
+
+
+def record_cell(rows):
+    """{n, units, q, chance, sold (shares by units), off_q, off (the mean distance to what sold, in points), and by the units
+    with a cost one, mine, end (copper a unit), far_one, far (the mean distance to what they brought)}; None without any"""
+    if not rows:
+        return None
+
+    def mean(part, of):
+        units = sum(x['n'] for x in part)
+        return sum(x['n'] * of(x) for x in part) / units if units else None
+
+    paid = [x for x in rows if x['end'] is not None]
+    out = {'n': len(rows), 'units': sum(x['n'] for x in rows)}
+    out.update((k, mean(rows, lambda x: x[k])) for k in ('q', 'chance', 'sold'))
+    out.update((k, mean(paid, lambda x: x[k])) for k in ('one', 'mine', 'end'))
+    out['off_q'], out['off'] = (100 * mean(rows, lambda x: abs(x[k] - x['sold'])) for k in ('q', 'chance'))
+    out['far_one'], out['far'] = (mean(paid, lambda x: abs(x[k] - x['end'])) for k in ('one', 'mine'))
+    return out
+
+
 def confidence_picks(rows, plans):
     """the picks you listed, one per item, formula and day of a character, each with its first plan line: {char, day, formula,
     rank, score (the line's Confidence x the profit per gold), gold (what its units cost), end (what they brought over it),
@@ -8020,12 +8164,13 @@ def confidence_orders(picks):
 
 
 def answered_signs(log):
-    """{key: the minutes of its signs} of the log of answered listings (R.answered, scan/AnsweredLog.lua)"""
+    """{key: its signs, each (its minute, the minute of the listing's post, its price)} of the log of answered listings
+    (R.answered, scan/AnsweredLog.lua)"""
     signs = {}
     for line in log:
         f = str(line).split(',')
         if len(f) > 6 and b36(f[0]) is not None:
-            signs.setdefault(f[1], []).append(b36(f[0]))
+            signs.setdefault(f[1], []).append((b36(f[0]), b36(f[0]) - (b36(f[4]) or 0), b36(f[2])))
     return signs
 
 
@@ -8035,12 +8180,12 @@ def confidence_answered(rows, log):
     signs = answered_signs(log)
     if not signs:
         return None
-    start = min(min(at) for at in signs.values())
+    start = min(min(at)[0] for at in signs.values())
     groups = [('within a day of a sign', []), ('1 to 3 days after', []), ('later', []), ('no sign before it', [])]
     for x in rows:
         if x['kind'] != 'i' or x['t'] < start:
             continue
-        before = [at for at in signs.get(x['key'], ()) if at < x['t']]
+        before = [at for at, _, _ in signs.get(x['key'], ()) if at < x['t']]
         age = x['t'] - max(before) if before else None
         groups[3 if age is None else 0 if age <= 1440 else 1 if age <= 3 * 1440 else 2][1].append(x)
     return sum(len(at) for at in signs.values()), len(signs), groups
@@ -8146,6 +8291,29 @@ def cmd_confidence(m, args):
                 note('%s, %s: %s (%s)' % (label, title, band, name), c)
         if tab:
             table(tab, [label] + CONF_HEAD)
+
+    print('\n== Your record with an item (FRV-1359): what it said before a batch against what the batch brought')
+    E = end_constants(args.addon)
+    held = record_rows(rows, every, data, book, E) if E else []
+    if held:
+        half = held[len(held) // 2]['t']
+        cells = [(label, record_cell(part)) for label, part in (
+            ('all', held), ('the older half', [x for x in held if x['t'] < half]), ('the newer half', [x for x in held if x['t'] >= half]),
+            ('one listing under 15%', [x for x in held if x['q'] < C['PRICE']['LEAST']]),
+            ('a record under 50%', [x for x in held if x['chance'] < 0.5]))]
+
+        def silver(copper):
+            return '-' if copper is None else money(copper)
+        table([[label, c['n'], '%.0f' % c['units'], '%.0f%%' % (100 * c['q']), '%.0f%%' % (100 * c['chance']),
+                '%.0f%%' % (100 * c['sold']), '%.0f / %.0f' % (c['off_q'], c['off']), silver(c['one']), silver(c['mine']),
+                silver(c['end']), '%s / %s' % (silver(c['far_one']), silver(c['far']))] for label, c in cells if c],
+              ['', 'batches', 'units', 'one listing', 'record', 'sold', 'off by', 'one listing', 'record', 'brought', 'off by'])
+        _say('Batches of items with a record of %d units or more at their post, at least %d days old, by units. The record knows only '
+             'what was told before the post. One listing: its Confidence, and what it expected a unit to bring; sold and brought: in '
+             'the end, over all relists, the deposits counted. Off by: the mean distance, one listing / record.'
+             % (E['LEAST'], END_WAIT // 1440))
+    else:
+        print('Not measured: %s' % ('no batch of an item with a record' if E else 'trade/picks/EndRecord.lua was not found'))
 
     print('\n== The order of picks: what the gold it puts first brought in the end')
     picks, no_cost = confidence_picks(every, plans)

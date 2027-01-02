@@ -35,6 +35,10 @@ local Pct, WaitStep, WaitLater, WaitLines = PP.Pct, PP.WaitStep, PP.WaitLater, P
 -- is listed; less: what else counts against it
 local function TooSmall(brings, L, conf, of, less)
     PP.P.underMin = true -- (out of scope a pick needs less, FRV-1141: FM.PicksOutLook)
+    if L.rec then
+        return string_format("it would bring %s in the end (%s, %d%%: %s)%s, a pick needs %s", brings >= 1 and "about " .. M(brings)
+            or "next to nothing", of, Pct(conf), FM.RecordText(L.rec), less or "", M(PP.P.minScore))
+    end
     return string_format("one %dh listing would bring %s (%s, %d%% Confidence)%s, a pick needs %s", L.hours,
         brings >= 1 and "about " .. M(brings) or "next to nothing", of, Pct(conf), less or "", M(PP.P.minScore))
 end
@@ -53,14 +57,22 @@ local function CraftTooSmall(c, L, conf, p)
 end
 
 -- Why a listing is no pick at all (FRV-1022): its Confidence is under 15% ("no fair chance to sell: 5% at 49g 89s 97c",
--- rounded down: never 15% itself). nil: it has a fair one
+-- rounded down: never 15% itself), or the item's mark alone leaves it no price (FRV-1358: "others answer your price within
+-- minutes, seen 13h ago"). nil: it has a fair one, or your record tells how its units end (FRV-1359)
 local function NoFairChance(L, conf)
+    if L.rec then return nil end
+    if L.why == "mark" then return FM.AnsweredSeen(L.line.i.mark) end
     if L.why ~= "fair" and conf >= FM.CONFIDENCE_PRICE.LEAST then return nil end
     return string_format("no fair chance to sell: %d%% at %s", math_floor(conf * 100), M(L.price))
 end
 
--- q = the Confidence of its listing
-local function DepositsEat(q)
+-- L = its listing, each = what a unit of it is expected to bring, for an item with a record (FRV-1359)
+local function DepositsEat(L, each)
+    if L.rec then
+        return string_format("expected to lose %s each: %s%s", M(-each), FM.RecordText(L.rec), L.sale < L.price
+            and string_format(", at %d%% of the usual price", Pct(L.rec.price)) or "")
+    end
+    local q = L.q
     return string_format("the deposits of what does not sell eat the profit: its Confidence is %d%%", Pct(q))
 end
 
@@ -71,17 +83,26 @@ end
 local function WaitConfidence(conf, back, of)
     return string_format("%d%%: %d%% that the price comes back, then %s", Pct(conf), Pct(back), of)
 end
-local function ConfidenceLines(list, L, conf, w)
+-- An item with a record (FRV-1359): what became of your units first, then the one listing, then what each is expected to bring
+local function ConfidenceLines(list, L, conf, w, each)
     list[#list + 1] = { "h", "Confidence", "conf" }
-    local of = string_format("%d%% at %s for %dh", Pct(L.q), M(L.price), L.hours)
+    local of, one, brings = string_format("%d%% at %s for %dh", Pct(L.q), M(L.price), L.hours), nil, nil
+    if L.rec then of, one, brings = FM.RecordLines(L, each, M) end
     list[#list + 1] = { "n", w and WaitConfidence(conf, w.P48, of) or of, WHITE, dip = w and "conf" or nil, of = w and of or nil }
-    local reason = FM.ConfidenceWhy(L.line, L.q)
+    if one then list[#list + 1] = { "n", one, WHITE } end
+    local reason = FM.ConfidenceWhy(L.line, L.one or L.q)
     if reason then list[#list + 1] = { "n", reason:gsub("^%l", string.upper), GREY } end
     if L.hours == 2 then
         local function Money(x) return x < 0.95 and "under 1c" or M(x) end
         list[#list + 1] = { "n", string_format("For 2h an unsold unit loses %s in place of %s; 8h would be %d%%", Money(L.dep),
             Money(L.dep8), Pct((FM.ConfidenceOf(L.line.i, LISTING_HOURS)))), GREY }
     end
+    if brings then list[#list + 1] = { "n", brings, WHITE } end
+end
+
+-- Behind a reason that names the profit of a unit, when your record has them sell under the list price (FRV-1359)
+local function SoldAt(L)
+    return L.rec and L.sale < L.price and string_format(" (yours sold at %d%% of the usual price)", Pct(L.rec.price)) or ""
 end
 
 -- What a wait's n units would bring listed now, and at which price (its tooltip's "Listing now")
@@ -194,13 +215,13 @@ local function FewerCrafts(c, b, plan, L, items, held, gone, waiting, new, was)
         local n, cost = made + held, plan.at[runs] / made
         local heldGain = held * (cost - HeldUnit(row.key, held, cost, char))
         of = of or FM.PickListing(c, row, b, n, cost - heldGain / n, new and cost, waiting and waiting.T)
-        local unit, conf = of.price * (1 - AH_CUT) - cost, of.q
+        local unit, conf = (of.sale or of.price) * (1 - AH_CUT) - cost, of.q
         if waiting then
             unit = waiting.P48 * unit + (1 - waiting.P48) * (waiting.p * waiting.miss * (1 - AH_CUT) - cost)
             conf = waiting.P48 * of.q
         end
-        local brings, needs = of.q * unit - (1 - of.q) * of.dep, rule.pct / 100 * cost
-        local none = NoFairChance(of, conf) or (brings <= 0 or of.why) and DepositsEat(of.q)
+        local brings, needs = FM.ListingBrings(of, 1, unit), rule.pct / 100 * cost
+        local none = NoFairChance(of, conf) or (brings <= 0 or of.why) and DepositsEat(of, brings)
         local amount = either and unit * (n + gone) + heldGain >= rule.amount - 1e-6
         return not none and brings >= needs - 1e-6, brings, needs, none, amount, n
     end
@@ -224,14 +245,14 @@ local function FewerCrafts(c, b, plan, L, items, held, gone, waiting, new, was)
 end
 
 -- Why a pick with new units and units you hold is none when its Expected is not above 0 (FRV-134): the held units at
--- what you paid when without them (heldPart: what they add to Expected) it would be above 0, else the deposits (q =
--- the Confidence of its listing)
-local function NoExpected(q, expected, heldPart, held, known, heldUnit)
+-- what you paid when without them (heldPart: what they add to Expected) it would be above 0, else the deposits (L = its
+-- listing, of n units)
+local function NoExpected(L, n, expected, heldPart, held, known, heldUnit)
     if held > 0 and known > 0 and expected - heldPart > 0 then
         return string_format("your %s held cost %s each (%s): listed with the new ones they lose more than the new ones earn",
             Count(held), M(heldUnit), HeldBasisText(held, known))
     end
-    return DepositsEat(q)
+    return DepositsEat(L, expected / n)
 end
 
 -- What you hold covers the pick (1.29, FRV-89): nothing to make or buy, list n of what you hold (heldAll; "Stock",
@@ -259,13 +280,14 @@ local function StockPick(c, row, n, heldAll, d, room, b, unitCost, w, gone)
         L = FM.PickLength(row, n, b.listed, paidUnit, { hours = LISTING_HOURS, at = w.T, later = true })
     else
         L = FM.PickListing(c, row, b, n, paidUnit, nil, w and w.T)
+        L = FM.RecordListing(L, row, n, b.listed, paidUnit, PP.Record(row.key), { hours = c.hours, at = w and w.T }) -- (whatever brought them)
     end
     local q = L.q
     local conf = w and w.P48 * q or q
     local none = NoFairChance(L, conf)
     if none then return nil, none end
-    local listAt = L.price
-    local m = listAt * (1 - AH_CUT) - paidUnit
+    local listAt, sale = L.price, L.sale or L.price
+    local m = sale * (1 - AH_CUT) - paidUnit
     local expected
     if w and w.dip then
         -- FM.FlipOutcome's Dip (FRV-341): with P48 each unit of its one listing brings what such listings brought once the
@@ -277,14 +299,14 @@ local function StockPick(c, row, n, heldAll, d, room, b, unitCost, w, gone)
     elseif w then
         -- the price is back at T (P48), or it is not and the units sell at 85% of the price now (a wait alone, FRV-748:
         -- at the price now, as the pick that made them counted)
-        expected = n * (q * (w.P48 * w.T + (1 - w.P48) * w.p * (w.miss or MISS_PRICE)) * (1 - AH_CUT) - q * paidUnit - (1 - q) * L.dep)
+        expected = FM.ListingBrings(L, n, (w.P48 * sale + (1 - w.P48) * w.p * (w.miss or MISS_PRICE)) * (1 - AH_CUT) - paidUnit)
     else
-        expected = ListingExpected(n, m, L.dep, q)
+        expected = FM.ListingBrings(L, n, m)
     end
     local units = n + (gone or 0)
     if not Earns(m, paidUnit, units) then
         return nil, UnderProfit(m, paidUnit, units) .. (known > 0 and string_format(" (your %s cost %s each: %s)", Count(n),
-            M(paidUnit), HeldBasisText(n, known)) or "")
+            M(paidUnit), HeldBasisText(n, known)) or "") .. SoldAt(L)
     end
     if expected <= 0 or L.why then
         -- a Dip's units: no listing that does not sell is to blame (FRV-344)
@@ -292,7 +314,7 @@ local function StockPick(c, row, n, heldAll, d, room, b, unitCost, w, gone)
             return nil, string_format("no expected profit: what a Dip's listing at %s brings does not pay for the %s (%s each)",
                 M(w.T), Count(n), M(paidUnit))
         end
-        return nil, DepositsEat(q)
+        return nil, DepositsEat(L, expected / n)
     end
     -- what counts of it: its Expected, less for the hours of a wait; the plan's order counts it x its Confidence (FRV-1022)
     local brings = expected * (w and LISTING_HOURS / (LISTING_HOURS + w.hours) or 1)
@@ -303,7 +325,7 @@ local function StockPick(c, row, n, heldAll, d, room, b, unitCost, w, gone)
     -- Confidence of a wait's listing alone, for the plan log
     local pick = { key = row.key, kind = "stock", wait = w, score = brings * conf, brings = brings, conf = conf, listAt = listAt, invest = 0,
         unitProfit = m, unitCost = paidUnit, profitUnits = units, profitAll = m * units,
-        marketAt = FM.CountAt(row, n), listConf = w and q or nil, listHours = L.hours, depositUnit = L.hours == 2 and L.dep or nil,
+        marketAt = FM.CountAt(row, n), listConf = L.one or w and q or nil, slow = FM.RecordSlow(L.rec), listHours = L.hours, depositUnit = L.hours == 2 and L.dep or nil,
         held = n, listUnits = n, batch = n, expected = expected,
         cand = c, trial = NewTrial(), steps = {}, shopping = {} }
     if w then pick.steps[1] = WaitStep(w) end
@@ -343,7 +365,7 @@ local function StockPick(c, row, n, heldAll, d, room, b, unitCost, w, gone)
         list[#list + 1] = { "s", "market" }
     end
     RoomLines(list, row, room, b, "list", n)
-    ConfidenceLines(list, L, conf, w)
+    ConfidenceLines(list, L, conf, w, expected / n)
     pick.reasons = list
     return pick
 end
@@ -585,7 +607,8 @@ local function EvaluateCraft(c, half, fewer)
     end
     local q = L.q
     local conf = waiting and waiting.P48 * q or q
-    local none = not (want or short) and NoFairChance(L, conf)
+    local none = not (want or short and L.why ~= "mark") and NoFairChance(L, conf)
+    if none and short then return OnlyHeld(look and look.Why(none) or none) end -- (the mark, before the profit at its price, FRV-1358)
     if none then return nil, none end
     local m, expected, pessProfit, pessSell, costUsual, evu
     if waiting then
@@ -597,7 +620,7 @@ local function EvaluateCraft(c, half, fewer)
         -- both per unit at the average yield (FRV-412): costPerItem counts the extra results' whole units only (FRV-477),
         -- which the average exceeds; at a sure yield the two are the same
         local cheap = plan.value / (plan.runs * yield) <= CHEAP_MATERIALS * costUsual
-        local up = waiting.T * (1 - AH_CUT) - costPerItem
+        local up = (L.sale or waiting.T) * (1 - AH_CUT) - costPerItem
         local down = waiting.p * waiting.miss * (1 - AH_CUT) - costPerItem
         evu = waiting.P48 * up + (1 - waiting.P48) * down
         local earns = Earns(evu, costPerItem, items + gone, evu * (items + gone) + heldGain)
@@ -615,29 +638,28 @@ local function EvaluateCraft(c, half, fewer)
             return nil, WaitLater(waiting, cheap)
         end
         m = up
-        expected = items * (q * evu - (1 - q) * L.dep) + q * heldGain
+        expected = FM.ListingBrings(L, items, evu) + q * heldGain
     else
         -- worst case: selling at the price of its last days (row.history, FRV-780; without it the usual price) when that
         -- is under the price it is judged at: a rise that ends must not make a loss. One dip in a scan is not the price
         -- you must take, you can wait it out
         pessSell = math_min(sell, L.price, row.history or row.usual or row.sellMin or sell)
         pessProfit = pessSell * (1 - AH_CUT) - costPerItem
-        if pessProfit <= 0 and not want then
+        if pessProfit <= 0 and not (want or L.rec) then -- (a record tells what yours sold for)
             return nil, row.history and string_format("could lose money at its average price of the last 7 days (%s)", M(row.history))
                 or "could lose money at its usual low price"
         end
-        m = L.price * (1 - AH_CUT) - costPerItem
+        m = (L.sale or L.price) * (1 - AH_CUT) - costPerItem
         -- the Profit of the Picks row: its amount on all the units the pick sells, what its plan listed already too
         if not want and not Earns(m, costPerItem, items + gone, m * (items + gone) + heldGain) then
             if look then return nil, look.Why(UnderProfit(m, costPerItem, items + gone, m * (items + gone) + heldGain)) end
             return nil, UnderProfit(m, costPerItem, items + gone, m * (items + gone) + heldGain)
-                .. FM.PickShareNote(plan.stop == "gold")
+                .. SoldAt(L) .. FM.PickShareNote(plan.stop == "gold")
         end
-        expected = ListingExpected(items, m, L.dep, q)
-        expected = expected + q * heldGain
+        expected = FM.ListingBrings(L, items, m) + q * heldGain
     end
     if short then return OnlyHeld(look and look.Why(short) or short) end
-    if (expected <= 0 or L.why) and not want then return nil, NoExpected(q, expected, q * heldGain, held, heldKnown, heldUnit) end
+    if (expected <= 0 or L.why) and not want then return nil, NoExpected(L, items, expected, q * heldGain, held, heldKnown, heldUnit) end
     local slower = waiting and LISTING_HOURS / (LISTING_HOURS + waiting.hours) or 1 -- the hours a wait adds
     local brings = expected * slower -- what counts of it, in gold; the plan's order counts it x its Confidence (FRV-1022)
     if c.kind == "learn" then
@@ -676,7 +698,7 @@ local function EvaluateCraft(c, half, fewer)
     -- a recipe to learn that waits stays kind learn (FRV-748): its goal is the recipe (FM.PickGoal), learned it is planned
     -- again as a craft
     local pick = { key = row.key, kind = waiting and c.kind == "craft" and "wait" or c.kind, wait = waiting, score = brings * conf, brings = brings, conf = conf,
-        listAt = L.price, listConf = waiting and q or nil, marketAt = risen and FM.CountAt(row, items) or row.sell, -- (as StockPick's)
+        listAt = L.price, listConf = L.one or waiting and q or nil, slow = FM.RecordSlow(L.rec), marketAt = risen and FM.CountAt(row, items) or row.sell, -- (as StockPick's)
         -- a recipe to level for: what learning it and the stations it lacks would cost (FRV-362: a learned recipe whose
         -- station asks for more skill than yours learns nothing)
         invest = c.kind == "level" and ((c.learnCost or 0) + toolCost) or (plan.capital + learnCost + toolCost),
@@ -862,7 +884,7 @@ local function EvaluateCraft(c, half, fewer)
     pick.demand = { perDay = d.perDay, estimated = d.source == "estimated" or nil, sold72 = b.own.sold72 }
     list[#list + 1] = { "s", "market" }
     RoomLines(list, row, room, b, "make", made)
-    ConfidenceLines(list, L, conf, waiting)
+    ConfidenceLines(list, L, conf, waiting, expected / items)
     if weekShort then list[#list + 1] = { "n", weekShort, ORANGE } end
     pick.reasons = list
     -- the shopping list of a row click: the plan's AH purchases (FRV-79); a recipe to level for has no plan to buy
@@ -968,7 +990,7 @@ local function EvaluateVendor(c, half)
     local expected = ListingExpected(items, m, L.dep, conf)
     local heldPart = conf * held * (unit - heldUnit)
     expected = expected + heldPart
-    if (expected <= 0 or L.why) and not want then return nil, NoExpected(conf, expected, heldPart, held, heldKnown, heldUnit) end
+    if (expected <= 0 or L.why) and not want then return nil, NoExpected(L, items, expected, heldPart, held, heldKnown, heldUnit) end
     if expected < PP.P.minScore and not want then
         return nil, TooSmall(expected, L, conf, Count(items) .. (items == 1 and " unit" or " units"))
     end

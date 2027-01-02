@@ -15,9 +15,12 @@ local _, FM = ...
 -- itself. It names no seller. At most FM.LIMITS.answeredMax lines of the last FM.LIMITS.answeredDays days
 -- A key whose auctions differ by their "of the ..." is told only by your cancels: others' units may be of another one. Not
 -- at a neutral Auction House, whose market no price of the marketplace goes by
--- The same signs mark the item for 3 days (FRV-1023): R.answeredMarks[key] = "t,n", the minute of the last sign and how many
--- there were. While it stands the Confidence and the price rule (trade/Confidence.lua) count others near their cheapest price
--- as standing under yours; it leaves at its end or by "Forget: answered within minutes" in a row's menu
+-- The same signs mark the item for 3 days (FRV-1023): R.answeredMarks[key] = "t,n[,from[,part]]", the minute of the sign it
+-- goes by (the last one, until the log tells more) and how many count; from = the minute of its first sign, so that none from
+-- before a "Forget" comes back (a mark of a version before 1.287 has none); part = the % of that sign's listing that did not
+-- sell, where some of it did. While it stands the Confidence and the price rule (trade/Confidence.lua) count others near their
+-- cheapest price as standing under yours; it leaves at its end or by "Forget: answered within minutes" in a row's menu
+-- A sign whose listing sold out is none (FRV-1358): others came, and buyers took yours all the same. Rejudge
 
 local Enc, Dec = FM.Enc, FM.Dec
 local type = type
@@ -110,7 +113,8 @@ end
 
 ---------------------------------------------------------------- the mark of an item (FRV-1023)
 
--- The minute of a mark's last sign, how many there were and the whole hours since; nil without one or once it is over
+-- The minute of the sign a mark goes by, how many count, the whole hours since, the minute of its first one (nil: not known)
+-- and the part of the sign's listing that did not sell (1: all of it); nil without one or once it is over
 local function MarkOf(r, key, nowMinutes)
     local marks = r.answeredMarks
     local mark = type(marks) == "table" and marks[key]
@@ -119,7 +123,8 @@ local function MarkOf(r, key, nowMinutes)
     local t = Dec(f[1])
     local hours = t and math_max(0, math_floor((nowMinutes - t) / 60))
     if not t or hours >= MARK_GONE then return nil end
-    return t, Dec(f[2]) or 1, hours
+    local part = f[4] and Dec(f[4])
+    return t, Dec(f[2]) or 1, hours, f[3] and Dec(f[3]), part and part / 100 or 1
 end
 
 -- The marks that are over go
@@ -130,28 +135,81 @@ local function PruneMarks(r, nowMinutes)
     end
 end
 
+-- How much a sign of so many whole hours ago counts
+local function Fresh(hours) return math_min(1, (MARK_GONE - hours) / (MARK_GONE - MARK_FULL)) end
+
 -- A sign: the mark starts, or its time starts again. Returns what stood before (nil: none) and what stands now
 local function Mark(r, key, nowMinutes)
     PruneMarks(r, nowMinutes)
     if type(r.answeredMarks) ~= "table" then r.answeredMarks = {} end
-    local _, signs = MarkOf(r, key, nowMinutes)
-    local was, now = r.answeredMarks[key], Enc(nowMinutes) .. "," .. Enc((signs or 0) + 1)
+    local _, signs, _, from = MarkOf(r, key, nowMinutes)
+    local was = r.answeredMarks[key]
+    if not was then from = nowMinutes end
+    local now = Enc(nowMinutes) .. "," .. Enc((signs or 0) + 1) .. (from and "," .. Enc(from) or "")
     r.answeredMarks[key] = now
     return was, now
 end
 
--- What an item's mark says at now (time()): { t (its last sign, time()), hours (whole ones since), signs, weight (1, from 24
--- hours on evenly less, none at 72), till (its end, time()) }; nil without one
+-- The marks by how the listings of their signs ended (FRV-1358): a sign counts by the part of its listing that did not sell, so
+-- one whose listing sold out is none, and the mark goes by the one that weighs the most now: its time, its part, the number
+-- of those that count. None counts: the mark ends. A running listing counts whole, as one whose end is not known. The log
+-- tells it all anew each time, so the marks an older version saved are judged with the first record of your listings; a mark
+-- none of whose listings sold anything stays as it is
+local function Rejudge(r, nowMinutes)
+    local marks, signs = r.answeredMarks, {}
+    if type(marks) ~= "table" or not next(marks) then return end
+    for i = #r.answered, 1, -1 do -- (the newest first)
+        local f = FM.Split(r.answered[i], ",")
+        local t = Dec(f[1]) or 0
+        if nowMinutes - t >= MARK_GONE * 60 then break end
+        if marks[f[2]] then
+            local units, list = math_max(1, Dec(f[4]) or 1), signs[f[2]] or {}
+            signs[f[2]] = list
+            list[#list + 1] = { t = t, posted = t - (Dec(f[5]) or 0), part = math_max(0, 1 - (f[8] and Dec(f[8]) or 0) / units) }
+        end
+    end
+    for key, list in pairs(signs) do
+        local last, count, _, from, was = MarkOf(r, key, nowMinutes)
+        local best, weight, n, sold, renewed = nil, 0, 0, was and was < 1, false
+        for i, sign in ipairs(last and list or {}) do
+            -- (a mark without its first sign's minute: as many of the newest as it had)
+            if from and sign.t < from or not from and i > count then break end
+            sold = sold or sign.part < 1
+            local t = sign.t
+            -- (a sign renewed while its listing had its line already: the mark alone has the later minute)
+            if not renewed and last >= sign.posted and last <= sign.posted + QUICK then t, renewed = math_max(t, last), true end
+            if sign.part > 0 then
+                n = n + 1
+                local w = sign.part * Fresh(math_max(0, math_floor((nowMinutes - t) / 60)))
+                if w > weight then best, weight = { t = t, part = sign.part }, w end
+            end
+            sign.first = sign.t
+        end
+        if sold then
+            local first = from
+            for i = #list, 1, -1 do first = first or list[i].first end
+            local part = best and best.part < 1 and math_max(1, math_floor(best.part * 100 + 0.5))
+            marks[key] = best and table_concat({ Enc(best.t), Enc(n), Enc(first), part and Enc(part) or nil }, ",") or nil
+        end
+    end
+end
+
+-- What an item's mark says at now (time()): { t (the sign it goes by, time()), hours (whole ones since), signs, part (of that
+-- sign's listing, which did not sell), weight (1, from 24 hours on evenly less, none at 72; x the part), till (its end, time()) };
+-- nil without one
 function FM.AnsweredMark(key, now)
-    local t, signs, hours = MarkOf(FM.R(), key, Minute(now))
+    local t, signs, hours, _, part = MarkOf(FM.R(), key, Minute(now))
     if not t then return nil end
-    return { t = FM.EPOCH + t * 60, hours = hours, signs = signs, weight = math_min(1, (MARK_GONE - hours) / (MARK_GONE - MARK_FULL)),
+    return { t = FM.EPOCH + t * 60, hours = hours, signs = signs, part = part, weight = part * Fresh(hours),
         till = FM.EPOCH + (t + MARK_GONE * 60) * 60 }
 end
 
--- "others answer your price within minutes, seen 2h ago"
+-- "others answer your price within minutes, seen 2h ago"; where the mark alone leaves no price, the line under it says how to
+-- drop it
+FM.ANSWERED_SEEN = "others answer your price within minutes"
+FM.ANSWERED_DROP = "\"Forget: answered within minutes\" in the row's menu drops this."
 function FM.AnsweredSeen(mark)
-    return string_format("others answer your price within minutes, seen %s ago",
+    return string_format("%s, seen %s ago", FM.ANSWERED_SEEN,
         mark.hours < 1 and "under 1h" or FM.FormatAge(mark.hours * 3600))
 end
 
@@ -198,7 +256,8 @@ local function Unmark(r, c)
     end
     local f = FM.Split(mark, ",")
     local signs = (Dec(f[2]) or 1) - 1
-    marks[c.key] = signs > 0 and f[1] .. "," .. Enc(signs) or nil
+    f[2] = Enc(signs)
+    marks[c.key] = signs > 0 and table_concat(f, ",") or nil
 end
 
 -- "Forget: answered within minutes" of a row's menu: the item counts as any other until the next sign
@@ -238,12 +297,9 @@ function FM.AnsweredCancel(r, aid, cancel)
     cancelMarks[aid] = { key = key, was = was, now = mark }
 end
 
--- How the listings of the lines ended, from the record of your listings (trade/Listings.lua, whenever it is built)
-function FM.AnsweredSettle(book, r)
-    PruneMarks(r, book.now)
-    local log = r.answered
-    if type(log) ~= "table" or not log[1] then return end
-    Prune(log, book.now)
+-- How the listings of the lines ended, from the record of your listings (trade/Listings.lua, whenever it is built), and the
+-- marks by it
+local function Settle(log, book)
     for i = #log, 1, -1 do
         local f = FM.Split(log[i], ",")
         local t = Dec(f[1]) or 0
@@ -260,4 +316,13 @@ function FM.AnsweredSettle(book, r)
             end
         end
     end
+end
+function FM.AnsweredSettle(book, r)
+    local log = r.answered
+    if type(log) == "table" and log[1] then
+        Prune(log, book.now)
+        Settle(log, book)
+        Rejudge(r, book.now)
+    end
+    PruneMarks(r, book.now)
 end
