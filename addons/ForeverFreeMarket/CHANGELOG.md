@@ -1,5 +1,9 @@
 # Changelog: Forever Free Market
 
+## 1.286.6 (replaces 1.284.2)
+
+- **Selling, the length of a post:** the dropdown could say "Length" although a row with 8 hours was selected, until you clicked it. It shows the row's length again. Only the text was wrong: Post always used the right length
+
 ## 1.286.4
 
 - **Market Data is out:** [Forever Free Market \[Market Data\]](https://www.curseforge.com/wow/addons/forever-free-market-market-data) brings the last week of prices for every Auction House, several times a day, so a new player has prices and picks right after the first scan at the Auction House, without days of scans. That first scan tells which Auction House is yours. The CurseForge app now installs it together with Forever Free Market. Without it everything works as before, from your own scans alone

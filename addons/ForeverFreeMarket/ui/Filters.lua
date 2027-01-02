@@ -386,7 +386,11 @@ end })
 
 -- A dropdown drawn: Blizzard's menu is made again, which also writes the button's text, only when an entry, the selection or
 -- that text is another one than at the last draw, whoever changed it (FRV-1218). The dropdown's own functions tell, as they
--- tell the menu itself; a menu the player opens is made anew by Blizzard's code anyway
+-- tell the menu itself; a menu the player opens is made anew by Blizzard's code anyway. Blizzard also writes the button's text
+-- without us, when the button shows, its menu closes or an entry is picked: so what the button says now counts too, not only
+-- what we noted (FRV-1351)
+local function Says(dd) return dd.GetText and dd:GetText() or nil end
+
 function FM.MenuFollow(dd)
     if not dd.GenerateMenu then return end
     local shows
@@ -398,9 +402,9 @@ function FM.MenuFollow(dd)
         end)
         shows = ok and table.concat(noted, "\n") or nil
     end
-    if shows and dd.menuShows == shows then return end
-    dd.menuShows = shows
+    if shows and dd.menuShows == shows and dd.menuSaid == Says(dd) then return end
     dd:GenerateMenu()
+    dd.menuShows, dd.menuSaid = shows, Says(dd)
 end
 
 -- The element means something else now: the tooltip under a resting mouse is made again, or goes (FRV-1232)
