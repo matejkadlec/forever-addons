@@ -116,7 +116,7 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
         H.eq((entry.spells or entry.needs or entry.icon) ~= nil, true, entry.key .. ": an icon")
         for _, what in ipairs(entry.reads or {}) do
             H.eq(({ signs = true, tracking = true, pet = true, ammo = true, weapon = true, items = true, soulstone = true,
-                shield = true, group = true })[what], true,
+                shield = true, group = true, spellHits = true })[what], true,
                 entry.key .. ": a read")
         end
         if entry.charges then
@@ -134,6 +134,10 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
             H.same(entry.reads, { "shield" }, entry.key .. ": it goes by the shield")
         end
         H.eq((entry.check == "totems") == (entry.totems ~= nil), true, entry.key .. ": its totems")
+        H.eq((entry.check == "reaction") == (entry.reaction ~= nil), true, entry.key .. ": the fields of its check")
+        if entry.reaction then
+            H.same({ entry.reads, #entry.spells }, { { "spellHits" }, 1 }, entry.key .. ": it goes by the hits, for one spell")
+        end
         H.eq((entry.check == "items") == (entry.items ~= nil), true, entry.key .. ": its items")
         H.eq((entry.check == "soulstone") == (entry.soulstone ~= nil), true, entry.key .. ": its Soulstones")
         if entry.needsTalent then
@@ -167,7 +171,7 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
             d = expected.offOption, e = needsOption.option, f = switchTo.option, g = entry.petOption, h = entry.contentOption,
             i = entry.limitOption, j = charges.option, k = charges.hits and charges.hits.option, l = wants.main, m = wants.off,
             n = entry.form and entry.form.delay, o = entry.low, p = entry.demonOption,
-            q = entry.onlyWith and entry.onlyWith.unless }) do
+            q = entry.onlyWith and entry.onlyWith.unless, r = entry.reaction }) do
             H.eq(options[key] ~= nil, true, entry.key .. ": the option " .. key)
         end
         if entry.onlyWith then
@@ -189,7 +193,7 @@ H.test("the registry: every reminder complete, keys and spell IDs unique, one bu
     H.same({ #ns.RemindersOfClass("PALADIN"), #ns.RemindersOfClass("HUNTER"), #ns.RemindersOfClass("PRIEST"),
         #ns.RemindersOfClass("MAGE"), #ns.RemindersOfClass("WARLOCK"), #ns.RemindersOfClass("ROGUE"),
         #ns.RemindersOfClass("SHAMAN"), #ns.RemindersOfClass("WARRIOR"), #ns.RemindersOfClass("DRUID") },
-        { 4, 12, 7, 4, 9, 1, 3, 4, 4 }, "per class")
+        { 4, 12, 8, 4, 9, 1, 3, 4, 4 }, "per class")
     local isOff = {}
     for _, entry in ipairs(ns.REMINDERS) do isOff[#isOff + 1] = not entry.enabled and entry.key or nil end
     H.same(isOff, { "priestShadowProtection", "priestShadowguard", "priestTouchOfWeakness" }, "off by default")
@@ -839,7 +843,7 @@ H.test("saved settings: the defaults, broken ones mended, chosen ones kept, the 
         { false, 300, false, false, false, true, true, "pulse", 30, -20, 80 }, "chosen ones")
     H.same(copy.options, { paladinBlessing = "kings", paladinRighteousFury = "talents", paladinRighteousFuryOffWhen = "always",
         hunterCombatDelay = 7, hunterFightingStyle = "ranged", hunterExpectPet = "talents", hunterPetContent = false,
-        hunterAmmoLimit = 200, priestInnerFireCharges = 5, priestShadowformDelay = 8, mageArmor = "any",
+        hunterAmmoLimit = 200, priestInnerFireCharges = 5, priestShadowformDelay = 8, priestFeedbackSeconds = 5, mageArmor = "any",
         warlockCombatDelay = 3, warlockDemon = "any", warlockSoulShardLimit = 3, warlockStone = "any",
         roguePoisonMain = "any", roguePoisonOff = "any", roguePoisonCharges = 10, shamanImbue = "any",
         shamanShieldCharges = 2, shamanShieldWithoutWater = false, shamanShieldInFight = false,
@@ -848,7 +852,7 @@ H.test("saved settings: the defaults, broken ones mended, chosen ones kept, the 
         "the options of single reminders")
     H.same(ns.CleanSettings({ reminders = { options = { paladinBlessing = "salvation", paladinRighteousFury = 1,
         paladinRighteousFuryOffWhen = "healer", hunterCombatDelay = 99, hunterFightingStyle = "both", hunterExpectPet = true, hunterPetContent = "no",
-        hunterAmmoLimit = 5, priestInnerFireCharges = 21, priestShadowformDelay = 2, mageArmor = "frost",
+        hunterAmmoLimit = 5, priestInnerFireCharges = 21, priestShadowformDelay = 2, priestFeedbackSeconds = 1, mageArmor = "frost",
         warlockCombatDelay = 0, warlockDemon = "infernal", warlockSoulShardLimit = 0, warlockStone = 1,
         roguePoisonMain = "windfuryWeapon", roguePoisonOff = 2, roguePoisonCharges = 99, shamanImbue = "deadlyPoison",
         shamanShieldCharges = 0, shamanShieldWithoutWater = 1, shamanShieldInFight = "yes",
@@ -857,7 +861,7 @@ H.test("saved settings: the defaults, broken ones mended, chosen ones kept, the 
         paladinBlessing = "any", paladinRighteousFury = "talents",
         paladinRighteousFuryOffWhen = "tank", hunterCombatDelay = 10, hunterFightingStyle = "ranged",
         hunterExpectPet = "talents", hunterPetContent = false, hunterAmmoLimit = 50,
-        priestInnerFireCharges = 20, priestShadowformDelay = 3, mageArmor = "any",
+        priestInnerFireCharges = 20, priestShadowformDelay = 3, priestFeedbackSeconds = 2, mageArmor = "any",
         warlockCombatDelay = 1, warlockDemon = "any", warlockSoulShardLimit = 1, warlockStone = "any",
         roguePoisonMain = "any", roguePoisonOff = "any", roguePoisonCharges = 50, shamanImbue = "any",
         shamanShieldCharges = 1, shamanShieldWithoutWater = false, shamanShieldInFight = false,
@@ -1859,6 +1863,51 @@ H.test("Shadowguard: 3 charges, any hit takes one, no line for few of them (FRV-
     H.same(Hit(true), { "You don't have an active Shadowguard" }, "the third")
     ns.OnReminderCast(state, SHADOWGUARD, nil, 2)
     H.same(PriestLines(ns, state, 2), {}, "cast again")
+end)
+
+H.test("a hit by a spell: absorbed counts, resisted, physical and no school do not; who can have cast it (FRV-1353)", function()
+    local ns = Load()
+    for _, case in ipairs({ { "WOUND", "", 16, true }, { "WOUND", "CRITICAL", 4, true }, { "WOUND", "ABSORB", 32, true },
+        { "ABSORB", "", 16, true }, { "WOUND", "RESIST", 16, false }, { "RESIST", "", 16, false }, { "MISS", "", 16, false },
+        { "HEAL", "", 2, false }, { "WOUND", "", 1, false }, { "WOUND", "ABSORB", 1, false }, { "WOUND", "", 0, false } }) do
+        H.eq(ns.IsSpellHit(case[1], case[2], case[3]), case[4], table.concat({ case[1], case[2], case[3] }, " "))
+    end
+    H.eq(ns.IsHitTaken("WOUND", "ABSORB"), false, "Inner Fire's rule is another one")
+    for _, case in ipairs({ { {}, true }, { { {} }, true }, { { { hasMana = false } }, false },
+        { { { hasMana = false }, { hasMana = true } }, true }, { { { hasMana = false }, {} }, true },
+        { { { hasMana = false }, { hasMana = false } }, false } }) do
+        H.eq(ns.MayHaveMana(case[1]), case[2], #case[1] .. " enemies")
+    end
+end)
+
+H.test("Feedback: for some seconds after a hit, while it is ready; its highest rank, gone with the cast (FRV-1353)", function()
+    local ns = Load()
+    local state, isReady, asked = NewState(ns, "priestFeedback"), true, nil
+    state.knows = { [13896] = true, [19271] = true }
+    local function At(now, hitAt, seconds)
+        return PriestLines(ns, state, now, { spellHitAt = hitAt, options = Options(ns, { priestFeedbackSeconds = seconds }),
+            IsSpellReady = function(spellID) asked = spellID return isReady end })
+    end
+    local LINE = { "Cast Feedback (Humans)" } -- the client tells no name here
+    H.same({ At(10) }, { {} }, "never hit: no line, nothing to wait for")
+    H.same({ At(10, 10) }, { LINE, 10.5 }, "hit")
+    H.eq(asked, 19271, "the highest rank is asked for")
+    H.same({ At(14.9, 10) }, { LINE, 15 }, "to the end")
+    H.same({ At(15, 10) }, { {} }, "5 s later")
+    H.same({ At(11.9, 10, 2), At(12, 10, 2) }, { LINE, {} }, "his own 2 s")
+    isReady = false
+    H.same({ At(11, 10) }, { {}, 11.5 }, "not ready: looked at again")
+    isReady = nil
+    H.same({ At(11, 10) }, { {}, 11.5 }, "not known")
+    isReady = true
+    ns.OnReminderCast(state, 19271, nil, 11)
+    H.same(At(11, 11), {}, "cast, although the client still calls it ready")
+    ns.OnReminderDeath(state, 12)
+    H.same(At(12), {}, "dead")
+    state.learned = {}
+    H.same(At(12, 12), {}, "not learned")
+    H.eq(ns.DescribeUnlearnedReminder(Entry(ns, "priestFeedback"), function() return false end),
+        "Your character has not learned Feedback yet.", "what the card says")
 end)
 
 H.test("the samples: only the kinds a class has; a Priest and a Mage have nothing wrong to show (FRV-977, FRV-979)", function()

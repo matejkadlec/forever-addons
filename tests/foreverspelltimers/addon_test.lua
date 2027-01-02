@@ -124,6 +124,12 @@ local function Load(class, saved, prepare)
         env.issecrettable = function(value) return value.hidden == true end
         env.C_Spell = {
             CancelSpellByID = not env.hasNoCancel and function() end or nil,
+            -- env.cooldown: nil while none runs, else { isOnGCD }, or "refused"; its other fields are hidden
+            GetSpellCooldown = function()
+                if env.cooldown == "refused" then error("no access") end
+                return { startTime = SECRET, duration = SECRET, isActive = env.cooldown ~= nil,
+                    isOnGCD = env.cooldown and env.cooldown[1] }
+            end,
             GetSpellName = function(id) return NAMES[id] end,
             GetSpellTexture = function(id) return NAMES[id] and "icon" .. id end,
             -- env.range: what the client answers about the target and the range of Wing Clip; env.rangeReads counts it
@@ -4525,6 +4531,141 @@ H.test("a Priest's reminders in a fight: missing, cast there, a spell not learne
     H.eq(DebugReminders(env):find("Inner Fire: absent, used up by hits", 1, true) ~= nil, true, "/fst debug reminders")
 end)
 
+-- In a function of their own: a file's top level holds 200 locals at most
+local function TestFeedback()
+    local FEEDBACK, FEEDBACK_2 = 13896, 19271
+    NAMES[FEEDBACK], NAMES[FEEDBACK_2] = "Feedback", "Feedback"
+
+    -- A Human Priest in a fight with Feedback; env.units: [unit] = { maxMana, power, isFriend, isDead, isIdle } of those around him
+    local function LoadFeedback(...)
+        local ns, env = LoadPriest(FEEDBACK, ...)
+        env.units, env.mana, env.costs = {}, 100, { [FEEDBACK] = 55, [FEEDBACK_2] = 95 }
+        local function Of(unit, field) return env.units[unit] and env.units[unit][field] end
+        env.UnitExists = function(unit) return env.units[unit] ~= nil end
+        env.UnitCanAttack = function(_, unit) return not Of(unit, "isFriend") end
+        env.UnitIsDead = function(unit) return Of(unit, "isDead") or false end
+        env.UnitAffectingCombat = function(unit) return not Of(unit, "isIdle") end
+        env.UnitPowerMax = function(unit, kind)
+            H.eq(kind, 0, "mana")
+            return Of(unit, "maxMana")
+        end
+        env.UnitPowerType = function(unit) return Of(unit, "power") end
+        Fight(env, true)
+        env.FlushTimers()
+        return ns, env
+    end
+
+    local function SpellHit(env, action, flagText, school)
+        env.FireEvent("UNIT_COMBAT", "player", action or "WOUND", flagText or "", SECRET, school or 16)
+        return LinesNow(env)[1] or ""
+    end
+
+    -- The client tells of a cooldown: nil none, true the global one, false the spell's own
+    local function Cooldown(env, isGlobal)
+        env.cooldown = isGlobal ~= nil and { isGlobal } or nil
+        env.FireEvent("SPELL_UPDATE_COOLDOWN")
+    end
+
+    H.test("Cast Feedback: a spell that hits brings it for 5 s, each one anew; the cast and death end it (FRV-1353)", function()
+        local ns, env = LoadFeedback()
+        H.same(Lines(env), {}, "no hit yet, the missing buff is no reason")
+        H.eq(SpellHit(env), "Cast Feedback", "a Frostbolt")
+        Pass(env, 4)
+        H.eq(SpellHit(env, "WOUND", "ABSORB"), "Cast Feedback", "a second one, absorbed by his shield")
+        Pass(env, 4)
+        H.same(LinesNow(env), { "Cast Feedback" }, "8 s after the first")
+        Pass(env, 1)
+        H.same(LinesNow(env), {}, "5 s after the last")
+        for _, hit in ipairs({ { "WOUND", "", 1 }, { "WOUND", "RESIST", 16 }, { "RESIST", "", 16 }, { "WOUND", "", SECRET },
+            { SECRET, "", 16 }, { "WOUND", SECRET, 16 } }) do
+            H.eq(SpellHit(env, hit[1], hit[2], hit[3]), "", "melee, resisted, hidden")
+        end
+        H.eq(SpellHit(env, "ABSORB"), "Cast Feedback", "absorbed, the other way the client can tell it")
+        Cast(env, FEEDBACK)
+        H.same(LinesNow(env), {}, "cast: gone at once")
+        H.eq(SpellHit(env), "", "hit again before the client tells the cooldown")
+        Cooldown(env, false)
+        Pass(env, 20)
+        H.eq(SpellHit(env), "", "the buff is over, the cooldown runs")
+        Cooldown(env)
+        H.same(Lines(env), { "Cast Feedback" }, "the cooldown ends inside the 5 s")
+        env.FireEvent("PLAYER_DEAD")
+        H.same(Lines(env), {}, "dead")
+        ns.SetOption("reminders.options.priestFeedbackSeconds", 10)
+        SpellHit(env)
+        Pass(env, 9)
+        H.same(LinesNow(env), { "Cast Feedback" }, "his own 10 s")
+        Fight(env, false)
+        H.same(Lines(env), {}, "the reminders' conditions")
+    end)
+
+    H.test("Cast Feedback: the global cooldown by its event alone, too little mana, no answer of the client (FRV-1353)", function()
+        local _, env = LoadFeedback(FEEDBACK_2)
+        Cooldown(env, true)
+        H.eq(SpellHit(env), "Cast Feedback", "only the global cooldown")
+        env.cooldown = { false }
+        H.same(Lines(env), { "Cast Feedback" }, "what it says of it outside its event does not count")
+        Cooldown(env)
+        env.mana = 94
+        Pass(env, 1)
+        H.same(LinesNow(env), {}, "enough for rank 1, not for rank 2")
+        env.mana = 95
+        Pass(env, 1)
+        H.same(LinesNow(env), { "Cast Feedback" }, "enough again")
+        env.cooldown = "refused"
+        H.eq(SpellHit(env), "", "no answer about the cooldown")
+        env.cooldown, env.usable = nil, "secret"
+        H.eq(SpellHit(env), "", "none about the mana")
+    end)
+
+    H.test("Cast Feedback: no line while every enemy around has no mana (FRV-1353)", function()
+        local _, env = LoadFeedback()
+        local WARRIOR, ELEMENTAL, MAGE = { maxMana = 0, power = 1 }, { maxMana = 0, power = 0 }, { maxMana = 500, power = 0 }
+        for index, case in ipairs({
+            { { target = ELEMENTAL }, false }, { { target = MAGE }, true },
+            { { target = WARRIOR, nameplate7 = MAGE }, true },
+            { { target = WARRIOR, nameplate7 = { maxMana = 500, isIdle = true } }, false },
+            { { target = WARRIOR, nameplate7 = { maxMana = 500, isFriend = true } }, false },
+            { { target = WARRIOR, nameplate7 = { maxMana = 500, isDead = true } }, false },
+            { { target = { maxMana = 500, isFriend = true }, targettarget = WARRIOR }, false },
+            { { target = { maxMana = 500, isFriend = true }, targettarget = MAGE }, true },
+            { { target = { maxMana = SECRET, power = 1 } }, false }, { { target = { maxMana = SECRET, power = 0 } }, true },
+            { { target = { maxMana = SECRET, power = SECRET } }, true }, { { target = WARRIOR, nameplate1 = {} }, true }
+        }) do
+            env.units = case[1]
+            H.eq(SpellHit(env), case[2] and "Cast Feedback" or "", "case " .. index)
+            Pass(env, 6)
+        end
+        env.units = { target = WARRIOR }
+        SpellHit(env)
+        local text = DebugReminders(env)
+        for _, part in ipairs({ "Last hit on you: WOUND, flag '', school 16, 0.0 s ago: a spell, but no enemy has mana",
+            "Enemies who can have cast it: target: mana false", "Your answer to a spell: Feedback 13896: active false, global false, ready true" }) do
+            H.eq(text:find(part, 1, true) ~= nil, true, part .. " in " .. text)
+        end
+    end)
+
+    H.test("Feedback: nothing is listened to without it, and Inner Fire still counts its own hits beside it (FRV-1353)", function()
+        local ns, env = LoadFeedback(INNER_FIRE)
+        CastAt(env, INNER_FIRE, "")
+        for _ = 1, 15 do SpellHit(env, "WOUND", "", 1) end
+        SpellHit(env)
+        SpellHit(env, "WOUND", "ABSORB", 1)
+        H.same(LinesNow(env), { "Cast Feedback" }, "15 melee hits: 5 charges left, a spell and an absorbed hit take none")
+        ns.SetOption("reminders.show.priestFeedback", false)
+        H.same(Lines(env), {}, "off")
+        env.UnitPowerMax = function() error("nobody asks for an enemy's mana") end
+        env.units = { target = {} }
+        H.eq(SpellHit(env), "", "and not followed any more")
+        H.eq(SpellHit(env, "WOUND", "", 1), "Refresh your Inner Fire (4 charges left)", "the 16th melee hit")
+        local _, other = LoadPriest(INNER_FIRE)
+        Fight(other, true)
+        CastAt(other, INNER_FIRE, "")
+        H.eq(SpellHit(other), "", "a Priest who has not learned it")
+    end)
+end
+TestFeedback()
+
 H.test("a Priest's Shadowform by the stance bar: a heal and back is quiet, staying out is not (FRV-977)", function()
     local _, env = LoadReminders(nil, function(env)
         env.known, env.forms = { [SHADOWFORM] = true }, { { true, SHADOWFORM } }
@@ -4557,6 +4698,8 @@ H.test("the Priest's tab: his bars, reminders and options, what is off by defaul
     H.eq(texts["Your character has not learned Power Word: Shield yet."], true, "what Weakened Soul needs")
     H.same({ ns.GetDB().reminders.options.priestInnerFireCharges, ns.GetDB().reminders.options.priestShadowformDelay }, { 5, 8 },
         "the options")
+    H.eq(Control(env, "ReminderpriestFeedback").checked, true, "Feedback is on (FRV-1353)")
+    H.eq(texts["Your character has not learned Feedback yet."], true, "and says that it is not learned")
     Click(env, "ReminderpriestInnerFire", false)
     H.eq(Tip(env, "ReminderOptionpriestInnerFireChargesInput")[4], "Needs \"Inner Fire\".", "greyed with its reminder")
     env.SlashCmdList.FST("test")

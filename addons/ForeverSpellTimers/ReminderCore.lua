@@ -582,6 +582,8 @@ end
 --   signs, tracking, pet, ammo, weapons, items, itemsAtStart, soulstone, shield, group   what the entries' reads name
 --                  (ReminderReads.lua), in the form ReminderChecks.lua takes
 --   totems         what is known of the Shaman's totems (Totems.lua), nil while nobody follows them
+--   spellHitAt     when a spell hit the player last, nil: none did
+--   IsSpellReady(spellID)   whether a spell is off cooldown and there is mana for it, nil: not known (ReminderReads.lua)
 ns.REMINDER_CHECKS = {}
 
 -- True if the charges are known and under the number of the entry's option for them

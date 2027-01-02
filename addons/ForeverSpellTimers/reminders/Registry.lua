@@ -31,7 +31,8 @@ local _, ns = ...
 --              that is not known
 --   reads      what it goes by besides buffs, as ReminderReads.lua names it: "signs" (the shots and what tells of melee),
 --              "tracking", "pet", "ammo", "weapon" (what is on the weapons), "items" (what is in the bags), "soulstone" (its
---              cooldown), "shield" (whether one is in the off hand), "group" (the roles in the party or raid)
+--              cooldown), "shield" (whether one is in the off hand), "group" (the roles in the party or raid), "spellHits"
+--              (the spells that hit the player, and whether the entry's own spells are ready)
 --   own        true: only a buff the player cast counts (nil: anybody's)
 --   replacedBy   { spell ID, ... }: spells that count for nothing here, but cast by the player on himself take the place of
 --              his own buff of this entry (nil: none)
@@ -80,6 +81,9 @@ local _, ns = ...
 --              the player casts when he uses a Soulstone, its items and their cooldown, which is as long as the stone waits
 --   totems     { delay, groupOption }, for the check "totems": the key of the number option with the seconds without a totem
 --              until the line shows, and of the option "Only in a group"
+--   reaction   for the check "reaction" with reads = { "spellHits" }, a spell to cast as the answer to a spell that hit the
+--              player: the key of the number option with the seconds the line stays after the last hit. It is about the
+--              highest rank the character knows, and shows only while that is ready and its own buff is not up
 --   trackingSpell   for the check "battlegroundTracking": the tracking to use there
 --   limitOption     for the check "ammo": the option with the number under which it is low
 --   charges    { option, full, hits }, for a buff or a weapon coating with charges: option is the key of a number option;

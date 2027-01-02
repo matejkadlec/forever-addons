@@ -723,6 +723,8 @@ local function DescribeState(entry, now)
         return asks
     elseif entry.form then
         return DescribeForm(ns.GetReminderBuff(state, entry, now), now)
+    elseif entry.reaction then
+        return asks .. "; its buff: " .. DescribeBuff(entry, now)
     elseif entry.demonOption then
         return asks .. "; the buff of Demonic Sacrifice: " .. DescribeBuff(entry, now)
     end

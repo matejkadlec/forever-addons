@@ -1,5 +1,10 @@
 # Changelog: Forever Spell Timers
 
+## 2.33.0
+
+- Human Priests: `Cast Feedback` shows for 5 seconds after a spell hits you, while Feedback is ready and you have the mana for it. A hit your Power Word: Shield absorbs counts too. There is no line while none of the enemies around you has mana
+- On the Priest tab you can switch it off (`Feedback (Humans)`) or set how long the line stays, 2 to 15 seconds
+
 ## 2.32.0
 
 - Priests: no bar for Vampiric Embrace any more. It is a debuff on your target, and the bars are for what is on you or belongs to you

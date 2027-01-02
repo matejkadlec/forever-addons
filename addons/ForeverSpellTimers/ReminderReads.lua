@@ -2,9 +2,10 @@ local _, ns = ...
 
 -- What the reminders read from the client besides the player's buffs, each only while a reminder that is on asks for it
 -- (its reads in reminders/): the shots and the signs of melee (FRV-864), the tracking, the pet and the ammo (FRV-865),
--- what is on the weapons (FRV-983) and in the bags (FRV-976), which demon is out (FRV-981), the cooldown of the Soulstones
--- (FRV-982), whether a shield is in the off hand (FRV-987) and the roles in the group (FRV-1240). What it means is decided
--- in ReminderChecks.lua. Every answer is checked for a secret value before it is used; a hidden or missing one is nil there.
+-- what is on the weapons (FRV-983) and in the bags (FRV-976), which demon is out (FRV-981), the cooldown of the
+-- Soulstones (FRV-982), whether a shield is in the off hand (FRV-987), the roles in the group (FRV-1240) and the spells
+-- that hit the player with the cooldown of his answer (FRV-1353). What it means is decided in ReminderChecks.lua. Every
+-- answer is checked for a secret value before it is used; a hidden or missing one is nil there.
 
 local CreateFrame = CreateFrame
 local GetTime = GetTime
@@ -16,6 +17,7 @@ local pcall = pcall
 local select = select
 local string_format = string.format
 local table_concat = table.concat
+local table_sort = table.sort
 local time = time
 local tostring = tostring
 local type = type
@@ -40,6 +42,9 @@ local IMBUE = ENCHANT_TYPES.Imbue or 3
 local WEAPON_CLASS = Enum and Enum.ItemClass and Enum.ItemClass.Weapon or 2
 local FISHING_POLE = Enum and Enum.ItemWeaponSubclass and Enum.ItemWeaponSubclass.Fishingpole or 20
 local PET_ACTIONS = NUM_PET_ACTION_SLOTS or 10
+local MANA = Enum and Enum.PowerType and Enum.PowerType.Mana or 0
+-- The nameplates the client can show (UnitTokenType)
+local NAMEPLATES = 40
 
 -- The events each read listens to, those of a unit with the unit
 local EVENTS = {
@@ -57,7 +62,8 @@ local EVENTS = {
     shield = { "PLAYER_EQUIPMENT_CHANGED" },
     -- a member comes, goes, gets another role, goes offline; the last one as above
     group = { "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "ROLE_CHANGED_INFORM", "UNIT_CONNECTION",
-        "ADDON_RESTRICTION_STATE_CHANGED" }
+        "ADDON_RESTRICTION_STATE_CHANGED" },
+    spellHits = { "SPELL_UPDATE_COOLDOWN", "PLAYER_DEAD", UNIT_COMBAT = "player" }
 }
 -- [event] = the reads that listen to it
 local READS_OF = {}
@@ -95,6 +101,10 @@ local shield = nil            -- whether one is worn and since when that is know
 local group = nil             -- the player and the others of the group, as ns.HasOtherTank takes it, nil until it was read
 local membersBefore = {}      -- [GUID or unit] = that member as it was read last
 local weaponEvent, weaponEventAt = nil, nil -- the last event about them, for /fst debug reminders
+local spellHitAt = nil        -- when a spell hit the player last, by an enemy that can have mana
+local lastHit = nil           -- the last UNIT_COMBAT of the player and what it was taken for, for /fst debug reminders
+local answers = {}            -- [spell ID] = true for the spells of the reminders that answer a hit
+local isOnCooldown = {}       -- [spell ID] = whether the cooldown that runs is its own, as the last event about it told
 
 -- A yes or no of the client, nil for a hidden one
 local function Plain(value)
@@ -508,6 +518,111 @@ local function ReadGroup()
 end
 
 --------------------------------------------------------------------------------
+-- The spells that hit the player, and his answer
+--------------------------------------------------------------------------------
+
+-- Whether a unit can have mana, nil when the client does not tell. A mob without any can still name mana as its power, so
+-- its maximum comes first
+local function ReadHasMana(unit)
+    local ok, maximum = pcall(UnitPowerMax, unit, MANA)
+    maximum = ok and PlainNumber(maximum) or nil
+    if maximum then
+        return maximum > 0
+    end
+    local isTold, kind = pcall(UnitPowerType, unit)
+    kind = isTold and PlainNumber(kind) or nil
+    if kind then
+        return kind == MANA
+    end
+    return nil
+end
+
+-- True for a living unit the player can attack; one whose answers are hidden can be one
+local function IsEnemy(unit)
+    return Plain(UnitExists(unit)) == true and Plain(UnitCanAttack("player", unit)) ~= false and Plain(UnitIsDead(unit)) ~= true
+end
+
+-- Who can have cast the spell, as ns.MayHaveMana takes it: the target, its target and the nameplates of enemies in a fight
+local function ReadEnemies()
+    local enemies = {}
+    local function Add(unit)
+        enemies[#enemies + 1] = { unit = unit, hasMana = ReadHasMana(unit) }
+    end
+    for _, unit in ipairs({ "target", "targettarget" }) do
+        if IsEnemy(unit) then
+            Add(unit)
+        end
+    end
+    for index = 1, NAMEPLATES do
+        local unit = "nameplate" .. index
+        if IsEnemy(unit) and Plain(UnitAffectingCombat(unit)) ~= false then
+            Add(unit)
+        end
+    end
+    return enemies
+end
+
+-- UNIT_COMBAT of the player. Its amount can be secret and is never touched
+local function OnPlayerHit(action, flagText, schoolMask)
+    local verdict = "no hit by a spell"
+    if IsSecret(action) or IsSecret(flagText) or not PlainNumber(schoolMask) then
+        verdict = "hidden"
+    elseif ns.IsSpellHit(action, flagText, schoolMask) then
+        verdict = "a spell, but no enemy has mana"
+        if ns.MayHaveMana(ReadEnemies()) then
+            verdict, spellHitAt = "a spell", GetTime()
+            ns.UpdateReminders()
+        end
+    end
+    lastHit = { action = action, flagText = flagText, schoolMask = schoolMask, verdict = verdict, at = GetTime() }
+end
+
+-- What the client says about a spell's cooldown: whether one runs, and whether that is only the global one; nil each while it
+-- does not tell. Both are never secret, other fields of the answer can be
+local function AskCooldown(spellID)
+    local ok, isActive, isGlobal = pcall(function()
+        local info = C_Spell.GetSpellCooldown(spellID)
+        return info.isActive, info.isOnGCD
+    end)
+    if not ok then
+        return nil, nil
+    end
+    return Plain(isActive), Plain(isGlobal)
+end
+
+-- SPELL_UPDATE_COOLDOWN: only now the client can be trusted about the global cooldown (SpellSharedDocumentation.lua)
+local function OnCooldownEvent()
+    local isNews = false
+    for spellID in pairs(answers) do
+        local isActive, isGlobal = AskCooldown(spellID)
+        local isOwn = nil
+        if isActive ~= nil then
+            isOwn = isActive and not isGlobal
+        end
+        isNews = isNews or isOnCooldown[spellID] ~= isOwn
+        isOnCooldown[spellID] = isOwn
+    end
+    if isNews and spellHitAt then
+        ns.UpdateReminders()
+    end
+end
+
+-- Whether a spell is off cooldown, the global one aside, and there is mana for it; nil when the client does not tell
+local function IsSpellReady(spellID)
+    local isActive = AskCooldown(spellID)
+    if isActive == nil or isActive and isOnCooldown[spellID] == nil then
+        return nil
+    elseif isActive and isOnCooldown[spellID] then
+        return false
+    end
+    local ok, _, isShort = pcall(C_Spell.IsSpellUsable, spellID)
+    if not ok or IsSecret(isShort) then
+        return nil
+    end
+    return not isShort
+end
+
+--------------------------------------------------------------------------------
 -- The items in the bags
 --------------------------------------------------------------------------------
 
@@ -635,6 +750,10 @@ local READS = {
     group = function()
         ReadGroup()
         return true
+    end,
+    -- only its events tell
+    spellHits = function()
+        return false
     end
 }
 
@@ -675,6 +794,14 @@ frame:SetScript("OnEvent", function(_, event, ...)
         if not IsSecret(spellID) and ns.SHOT_SPELLS[spellID] then
             OnShot(ns.GetSpellName(spellID) or tostring(spellID))
         end
+    elseif event == "UNIT_COMBAT" then
+        local _, action, flagText, _, schoolMask = ...
+        OnPlayerHit(action, flagText, schoolMask)
+    elseif event == "SPELL_UPDATE_COOLDOWN" then
+        OnCooldownEvent()
+    elseif event == "PLAYER_DEAD" then
+        spellHitAt = nil
+        ns.UpdateReminders()
     elseif event == "UNIT_HEALTH" or event == "UNIT_FLAGS" then
         -- often in a fight: only a pet that died or was revived is news
         if Plain(UnitIsDead("pet")) ~= (pet.status == "dead") then
@@ -708,13 +835,18 @@ end)
 -- Read from now on what these reminders go by, and nothing else
 function ns.WatchReads(entries)
     local before = wanted
-    wanted, itemIDs = {}, {}
+    wanted, itemIDs, answers = {}, {}, {}
     for _, entry in ipairs(entries) do
         for _, what in ipairs(entry.reads or {}) do
             wanted[what] = true
         end
         for _, itemID in ipairs(entry.items or {}) do
             itemIDs[itemID] = true
+        end
+        for _, spell in ipairs(entry.reaction and entry.spells or {}) do
+            for _, spellID in ipairs(spell.ids) do
+                answers[spellID] = true
+            end
         end
         delayOption = entry.sign and entry.combatDelay or delayOption
         soulstone = entry.soulstone or soulstone
@@ -730,6 +862,9 @@ function ns.WatchReads(entries)
     stone = before.soulstone and stone or {}
     shield = before.shield and shield or nil
     group, membersBefore = before.group and group or nil, before.group and membersBefore or {}
+    if not before.spellHits then
+        spellHitAt, lastHit, isOnCooldown = nil, nil, {}
+    end
     if wanted.soulstone and not stone.usedUntil and type(ForeverSpellTimersCharacter) == "table" then
         stone.usedUntil = ns.RestoreSoulstoneEnd(ForeverSpellTimersCharacter.soulstoneUntil, soulstone.seconds, time(),
             GetTime())
@@ -770,6 +905,7 @@ function ns.AddReads(facts)
     facts.signs, facts.tracking, facts.pet, facts.ammo, facts.weapons = signs, tracking, pet, ammo, weapons
     facts.items, facts.itemsAtStart, facts.soulstone, facts.shield = items, itemsAtStart, stone, shield
     facts.group = group
+    facts.spellHitAt, facts.IsSpellReady = spellHitAt, IsSpellReady
     facts.isBattleground = wanted.tracking and Plain(AskBattleground()) or false
     facts.HasTalent = ns.HasTalent
     rangeClock:SetShown(wanted.signs and rangeSpell ~= nil and facts.inCombat and facts.hasEnemy or false)
@@ -918,6 +1054,35 @@ local function DescribeGroup()
     return table_concat(parts, "; ") .. (hasTank and "; so somebody else tanks" or "; so nobody else tanks")
 end
 
+-- The last UNIT_COMBAT: "WOUND, flag '', school 16, 2.0 s ago: a spell"
+local function DescribeHit()
+    return lastHit and string_format("%s, flag '%s', school %s, %.1f s ago: %s", Say(lastHit.action), Say(lastHit.flagText),
+        Say(lastHit.schoolMask), GetTime() - lastHit.at, lastHit.verdict) or "none yet"
+end
+
+-- The enemies that count now: "target: mana true; nameplate3: mana unknown"
+local function DescribeEnemies()
+    local parts = {}
+    for index, enemy in ipairs(ReadEnemies()) do
+        parts[index] = string_format("%s: mana %s", enemy.unit, enemy.hasMana == nil and "unknown" or tostring(enemy.hasMana))
+    end
+    return #parts > 0 and table_concat(parts, "; ") or "none seen"
+end
+
+-- The cooldown of each answer the character knows: "13896: active true, global false, ready false"
+local function DescribeAnswers()
+    local parts = {}
+    for spellID in pairs(answers) do
+        if ns.IsKnown(spellID) then
+            local isActive, isGlobal = AskCooldown(spellID)
+            parts[#parts + 1] = string_format("%s %d: active %s, global %s, ready %s", ns.GetSpellName(spellID) or "?", spellID,
+                tostring(isActive), tostring(isGlobal), tostring(IsSpellReady(spellID)))
+        end
+    end
+    table_sort(parts)
+    return #parts > 0 and table_concat(parts, "; ") or "you know none"
+end
+
 -- What the client answers now to each read a reminder asks for: { label, value } each
 function ns.DescribeReads()
     local list = {}
@@ -952,6 +1117,11 @@ function ns.DescribeReads()
     end
     if wanted.group then
         Add("Roles in your group:", DescribeGroup())
+    end
+    if wanted.spellHits then
+        Add("Last hit on you:", DescribeHit())
+        Add("Enemies who can have cast it:", DescribeEnemies())
+        Add("Your answer to a spell:", DescribeAnswers())
     end
     if wanted.ammo then
         Add("Ammo:", string_format("your weapon uses it %s, picture of the slot %s, count %s", Say(UnitUsesAmmo("player")),
