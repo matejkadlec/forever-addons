@@ -8766,7 +8766,11 @@ Picks skip).
     (`b`) record, one over 1295 minutes after the one before, and any whose fields do not fit the states. When a fold takes the
     first record, the next one is written in the format above
   * nothing saved is rewritten: both formats stand in one list until the old records are folded after 72 hours. The feed service still writes
-    the format above, and the AddOn packs what it imports. An older release leaves the data alone (`ForeverMarketDB.version` 2)
+    the format above, and the AddOn packs what it imports. An older release (1.292 and before)
+    runs no repair, migration or cleanup at login on the data (`ForeverMarketDB.version` 2), but its scans still add records and fold an
+    item's first one once it is over 72 hours old. The times of the compact records behind it count from that one, so they are
+    lost when 1.293 or later runs again: going back, scanning and returning can cost the per-scan prices of up to 72 hours. Day
+    and month lines already saved stay
   * the cases both readers (and any later writer) must meet: `tests/fixtures/record_cases.txt`; `tools/fm_analyze.py` reads both
 * `items[key].r` daily rollups `D<day>,n,nMin,minMin,sumMin,sumQty,sold,soldVal,amb,gap[,nOth,minOth,sumOth[,buyers[,answers]]]`
   (older than 72h, kept 30 days, 60 until 1.290); nOth, minOth, sumOth (1.26) = others' cheapest per record (your auctions left out),

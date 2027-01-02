@@ -31,7 +31,8 @@ FM.RecordMinutes = RecordMinutes
 -- "d" is the same with two more characters for the fields few records have (yours, full depth, merged scans). What it
 -- cannot hold exactly stays in the old one, and so does the first record of an item: the times after it count from there.
 -- Nothing saved is rewritten: a list may hold both, its old ones are folded away after LIMITS.detailHours.
--- An older build reads a compact record's time as one far ahead and leaves it where it is (letters and digits only, FM.DB_VERSION)
+-- An older build reads a compact record's time as one far ahead and leaves it where it is (letters and digits only), but its
+-- scans still fold the first record of an item, and those behind it then have no time (FM.PruneDetail drops them)
 local DEEP, BROWSE = 114, 98         -- "r", "b"
 local COMPACT, COMPACT_MORE = 99, 100 -- "c", "d"
 local DELTA_MAX = 1295 -- minutes two base36 characters hold (21.6 hours)
