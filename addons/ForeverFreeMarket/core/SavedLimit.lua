@@ -80,23 +80,24 @@ local function DropValue(tally, value)
     end
 end
 
--- fn on one key and value of a table whose list part has n entries; a table goes to Deeper. A list's positions are not
--- written into the file
-local function VisitEntry(tally, key, value, n, fn, part, Deeper)
-    if not (type(key) == "number" and key >= 1 and key <= n and key % 1 == 0) then fn(tally, key, part) end
-    if type(value) == "table" then Deeper(value, part) else fn(tally, value, part) end
+-- Whether a key is a position in a table's list part of n entries: those are not written into the file
+local function Listed(key, n)
+    return type(key) == "number" and key >= 1 and key <= n and key % 1 == 0
 end
 
--- fn on every key and value of one table
-local function Visit(tally, t, fn, part, Deeper)
+-- fn on every key and value of one table; a table goes to Deeper
+local function Visit(tally, t, fn, Deeper)
     local n = #t
-    for key, value in pairs(t) do VisitEntry(tally, key, value, n, fn, part, Deeper) end
+    for key, value in pairs(t) do
+        if not Listed(key, n) then fn(tally, key) end
+        if type(value) == "table" then Deeper(value) else fn(tally, value) end
+    end
 end
 
--- Counts the next LOOK_EVERY entries of a table (read = { t, part, n }); returns how many it read and whether it is through.
--- The other keys of a larger table are listed at its first piece (read.keys): it can change between two frames, and `next`
--- would go wrong after that. An entry gone by then is passed over
-local function CountPiece(tally, read, Deeper)
+-- Each(key, value, listed, part, Push) on the next LOOK_EVERY entries of a table (read = { t, part, n }); returns how many it
+-- read and whether it is through. The other keys of a larger table are listed at its first piece (read.keys): it can change
+-- between two frames, and `next` would go wrong after that. An entry gone by then is passed over
+local function ReadPiece(read, Each, Push)
     local t, part, n, keys = read.t, read.part, read.n, read.keys
     local seen = 0
     if keys then
@@ -104,7 +105,7 @@ local function CountPiece(tally, read, Deeper)
         for i = at, last do
             local key = keys[i]
             local value = t[key]
-            if value ~= nil then VisitEntry(tally, key, value, n, AddValue, part, Deeper) end
+            if value ~= nil then Each(key, value, Listed(key, n), part, Push) end
         end
         read.at = last + 1
         return last - at + 1, last == #keys
@@ -121,7 +122,7 @@ local function CountPiece(tally, read, Deeper)
             return seen, false
         end
         seen = seen + 1
-        VisitEntry(tally, key, value, n, AddValue, part, Deeper)
+        Each(key, value, Listed(key, n), part, Push)
         key, value = next(t, key)
     end
     return seen, true
@@ -133,7 +134,7 @@ local function Walk(tally, value, fn)
         fn(tally, value)
         return
     end
-    local function Deeper(t) Visit(tally, t, fn, nil, Deeper) end
+    local function Deeper(t) Visit(tally, t, fn, Deeper) end
     Deeper(value)
 end
 
@@ -170,6 +171,7 @@ local function Buckets()
     table_sort(others, Older)
     return here, others
 end
+FM.SavedBuckets = Buckets -- (core/SavedSize.lua)
 
 -- Whether this frame's work goes on: by the client's clock, else by the entries done
 local function GoOn(done)
@@ -209,44 +211,16 @@ local function Sliced(step, onDone)
     Run()
 end
 
--- Counts the values of the saved file (this AddOn's account variables), a few ms a frame; onDone(tally, err).
--- tally.parts: { key, own, n } per realm and side of it, key nil for what belongs to no realm
-function FM.CountSaved(onDone)
-    local tally = { total = 0, refs = NewRefs(), parts = {} }
+-- Reads tables and all tables in them, a few ms a frame: Fill(Push) names the first ones with Push(t, part), Each(key, value,
+-- listed, part, Push) gets every entry (listed: the key is a position in a list) and pushes what is to be read further;
+-- onDone(err)
+function FM.ReadSaved(Fill, Each, onDone)
     local stack, owners, top = {}, {}, 0
     local function Push(t, part)
         top = top + 1
         stack[top], owners[top] = t, part
     end
-    local function Part(key, own)
-        local part = { key = key, own = own, n = 0 }
-        tally.parts[#tally.parts + 1] = part
-        return part
-    end
-    local function Add(value, part)
-        if type(value) == "table" then Push(value, part) else AddValue(tally, value, part) end
-    end
-    local account = Part(nil, true)
-    AddValue(tally, "ForeverMarketDB", account)
-    AddValue(tally, "JimsForeverAddOnsDB", account)
-    -- (the last one pushed is read first: a value several realms hold counts as your realm's)
-    local here, others = Buckets()
-    for _, list in ipairs({ others, here }) do
-        for _, bucket in ipairs(list) do
-            AddValue(tally, bucket.key, account)
-            local market, own = Part(bucket.key, false), Part(bucket.key, true)
-            for name, value in pairs(bucket.r) do
-                AddValue(tally, name, account)
-                if name == "last" then value = FM.OwnLast(bucket.r) end -- (the Market Data's stand-in is never saved, FRV-817)
-                Add(value, MARKET[name] and market or own)
-            end
-        end
-    end
-    for name, value in pairs(FM.db) do
-        AddValue(tally, name, account)
-        if name ~= "realms" then Add(value, account) end
-    end
-    if type(JimsForeverAddOnsDB) == "table" then Push(JimsForeverAddOnsDB, account) end
+    Fill(Push)
     local read -- the table being read; what it holds waits on the stack until it is through
     Sliced(function()
         if not read then
@@ -255,9 +229,49 @@ function FM.CountSaved(onDone)
             stack[top], owners[top] = nil, nil
             top = top - 1
         end
-        local seen, through = CountPiece(tally, read, Push)
+        local seen, through = ReadPiece(read, Each, Push)
         if through then read = nil end
         return false, seen + 1
+    end, onDone)
+end
+
+-- Counts the values of the saved file (this AddOn's account variables), a few ms a frame; onDone(tally, err).
+-- tally.parts: { key, own, n } per realm and side of it, key nil for what belongs to no realm
+function FM.CountSaved(onDone)
+    local tally = { total = 0, refs = NewRefs(), parts = {} }
+    local function Part(key, own)
+        local part = { key = key, own = own, n = 0 }
+        tally.parts[#tally.parts + 1] = part
+        return part
+    end
+    FM.ReadSaved(function(Push)
+        local function Add(value, part)
+            if type(value) == "table" then Push(value, part) else AddValue(tally, value, part) end
+        end
+        local account = Part(nil, true)
+        AddValue(tally, "ForeverMarketDB", account)
+        AddValue(tally, "JimsForeverAddOnsDB", account)
+        -- (the last one pushed is read first: a value several realms hold counts as your realm's)
+        local here, others = Buckets()
+        for _, list in ipairs({ others, here }) do
+            for _, bucket in ipairs(list) do
+                AddValue(tally, bucket.key, account)
+                local market, own = Part(bucket.key, false), Part(bucket.key, true)
+                for name, value in pairs(bucket.r) do
+                    AddValue(tally, name, account)
+                    if name == "last" then value = FM.OwnLast(bucket.r) end -- (the Market Data's stand-in is never saved, FRV-817)
+                    Add(value, MARKET[name] and market or own)
+                end
+            end
+        end
+        for name, value in pairs(FM.db) do
+            AddValue(tally, name, account)
+            if name ~= "realms" then Add(value, account) end
+        end
+        if type(JimsForeverAddOnsDB) == "table" then Push(JimsForeverAddOnsDB, account) end
+    end, function(key, value, listed, part, Push)
+        if not listed then AddValue(tally, key, part) end
+        if type(value) == "table" then Push(value, part) else AddValue(tally, value, part) end
     end, function(err) onDone(tally, err) end)
 end
 
@@ -496,6 +510,7 @@ local function BucketLabel(key)
     local name = LastCharacter(realms[key]) or LastCharacter(realms[realm .. "Alliance"]) or LastCharacter(realms[realm .. "Horde"])
     return (name and ("the realm of " .. name) or "a realm") .. " (" .. faction .. ", server " .. server .. ")"
 end
+FM.SavedBucketLabel = BucketLabel -- (core/SavedSize.lua)
 
 -- "Realm-Alliance 82,000 (market 60,000, yours 22,000), ..." of the two biggest
 local function MostText(parts)
@@ -595,7 +610,10 @@ function FM.CheckSaved(onDone)
         local size = Size() or {}
         FM.db.savedSize = size
         size.n, size.t = tally.total, started
-        if dropped then size.dropped, size.droppedAt = dropped, FM.Now() end
+        if dropped then
+            size.dropped, size.droppedAt = dropped, FM.Now()
+            if FM.ForgetSavedBytes then FM.ForgetSavedBytes() end
+        end
         mostText = MostText(tally.parts)
         Say(size)
         if FM.RefreshSettingsPanel then FM.RefreshSettingsPanel() end

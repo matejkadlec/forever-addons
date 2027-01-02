@@ -49,7 +49,7 @@ end
 FM.LIMITS = {
     detailHours = 72, -- full per-scan records are kept this long, then folded into daily rollups
     detailMergeMinutes = 30, -- a scan this soon after the one before joins the item's newest record (FRV-436)
-    rollupDays = 30, -- daily rollups, then folded into monthly ones (60 until 1.289, about 7 MB more once full, FRV-882)
+    rollupDays = 30, -- daily rollups, then folded into monthly ones (60 until 1.290, about 7 MB more once full, FRV-882)
     lastSeenDays = 60, -- how far back an item's last price and "Last seen" reach, by the monthly rollups past rollupDays
     monthlyDays = 365, -- monthly rollups of the price graph's Monthly view
     searchDays = 14,

@@ -504,10 +504,10 @@ function BUILD.About(tab)
     SP.packText = Text(g, SP.PACK_SOURCE .. "\n?\n?")
     EndGroup(g)
 
-    -- how near the saved file is to what the game can load (FRV-1174, core/SavedLimit.lua); Refresh fills it, eight lines
-    -- of room for the warning's with two realms named by their characters
+    -- how near the saved file is to what the game can load (FRV-1174, core/SavedLimit.lua); ShowSavedSize fills it, ten
+    -- lines of room for its size by part (FRV-879) and the warning's with two realms named by their characters
     g = Group(tab, "Saved data")
-    SP.sizeText = Text(g, "?" .. ("\n?"):rep(7))
+    SP.sizeText = Text(g, "?" .. ("\n?"):rep(9))
     EndGroup(g)
 
     -- the help page (FRV-449, ui/Help.lua): with either part off too, so the button belongs to neither

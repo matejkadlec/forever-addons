@@ -1,12 +1,16 @@
 # Changelog: Forever Free Market
 
-## 1.290.1
+## 1.291.0
 
 - **A smaller saved file:** daily prices are kept for 30 days in place of 60, older ones as one line a month. That is up to 7 MB less, so the game loads and saves it a little faster and uses less memory. Shortly after the first login, the older days go into their months: only which day of the month a price was from is lost. Everything that decides what to buy, craft or sell reads the last days as before
 - **Item history:** the Daily and Weekly graphs go back 30 days, Monthly still a year. For an item last listed before those 30 days they say so
 - **Items, Last seen:** for an item last listed 31 to 60 days ago it is now about right ("~45d"), and so is its last price: the average of that month
 - **Price watches:** "Cheapest of the last N days" goes up to 30 days. A watch with more goes down to 30
 - **Profit:** a purchase over the usual price is named in a dot's tooltip only while the purchase is at most 30 days old
+
+## 1.290.0
+
+- **How large your saved data is:** `/ffm status` and Settings > About show the size of the saved file and what takes it (price records, price history, the latest snapshot, logs and more). `/ffm status` also shows the size of each realm and faction you are not logged in on, and how much memory the AddOn uses
 
 ## 1.289.0
 

@@ -570,7 +570,7 @@ class Market:
         return out
 
     def months(self, key):
-        """The item's monthly rollups (daily rollups older than 30 days, 60 until 1.289): 'M<month>,days,sumDay,low,scans,n,sumQty'
+        """The item's monthly rollups (daily rollups older than 30 days, 60 until 1.290): 'M<month>,days,sumDay,low,scans,n,sumQty'
         and, on a month line written from 1.90 on (FRV-317), ',sold,soldVal,soldDays'. Without those fields, or with no
         measured day (soldDays 0), the month's demand is not known: 'sold' and 'soldVal' are None, never 0."""
         item = self.items.get(str(key)) or {}

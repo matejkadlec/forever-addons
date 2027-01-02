@@ -4301,7 +4301,7 @@ the triggers you ticked do (see Auto-refresh under Picks: one switch for every t
 * Last price (1.33, FRV-48, `FM.LastPrice` in trade/calc/Prices.lua): for an item not listed in the latest snapshot, the
   cheapest price of its newest record that has one (others' when the record knows them apart, else its minimum),
   the per-scan records of 72 hours first, then the daily rollups (30 days), then the average of the newest
-  month with a price (`FM.MonthSeen`, 1.290, FRV-882); nothing in 60 days = no price, but a month
+  month with a price (`FM.MonthSeen`, 1.291, FRV-882); nothing in 60 days = no price, but a month
   with a day in them counts whole, so it can be up to a month more. It is
   marked "last" (an estimate, counted as today's) for a craft's list price and a material. Until 1.32 it was
   Auctionator's last price, mostly a copy of our own data since 1.16.
@@ -6868,7 +6868,7 @@ Overview group; its tooltip says what it holds.
   median daily low of 7 days; "Usual" until 1.137), 7d Diff 68 (the usual price against the one of 7 days before,
   green up, red down; "Trend 7d"), On AH 70 (yours in brackets), C/8h 54, C/24h 64 (grey from the 3 day window), Bags
   54 (this character's bags and bank; "You have"), Last seen 84 (since it was last listed: its newest record or search
-  with a price, else its newest daily rollup, else "~45d", about: the middle of the days of its newest month, 1.290,
+  with a price, else its newest daily rollup, else "~45d", about: the middle of the days of its newest month, 1.291,
   FRV-882; "-" beyond 60 days, or up to a month more: a month with a day in them counts whole). They fill the window's 932 px (it has one width).
   Each sorts; by name by default; a sort saved by a column that is gone (Lvl, Vendor) starts by Item (`SortState`:
   the saved sort follows its columns only while all of them are there). Every header fits its column with its sort
@@ -7794,9 +7794,9 @@ in place of FRV-52's median and 30 / 60 days.
   searches less than 15 minutes apart count once, the newest).
 * **Daily / Weekly / Monthly** (like the Profit tab, Daily by default, `priceMode`): a daily dot is the average of
   that day's cheapest prices, a weekly (Monday on) or monthly dot the average of its days. Daily and Weekly come
-  from the per-scan records (72 hours) and the daily rollups (30 days, 60 until 1.289), Monthly also from the monthly rollups (a
+  from the per-scan records (72 hours) and the daily rollups (30 days, 60 until 1.290), Monthly also from the monthly rollups (a
   year: before 30 days a month is the average of its days that had the item). Daily and Weekly of an item last listed
-  before those 30 days are empty and name Monthly (1.290.1, FRV-882).
+  before those 30 days are empty and name Monthly (1.291, FRV-882).
 * **Carried:** the line runs from the first scan that had the item to the last one that had it. A scan without the
   item between them counts with the price before (scan1 5g, scan2 missing -> 5g, scan3 6g), where the scan log
   (`scans`) says which scans there were and the per-scan records still cover them: a deep scan or an Auctionator
@@ -7848,7 +7848,7 @@ in place of FRV-52's median and 30 / 60 days.
   new activity of the item, and on a change of its price watch.
 * Data range (measured on the maintainer's saved variables, 11/20/2026: about 6,850 items listed per day, a daily
   rollup line about 31 bytes): 365 days of daily rollups would be about 75 MB (the whole file is 23 MB today), so the
-  daily rollups stayed 60 days, and since 1.290 (FRV-882, the maintainer's choice of 2026-12-25) 30
+  daily rollups stayed 60 days, and since 1.291 (FRV-882, the maintainer's choice of 2026-12-25) 30
   (`FM.LIMITS.rollupDays`, about 7.4 MB once full on his data, half of 60 days), and older days fold into monthly
   rollups kept a year (`FM.LIMITS.monthlyDays`, `items[key].m`, about 2 MB once full). Others' prices apart from
   yours in a daily rollup add bytes only on days with your auctions (18 items in the 72 hours measured).
@@ -7877,7 +7877,7 @@ Watchlist is a list of the Items tab, in Marketplace above).
       dip for a watch at 25 %. With a usual price
       of 1s and 10 %: 91c is not met, 90c is; it moves with the usual price. The state says "12% above the dip price",
       "no dip: under usual for over a day: a new price, not a dip", or "no usual price yet"
-    * **Cheapest of the last N days** (`y`, 1 to 30, the daily rollups' days, 60 until 1.289; default 7; 1 = today): the price is at or under the lowest price of
+    * **Cheapest of the last N days** (`y`, 1 to 30, the daily rollups' days, 60 until 1.290; default 7; 1 = today): the price is at or under the lowest price of
       others of today and the N - 1 days before it (`FM.WatchLow`: the per-scan records, the daily rollups at their
       day's noon, your searches with others' cheapest; the minute of the data being checked left out, so its own
       record does not count; an item with fewer days of data uses the days it has); the days are counted as the Flip
@@ -8713,7 +8713,7 @@ Picks skip).
   scans right before its stamp (`FM.HeldScans`), so a feed import just before its first scan changes nothing. Only the AddOn merges: the feed writes and
   imports hourly records, which are never within the limit. Records written before 1.137 are not rewritten
 * `items[key].r` daily rollups `D<day>,n,nMin,minMin,sumMin,sumQty,sold,soldVal,amb,gap[,nOth,minOth,sumOth[,buyers[,answers]]]`
-  (older than 72h, kept 30 days, 60 until 1.289); nOth, minOth, sumOth (1.26) = others' cheapest per record (your auctions left out),
+  (older than 72h, kept 30 days, 60 until 1.290); nOth, minOth, sumOth (1.26) = others' cheapest per record (your auctions left out),
   written only on a day where yours made them differ from nMin, minMin, sumMin; without them (absent or empty) those count.
   buyers, answers (1.255, FRV-1020) = the units bought at the cheapest price (the records' soldLow) and the answers to a
   price over the day's gap (field 10): an answer = a record whose new auctions' cheapest (newMin) is at or under the
@@ -8722,7 +8722,7 @@ Picks skip).
   without buyers was begun by an older version: the two are not known for that day, also not for what is folded into it
   later. No migration: nothing saved before is rewritten, and an older version drops the two from a day it goes on with
 * `items[key].m` monthly rollups `M<month>,days,sumDay,low,scans,n,sumQty[,sold,soldVal,soldDays]` (1.26): the daily
-  rollups older than 30 days (60 until 1.289) of one month (month = months since January 2026, UTC): days with a price of others, the
+  rollups older than 30 days (60 until 1.290) of one month (month = months since January 2026, UTC): days with a price of others, the
   sum of those days' average price of others, their lowest, the records with a price of others, all records and their
   units; kept while the month's last day is within a year. sold, soldVal, soldDays (1.90, FRV-317: the demand older
   than the daily rollups, dropped before) = the folded days' units that left the AH and their listed value (the daily rollups'
@@ -8745,7 +8745,7 @@ Picks skip).
   list and got no reason this session (`m` stays), and an item entry with nothing left removed. It marks nothing (the
   limits the writes apply, safe every session) but `dailyVersion` below, works 200 keys per frame, waits while a scan is read or saved, the
   feed imports, Auctionator scans or a pass that reads the records runs, and leaves data a newer build saved alone
-* `dailyVersion` = 1 (1.290, FRV-882, `FM.DailyFoldDone` in core/Rollups.lua, compared with `>=`): the bucket's daily rollups
+* `dailyVersion` = 1 (1.291, FRV-882, `FM.DailyFoldDone` in core/Rollups.lua, compared with `>=`): the bucket's daily rollups
   were folded to 30 days once. The sweep does it as it folds any day (nothing is lost but which day it was, the lines within
   30 days stay as they are), and works 20 keys a frame until the mark is set, at its end: each item has up to a month of days to
   fold then (353,000 lines to 215,000 on the maintainer's file of 2027-01-02, 11.6 to 7.1 MB, 0.5 MB of months). With the
@@ -9471,7 +9471,7 @@ at the caps above stays below that (the maintainer's file of 2026-12-26: 98,503,
 * **The warning** from 183,000 values (70%): one chat line at login, at most once a week, with the two realms that take the
   most and what helps (`/ffm wipe` on a realm you no longer play, which says what it deletes; after it the values are counted
   again). A realm saved without a name ("Server <id>") is named by its character seen last, only the one you are on is "this
-  realm". `/ffm status` and the Saved data card of Settings > About show the size always
+  realm". `/ffm status` and the Saved data card of Settings > About show the number of values always
 * `ForeverMarketDB.savedSize` `{ n, t, said, dropped, droppedAt }`: the values and time of the last count, when the login line
   came last, how many values went to make room last and when. No migration: a file without it is counted at the next login
 * `ForeverMarketMark` `{ t, n }` (`## SavedVariablesPerCharacter`, so in the character's own file): when this character last saved,
@@ -9480,6 +9480,27 @@ at the caps above stays below that (the maintainer's file of 2026-12-26: 98,503,
   or `/reload`, what that writes over, and that the `.bak` put back is the save before the last one; `/ffm status` says it again.
   Without a mark it is a first install; a character that never logged out with 1.239 or later has none and cannot tell.
   `/ffm wipe confirm` keeps `ForeverMarketDB` and so never looks like one
+
+### The saved file's size (1.290, FRV-879, core/SavedSize.lua)
+
+How many megabytes the saved file has, and what takes them. The size limits nothing in the game (the number of values does,
+above), but it is what the client reads at each login and writes at each logout.
+
+* **The last lines of `/ffm status`**: "Memory: 74 MB", then, once it is measured, "Size of the saved data: about 36 MB (price
+  records 14 MB, price history 11 MB, latest snapshot 3.3 MB, logs 2.8 MB, gear days 2.0 MB, searches 0.8 MB, other 1.8 MB)" and a
+  line "Of it <realm>: about 3.1 MB" for each realm and faction you are not logged in on. The Saved data card of Settings >
+  About has the size line too. 1 MB is 1,048,576 bytes, as in the game's AddOn list and the Explorer
+* **The estimate** (`FM.MeasureSaved`) is the length of the file as the client writes it: each entry a line of its own that ends in
+  two characters, `["key"] = value,` without indentation, a list's entries without their position, numbers with up to 16 digits.
+  Escaped characters are not looked for. On the maintainer's file of 2027-01-02: 38,126,755 bytes for 38,136,019 (0.02% off)
+* **The parts** (`FM.SAVED_PARTS`), over all realms: price records (`items[*].d`), price history (the day and month lines, `r` and
+  `m`), searches (`s`, `a`), the latest snapshot (`last`), gear days (`gearDays`), the logs (`REALM_FIELDS` in the file names them), other (the
+  rest, the account's own data included). A part under 0.05 MB is shown in other
+* **When**: only when `/ffm status` or the About tab, once it is seen, asks (`FM.SavedBytes`), a few ms a frame, never while a scan
+  is saved or a pass runs; `FM.ReadSaved` (core/SavedLimit.lua) is the reading it shares with the count of the values. The
+  result is kept for the session, until `/ffm wipe confirm` or making room takes much of the data (`FM.ForgetSavedBytes`)
+* **The memory** (`FM.AddOnMemory`) is the client's own number for this AddOn, other AddOns' saved data it reads left out. Its
+  `UpdateAddOnMemoryUsage()` reads every AddOn's memory in one call that cannot be cut, so only `/ffm status` asks for it
 
 ## Performance budgets
 

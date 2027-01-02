@@ -351,7 +351,7 @@ function FM.MonthSeen(item, today, priced)
     return seenDay, price
 end
 
--- The daily rollups' shorter stay (60 days until 1.289, FRV-882), once per bucket (r.dailyVersion): the sweep after login
+-- The daily rollups' shorter stay (60 days until 1.290, FRV-882), once per bucket (r.dailyVersion): the sweep after login
 -- folds the days past it like any other; until it has been through the whole bucket it takes fewer items a frame
 -- (FM.DailyFoldDue), since each then has a month of days to fold. At its end a price watch's "Cheapest of the last N days"
 -- goes down to the days there are. Bump the version when this logic changes after a build with it was synced
